@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import type { WindowInstance, WindowPreset } from '@ieomlabs/shared'
 import { resolveWindowInstance } from '@ieomlabs/shared'
-import { RENDERER_CATALOG } from '@ieomlabs/shared'
+import { RENDERER_CATALOG, getRendererGroups } from '@ieomlabs/shared'
 import { Button } from '../../components/atoms'
 import { Card } from '../../components/molecules'
 import type { TierName } from '@ieomlabs/shared'
@@ -112,8 +112,12 @@ export function SourcesEditor({
                 ) : (
                   <select value={rendererType ?? ''} onChange={(e) => updateRendererType(w.id, e.target.value)} className="w-full text-xs">
                     <option value="">— type —</option>
-                    {RENDERER_CATALOG.map((c) => (
-                      <option key={c.id} value={c.id}>{c.icon} {c.label}</option>
+                    {getRendererGroups().map((group) => (
+                      <optgroup key={group.label} label={group.label}>
+                        {group.renderers.map((c) => (
+                          <option key={c.id} value={c.id}>{c.icon} {c.label}</option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 )}

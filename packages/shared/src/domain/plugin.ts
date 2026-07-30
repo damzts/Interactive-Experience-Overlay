@@ -8,6 +8,23 @@ export type RendererCategory = 'background' | 'media' | 'overlay' | 'text' | 'po
 /** @deprecated Renderers use the unified FieldDef from domain/fields.ts. */
 export type RendererFieldDef = FieldDef
 
+/** Ordered list of renderer style groups — drives <optgroup> display order
+ *  in the scene editor, mirroring EFFECT_CATEGORY_ORDER in effectCatalog.ts. */
+export const RENDERER_STYLE_GROUP_ORDER = [
+  'Scene Essentials',
+  'Camera & Capture',
+  'Media',
+  'Text & Timers',
+  'Stream Personality',
+  'Retro & MMORPG',
+  'Audio Visualizers',
+  'Animated Backgrounds',
+  'Aesthetic Cartridges',
+  'Post & FX',
+] as const
+
+export type RendererStyleGroup = (typeof RENDERER_STYLE_GROUP_ORDER)[number]
+
 /** Renderer manifest — extends the unified PluginManifestBase (label,
  *  icon, desc, fields, emits, accepts) with renderer-specific placement. */
 export interface RendererCatalogEntry extends PluginManifestBase {
@@ -16,6 +33,8 @@ export interface RendererCatalogEntry extends PluginManifestBase {
   icon: string
   desc: string
   category: RendererCategory
+  /** Visual/aesthetic style group — drives <optgroup> grouping in the scene editor. */
+  styleGroup: RendererStyleGroup
   defaultConfig: Record<string, unknown>
   fields: FieldDef[]
   defaultPosition?: { x: number; y: number; width: number; height: number }
@@ -25,7 +44,7 @@ export interface RendererCatalogEntry extends PluginManifestBase {
 export const RENDERER_CATALOG: RendererCatalogEntry[] = [
   // ── Builtin tier renderers ───────────────────────────────────────
   {
-    id: 'builtin:background', label: 'Background', icon: '🖼', category: 'builtin', defaultTier: 'background',
+    id: 'builtin:background', label: 'Background', icon: '🖼', category: 'builtin', styleGroup: 'Scene Essentials', defaultTier: 'background',
     desc: 'Solid color, gradient, image, video, or pattern background',
     defaultConfig: { type: 'color', color: '#0a0a0f', opacity: 1, blur: 0 },
     fields: [
@@ -40,7 +59,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'builtin:particles', label: 'Particles', icon: '✨', category: 'builtin', defaultTier: 'particles',
+    id: 'builtin:particles', label: 'Particles', icon: '✨', category: 'builtin', styleGroup: 'Scene Essentials', defaultTier: 'particles',
     desc: 'Animated particle system (stars, snow, matrix, fireflies, ash)',
     defaultConfig: { enabled: true, preset: 'stars', density: 0.5, speed: 0.5 },
     fields: [
@@ -50,7 +69,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'builtin:effects', label: 'Post Effects', icon: '📺', category: 'builtin', defaultTier: 'post',
+    id: 'builtin:effects', label: 'Post Effects', icon: '📺', category: 'builtin', styleGroup: 'Scene Essentials', defaultTier: 'post',
     desc: 'CRT scanlines, vignette, film grain, flicker, chromatic aberration',
     defaultConfig: { crt: true, vignette: true, noise: false, flicker: false, chromatic: false, scanlineOpacity: 0.18, vignetteStrength: 0.65, noiseOpacity: 0.06 },
     fields: [
@@ -66,7 +85,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
   },
   // ── Renderer entries ─────────────────────────────────────────────
   {
-    id: 'image-slideshow', label: 'Game Slideshow', icon: '🎞', category: 'media', defaultTier: 'content',
+    id: 'image-slideshow', label: 'Game Slideshow', icon: '🎞', category: 'media', styleGroup: 'Media', defaultTier: 'content',
     desc: 'Auto-cycling scraped game screenshots',
     defaultConfig: { interval: 6, shuffle: true },
     fields: [
@@ -75,7 +94,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'image-static', label: 'Static Image', icon: '🖼', category: 'media', defaultTier: 'content',
+    id: 'image-static', label: 'Static Image', icon: '🖼', category: 'media', styleGroup: 'Media', defaultTier: 'content',
     desc: 'Single image — local path or URL',
     defaultConfig: { url: '', objectFit: 'cover', opacity: 1 },
     fields: [
@@ -85,7 +104,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'video-loop', label: 'Video Loop', icon: '🎬', category: 'media', defaultTier: 'content',
+    id: 'video-loop', label: 'Video Loop', icon: '🎬', category: 'media', styleGroup: 'Media', defaultTier: 'content',
     desc: 'Muted looping video — local path or URL',
     defaultConfig: { url: '', opacity: 1 },
     fields: [
@@ -94,7 +113,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'solid-color', label: 'Solid Color', icon: '⬛', category: 'background', defaultTier: 'background',
+    id: 'solid-color', label: 'Solid Color', icon: '⬛', category: 'background', styleGroup: 'Post & FX', defaultTier: 'background',
     desc: 'Flat opaque color fill',
     defaultConfig: { color: '#000000' },
     fields: [
@@ -102,7 +121,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'color-overlay', label: 'Color Overlay', icon: '🎨', category: 'overlay', defaultTier: 'post',
+    id: 'color-overlay', label: 'Color Overlay', icon: '🎨', category: 'overlay', styleGroup: 'Post & FX', defaultTier: 'post',
     desc: 'Semi-transparent color wash',
     defaultConfig: { color: '#000000', opacity: 0.5 },
     fields: [
@@ -111,7 +130,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'crt-effect', label: 'CRT Scanlines', icon: '📺', category: 'post', defaultTier: 'post',
+    id: 'crt-effect', label: 'CRT Scanlines', icon: '📺', category: 'post', styleGroup: 'Post & FX', defaultTier: 'post',
     desc: 'Retro scanline + vignette overlay',
     defaultConfig: { scanlineIntensity: 0.25, vignetteStrength: 0.5 },
     fields: [
@@ -120,7 +139,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'vignette', label: 'Vignette', icon: '◉', category: 'post', defaultTier: 'post',
+    id: 'vignette', label: 'Vignette', icon: '◉', category: 'post', styleGroup: 'Post & FX', defaultTier: 'post',
     desc: 'Edge-darkening radial gradient',
     defaultConfig: { color: '#000000', strength: 0.6 },
     fields: [
@@ -129,7 +148,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'noise-grain', label: 'Film Grain', icon: '📽', category: 'post', defaultTier: 'post',
+    id: 'noise-grain', label: 'Film Grain', icon: '📽', category: 'post', styleGroup: 'Post & FX', defaultTier: 'post',
     desc: 'Animated film grain noise (overlay blend)',
     defaultConfig: { opacity: 0.08, animated: true },
     fields: [
@@ -138,7 +157,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'text-widget', label: 'Text Label', icon: '✍', category: 'text', defaultTier: 'content',
+    id: 'text-widget', label: 'Text Label', icon: '✍', category: 'text', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Static or typewriter text block',
     defaultConfig: { content: 'Label', font: 'vt323', fontSize: 28, color: '#ffffff', typewriterMode: false },
     fields: [
@@ -150,7 +169,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'pov-stream', label: 'POV Stream', icon: '📹', category: 'media', defaultTier: 'content',
+    id: 'pov-stream', label: 'POV Stream', icon: '📹', category: 'media', styleGroup: 'Camera & Capture', defaultTier: 'content',
     desc: 'Live WebRTC stream from the active room participant',
     defaultConfig: { objectFit: 'cover', opacity: 1, muted: false },
     fields: [
@@ -160,7 +179,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'clock-widget', label: 'Clock', icon: '🕐', category: 'text', defaultTier: 'content',
+    id: 'clock-widget', label: 'Clock', icon: '🕐', category: 'text', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Live digital clock display',
     defaultConfig: { format: '24h', color: '#00ff41', fontSize: 36, font: 'vt323' },
     defaultPosition: { x: 1680, y: 20, width: 220, height: 60 },
@@ -173,7 +192,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
   },
   // ── Stream personality / auto-run renderers ───────────────────────
   {
-    id: 'letterbox', label: 'Letterbox', icon: '🎦', category: 'overlay', defaultTier: 'post',
+    id: 'letterbox', label: 'Letterbox', icon: '🎦', category: 'overlay', styleGroup: 'Stream Personality', defaultTier: 'post',
     desc: 'Cinematic widescreen bars that slide in from top and bottom',
     defaultConfig: { height: 80, color: '#000000', animated: true },
     fields: [
@@ -183,7 +202,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'ticker', label: 'Ticker', icon: '📰', category: 'text', defaultTier: 'content',
+    id: 'ticker', label: 'Ticker', icon: '📰', category: 'text', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Scrolling bottom ticker with custom stream info items',
     defaultConfig: { items: ['Now streaming', 'Welcome to the session'], speed: 60, separator: '  ✦  ', color: '#00ff41', bgColor: 'rgba(0,0,0,0.7)', fontSize: 20 },
     fields: [
@@ -195,7 +214,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'chapter', label: 'Chapter Label', icon: '📖', category: 'text', defaultTier: 'content',
+    id: 'chapter', label: 'Chapter Label', icon: '📖', category: 'text', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Persistent chapter/arc label for narrative stream structure',
     defaultConfig: { label: 'Chapter', color: '#ffffff', accent: '#888888', fontSize: 22, position: 'top-right' },
     fields: [
@@ -208,7 +227,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'status-badge', label: 'Status Badge', icon: '🏷', category: 'overlay', defaultTier: 'content',
+    id: 'status-badge', label: 'Status Badge', icon: '🏷', category: 'overlay', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Corner badge showing stream mode (LIVE, GRINDING, AFK, etc.)',
     defaultConfig: { text: 'LIVE', color: '#00ff41', bgColor: 'rgba(0,0,0,0.75)', position: 'top-left', pulse: true, fontSize: 18 },
     fields: [
@@ -222,7 +241,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'session-goal', label: 'Session Goal', icon: '🎯', category: 'overlay', defaultTier: 'content',
+    id: 'session-goal', label: 'Session Goal', icon: '🎯', category: 'overlay', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Freeform goal bar with label and progress count',
     defaultConfig: { label: 'Session Goal', current: 0, target: 100, color: '#00ff41', bgColor: 'rgba(0,0,0,0.7)', showCount: true, fontSize: 18 },
     fields: [
@@ -236,7 +255,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'session-timer', label: 'Session Timer', icon: '⏱', category: 'text', defaultTier: 'content',
+    id: 'session-timer', label: 'Session Timer', icon: '⏱', category: 'text', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Stopwatch counting up since the overlay was mounted',
     defaultConfig: { label: '', color: '#00ff41', fontSize: 28, format: 'hms', position: 'top-left' },
     fields: [
@@ -248,7 +267,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'countdown', label: 'Countdown', icon: '⏳', category: 'overlay', defaultTier: 'content',
+    id: 'countdown', label: 'Countdown', icon: '⏳', category: 'overlay', styleGroup: 'Text & Timers', defaultTier: 'content',
     desc: 'Configurable countdown timer showing label + MM:SS remaining',
     defaultConfig: { label: 'BRB in', durationMs: 300000, color: '#ffffff', accent: '#ff4444', fontSize: 32, position: 'center' },
     fields: [
@@ -261,7 +280,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'chat-simulator', label: 'Chat Simulator', icon: '💬', category: 'text', defaultTier: 'content',
+    id: 'chat-simulator', label: 'Chat Simulator', icon: '💬', category: 'text', styleGroup: 'Stream Personality', defaultTier: 'content',
     desc: 'Fake auto-scrolling chat feed for ambiance / vods',
     defaultConfig: { usernames: ['xX_Pro_Xx', 'gamer123', 'lurker99', 'StreamFan', 'NightOwl', 'Kappa', 'weirdChamp'], intervalMs: 2800, maxVisible: 8, bgColor: 'rgba(0,0,0,0.65)', fontSize: 14 },
     fields: [
@@ -272,7 +291,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'anime-quote', label: 'Anime Quote', icon: '🍥', category: 'text', defaultTier: 'content',
+    id: 'anime-quote', label: 'Anime Quote', icon: '🍥', category: 'text', styleGroup: 'Stream Personality', defaultTier: 'content',
     desc: 'Auto-rotating anime quote carousel with fade transitions',
     defaultConfig: { intervalMs: 8000, color: '#ffffff', fontSize: 20 },
     fields: [
@@ -282,7 +301,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'mood-meter', label: 'Mood Meter', icon: '🌡', category: 'overlay', defaultTier: 'content',
+    id: 'mood-meter', label: 'Mood Meter', icon: '🌡', category: 'overlay', styleGroup: 'Stream Personality', defaultTier: 'content',
     desc: 'Fluctuating vertical power/mood level bar with tier labels',
     defaultConfig: { label: 'POWER LEVEL', color: '#f5c400', fluctuateMs: 1500, baseValue: 0.6, variance: 0.25 },
     fields: [
@@ -294,7 +313,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'personality-rotator', label: 'Personality Rotator', icon: '🃏', category: 'overlay', defaultTier: 'content',
+    id: 'personality-rotator', label: 'Personality Rotator', icon: '🃏', category: 'overlay', styleGroup: 'Stream Personality', defaultTier: 'content',
     desc: 'Auto-cycling card stack of stream mode / vibe callouts',
     defaultConfig: { durationMs: 6000, transition: 'fade', color: '#ffffff', accent: '#f5c400' },
     fields: [
@@ -305,7 +324,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'aesthetic-overlay', label: 'Aesthetic Filter', icon: '🌆', category: 'post', defaultTier: 'post',
+    id: 'aesthetic-overlay', label: 'Aesthetic Filter', icon: '🌆', category: 'post', styleGroup: 'Post & FX', defaultTier: 'post',
     desc: 'CSS filter preset wash (sepia, retro, anime, gloom, bloom, vhs, pixelate, night)',
     defaultConfig: { preset: 'anime', opacity: 1 },
     fields: [
@@ -315,7 +334,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
   },
   // ── Retro-futurist / MMORPG renderers ─────────────────────────────
   {
-    id: 'rpg-hud', label: 'RPG HUD', icon: '🛡', category: 'overlay', defaultTier: 'content',
+    id: 'rpg-hud', label: 'RPG HUD', icon: '🛡', category: 'overlay', styleGroup: 'Retro & MMORPG', defaultTier: 'content',
     desc: 'RPG-style HP/MP/XP bars, level, name, hotbar, and minimap',
     accepts: [{ action: 'rpg:level-up', label: 'Level up' }],
     defaultConfig: { hp: 82, mp: 54, xp: 30, level: 12, name: 'STREAMER', hotbarSlots: 8, showMinimap: true },
@@ -330,7 +349,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'winamp-viz', label: 'Winamp Visualizer', icon: '📊', category: 'overlay', defaultTier: 'content',
+    id: 'winamp-viz', label: 'Winamp Visualizer', icon: '📊', category: 'overlay', styleGroup: 'Retro & MMORPG', defaultTier: 'content',
     desc: 'Retro Winamp-style audio bar/scope visualizer',
     defaultConfig: { barColor: '#00ff41', peakColor: '#ffffff', bgColor: '#0a0a0a', barCount: 20, mode: 'bars' },
     fields: [
@@ -342,7 +361,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'media-viz', label: 'Media Visualizer', icon: '🌀', category: 'overlay', defaultTier: 'content',
+    id: 'media-viz', label: 'Media Visualizer', icon: '🌀', category: 'overlay', styleGroup: 'Audio Visualizers', defaultTier: 'content',
     desc: 'Windows Media Player-style audio visualizations driven by the real audio graph — bars, spikes, scope, ambience, battery, plasma, tunnel, particles, or cycling',
     defaultConfig: { preset: 'cycle', colorA: '#2cf7ff', colorB: '#ff6dff', bgColor: '#05060c', sensitivity: 1, cycleSeconds: 12 },
     fields: [
@@ -355,7 +374,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'audio-bars', label: 'Audio Bars', icon: '📶', category: 'overlay', defaultTier: 'content',
+    id: 'audio-bars', label: 'Audio Bars', icon: '📶', category: 'overlay', styleGroup: 'Audio Visualizers', defaultTier: 'content',
     desc: 'Minimal reactive audio bar visualizer driven by the real audio graph — just the bars, no other presets',
     defaultConfig: { colorA: '#2cf7ff', colorB: '#ff6dff', bgColor: '#05060c', sensitivity: 1, barCount: 32 },
     fields: [
@@ -367,7 +386,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'matrix-rain', label: 'Matrix Rain', icon: '🟩', category: 'background', defaultTier: 'background',
+    id: 'matrix-rain', label: 'Matrix Rain', icon: '🟩', category: 'background', styleGroup: 'Animated Backgrounds', defaultTier: 'background',
     desc: 'Falling digital rain background, Matrix-style',
     defaultConfig: { color: '#00ff41', rainbow: false, fontSize: 18, bgOpacity: 0.08 },
     fields: [
@@ -378,7 +397,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'neon-border', label: 'Neon Border', icon: '🌈', category: 'post', defaultTier: 'post',
+    id: 'neon-border', label: 'Neon Border', icon: '🌈', category: 'post', styleGroup: 'Post & FX', defaultTier: 'post',
     desc: 'Animated glowing neon border frame around the scene',
     defaultConfig: { thickness: 4, rainbow: true, color: '#ff00ff', speed: 6, cornerRadius: 0, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -392,7 +411,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'combat-log', label: 'Combat Log', icon: '⚔', category: 'text', defaultTier: 'content',
+    id: 'combat-log', label: 'Combat Log', icon: '⚔', category: 'text', styleGroup: 'Retro & MMORPG', defaultTier: 'content',
     desc: 'MMO-style scrolling combat log of simulated chat/events',
     accepts: [{ action: 'combat-log:append', label: 'Append line' }],
     defaultConfig: { usernames: ['xX_Pro_Xx', 'gamer123', 'lurker99', 'StreamFan', 'NightOwl'], intervalMs: 3200, maxLines: 10, fontSize: 15 },
@@ -403,7 +422,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'synthwave-grid', label: 'Synthwave Grid', icon: '🌅', category: 'background', defaultTier: 'background',
+    id: 'synthwave-grid', label: 'Synthwave Grid', icon: '🌅', category: 'background', styleGroup: 'Animated Backgrounds', defaultTier: 'background',
     desc: 'Retro-futurist perspective grid scrolling toward a horizon sun',
     defaultConfig: { gridColor: '#ff00cc', sunColor: '#ff6ec7', skyTop: '#0b0033', showSun: true, speed: 1, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -417,7 +436,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'aurora-flow', label: 'Aurora Flow', icon: '🌌', category: 'background', defaultTier: 'background',
+    id: 'aurora-flow', label: 'Aurora Flow', icon: '🌌', category: 'background', styleGroup: 'Animated Backgrounds', defaultTier: 'background',
     desc: 'Slowly drifting northern-lights gradient ribbons',
     defaultConfig: { color1: '#00ffc8', color2: '#4488ff', color3: '#cc44ff', speed: 1, opacity: 0.5, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -431,7 +450,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'lava-lamp', label: 'Lava Lamp', icon: '🫧', category: 'background', defaultTier: 'background',
+    id: 'lava-lamp', label: 'Lava Lamp', icon: '🫧', category: 'background', styleGroup: 'Animated Backgrounds', defaultTier: 'background',
     desc: 'Soft glowing blobs drift and merge like a lava lamp',
     defaultConfig: { color1: '#ff4488', color2: '#8844ff', bgColor: '#0a0018', blobCount: 6, speed: 1 },
     fields: [
@@ -443,7 +462,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'starfield-warp', label: 'Starfield Warp', icon: '🚀', category: 'background', defaultTier: 'background',
+    id: 'starfield-warp', label: 'Starfield Warp', icon: '🚀', category: 'background', styleGroup: 'Animated Backgrounds', defaultTier: 'background',
     desc: 'Hyperspace star streaks radiating from screen center',
     defaultConfig: { color: '#ffffff', rainbow: false, density: 0.5, speed: 1, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -456,7 +475,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'stream-quest', label: 'Stream Quest', icon: '📜', category: 'overlay', defaultTier: 'content',
+    id: 'stream-quest', label: 'Stream Quest', icon: '📜', category: 'overlay', styleGroup: 'Retro & MMORPG', defaultTier: 'content',
     desc: 'Stream goal framed as an MMORPG quest with a filling progress bar',
     emits: [{ event: 'quest:complete', label: 'Quest completed' }],
     accepts: [
@@ -474,7 +493,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'retro-messenger', label: 'Retro Messenger', icon: '💬', category: 'overlay', defaultTier: 'content',
+    id: 'retro-messenger', label: 'Retro Messenger', icon: '💬', category: 'overlay', styleGroup: 'Retro & MMORPG', defaultTier: 'content',
     desc: 'AIM/MSN-style buddy list with fake contacts and idle chatter',
     emits: [{ event: 'messenger:nudge', label: 'Buddy nudged' }],
     accepts: [{ action: 'messenger:say', label: 'Show message' }],
@@ -485,7 +504,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'retro-hud', label: 'Retro Arcade HUD', icon: '🕹', category: 'overlay', defaultTier: 'content',
+    id: 'retro-hud', label: 'Retro Arcade HUD', icon: '🕹', category: 'overlay', styleGroup: 'Retro & MMORPG', defaultTier: 'content',
     desc: '8-bit arcade-style score, level, lives, and ammo HUD',
     defaultConfig: { color: '#ffe14a', score: 128400, level: 1, lives: 3, ammo: 24, tickMs: 1400 },
     fields: [
@@ -500,7 +519,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
 
   // ── Aesthetic Cartridge backgrounds ──────────────────────────────
   {
-    id: 'aero-bloom', label: 'Aero Bloom', icon: '💠', category: 'background', defaultTier: 'background',
+    id: 'aero-bloom', label: 'Aero Bloom', icon: '💠', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Aero Saint — slow-drifting glass bokeh over a soft aurora wash',
     defaultConfig: { skyTop: '#0d2233', glassColor: '#bfe9ff', auroraColor: '#6fd1ff', density: 0.5, speed: 1, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -514,7 +533,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'forge-grid', label: 'Forge Grid', icon: '⚒', category: 'background', defaultTier: 'background',
+    id: 'forge-grid', label: 'Forge Grid', icon: '⚒', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Chrome Requiem — dim red-lit dungeon-floor grid with drifting embers',
     defaultConfig: { gridColor: '#c9313a', emberColor: '#ff8a4a', cellSize: 22, emberCount: 30, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -527,7 +546,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'tag-wall', label: 'Tag Wall', icon: '🎨', category: 'background', defaultTier: 'background',
+    id: 'tag-wall', label: 'Tag Wall', icon: '🎨', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Trick City — spray-paint blooms build up on a concrete backdrop over the session',
     defaultConfig: { wallColor: '#1c1c22', spawnIntervalMs: 4500, maxTags: 24 },
     fields: [
@@ -537,7 +556,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'atb-field', label: 'ATB Field', icon: '🗡', category: 'background', defaultTier: 'background',
+    id: 'atb-field', label: 'ATB Field', icon: '🗡', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Save Point — an ambient corner gauge over a starfield-parallax dungeon backdrop',
     defaultConfig: { fillColor: '#5b7cff', trackColor: '#0c1226', progress: 0.4, starDensity: 0.5 },
     fields: [
@@ -548,7 +567,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'buddy-bloom', label: 'Buddy Bloom', icon: '🫧', category: 'background', defaultTier: 'background',
+    id: 'buddy-bloom', label: 'Buddy Bloom', icon: '🫧', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Dial Tone Dream — pastel gel bubbles drift like a Y2K screensaver',
     defaultConfig: { bgTop: '#ffffff', bgBottom: '#d9f4ff', count: 12, speed: 1 },
     fields: [
@@ -559,7 +578,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'tape-wear', label: 'Tape Wear', icon: '📼', category: 'background', defaultTier: 'background',
+    id: 'tape-wear', label: 'Tape Wear', icon: '📼', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Signal Ghost — VHS tracking-error sweep over a warm CRT-glow gradient',
     defaultConfig: { glowColor: '#ff2e88', glowColor2: '#22e6ff', intensity: 0.5, audioReactive: false, audioIntensity: 0.5 },
     fields: [
@@ -571,7 +590,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
     ],
   },
   {
-    id: 'podium-glow', label: 'Podium Glow', icon: '🏆', category: 'background', defaultTier: 'background',
+    id: 'podium-glow', label: 'Podium Glow', icon: '🏆', category: 'background', styleGroup: 'Aesthetic Cartridges', defaultTier: 'background',
     desc: 'Podium Chrome — a warm gold floor-light that brightens when the leaderboard changes',
     defaultConfig: { glowColor: '#f5d67a', baseColor: '#1a1608', brightness: 0.35 },
     fields: [
@@ -582,7 +601,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
   },
   // ── Camera renderer ──────────────────────────────────────────────
   {
-    id: 'camera', label: 'Camera', icon: '📷', category: 'media', defaultTier: 'content',
+    id: 'camera', label: 'Camera', icon: '📷', category: 'media', styleGroup: 'Camera & Capture', defaultTier: 'content',
     desc: 'Live camera feed via getUserMedia — physical or virtual device (e.g. NVIDIA Broadcast, OBS Virtual Camera)',
     defaultConfig: { deviceLabel: '', mirror: true, shape: 'rectangle', brightness: 1, contrast: 1, saturation: 1, opacity: 1, objectFit: 'cover' },
     fields: [
@@ -599,7 +618,7 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
   },
   // ── Screen share renderer ────────────────────────────────────────
   {
-    id: 'screen-share', label: 'Screen Share', icon: '🖥️', category: 'media', defaultTier: 'content',
+    id: 'screen-share', label: 'Screen Share', icon: '🖥️', category: 'media', styleGroup: 'Camera & Capture', defaultTier: 'content',
     desc: 'Displays a live screen/window/tab capture published from the admin panel. Set widgetId to a Capture Source ID.',
     defaultConfig: { widgetId: '', objectFit: 'contain', mirror: false },
     fields: [
@@ -613,4 +632,15 @@ export const RENDERER_CATALOG: RendererCatalogEntry[] = [
 
 export function findRendererCatalogEntry(rendererType: string | undefined): RendererCatalogEntry | undefined {
   return RENDERER_CATALOG.find((entry) => entry.id === rendererType)
+}
+
+/** Style group → catalog entries, in RENDERER_STYLE_GROUP_ORDER, catalog
+ *  insertion order within each group. Mirrors getEffectCategories(). */
+export function getRendererGroups(): { label: RendererStyleGroup; renderers: RendererCatalogEntry[] }[] {
+  return RENDERER_STYLE_GROUP_ORDER
+    .map((label) => ({
+      label,
+      renderers: RENDERER_CATALOG.filter((entry) => entry.styleGroup === label),
+    }))
+    .filter((group) => group.renderers.length > 0)
 }

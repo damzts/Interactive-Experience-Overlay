@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { STATE, RENDERER_CATALOG, resolveWindowInstance } from '@ieomlabs/shared'
+import { STATE, RENDERER_CATALOG, resolveWindowInstance, getRendererGroups } from '@ieomlabs/shared'
 import type { Scene, Sequence, SequenceStep, WindowInstance, TierName } from '@ieomlabs/shared'
 import { useAdminStore } from '../../store/useAdminStore'
 import { Btn, ConfigApplyBar, isSameDraft } from '../../shared/ui'
@@ -130,8 +130,12 @@ function RendererRow({
             <div className="text-[10px] text-zinc-600 mb-0.5">Type</div>
             <select value={rt} onChange={(e) => updateRendererType(e.target.value)} className="w-full text-xs">
               <option value="">— choose —</option>
-              {RENDERER_CATALOG.map((c) => (
-                <option key={c.id} value={c.id}>{c.icon} {c.label}</option>
+              {getRendererGroups().map((group) => (
+                <optgroup key={group.label} label={group.label}>
+                  {group.renderers.map((c) => (
+                    <option key={c.id} value={c.id}>{c.icon} {c.label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
