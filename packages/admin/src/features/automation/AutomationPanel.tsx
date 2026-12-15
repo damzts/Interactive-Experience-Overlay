@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
-import type { AutomationRule, AutomationTrigger, WidgetIntentManifest } from '@ieomlabs/shared'
+import type { AutomationRule, AutomationTrigger, WidgetIntentManifest, EventAction } from '@ieomlabs/shared'
 import { STATE, findRendererCatalogEntry, PUBLIC_KERNEL_SIGNALS } from '@ieomlabs/shared'
 import { useAdminStore } from '../../store/useAdminStore'
 import {
   fetchAutomationRules, fetchAutomationManifests,
   createAutomationRule, patchAutomationRule, deleteAutomationRule,
 } from '../../api/automationApi'
-import { getEventActionLabel, isBlankAction, type DraftEventAction } from '../media-library/eventPresets'
+import { getEventActionLabel, isBlankAction, normalizeDraftEventAction, type DraftEventAction } from '../media-library/eventPresets'
 import { ConfigSectionPanel, ConfigNotice } from '../../shared/ui'
 import { ActionFields } from '../../shared/ActionFields'
 import { Button, Toggle } from '../../components/atoms'
@@ -410,7 +410,9 @@ export function AutomationPanel() {
   const handleAdd = async (trigger: AutomationTrigger, action: DraftEventAction) => {
     setAdding(true)
     try {
-      const rule = await createAutomationRule({ enabled: true, trigger, action })
+      // Normalize to ensure catalog actions have cfg (e.g. ambiance-clear-history, obs-virtualcam, persona-summarize)
+      const normalizedAction = normalizeDraftEventAction(action) as EventAction
+      const rule = await createAutomationRule({ enabled: true, trigger, action: normalizedAction })
       setRules((prev) => [...prev, rule])
       setSelectedId(rule.id)
     } finally { setAdding(false) }
