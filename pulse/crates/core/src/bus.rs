@@ -3,6 +3,7 @@
 
 use crate::{
     clock::Now,
+    log::HUB,
     log::Log,
     pass::{Passes, Role},
     rate::{Bucket, Rate},
@@ -37,11 +38,33 @@ pub struct Limits {
     pub queue: usize,
     /// Publish rate for a pass that names none.
     pub rate: Rate,
+    /// Largest frame a node may send.
+    pub frame: usize,
+    /// How long a connection may take to say `join`.
+    pub join_ms: u64,
+    /// How often a socket is pinged.
+    pub ping_ms: u64,
+    /// A socket silent for this long is gone.
+    pub idle_ms: u64,
+    /// A write that takes this long fails.
+    pub write_ms: u64,
+}
+
+impl Limits {
+    pub const NONE: Self = Self {
+        queue: 1024,
+        rate: Rate(50),
+        frame: 64 * 1024,
+        join_ms: 5_000,
+        ping_ms: 10_000,
+        idle_ms: 25_000,
+        write_ms: 5_000,
+    };
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { queue: 1024, rate: Rate(50) }
+        Self::NONE
     }
 }
 
@@ -77,6 +100,10 @@ fn frame(down: &Down) -> Frame {
     serde_json::to_string(down).expect("frames are plain data").into()
 }
 
+fn plain(name: &str) -> bool {
+    (1..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 fn nope(tag: Option<String>, code: Code, why: impl Into<String>) -> Down {
     Down::Nope { tag, code, why: why.into() }
 }
@@ -85,6 +112,10 @@ impl Bus {
     /// `epoch` must differ on every boot; the shell supplies the randomness.
     pub fn new(passes: Passes, limits: Limits, epoch: String) -> Self {
         Self { log: Log::default(), epoch, passes, limits, peers: BTreeMap::new(), next_id: 0, budgets: HashMap::new() }
+    }
+
+    pub fn limits(&self) -> Limits {
+        self.limits
     }
 
     pub fn n(&self) -> u64 {
@@ -99,13 +130,24 @@ impl Bus {
         if v != PROTOCOL {
             return Err(frame(&nope(None, Code::Version, format!("this hub speaks v{PROTOCOL}"))));
         }
+        // `face#2` joins with the `face` pass.
+        let (name, instance) = who.split_once('#').map_or((who.as_str(), None), |(n, i)| (n, Some(i)));
+        if !plain(name) || !instance.is_none_or(plain) || name == HUB {
+            return Err(frame(&nope(None, Code::Denied, "a node name is letters, digits, - or _, and not `hub`")));
+        }
         let pass = match trust {
-            Trust::Key => self.passes.check(&who, key.as_deref()),
-            Trust::InProcess => self.passes.named(&who),
+            Trust::Key => self.passes.check(name, key.as_deref()),
+            Trust::InProcess => self.passes.named(name),
         };
         let Some(pass) = pass else {
             return Err(frame(&nope(None, Code::Denied, "unknown node or wrong key")));
         };
+        if instance.is_some() && pass.role != Role::Face {
+            return Err(frame(&nope(None, Code::Denied, "only a face may run several instances")));
+        }
+        if self.peers.values().any(|p| !p.closing && p.session.who == who) {
+            return Err(frame(&nope(None, Code::Denied, format!("{who} is already connected"))));
+        }
         let session = Session::new(who, pass, hear);
         // The snapshot is stage content, so asking for it needs the right to hear the stage.
         let sees_stage = session.pass.hear.iter().any(|g| topic::covers(g, "stage.**"));
@@ -155,6 +197,14 @@ impl Bus {
     /// Handles any frame after the join.
     pub fn frame(&mut self, id: SessionId, text: &str, now: Now) {
         let Some(peer) = self.peers.get(&id).filter(|p| !p.closing) else { return };
+        if text.len() > self.limits.frame {
+            let why = format!("frames are limited to {} bytes", self.limits.frame);
+            self.enqueue(id, frame(&nope(None, Code::Protocol, why)), now);
+            if let Some(peer) = self.peers.get_mut(&id) {
+                peer.closing = true;
+            }
+            return;
+        }
         let reply = match serde_json::from_str(text) {
             Ok(Up::Say { topic, body, re, tag }) => {
                 let from = peer.session.who.clone();

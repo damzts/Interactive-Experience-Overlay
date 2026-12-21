@@ -662,6 +662,7 @@ name = "pulse-hub"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
  "getrandom 0.4.4",
  "parking_lot",
  "pulse-core",
@@ -670,6 +671,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite 0.30.0",
  "tracing",
  "tracing-subscriber",
 ]

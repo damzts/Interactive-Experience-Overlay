@@ -7,7 +7,7 @@ use std::{sync::Arc, time::Duration};
 
 const PASSES: &str = r#"
 pass = [
-  { who = "face", key = "f", say = ["viewer.**"], hear = ["stage.**"] },
+  { who = "face", key = "f", role = "face", say = ["viewer.**"], hear = ["stage.**"] },
   { who = "twitch", key = "t", say = ["twitch.**"] },
   { who = "agent", key = "a", say = ["stage.**"], hear = ["viewer.**", "twitch.**"] },
   { who = "chat-wall", say = ["stage.put"], hear = ["twitch.chat"] },
@@ -123,7 +123,7 @@ async fn resume_replays_missed_signals() {
     let resume = Some(pulse_link::Resume { epoch, n: 1 });
     let mut l = Link::join(
         &url,
-        Join { who: "face".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume, stage: false },
+        Join { who: "face#2".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume, stage: false },
     )
     .await
     .unwrap();

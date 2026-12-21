@@ -9,6 +9,7 @@ const PASSES: &str = r#"
 pass = [
   { who = "face", key = "k", role = "face", hear = ["stage.**"] },
   { who = "node", key = "k", say = ["**"], hear = ["**"] },
+  { who = "reader", key = "k", hear = ["**"] },
   { who = "other", key = "k", say = ["stage.**"] },
   { who = "admin", key = "k", say = ["stage.**"], stage_admin = true },
   { who = "quiet", key = "k", rate = "3/s", say = ["quiet.**"], hear = ["quiet.**"] },
@@ -16,7 +17,11 @@ pass = [
 "#;
 
 fn bus(limits: Limits) -> Bus {
-    Bus::new(Config::parse(PASSES).unwrap().passes(), limits, "boot-1".into())
+    bus_with(PASSES, limits)
+}
+
+fn bus_with(passes: &str, limits: Limits) -> Bus {
+    Bus::new(Config::parse(passes).unwrap().passes(), limits, "boot-1".into())
 }
 
 fn join(bus: &mut Bus, who: &str, extra: Value) -> SessionId {
@@ -45,7 +50,7 @@ fn drain(bus: &mut Bus, id: SessionId) -> (Vec<Value>, bool) {
     }
 }
 
-const SMALL: Limits = Limits { queue: 4, rate: Rate(1000) };
+const SMALL: Limits = Limits { queue: 4, rate: Rate(1000), ..Limits::NONE };
 
 #[test]
 fn a_slow_node_is_told_it_lagged_and_closed() {
@@ -154,7 +159,7 @@ fn replay_never_contains_cues_and_a_snapshot_only_replaces_the_stage() {
     say(&mut bus, talker, "stage.put", json!({"id":"a","kind":"text"}));
     say(&mut bus, talker, "cue.audio", json!({}));
     say(&mut bus, talker, "quiet.x", json!({}));
-    let id = join(&mut bus, "node", json!({"hear":["**"],"stage":true,"resume":{"epoch":"boot-1","n":0}}));
+    let id = join(&mut bus, "reader", json!({"hear":["**"],"stage":true,"resume":{"epoch":"boot-1","n":0}}));
     let frames = drain(&mut bus, id).0;
     assert_eq!(types(&frames), ["ready", "stage", "signal"]);
     assert_eq!(frames[2]["topic"], "quiet.x");
@@ -261,7 +266,7 @@ fn put(bus: &mut Bus, id: SessionId, body: Value) -> Value {
 
 /// The stage as a face joining now would see it.
 fn picture(bus: &mut Bus) -> Vec<Value> {
-    let id = join(bus, "face", json!({"hear":["stage.**"],"stage":true}));
+    let id = join(bus, "face#look", json!({"hear":["stage.**"],"stage":true}));
     let props = drain(bus, id).0[1]["props"].as_array().unwrap().clone();
     bus.leave(id);
     props
@@ -384,4 +389,41 @@ fn expiry_is_a_signal_from_the_hub_and_null_cancels_it() {
         (&json!("stage.remove"), &json!("hub"), &json!("a"))
     );
     assert_eq!(frames.len(), 1);
+}
+
+#[test]
+fn a_name_is_connected_once() {
+    let mut bus = bus(Limits::default());
+    let first = join(&mut bus, "node", json!({}));
+    assert_eq!(try_join(&mut bus, "node", json!({})).unwrap_err()["code"], "denied");
+    bus.leave(first);
+    join(&mut bus, "node", json!({}));
+}
+
+#[test]
+fn only_faces_may_run_extra_instances() {
+    let mut bus = bus(Limits::default());
+    join(&mut bus, "face", json!({}));
+    join(&mut bus, "face#2", json!({}));
+    assert!(try_join(&mut bus, "face#2", json!({})).is_err());
+    assert!(try_join(&mut bus, "node#2", json!({})).is_err());
+}
+
+#[test]
+fn names_are_plain_and_hub_is_taken() {
+    let mut bus = bus_with("pass = [{ who = 'hub', key = 'k' }, { who = 'a b', key = 'k' }]", Limits::default());
+    assert!(try_join(&mut bus, "hub", json!({})).is_err());
+    assert!(try_join(&mut bus, "a b", json!({})).is_err());
+}
+
+#[test]
+fn an_oversize_frame_ends_the_session() {
+    let mut bus = bus(Limits::default());
+    let id = join(&mut bus, "node", json!({}));
+    drain(&mut bus, id);
+    say(&mut bus, id, "quiet.x", json!("x".repeat(64 * 1024)));
+    let (frames, closed) = drain(&mut bus, id);
+    assert!(closed);
+    assert_eq!(frames[0]["code"], "protocol");
+    assert_eq!(bus.n(), 0);
 }

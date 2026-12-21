@@ -19,5 +19,8 @@ pub fn router(hub: Arc<Hub>) -> Router {
 }
 
 async fn upgrade(ws: WebSocketUpgrade, State(hub): State<Arc<Hub>>) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| serve(socket, hub, Trust::Key))
+    let max = hub.bus().limits().frame;
+    // The socket refuses anything far over the limit before buffering it; the bus
+    // enforces the exact figure and says why.
+    ws.max_message_size(max * 2).max_frame_size(max * 2).on_upgrade(move |socket| serve(socket, hub, Trust::Key))
 }

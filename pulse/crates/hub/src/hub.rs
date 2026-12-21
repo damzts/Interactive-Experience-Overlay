@@ -33,7 +33,11 @@ const EXPIRY_TICK: Duration = Duration::from_millis(50);
 impl Hub {
     /// Must be called inside a Tokio runtime: the hub runs its own expiry timer.
     pub fn new(passes: Passes) -> Arc<Self> {
-        let hub = Arc::new(Self { bus: Mutex::new(Bus::new(passes, Limits::default(), random_hex())) });
+        Self::with_limits(passes, Limits::default())
+    }
+
+    pub fn with_limits(passes: Passes, limits: Limits) -> Arc<Self> {
+        let hub = Arc::new(Self { bus: Mutex::new(Bus::new(passes, limits, random_hex())) });
         tokio::spawn(expire(Arc::downgrade(&hub)));
         hub
     }
