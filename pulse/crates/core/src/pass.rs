@@ -1,3 +1,4 @@
+use crate::rate::Rate;
 use serde::Deserialize;
 
 /// Decides what happens when a node cannot keep up.
@@ -13,12 +14,16 @@ pub enum Role {
 /// A backstage pass: what one node may say and hear. Nodes are the only
 /// principals; there are no special roles.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Pass {
     pub who: String,
     #[serde(default)]
     pub role: Role,
     #[serde(default)]
     pub key: Option<String>,
+    /// How fast this node may publish. Unset means [`crate::Limits::rate`].
+    #[serde(default)]
+    pub rate: Option<Rate>,
     #[serde(default)]
     pub say: Vec<String>,
     #[serde(default)]
@@ -55,6 +60,7 @@ impl Passes {
                 who: who.into(),
                 role: Role::default(),
                 key: None,
+                rate: None,
                 say: vec!["**".into()],
                 hear: vec!["**".into()],
             });

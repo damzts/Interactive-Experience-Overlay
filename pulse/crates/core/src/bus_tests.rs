@@ -1,7 +1,7 @@
 //! Protocol rules, driven through frames exactly as a node would send them.
 
 use crate::bus::{Bus, Limits, Next, SessionId, Trust};
-use crate::{clock::Now, config::Config};
+use crate::{clock::Now, config::Config, rate::Rate};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ const PASSES: &str = r#"
 pass = [
   { who = "face", key = "k", role = "face", hear = ["stage.**"] },
   { who = "node", key = "k", say = ["**"], hear = ["**"] },
-  { who = "quiet", key = "k", say = ["quiet.**"], hear = ["quiet.**"] },
+  { who = "quiet", key = "k", rate = "3/s", say = ["quiet.**"], hear = ["quiet.**"] },
 ]
 "#;
 
@@ -43,7 +43,7 @@ fn drain(bus: &mut Bus, id: SessionId) -> (Vec<Value>, bool) {
     }
 }
 
-const SMALL: Limits = Limits { queue: 4 };
+const SMALL: Limits = Limits { queue: 4, rate: Rate(1000) };
 
 #[test]
 fn a_slow_node_is_told_it_lagged_and_closed() {
@@ -192,7 +192,7 @@ fn an_echo_chain_is_cut_after_eight_replies() {
 
 #[test]
 fn one_cause_cannot_fan_out_without_limit() {
-    let mut bus = bus(Limits::default());
+    let mut bus = bus(Limits { rate: Rate(1000), ..Limits::default() });
     let id = talker(&mut bus);
     for i in 0..64 {
         assert_eq!(answer(&mut bus, id, 1, i)["t"], "ack");
@@ -200,4 +200,40 @@ fn one_cause_cannot_fan_out_without_limit() {
     assert_eq!(answer(&mut bus, id, 1, 9_000)["code"], "loop");
     // The window is ten seconds.
     assert_eq!(answer(&mut bus, id, 1, 20_000)["t"], "ack");
+}
+
+fn ask(bus: &mut Bus, id: SessionId, at: u64) -> Value {
+    bus.frame(id, &json!({"t":"say","topic":"quiet.x","ref":"r"}).to_string(), Now::at(at));
+    drain(bus, id).0.pop().unwrap()
+}
+
+#[test]
+fn a_flooding_node_is_throttled_and_nobody_else_is() {
+    let mut bus = bus(Limits::default());
+    let flood = join(&mut bus, "quiet", json!({}));
+    let calm = join(&mut bus, "node", json!({}));
+    drain(&mut bus, flood);
+    drain(&mut bus, calm);
+    for _ in 0..3 {
+        assert_eq!(ask(&mut bus, flood, 0)["t"], "ack");
+    }
+    assert_eq!(ask(&mut bus, flood, 0)["code"], "throttled");
+    assert_eq!(ask(&mut bus, calm, 0)["t"], "ack");
+    // A third of a second earns one more at 3/s.
+    assert_eq!(ask(&mut bus, flood, 334)["t"], "ack");
+    assert_eq!(ask(&mut bus, flood, 334)["code"], "throttled");
+}
+
+#[test]
+fn rejoining_does_not_refill_the_budget() {
+    let mut bus = bus(Limits::default());
+    let first = join(&mut bus, "quiet", json!({}));
+    drain(&mut bus, first);
+    for _ in 0..3 {
+        ask(&mut bus, first, 0);
+    }
+    bus.leave(first);
+    let again = join(&mut bus, "quiet", json!({}));
+    drain(&mut bus, again);
+    assert_eq!(ask(&mut bus, again, 0)["code"], "throttled");
 }

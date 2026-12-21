@@ -5,13 +5,14 @@ use crate::{
     clock::Now,
     log::Log,
     pass::{Passes, Role},
+    rate::{Bucket, Rate},
     refusal::Refusal,
     session::Session,
 };
 use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage, topic};
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     sync::Arc,
 };
 
@@ -33,11 +34,13 @@ pub enum Trust {
 pub struct Limits {
     /// Live frames a node may fall behind by.
     pub queue: usize,
+    /// Publish rate for a pass that names none.
+    pub rate: Rate,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { queue: 1024 }
+        Self { queue: 1024, rate: Rate(50) }
     }
 }
 
@@ -65,6 +68,8 @@ pub struct Bus {
     limits: Limits,
     peers: BTreeMap<SessionId, Peer>,
     next_id: SessionId,
+    /// By node name, not by connection, so rejoining does not refill.
+    budgets: HashMap<String, Bucket>,
 }
 
 fn frame(down: &Down) -> Frame {
@@ -78,7 +83,7 @@ fn nope(tag: Option<String>, code: Code, why: impl Into<String>) -> Down {
 impl Bus {
     /// `epoch` must differ on every boot; the shell supplies the randomness.
     pub fn new(passes: Passes, limits: Limits, epoch: String) -> Self {
-        Self { log: Log::default(), epoch, passes, limits, peers: BTreeMap::new(), next_id: 0 }
+        Self { log: Log::default(), epoch, passes, limits, peers: BTreeMap::new(), next_id: 0, budgets: HashMap::new() }
     }
 
     pub fn n(&self) -> u64 {
@@ -152,7 +157,12 @@ impl Bus {
         let reply = match serde_json::from_str(text) {
             Ok(Up::Say { topic, body, re, tag }) => {
                 let from = peer.session.who.clone();
-                let said = peer.session.may_say(&topic).and_then(|()| self.publish(&from, &topic, body, re, now));
+                let rate = peer.session.pass.rate.unwrap_or(self.limits.rate);
+                let budget = self.budgets.entry(from.clone()).or_insert_with(|| Bucket::full(rate, now.mono_ms));
+                let said = match budget.take(rate, now.mono_ms) {
+                    false => Err(Refusal::new(Code::Throttled, format!("more than {}/s", rate.0))),
+                    true => peer.session.may_say(&topic).and_then(|()| self.publish(&from, &topic, body, re, now)),
+                };
                 match said {
                     Ok(sig) => tag.map(|tag| Down::Ack { tag, n: sig.n }),
                     Err(r) => Some(nope(tag, r.code, r.why)),

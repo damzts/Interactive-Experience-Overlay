@@ -95,6 +95,8 @@ pub enum Code {
     Loop,
     /// `re` names a signal the hub does not hold.
     BadRef,
+    /// Publishing faster than the pass allows.
+    Throttled,
     /// Node fell behind; rejoin with `resume`.
     Lagged,
 }

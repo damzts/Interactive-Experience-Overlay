@@ -9,6 +9,7 @@ pub mod clock;
 pub mod config;
 pub mod log;
 pub mod pass;
+pub mod rate;
 pub mod refusal;
 pub mod session;
 pub mod stage;
