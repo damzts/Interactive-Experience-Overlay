@@ -10,6 +10,7 @@ use tokio::{
     sync::Notify,
     time::{Instant, interval, timeout},
 };
+use tracing::Instrument;
 
 /// Leaves the bus however the loop ends.
 struct Seat {
@@ -19,6 +20,7 @@ struct Seat {
 
 impl Drop for Seat {
     fn drop(&mut self) {
+        tracing::info!("left");
         self.hub.bus().leave(self.id);
     }
 }
@@ -46,7 +48,14 @@ pub async fn serve<C: Conn>(mut conn: C, hub: Arc<Hub>, trust: Trust) {
             return;
         }
     };
+    let who = hub.bus().who(id).unwrap_or_default().to_string();
     let seat = Seat { hub, id };
+    relay(conn, seat, ready, limits).instrument(tracing::info_span!("session", %who)).await;
+}
+
+async fn relay<C: Conn>(mut conn: C, seat: Seat, ready: Arc<Notify>, limits: Limits) {
+    tracing::info!("joined");
+    let write = Duration::from_millis(limits.write_ms);
 
     let mut ping = interval(Duration::from_millis(limits.ping_ms));
     let idle = Duration::from_millis(limits.idle_ms);

@@ -4,7 +4,11 @@ use futures_util::{SinkExt, StreamExt};
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{Hub, gate};
 use std::time::Duration;
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    time::timeout,
+};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
     tungstenite::{Message, client::IntoClientRequest},
@@ -118,4 +122,19 @@ async fn only_the_hubs_own_pages_may_open_a_socket_from_a_browser() {
     }
     // DNS rebinding: a foreign name that resolves here agrees with itself.
     assert!(!upgrades(&url, Some("http://evil.example"), Some("evil.example")).await);
+}
+
+#[tokio::test]
+async fn health_lists_who_is_connected() {
+    let url = serve(Limits::default()).await;
+    let mut ws = open(&url).await;
+    ws.send(Message::text(JOIN)).await.unwrap();
+    assert!(next(&mut ws).await.unwrap().contains("ready"));
+    let addr = url.trim_start_matches("ws://").trim_end_matches("/ws");
+    let mut http = TcpStream::connect(addr).await.unwrap();
+    let request = format!("GET /healthz HTTP/1.1\r\nhost: {addr}\r\nconnection: close\r\n\r\n");
+    http.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    http.read_to_string(&mut response).await.unwrap();
+    assert!(response.contains(r#""nodes":[{"who":"node","queued":0}]"#), "{response}");
 }

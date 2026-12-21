@@ -3,7 +3,7 @@
 
 use crate::{hub::Hub, session::serve};
 use axum::{
-    Router,
+    Json, Router,
     extract::{State, WebSocketUpgrade},
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
@@ -15,6 +15,7 @@ use std::sync::Arc;
 pub fn router(hub: Arc<Hub>) -> Router {
     Router::new()
         .route("/ws", get(upgrade))
+        .route("/healthz", get(healthz))
         .route("/", get(|| async { Html(include_str!("../overlay.html")) }))
         .with_state(hub)
 }
@@ -30,6 +31,11 @@ fn own_origin(headers: &HeaderMap, extra: &[String]) -> bool {
     let host = text(header::HOST).unwrap_or("");
     let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
     matches!(name, "127.0.0.1" | "localhost" | "[::1]") && origin == format!("http://{host}")
+}
+
+async fn healthz(State(hub): State<Arc<Hub>>) -> Response {
+    let health = hub.bus().health();
+    Json(health).into_response()
 }
 
 async fn upgrade(ws: WebSocketUpgrade, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {

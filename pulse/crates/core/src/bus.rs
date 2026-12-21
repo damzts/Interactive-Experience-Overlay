@@ -68,6 +68,21 @@ impl Default for Limits {
     }
 }
 
+/// What `/healthz` reports.
+#[derive(Debug, serde::Serialize)]
+pub struct Health {
+    pub epoch: String,
+    pub n: u64,
+    pub nodes: Vec<NodeHealth>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct NodeHealth {
+    pub who: String,
+    /// Frames waiting to be written.
+    pub queued: usize,
+}
+
 /// What a session should do next.
 #[derive(Debug, PartialEq)]
 pub enum Next {
@@ -266,6 +281,17 @@ impl Bus {
             None if peer.closing => Next::Close,
             None => Next::Wait,
         }
+    }
+
+    pub fn health(&self) -> Health {
+        let nodes =
+            self.peers.values().map(|p| NodeHealth { who: p.session.who.clone(), queued: p.queue.len() }).collect();
+        Health { epoch: self.epoch.clone(), n: self.log.n(), nodes }
+    }
+
+    /// The verified name of a session.
+    pub fn who(&self, id: SessionId) -> Option<&str> {
+        self.peers.get(&id).map(|p| p.session.who.as_str())
     }
 
     pub fn leave(&mut self, id: SessionId) {
