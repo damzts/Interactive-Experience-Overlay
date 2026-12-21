@@ -1,0 +1,13 @@
+//! The wire: everything two nodes must agree on, and nothing else.
+
+pub mod frame;
+pub mod signal;
+pub mod stage;
+pub mod topic;
+pub mod twitch;
+
+pub use frame::{Code, Down, Up};
+pub use signal::Signal;
+
+/// Bumped on any breaking change to frames or reserved topics.
+pub const PROTOCOL: u8 = 1;

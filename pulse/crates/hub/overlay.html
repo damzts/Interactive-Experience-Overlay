@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>pulse face</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 600 28px system-ui; color: #fff; }
+  #stage { position: fixed; inset: 0; }
+  .prop { position: absolute; text-shadow: 0 2px 6px #000; white-space: nowrap; }
+</style>
+<div id="stage"></div>
+<script>
+// A face is just a node: it hears stage.* and says viewer.*.
+// Load as a transparent browser source: http://127.0.0.1:7777/?who=face&key=...
+const props = new Map(), root = document.getElementById("stage");
+const q = new URLSearchParams(location.search);
+let last = 0, ws;
+
+function draw(id, kind, patch) {
+  let el = props.get(id);
+  if (!el) {
+    el = document.createElement("div"); el.className = "prop"; el._p = {};
+    el.onclick = () => ws.send(JSON.stringify({ t: "say", topic: "viewer.click", body: { id } }));
+    root.append(el); props.set(id, el);
+  }
+  const p = Object.assign(el._p, patch);
+  if (kind === "image") {
+    el.style.backgroundImage = `url(${p.src})`; el.style.backgroundSize = "contain";
+    el.style.width = (p.w ?? 100) + "px"; el.style.height = (p.h ?? 100) + "px";
+  } else el.textContent = p.text ?? "";
+  el.style.left = (p.x ?? 0) + "%"; el.style.top = (p.y ?? 0) + "%";
+  if (p.color) el.style.color = p.color;
+}
+const drop = id => { props.get(id)?.remove(); props.delete(id); };
+const wipe = () => [...props.keys()].forEach(drop);
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => ws.send(JSON.stringify({ t: "join", v: 1, who: q.get("who") || "face", key: q.get("key"),
+    hear: ["stage.**"], resume: last || null, stage: true }));
+  ws.onmessage = ({ data }) => {
+    const f = JSON.parse(data);
+    if (f.t === "stage") { wipe(); for (const [id, p] of Object.entries(f.props)) draw(id, p.kind, p.props); }
+    else if (f.t === "signal") {
+      last = f.n;
+      if (f.topic === "stage.put") draw(f.body.id, f.body.kind, f.body.props);
+      else if (f.topic === "stage.remove") drop(f.body.id);
+      else if (f.topic === "stage.clear") wipe();
+    }
+  };
+  ws.onclose = () => setTimeout(connect, 1000);
+}
+connect();
+</script>
