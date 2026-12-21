@@ -712,6 +712,7 @@ dependencies = [
 name = "pulse-core"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "pulse-wire",
  "serde",
  "serde_json",
@@ -774,6 +775,7 @@ dependencies = [
 name = "pulse-wire"
 version = "0.1.0"
 dependencies = [
+ "proptest",
  "serde",
  "serde_json",
 ]
