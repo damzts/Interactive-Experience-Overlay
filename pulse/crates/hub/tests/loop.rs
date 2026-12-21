@@ -138,7 +138,13 @@ async fn twitch_chat_becomes_a_prop_and_the_hub_expires_props() {
     host(hub.clone(), ChatWall::default()).await.unwrap();
     let mut face = node(&url, "face", "f", &["stage.**"], false).await;
 
-    hub.say("twitch", "twitch.chat", json!({"id":"1","room":"r","user":"u","name":"U","text":"hi"}), None).unwrap();
+    hub.say(
+        "twitch",
+        "twitch.chat",
+        json!({"id":"1","room":"r","login":"u","user_id":"1","display":"U","text":"hi"}),
+        None,
+    )
+    .unwrap();
     let put = next_signal(&mut face).await;
     assert_eq!(put.topic, "stage.put");
     assert_eq!(put.from, "chat-wall");

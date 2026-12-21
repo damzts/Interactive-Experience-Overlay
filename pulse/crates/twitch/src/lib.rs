@@ -58,7 +58,7 @@ async fn chat_session(channel: &str, hub: &mut Link) -> Result<(), Error> {
             match irc::parse(line) {
                 Line::Chat(chat) => hub.say(twitch::CHAT, serde_json::to_value(chat)?).await?,
                 Line::Ping(p) => tw.send(Message::text(format!("PONG :{p}"))).await?,
-                Line::Other => {}
+                Line::Joined { .. } | Line::Reconnect | Line::Other => {}
             }
         }
     }

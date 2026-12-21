@@ -29,7 +29,7 @@ impl Node for ChatWall {
                 "id": format!("chat-{}", sig.n),
                 "kind": "text",
                 "props": {
-                    "text": format!("{}: {}", chat.name, chat.text),
+                    "text": format!("{}: {}", chat.display, chat.text),
                     "color": chat.color.unwrap_or_else(|| "#ffffff".into()),
                     "x": 4,
                     "y": 8 + self.lane * 10,

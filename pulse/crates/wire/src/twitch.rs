@@ -10,11 +10,16 @@ pub struct Chat {
     pub id: String,
     /// Channel login the message was sent in.
     pub room: String,
-    /// Sender login (lowercase).
-    pub user: String,
+    /// Sender login (lowercase). Can be renamed: never identify someone by it alone.
+    pub login: String,
+    /// Sender's permanent Twitch id.
+    pub user_id: String,
     /// Sender display name.
-    pub name: String,
+    pub display: String,
     pub text: String,
+    /// When Twitch received it, in unix millis. 0 if unknown.
+    #[serde(default)]
+    pub at: u64,
     /// `#rrggbb`, if the sender picked one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
