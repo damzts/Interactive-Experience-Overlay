@@ -81,9 +81,8 @@ async fn pass_is_enforced_both_ways() {
         other => panic!("{other:?}"),
     }
 
-    let mut bad = Link::join(&url, Join { who: "face".into(), key: Some("wrong".into()), ..Default::default() })
-        .await
-        .unwrap();
+    let mut bad =
+        Link::join(&url, Join { who: "face".into(), key: Some("wrong".into()), ..Default::default() }).await.unwrap();
     assert!(matches!(next(&mut bad).await, Down::Nope { code: Code::Denied, .. }));
 }
 

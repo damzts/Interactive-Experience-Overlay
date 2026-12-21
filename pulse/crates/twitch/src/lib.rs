@@ -21,11 +21,8 @@ pub struct Config {
 
 /// Runs until the hub goes away. Twitch drops are retried with backoff.
 pub async fn run(cfg: Config) -> Result<(), Error> {
-    let mut hub = Link::join(
-        &cfg.hub_url,
-        Join { who: "twitch".into(), key: cfg.hub_key.clone(), ..Default::default() },
-    )
-    .await?;
+    let mut hub =
+        Link::join(&cfg.hub_url, Join { who: "twitch".into(), key: cfg.hub_key.clone(), ..Default::default() }).await?;
     match hub.recv().await? {
         Some(Down::Ready { .. }) => {}
         other => return Err(format!("hub refused join: {other:?}").into()),

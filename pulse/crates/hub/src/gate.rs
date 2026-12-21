@@ -63,10 +63,10 @@ async fn session(mut ws: WebSocket, hub: Arc<Hub>) {
     if !send(&mut ws, &Down::Ready { who: who.clone(), n: at.n }).await {
         return;
     }
-    if let Some(props) = at.stage.take() {
-        if !send(&mut ws, &Down::Stage { n: at.n, props }).await {
-            return;
-        }
+    if let Some(props) = at.stage.take()
+        && !send(&mut ws, &Down::Stage { n: at.n, props }).await
+    {
+        return;
     }
     for sig in at.replay {
         if !send(&mut ws, &Down::Signal(sig)).await {
@@ -103,9 +103,8 @@ async fn session(mut ws: WebSocket, hub: Arc<Hub>) {
                         }
                         _ => Some(nope(None, Code::Protocol, "expected say")),
                     };
-                    if let Some(r) = reply {
-                        if !send(&mut ws, &r).await { return; }
-                    }
+                    if let Some(r) = reply
+                        && !send(&mut ws, &r).await { return; }
                 }
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
                 _ => {}

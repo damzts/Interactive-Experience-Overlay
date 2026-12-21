@@ -60,10 +60,11 @@ impl Hub {
             return Err(Refusal::new(Code::BadTopic, format!("invalid topic {topic:?}")));
         }
         let mut g = self.inner.lock().unwrap();
-        let hops = match re.and_then(|r| g.log.front().and_then(|f| r.checked_sub(f.n))).and_then(|i| g.log.get(i as usize)) {
-            Some(parent) => parent.hops + 1,
-            None => 0,
-        };
+        let hops =
+            match re.and_then(|r| g.log.front().and_then(|f| r.checked_sub(f.n))).and_then(|i| g.log.get(i as usize)) {
+                Some(parent) => parent.hops + 1,
+                None => 0,
+            };
         if hops > MAX_HOPS {
             return Err(Refusal::new(Code::Loop, format!("re chain longer than {MAX_HOPS}")));
         }

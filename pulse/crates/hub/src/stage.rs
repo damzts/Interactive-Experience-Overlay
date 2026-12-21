@@ -41,10 +41,7 @@ impl Stage {
 
     pub fn snapshot(&self) -> Value {
         Value::Object(
-            self.props
-                .iter()
-                .map(|(id, p)| (id.clone(), json!({ "kind": p.kind, "props": p.props })))
-                .collect(),
+            self.props.iter().map(|(id, p)| (id.clone(), json!({ "kind": p.kind, "props": p.props }))).collect(),
         )
     }
 }

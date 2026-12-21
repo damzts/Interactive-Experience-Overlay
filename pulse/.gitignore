@@ -1,1 +1,4 @@
 /target
+/.audit
+/pulse.toml
+*.ndjson

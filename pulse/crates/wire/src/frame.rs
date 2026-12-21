@@ -38,9 +38,15 @@ pub enum Up {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Down {
-    Ready { who: String, n: u64 },
+    Ready {
+        who: String,
+        n: u64,
+    },
     /// All props currently on stage, keyed by id, as of `n`.
-    Stage { n: u64, props: Value },
+    Stage {
+        n: u64,
+        props: Value,
+    },
     Signal(Signal),
     Ack {
         #[serde(rename = "ref")]

@@ -45,7 +45,13 @@ pub fn parse(line: &str) -> Line {
                 text: text.into(),
                 color: tag("color").filter(|c| !c.is_empty()),
                 badges: tag("badges")
-                    .map(|b| b.split(',').filter_map(|x| x.split('/').next()).filter(|x| !x.is_empty()).map(String::from).collect())
+                    .map(|b| {
+                        b.split(',')
+                            .filter_map(|x| x.split('/').next())
+                            .filter(|x| !x.is_empty())
+                            .map(String::from)
+                            .collect()
+                    })
                     .unwrap_or_default(),
                 action,
             })
