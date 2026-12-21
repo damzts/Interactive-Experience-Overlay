@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 pulse-wire.workspace = true
 pulse-link.workspace = true
+pulse-core.workspace = true
 serde_json.workspace = true
 futures-util.workspace = true
 tokio.workspace = true
@@ -17,5 +18,4 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [dev-dependencies]
 proptest = "1"
 axum = "0.8"
-pulse-core.workspace = true
 pulse-hub = { path = "../hub" }

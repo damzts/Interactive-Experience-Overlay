@@ -4,9 +4,9 @@ These need OBS or a real stream. M2 does not start until the M1 exit check passe
 
 ## Setup (PowerShell, from `pulse\`)
 
-1. Copy `pulse.example.toml` to `pulse.toml`. Replace the `twitch` key with a long random string and set `user_id`.
+1. Copy `pulse.example.toml` to `pulse.toml`. Replace the `twitch` key with any long random string (not your Twitch stream key) and set `user_id` to your numeric Twitch id.
 2. Terminal 1: `cargo run --release -p pulse-hub`
-3. Terminal 2: `$env:PULSE_KEY = "<the twitch key>"; cargo run --release -p pulse-twitch -- <channel>`
+3. Terminal 2: `cargo run --release -p pulse-twitch -- <channel>`. Restart the hub after editing `pulse.toml`.
 4. In OBS add a Browser Source at `http://127.0.0.1:7777/`, sized to the canvas.
 
 ## OBS spike (step 1.14, about one hour)
