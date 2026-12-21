@@ -22,6 +22,8 @@ pub struct Config {
     pub origins: Vec<String>,
     #[serde(default)]
     pub host: Host,
+    #[serde(default)]
+    pub twitch: Option<Twitch>,
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
 }
@@ -33,6 +35,14 @@ pub struct Host {
     /// Twitch `user_id`. A login can be renamed, an id cannot.
     #[serde(default)]
     pub user_id: Option<String>,
+}
+
+/// What the `twitch` node reads, needed only when it is listed in `nodes`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Twitch {
+    /// Channel login, without `#`.
+    pub channel: String,
 }
 
 fn default_bind() -> String {
@@ -49,6 +59,14 @@ impl Config {
             return Err("a pass has an empty key".into());
         }
         lint(&config.passes)?;
+        if config.nodes.iter().any(|n| n == "twitch") {
+            if config.twitch.as_ref().is_none_or(|t| t.channel.is_empty()) {
+                return Err("`nodes` lists twitch: set `channel` under [twitch]".into());
+            }
+            if config.key("twitch").is_none() {
+                return Err("`nodes` lists twitch: it needs a [[pass]] with a key".into());
+            }
+        }
         Ok(config)
     }
 
@@ -83,6 +101,15 @@ mod tests {
         assert!(Config::parse("").is_err(), "no passes");
         assert!(Config::parse("[[pass]]\nwho = 'x'\nkey = ''\n").is_err(), "empty key");
         assert!(Config::parse(&format!("bnid = '0.0.0.0:1'\n{ONE}")).is_err(), "typo");
+    }
+
+    #[test]
+    fn a_listed_twitch_node_needs_a_channel_and_a_key() {
+        let listed = format!("nodes = ['twitch']\n{ONE}");
+        assert!(Config::parse(&listed).unwrap_err().contains("channel"));
+        assert!(Config::parse(&format!("{listed}[twitch]\nchannel = 'c'\n")).is_ok());
+        let keyless = "nodes = ['twitch']\ntwitch = { channel = 'c' }\npass = [{ who = 'twitch' }]";
+        assert!(Config::parse(keyless).unwrap_err().contains("key"));
     }
 
     #[test]

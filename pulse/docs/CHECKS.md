@@ -4,10 +4,9 @@ These need OBS or a real stream. M2 does not start until the M1 exit check passe
 
 ## Setup (PowerShell, from `pulse\`)
 
-1. Copy `pulse.example.toml` to `pulse.toml`. Replace the `twitch` key with any long random string (not your Twitch stream key) and set `user_id` to your numeric Twitch id.
-2. Terminal 1: `cargo run --release -p pulse-hub`
-3. Terminal 2: `cargo run --release -p pulse-twitch -- <channel>`. Restart the hub after editing `pulse.toml`.
-4. In OBS add a Browser Source at `http://127.0.0.1:7777/`, sized to the canvas.
+1. Copy `pulse.example.toml` to `pulse.toml`. Replace the `twitch` key with any long random string (not your Twitch stream key) set `channel` under `[twitch]`, and set `user_id` to your numeric Twitch id.
+2. Run `cargo run --release -p pulse-hub`. It starts the Twitch node too. Restart it after editing `pulse.toml`.
+3. In OBS add a Browser Source at `http://127.0.0.1:7777/`, sized to the canvas.
 
 ## OBS spike (step 1.14, about one hour)
 
@@ -22,7 +21,7 @@ Write the answers into `DESIGN.v2.md` section 9.
 
 - [ ] Chat shows on the overlay, at most 8 lines, and each leaves after about 8 s.
 - [ ] Stop the hub (Ctrl+C) and start it again. The overlay recovers with no OBS refresh.
-- [ ] Stop the Twitch node and start it again. Chat resumes.
+- [ ] With `twitch` removed from `nodes` and run in its own terminal, stop it and start it again. Chat resumes.
 - [ ] Refresh the OBS source. No stuck prop and no flicker.
 - [ ] No manual restart was needed in two hours.
 - [ ] `http://127.0.0.1:7777/healthz` shows small `queued` numbers at the end.

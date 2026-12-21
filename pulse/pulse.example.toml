@@ -1,7 +1,12 @@
 # Copy to pulse.toml (git-ignored) and replace every key with a long random string.
 
 bind = "127.0.0.1:7777"
-nodes = ["chat-wall"]
+# The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
+# here and run `cargo run -p pulse-twitch -- <channel>`.
+nodes = ["chat-wall", "twitch"]
+
+[twitch]
+channel = "your_channel"
 
 [host]
 # Your Twitch user_id (a number), used to recognise your commands.
