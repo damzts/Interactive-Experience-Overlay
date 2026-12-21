@@ -2,7 +2,7 @@
 
 use crate::{
     conn::Conn,
-    hub::{Hub, now_ms},
+    hub::{Hub, now},
 };
 use pulse_core::{Next, SessionId, Trust};
 use std::sync::Arc;
@@ -51,7 +51,7 @@ pub async fn serve<C: Conn>(mut conn: C, hub: Arc<Hub>, trust: Trust) {
             () = ready.notified() => {}
             msg = conn.recv() => {
                 let Some(text) = msg else { return };
-                seat.hub.bus().frame(seat.id, &text, now_ms());
+                seat.hub.bus().frame(seat.id, &text, now());
             }
         }
     }

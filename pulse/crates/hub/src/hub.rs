@@ -1,13 +1,19 @@
 //! The async shell around the bus: one lock and the clock.
 
 use parking_lot::Mutex;
-use pulse_core::{Bus, Limits, Passes, Refusal};
+use pulse_core::{Bus, Limits, Now, Passes, Refusal};
 use pulse_wire::Signal;
 use serde_json::Value;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    sync::LazyLock,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
 
-pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+/// Reads both clocks.
+pub fn now() -> Now {
+    static BOOT: LazyLock<Instant> = LazyLock::new(Instant::now);
+    let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    Now { unix_ms: unix, mono_ms: BOOT.elapsed().as_millis() as u64 }
 }
 
 /// 128 random bits, for boot ids and short-lived keys.
@@ -32,6 +38,6 @@ impl Hub {
 
     /// Say something as the hub's owner, without a session.
     pub fn say(&self, from: &str, topic: &str, body: Value, re: Option<u64>) -> Result<Signal, Refusal> {
-        self.bus().publish(from, topic, body, re, now_ms())
+        self.bus().publish(from, topic, body, re, now())
     }
 }

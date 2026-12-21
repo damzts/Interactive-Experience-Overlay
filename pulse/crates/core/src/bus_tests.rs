@@ -1,7 +1,7 @@
 //! Protocol rules, driven through frames exactly as a node would send them.
 
 use crate::bus::{Bus, Limits, Next, SessionId, Trust};
-use crate::config::Config;
+use crate::{clock::Now, config::Config};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -28,7 +28,7 @@ fn try_join(bus: &mut Bus, who: &str, extra: Value) -> Result<SessionId, Value> 
 }
 
 fn say(bus: &mut Bus, id: SessionId, topic: &str, body: Value) {
-    bus.frame(id, &json!({"t":"say","topic":topic,"body":body}).to_string(), 0);
+    bus.frame(id, &json!({"t":"say","topic":topic,"body":body}).to_string(), Now::at(0));
 }
 
 /// Everything queued for a session, and whether it is then told to close.
@@ -156,4 +156,48 @@ fn replay_never_contains_cues_and_a_snapshot_only_replaces_the_stage() {
     let frames = drain(&mut bus, id).0;
     assert_eq!(types(&frames), ["ready", "stage", "signal"]);
     assert_eq!(frames[2]["topic"], "quiet.x");
+}
+
+/// Says `quiet.x` answering `re`, and returns the hub's reply.
+fn answer(bus: &mut Bus, id: SessionId, re: u64, at: u64) -> Value {
+    bus.frame(id, &json!({"t":"say","topic":"quiet.x","re":re,"ref":"r"}).to_string(), Now::at(at));
+    drain(bus, id).0.pop().unwrap()
+}
+
+fn talker(bus: &mut Bus) -> SessionId {
+    let id = join(bus, "node", json!({}));
+    say(bus, id, "quiet.x", json!({}));
+    drain(bus, id);
+    id
+}
+
+#[test]
+fn an_unknown_cause_is_refused_not_ignored() {
+    let mut bus = bus(Limits::default());
+    let id = talker(&mut bus);
+    assert_eq!(answer(&mut bus, id, 99, 0)["code"], "bad_ref");
+    assert_eq!(answer(&mut bus, id, 0, 0)["code"], "bad_ref");
+    assert_eq!(bus.n(), 1);
+}
+
+#[test]
+fn an_echo_chain_is_cut_after_eight_replies() {
+    let mut bus = bus(Limits::default());
+    let id = talker(&mut bus);
+    for re in 1..=8 {
+        assert_eq!(answer(&mut bus, id, re, 0)["t"], "ack");
+    }
+    assert_eq!(answer(&mut bus, id, 9, 0)["code"], "loop");
+}
+
+#[test]
+fn one_cause_cannot_fan_out_without_limit() {
+    let mut bus = bus(Limits::default());
+    let id = talker(&mut bus);
+    for i in 0..64 {
+        assert_eq!(answer(&mut bus, id, 1, i)["t"], "ack");
+    }
+    assert_eq!(answer(&mut bus, id, 1, 9_000)["code"], "loop");
+    // The window is ten seconds.
+    assert_eq!(answer(&mut bus, id, 1, 20_000)["t"], "ack");
 }

@@ -4,6 +4,8 @@
 pub mod bus;
 #[cfg(test)]
 mod bus_tests;
+pub mod causal;
+pub mod clock;
 pub mod config;
 pub mod log;
 pub mod pass;
@@ -12,7 +14,8 @@ pub mod session;
 pub mod stage;
 
 pub use bus::{Bus, Frame, Limits, Next, SessionId, Trust, Wake};
-pub use log::{Log, MAX_HOPS};
+pub use clock::Now;
+pub use log::Log;
 pub use pass::{Pass, Passes, Role};
 pub use refusal::Refusal;
 pub use session::Session;

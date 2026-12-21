@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// One message. The hub stamps `n`, `at`, `from` and `hops`; senders only
+/// One message. The hub stamps `n`, `at`, `from`, `root` and `depth`; senders only
 /// choose `topic`, `body` and optionally `re`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Signal {
@@ -16,9 +16,12 @@ pub struct Signal {
     /// The signal this one answers (`n` of another signal).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub re: Option<u64>,
+    /// `n` of the first cause of this chain; its own `n` when it has no cause.
+    #[serde(default)]
+    pub root: u64,
     /// Length of the `re` chain behind this signal. The hub refuses runaway loops.
     #[serde(default)]
-    pub hops: u8,
+    pub depth: u8,
     #[serde(default)]
     pub body: Value,
 }

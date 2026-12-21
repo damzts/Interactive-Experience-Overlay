@@ -91,8 +91,10 @@ pub enum Code {
     Denied,
     BadTopic,
     BadBody,
-    /// `re` chain too long.
+    /// `re` chain too long, or one cause with too many descendants.
     Loop,
+    /// `re` names a signal the hub does not hold.
+    BadRef,
     /// Node fell behind; rejoin with `resume`.
     Lagged,
 }

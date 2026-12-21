@@ -68,7 +68,7 @@ async fn agent_draws_viewer_clicks_agent_answers() {
     agent.reply("stage.put", json!({"id":"hi","kind":"text","props":{"text":"thanks"}}), click.n, "r1").await.unwrap();
     let reply = next_signal(&mut face).await;
     assert_eq!(reply.re, Some(click.n));
-    assert_eq!(reply.hops, 1);
+    assert_eq!((reply.depth, reply.root), (1, click.root));
     assert!(matches!(next(&mut agent).await, Down::Ack { tag, .. } if tag == "r1"));
 }
 

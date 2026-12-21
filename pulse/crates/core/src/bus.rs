@@ -2,6 +2,7 @@
 //! Frames go in as text and come out as text, so every rule is testable without a socket.
 
 use crate::{
+    clock::Now,
     log::Log,
     pass::{Passes, Role},
     refusal::Refusal,
@@ -146,12 +147,12 @@ impl Bus {
     }
 
     /// Handles any frame after the join.
-    pub fn frame(&mut self, id: SessionId, text: &str, at: u64) {
+    pub fn frame(&mut self, id: SessionId, text: &str, now: Now) {
         let Some(peer) = self.peers.get(&id).filter(|p| !p.closing) else { return };
         let reply = match serde_json::from_str(text) {
             Ok(Up::Say { topic, body, re, tag }) => {
                 let from = peer.session.who.clone();
-                let said = peer.session.may_say(&topic).and_then(|()| self.publish(&from, &topic, body, re, at));
+                let said = peer.session.may_say(&topic).and_then(|()| self.publish(&from, &topic, body, re, now));
                 match said {
                     Ok(sig) => tag.map(|tag| Down::Ack { tag, n: sig.n }),
                     Err(r) => Some(nope(tag, r.code, r.why)),
@@ -171,9 +172,9 @@ impl Bus {
         topic: &str,
         body: Value,
         re: Option<u64>,
-        at: u64,
+        now: Now,
     ) -> Result<Signal, Refusal> {
-        let sig = self.log.push(from, topic, body, re, at)?;
+        let sig = self.log.push(from, topic, body, re, now)?;
         let hearing: Vec<SessionId> =
             self.peers.iter().filter(|(_, p)| !p.closing && p.session.hears(topic)).map(|(id, _)| *id).collect();
         if !hearing.is_empty() {
