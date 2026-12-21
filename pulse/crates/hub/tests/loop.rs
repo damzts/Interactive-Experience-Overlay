@@ -10,7 +10,9 @@ use std::{sync::Arc, time::Duration};
 const PASSES: &str = r#"{"passes":[
   {"who":"face","key":"f","say":["viewer.**"],"hear":["stage.**"]},
   {"who":"twitch","key":"t","say":["twitch.**"],"hear":[]},
-  {"who":"agent","key":"a","say":["stage.**"],"hear":["viewer.**","twitch.**"]}
+  {"who":"agent","key":"a","say":["stage.**"],"hear":["viewer.**","twitch.**"]},
+  {"who":"chat-wall","say":["stage.put"],"hear":["twitch.chat"]},
+  {"who":"reaper","say":["stage.remove"],"hear":["stage.**"]}
 ]}"#;
 
 fn pat(p: &[&str]) -> Vec<String> {
@@ -125,8 +127,8 @@ async fn resume_replays_missed_signals() {
 #[tokio::test]
 async fn twitch_chat_becomes_a_prop_then_the_reaper_removes_it() {
     let (hub, url) = serve(PASSES).await;
-    host(hub.clone(), ChatWall::default());
-    host(hub.clone(), Reaper::new(Duration::from_millis(20)));
+    host(hub.clone(), ChatWall::default()).await.unwrap();
+    host(hub.clone(), Reaper::new(Duration::from_millis(20))).await.unwrap();
     let mut face = node(&url, "face", "f", &["stage.**"], false).await;
 
     hub.say("twitch", "twitch.chat", json!({"id":"1","room":"r","user":"u","name":"U","text":"hi"}), None).unwrap();

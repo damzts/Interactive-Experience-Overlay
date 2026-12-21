@@ -1,7 +1,7 @@
 //! The simplest useful mind: float each Twitch chat message across the stage
 //! for a few seconds. Also the reference for writing your own.
 
-use crate::mind::{Mind, Out};
+use pulse_link::{Node, Out};
 use pulse_wire::{Signal, stage, twitch};
 use serde_json::json;
 
@@ -12,15 +12,12 @@ pub struct ChatWall {
     lane: u64,
 }
 
-impl Mind for ChatWall {
+impl Node for ChatWall {
     fn who(&self) -> &'static str {
         "chat-wall"
     }
     fn hears(&self) -> &'static [&'static str] {
         &[twitch::CHAT]
-    }
-    fn says(&self) -> &'static [&'static str] {
-        &[stage::PUT]
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {

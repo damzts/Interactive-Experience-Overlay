@@ -1,9 +1,12 @@
 //! The hub carries signals between nodes and remembers the stage.
 
+pub mod conn;
 pub mod gate;
+pub mod host;
 pub mod hub;
-pub mod mind;
 pub mod minds;
+pub mod session;
+
+pub use host::host;
 pub use hub::Hub;
-pub use mind::{Mind, Out, host};
 pub use pulse_core::{Pass, Passes, Refusal};

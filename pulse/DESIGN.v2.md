@@ -74,7 +74,7 @@ pulse/
                /media. Thin shell over core. Runs in-process nodes.
     link/      client SDK: join, reconnect+backoff, epoch-checked resume, typed
                say/hear, `Node` trait runner. WebSocket and in-process (mpsc)
-               transports implement one trait.
+               transports are one `Link` type, and the hub serves both with one frame loop.
     twitch/    sense: pure IRC parser + loop, built on link.
     persona/   host-gate, mouth (pure scheduler), presenter, chat-reader, phrasebook.
 ```

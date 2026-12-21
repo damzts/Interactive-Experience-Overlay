@@ -4,8 +4,10 @@
 pub mod log;
 pub mod pass;
 pub mod refusal;
+pub mod session;
 pub mod stage;
 
 pub use log::{Log, MAX_HOPS};
 pub use pass::{Pass, Passes};
 pub use refusal::Refusal;
+pub use session::Session;

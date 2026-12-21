@@ -1,7 +1,7 @@
 //! Removes props whose `ttl_ms` has elapsed. Keeps its own deadline book, so
 //! the stage stays a plain projection with no clock in it.
 
-use crate::mind::{Mind, Out};
+use pulse_link::{Node, Out};
 use pulse_wire::{Signal, stage};
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
@@ -17,15 +17,12 @@ impl Reaper {
     }
 }
 
-impl Mind for Reaper {
+impl Node for Reaper {
     fn who(&self) -> &'static str {
         "reaper"
     }
     fn hears(&self) -> &'static [&'static str] {
         &["stage.put", "stage.remove", "stage.clear"]
-    }
-    fn says(&self) -> &'static [&'static str] {
-        &["stage.remove"]
     }
     fn tick_every(&self) -> Option<Duration> {
         Some(self.every)

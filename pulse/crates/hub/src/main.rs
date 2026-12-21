@@ -15,8 +15,8 @@ async fn main() {
         }
     };
     let hub = Arc::new(Hub::new(passes));
-    host(hub.clone(), Reaper::new(Duration::from_millis(250)));
-    host(hub.clone(), ChatWall::default());
+    host(hub.clone(), Reaper::new(Duration::from_millis(250))).await.expect("start reaper");
+    host(hub.clone(), ChatWall::default()).await.expect("start chat-wall");
 
     let addr = std::env::var("PULSE_ADDR").unwrap_or_else(|_| "127.0.0.1:7777".into());
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("bind");

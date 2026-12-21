@@ -31,6 +31,14 @@ impl Passes {
         serde_json::from_str(s)
     }
 
+    /// The pass for a node the hub started itself, which needs no key.
+    pub fn named(&self, who: &str) -> Option<Pass> {
+        if self.open {
+            return self.check(who, None);
+        }
+        self.passes.iter().find(|p| p.who == who).cloned()
+    }
+
     pub fn check(&self, who: &str, key: Option<&str>) -> Option<Pass> {
         if self.open {
             return Some(Pass { who: who.into(), key: None, say: vec!["**".into()], hear: vec!["**".into()] });
