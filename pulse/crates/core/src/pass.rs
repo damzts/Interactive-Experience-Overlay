@@ -34,6 +34,21 @@ pub struct Pass {
     pub hear: Vec<String>,
 }
 
+impl Pass {
+    /// What a fetched face key grants: watching, and nothing else.
+    pub fn face() -> Self {
+        Self {
+            who: "face".into(),
+            role: Role::Face,
+            key: None,
+            rate: None,
+            stage_admin: false,
+            say: vec![],
+            hear: vec!["stage.**".into(), "cue.**".into()],
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Passes {
     passes: Vec<Pass>,

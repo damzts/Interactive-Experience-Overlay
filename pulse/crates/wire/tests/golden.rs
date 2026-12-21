@@ -1,0 +1,26 @@
+//! The frames in `fixtures/` are the contract. The face's tests replay the same file.
+
+use pulse_wire::{Down, Up, twitch};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
+
+fn round_trips<T: Serialize + DeserializeOwned>(frames: &Value) {
+    for frame in frames.as_array().unwrap() {
+        let parsed: T = serde_json::from_value(frame.clone()).unwrap_or_else(|e| panic!("{e}: {frame}"));
+        assert_eq!(&serde_json::to_value(parsed).unwrap(), frame);
+    }
+}
+
+#[test]
+fn golden_frames_round_trip() {
+    let golden: Value = serde_json::from_str(include_str!("../../../fixtures/frames.json")).unwrap();
+    round_trips::<Up>(&golden["up"]);
+    round_trips::<Down>(&golden["down"]);
+}
+
+#[test]
+fn a_chat_body_round_trips() {
+    let chat = serde_json::json!({"id":"i","room":"r","login":"l","user_id":"7","display":"L","text":"hi",
+        "at":1,"color":"#000000","badges":["broadcaster"],"action":false});
+    round_trips::<twitch::Chat>(&Value::Array(vec![chat]));
+}

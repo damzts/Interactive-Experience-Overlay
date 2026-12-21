@@ -45,7 +45,7 @@ fn expand(cell: &str) -> Vec<String> {
 fn node_has_code(name: &str) -> bool {
     let root = root();
     if name == "overlay" {
-        return root.join("face/index.html").exists() || root.join("crates/hub/overlay.html").exists();
+        return root.join("face/index.html").exists();
     }
     let mut sources = vec![];
     files(&root.join("crates"), "rs", &mut sources);

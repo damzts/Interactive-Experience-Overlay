@@ -5,7 +5,7 @@ use crate::{
     clock::Now,
     log::HUB,
     log::Log,
-    pass::{Passes, Role},
+    pass::{Pass, Passes, Role},
     rate::{Bucket, Rate},
     refusal::Refusal,
     session::Session,
@@ -17,6 +17,8 @@ use std::{
     collections::{BTreeMap, HashMap, VecDeque},
     sync::Arc,
 };
+
+const MAX_FACE_KEYS: usize = 32;
 
 pub type Frame = Arc<str>;
 pub type SessionId = u64;
@@ -48,6 +50,8 @@ pub struct Limits {
     pub idle_ms: u64,
     /// A write that takes this long fails.
     pub write_ms: u64,
+    /// How long a fetched face pass stays usable.
+    pub face_key_ms: u64,
 }
 
 impl Limits {
@@ -59,6 +63,7 @@ impl Limits {
         ping_ms: 10_000,
         idle_ms: 25_000,
         write_ms: 5_000,
+        face_key_ms: 60_000,
     };
 }
 
@@ -109,6 +114,8 @@ pub struct Bus {
     next_id: SessionId,
     /// By node name, not by connection, so rejoining does not refill.
     budgets: HashMap<String, Bucket>,
+    /// Unused face keys and when each lapses, oldest first.
+    face_keys: VecDeque<(String, u64)>,
 }
 
 fn frame(down: &Down) -> Frame {
@@ -126,7 +133,32 @@ fn nope(tag: Option<String>, code: Code, why: impl Into<String>) -> Down {
 impl Bus {
     /// `epoch` must differ on every boot; the shell supplies the randomness.
     pub fn new(passes: Passes, limits: Limits, epoch: String) -> Self {
-        Self { log: Log::default(), epoch, passes, limits, peers: BTreeMap::new(), next_id: 0, budgets: HashMap::new() }
+        Self {
+            log: Log::default(),
+            epoch,
+            passes,
+            limits,
+            peers: BTreeMap::new(),
+            next_id: 0,
+            budgets: HashMap::new(),
+            face_keys: VecDeque::new(),
+        }
+    }
+
+    /// Registers a single-use key for one `face#...` join. The shell supplies the randomness.
+    pub fn issue_face_key(&mut self, key: String, now: Now) {
+        self.face_keys.retain(|(_, until)| *until > now.mono_ms);
+        if self.face_keys.len() >= MAX_FACE_KEYS {
+            self.face_keys.pop_front();
+        }
+        self.face_keys.push_back((key, now.mono_ms + self.limits.face_key_ms));
+    }
+
+    fn redeem(&mut self, key: Option<&str>, now: Now) -> bool {
+        let live = |(k, until): &(String, u64)| Some(k.as_str()) == key && *until > now.mono_ms;
+        let Some(at) = self.face_keys.iter().position(live) else { return false };
+        self.face_keys.remove(at);
+        true
     }
 
     pub fn limits(&self) -> Limits {
@@ -150,7 +182,9 @@ impl Bus {
         if !plain(name) || !instance.is_none_or(plain) || name == HUB {
             return Err(frame(&nope(None, Code::Denied, "a node name is letters, digits, - or _, and not `hub`")));
         }
+        let fetched = instance.is_some() && name == "face" && self.redeem(key.as_deref(), now);
         let pass = match trust {
+            _ if fetched => Some(Pass::face()),
             Trust::Key => self.passes.check(name, key.as_deref()),
             Trust::InProcess => self.passes.named(name),
         };

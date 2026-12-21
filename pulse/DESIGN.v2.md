@@ -142,7 +142,7 @@ Timer-driven emits start a fresh root.
 - Default is closed. `pulse.toml` must define passes. `--dev-open` exists, requires a loopback bind and prints a banner.
 - The hub binds `127.0.0.1` by default. LAN access is an explicit setting.
 - `/ws` upgrade rejects an `Origin` that is not the hub's own origin: a loopback `Host` whose `http://` form equals `Origin`, or an entry of `origins` in `pulse.toml`. Native nodes send no `Origin` and are allowed (they still need a key).
-- Keys are compared in constant time (`subtle`). The face page receives a short-lived `face` pass injected at serve time, so no key sits in the OBS URL.
+- Keys are compared in constant time (`subtle`). The face page fetches a `face` pass from `/face/pass` before each join: single use, 60 s, able to hear `stage.**` and `cue.**` and to say nothing. No key sits in the OBS URL, and a restarted hub needs no page reload, which a key injected into the page could not offer. Page and pass are refused to a `Host` that is not this hub.
 - Pass-file lint at start-up: reserved topics (`twitch.chat`, `host.cmd`, `persona.speak`, `persona.done`) may have at most one sayer, otherwise the hub refuses to start.
 - Content-Security-Policy on the face page: `default-src 'self'; connect-src 'self' ws:`.
 
