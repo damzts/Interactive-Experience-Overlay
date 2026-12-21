@@ -7,7 +7,7 @@ use crate::{
     refusal::Refusal,
     session::Session,
 };
-use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage};
+use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage, topic};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -100,13 +100,18 @@ impl Bus {
             return Err(frame(&nope(None, Code::Denied, "unknown node or wrong key")));
         };
         let session = Session::new(who, pass, hear);
+        // The snapshot is stage content, so asking for it needs the right to hear the stage.
+        let sees_stage = session.pass.hear.iter().any(|g| topic::covers(g, "stage.**"));
+        if stage && !sees_stage {
+            return Err(frame(&nope(None, Code::Denied, "pass does not hear stage.**")));
+        }
 
         let n = self.log.n();
         // `None`: nothing to resume. `Some(None)`: asked to, but the log cannot answer.
         let from = resume
             .map(|r| (r.epoch == self.epoch && r.n <= n && r.n.checked_add(1)? >= self.log.oldest()).then_some(r.n));
         let reset = from == Some(None);
-        let snapshot = stage || reset;
+        let snapshot = stage || (reset && sees_stage);
         let mut queue = VecDeque::new();
         queue.push_back(frame(&Down::Ready {
             who: session.who.clone(),
@@ -122,11 +127,14 @@ impl Bus {
         if snapshot {
             queue.push_back(self.stage_frame());
         }
-        // A snapshot is already current; replaying old signals over it would undo removals.
-        if let Some(Some(r)) = from
-            && !snapshot
-        {
-            let missed = self.log.since(r).filter(|s| session.hears(&s.topic));
+        if let Some(Some(r)) = from {
+            let missed = self.log.since(r).filter(|s| {
+                session.hears(&s.topic)
+                    // Cues are one-shots: late is the same as never.
+                    && !topic::matches("cue.**", &s.topic)
+                    // A snapshot is already current; old stage signals over it would undo removals.
+                    && !(snapshot && topic::matches("stage.**", &s.topic))
+            });
             queue.extend(missed.map(|s| frame(&Down::Signal(s.clone()))));
         }
 

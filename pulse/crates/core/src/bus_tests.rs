@@ -137,3 +137,23 @@ fn resume_from_the_future_or_the_maximum_resets() {
     assert_eq!(types(&resumed("boot-1", 4)), ["ready", "reset", "stage"]);
     assert_eq!(types(&resumed("boot-1", u64::MAX)), ["ready", "reset", "stage"]);
 }
+
+#[test]
+fn a_snapshot_needs_a_pass_that_hears_the_stage() {
+    let mut bus = bus(SMALL);
+    let refused = try_join(&mut bus, "quiet", json!({"stage":true})).unwrap_err();
+    assert_eq!(refused["code"], "denied");
+}
+
+#[test]
+fn replay_never_contains_cues_and_a_snapshot_only_replaces_the_stage() {
+    let mut bus = bus(Limits::default());
+    let talker = join(&mut bus, "node", json!({}));
+    say(&mut bus, talker, "stage.put", json!({"id":"a","kind":"text"}));
+    say(&mut bus, talker, "cue.audio", json!({}));
+    say(&mut bus, talker, "quiet.x", json!({}));
+    let id = join(&mut bus, "node", json!({"hear":["**"],"stage":true,"resume":{"epoch":"boot-1","n":0}}));
+    let frames = drain(&mut bus, id).0;
+    assert_eq!(types(&frames), ["ready", "stage", "signal"]);
+    assert_eq!(frames[2]["topic"], "quiet.x");
+}
