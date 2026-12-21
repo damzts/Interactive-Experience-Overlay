@@ -2,7 +2,7 @@
 //! It is a pure projection of `stage.*` signals, so a late joiner gets
 //! `stage + tail` and every face converges on the same picture.
 
-use crate::hub::Refusal;
+use crate::refusal::Refusal;
 use pulse_wire::{Code, stage};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;

@@ -594,10 +594,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-core"
+version = "0.1.0"
+dependencies = [
+ "pulse-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-hub"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "pulse-core",
  "pulse-link",
  "pulse-wire",
  "serde",

@@ -4,9 +4,6 @@ pub mod gate;
 pub mod hub;
 pub mod mind;
 pub mod minds;
-pub mod pass;
-pub mod stage;
-
-pub use hub::{Hub, Refusal};
+pub use hub::Hub;
 pub use mind::{Mind, Out, host};
-pub use pass::{Pass, Passes};
+pub use pulse_core::{Pass, Passes, Refusal};
