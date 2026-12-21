@@ -1,5 +1,7 @@
 //! Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub.
 //! Read-only for now (no OAuth), so there are no follows, subs or redemptions yet.
+//!
+//! The Twitch side and the hub side run separately, so losing one never drops the other.
 
 pub mod irc;
 
@@ -7,60 +9,222 @@ use futures_util::{SinkExt, StreamExt};
 use irc::Line;
 use pulse_link::{Error, Join, Link};
 use pulse_wire::{Down, twitch};
-use std::time::Duration;
+use std::{
+    collections::{HashSet, VecDeque},
+    time::Duration,
+};
+use tokio::{sync::broadcast, time::timeout};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
+pub const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
+
+/// Chat held while the hub is away. Beyond this the oldest is dropped.
+const BACKLOG: usize = 256;
+/// Message ids remembered, so a redelivery is not said twice.
+const REMEMBERED: usize = 1024;
 
 pub struct Config {
     pub hub_url: String,
     pub hub_key: Option<String>,
     /// Channel login, without `#`.
     pub channel: String,
+    pub irc_url: String,
+    pub timing: Timing,
 }
 
-/// Runs until the hub goes away. Twitch drops are retried with backoff.
-pub async fn run(cfg: Config) -> Result<(), Error> {
-    let mut hub =
-        Link::join(&cfg.hub_url, Join { who: "twitch".into(), key: cfg.hub_key.clone(), ..Default::default() }).await?;
-    match hub.recv().await? {
-        Some(Down::Ready { .. }) => {}
-        other => return Err(format!("hub refused join: {other:?}").into()),
-    }
+#[derive(Clone, Copy)]
+pub struct Timing {
+    /// First retry delay; it doubles up to `max`.
+    pub retry: Duration,
+    pub max: Duration,
+    /// How long Twitch may take to confirm the `JOIN`.
+    pub join: Duration,
+    /// Twitch pings about every five minutes; longer silence means the link is dead.
+    pub silence: Duration,
+}
 
-    let mut backoff = Duration::from_secs(1);
-    loop {
-        match chat_session(&cfg.channel, &mut hub).await {
-            Ok(()) => backoff = Duration::from_secs(1),
-            Err(e) => tracing::warn!(error = %e, "twitch session ended"),
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            retry: Duration::from_secs(1),
+            max: Duration::from_secs(30),
+            join: Duration::from_secs(10),
+            silence: Duration::from_secs(360),
         }
-        tokio::time::sleep(backoff).await;
-        backoff = (backoff * 2).min(Duration::from_secs(30));
     }
 }
 
-async fn chat_session(channel: &str, hub: &mut Link) -> Result<(), Error> {
-    let (mut tw, _) = connect_async(IRC_URL).await?;
+struct Backoff {
+    next: Duration,
+    timing: Timing,
+}
+
+impl Backoff {
+    fn new(timing: Timing) -> Self {
+        Self { next: timing.retry, timing }
+    }
+
+    fn reset(&mut self) {
+        self.next = self.timing.retry;
+    }
+
+    async fn wait(&mut self) {
+        tokio::time::sleep(self.next).await;
+        self.next = (self.next * 2).min(self.timing.max);
+    }
+}
+
+#[derive(Default)]
+struct Seen {
+    ids: HashSet<String>,
+    order: VecDeque<String>,
+}
+
+impl Seen {
+    /// False if `id` was already seen. A message without an id is always new.
+    fn first_time(&mut self, id: &str) -> bool {
+        if id.is_empty() {
+            return true;
+        }
+        if !self.ids.insert(id.into()) {
+            return false;
+        }
+        self.order.push_back(id.into());
+        if self.order.len() > REMEMBERED
+            && let Some(old) = self.order.pop_front()
+        {
+            self.ids.remove(&old);
+        }
+        true
+    }
+}
+
+/// Runs for ever, retrying whichever side is down.
+pub async fn run(cfg: Config) {
+    // `ring` is deprecated for lacking post-quantum key exchange; the alternative needs a
+    // heavier native build, and this link only reads public chat. Installing twice is fine.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (chat, queued) = broadcast::channel(BACKLOG);
+    tokio::join!(listen(&cfg, chat), publish(&cfg, queued));
+}
+
+/// Twitch side: keeps a chat session open.
+async fn listen(cfg: &Config, chat: broadcast::Sender<serde_json::Value>) {
+    let mut backoff = Backoff::new(cfg.timing);
+    let mut seen = Seen::default();
+    loop {
+        if let Err(e) = chat_session(cfg, &chat, &mut seen, &mut backoff).await {
+            tracing::warn!(error = %e, "twitch session ended");
+        }
+        backoff.wait().await;
+    }
+}
+
+async fn chat_session(
+    cfg: &Config,
+    chat: &broadcast::Sender<serde_json::Value>,
+    seen: &mut Seen,
+    backoff: &mut Backoff,
+) -> Result<(), Error> {
+    let (mut tw, _) = timeout(cfg.timing.join, connect_async(cfg.irc_url.as_str())).await??;
     let nick = format!("justinfan{}", std::process::id() % 90_000 + 10_000);
+    let channel = cfg.channel.to_lowercase();
     for line in [
         "CAP REQ :twitch.tv/tags twitch.tv/commands".to_string(),
         "PASS SCHMOOCHIES".to_string(),
         format!("NICK {nick}"),
-        format!("JOIN #{}", channel.to_lowercase()),
+        format!("JOIN #{channel}"),
     ] {
         tw.send(Message::text(line)).await?;
     }
-    tracing::info!(%channel, "joined twitch chat");
 
-    while let Some(m) = tw.next().await {
-        let Message::Text(frame) = m? else { continue };
+    let mut joined = false;
+    loop {
+        let patience = if joined { cfg.timing.silence } else { cfg.timing.join };
+        let next = timeout(patience, tw.next()).await.map_err(|_| match joined {
+            true => "twitch went silent",
+            false => "twitch did not confirm the join",
+        })?;
+        let Some(message) = next else { return Ok(()) };
+        let Message::Text(frame) = message? else { continue };
         for line in frame.lines() {
             match irc::parse(line) {
-                Line::Chat(chat) => hub.say(twitch::CHAT, serde_json::to_value(chat)?).await?,
+                Line::Joined { nick: who, room } if who == nick && room == channel => {
+                    joined = true;
+                    backoff.reset();
+                    tracing::info!(%channel, "joined twitch chat");
+                }
+                Line::Chat(message) if seen.first_time(&message.id) => {
+                    // Fails only when the publisher is gone, and `run` holds both.
+                    let _ = chat.send(serde_json::to_value(message)?);
+                }
                 Line::Ping(p) => tw.send(Message::text(format!("PONG :{p}"))).await?,
-                Line::Joined { .. } | Line::Reconnect | Line::Other => {}
+                Line::Reconnect => return Ok(()),
+                Line::Chat(_) | Line::Joined { .. } | Line::Other => {}
             }
         }
     }
-    Ok(())
+}
+
+/// Hub side: keeps a link open and drains queued chat into it.
+async fn publish(cfg: &Config, mut queued: broadcast::Receiver<serde_json::Value>) {
+    let mut backoff = Backoff::new(cfg.timing);
+    let mut pending = None;
+    loop {
+        if let Err(e) = hub_session(cfg, &mut queued, &mut pending, &mut backoff).await {
+            tracing::warn!(error = %e, "hub link ended");
+        }
+        backoff.wait().await;
+    }
+}
+
+async fn hub_session(
+    cfg: &Config,
+    queued: &mut broadcast::Receiver<serde_json::Value>,
+    pending: &mut Option<serde_json::Value>,
+    backoff: &mut Backoff,
+) -> Result<(), Error> {
+    let join = Join { who: "twitch".into(), key: cfg.hub_key.clone(), ..Default::default() };
+    let mut hub = Link::join(&cfg.hub_url, join).await?;
+    match hub.recv().await? {
+        Some(Down::Ready { .. }) => backoff.reset(),
+        other => return Err(format!("hub refused join: {other:?}").into()),
+    }
+    loop {
+        if let Some(body) = pending.as_ref() {
+            hub.say(twitch::CHAT, body.clone()).await?;
+            *pending = None;
+        }
+        // Reading is what answers the hub's pings.
+        tokio::select! {
+            frame = hub.recv() => match frame? {
+                Some(Down::Nope { code, why, .. }) => tracing::warn!(?code, %why, "hub refused a message"),
+                Some(_) => {}
+                None => return Ok(()),
+            },
+            body = queued.recv() => match body {
+                Ok(body) => *pending = Some(body),
+                Err(broadcast::error::RecvError::Lagged(n)) => tracing::warn!(dropped = n, "chat backlog overflowed"),
+                Err(broadcast::error::RecvError::Closed) => return Ok(()),
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_redelivered_message_is_recognised_and_memory_is_bounded() {
+        let mut seen = Seen::default();
+        assert!(seen.first_time("a"));
+        assert!(!seen.first_time("a"));
+        assert!(seen.first_time("") && seen.first_time(""));
+        for i in 0..REMEMBERED {
+            seen.first_time(&i.to_string());
+        }
+        assert_eq!(seen.ids.len(), REMEMBERED);
+    }
 }

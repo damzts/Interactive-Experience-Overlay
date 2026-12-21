@@ -1,4 +1,4 @@
-use pulse_twitch::{Config, run};
+use pulse_twitch::{Config, IRC_URL, Timing, run};
 
 #[tokio::main]
 async fn main() {
@@ -7,13 +7,12 @@ async fn main() {
         eprintln!("usage: pulse-twitch <channel>   (or TWITCH_CHANNEL)");
         std::process::exit(2)
     });
-    let cfg = Config {
+    run(Config {
         hub_url: std::env::var("PULSE_URL").unwrap_or_else(|_| "ws://127.0.0.1:7777/ws".into()),
         hub_key: std::env::var("PULSE_KEY").ok(),
         channel,
-    };
-    if let Err(e) = run(cfg).await {
-        eprintln!("pulse-twitch: {e}");
-        std::process::exit(1);
-    }
+        irc_url: IRC_URL.into(),
+        timing: Timing::default(),
+    })
+    .await;
 }
