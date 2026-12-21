@@ -1,5 +1,9 @@
 # Pulse: design
 
+Status legend: `(built)` exists in `crates/` or `face/`; `(planned M#)` is scheduled in
+`PLAN.md`; `(later)` is direction only. `DESIGN.v2.md` is the contract for the first
+build; where the two differ, it wins.
+
 ## 1. Concept
 
 Pulse is a **persona-driven interaction loop** between a live audience, a host and
@@ -75,23 +79,24 @@ another subscriber.
 Publishing to a topic nobody subscribes to is valid. Every node is optional and
 degrades gracefully, which keeps the system loosely coupled and independently testable.
 
-| Node | Role | Publishes | Subscribes | If absent |
-|---|---|---|---|---|
-| `twitch` | Sense | `twitch.chat` | Twitch | no chat |
-| `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands |
-| `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries |
-| `responder` | Agent | offer (`reply`) | `twitch.chat` | persona doesn't answer chat |
-| `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat |
-| `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute |
-| `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only |
-| `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only |
-| `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world |
-| `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world |
-| `errand-runner` | Agent | `errand.<id>.*` | `host.cmd`, `attention.resolve` | no errands |
-| `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | errands wait |
-| `chat-wall`, `reaper` | Mind | `stage.put`, `stage.remove` | `twitch.chat`, `stage.put` | no wall / no expiry |
-| `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible |
-| `host-mic` | Sense | `host.heard` | microphone | host types instead |
+| Node | Role | Publishes | Subscribes | If absent | Status |
+|---|---|---|---|---|---|
+| `twitch` | Sense | `twitch.chat` | Twitch | no chat | (built) |
+| `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (planned M2) |
+| `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries | (later) |
+| `responder` | Agent | offer (`reply`) | `twitch.chat` | persona doesn't answer chat | (later) |
+| `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat | (planned M3) |
+| `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (planned M2) |
+| `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (planned M2) |
+| `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (planned M4) |
+| `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (later) |
+| `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (later) |
+| `errand-runner` | Agent | `errand.<id>.*` | `host.cmd`, `attention.resolve` | no errands | (later) |
+| `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | errands wait | (later) |
+| `chat-wall` | Mind | `stage.put` | `twitch.chat` | no wall | (built) |
+| `reaper` | Mind | `stage.remove` | `stage.put` | no expiry; removed in M1 when the hub owns TTL | (built) |
+| `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible | (built) |
+| `host-mic` | Sense | `host.heard` | microphone | host types instead | (later) |
 
 A node names signals, never other nodes.
 
@@ -207,19 +212,19 @@ own business.
 
 ## 6. Topic map
 
-| Topic | Published by | Consumed by |
-|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) |
-| `stage.put/remove/clear` | minds | overlay |
-| `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman |
-| `host.heard` | host-mic | host-gate |
-| `digest.ready/unavailable` | chat-digest | anyone |
-| `persona.<id>.offer` | sources | mouth |
-| `persona.<id>.speak/done` | mouth only | presenter, voice, ambiance, sources |
-| `cue.audio` | voice | overlay |
-| `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) |
-| `attention.request/resolve` | doorman | errand-runner |
-| `hub.join/leave` | hub | anyone |
+| Topic | Published by | Consumed by | Status |
+|---|---|---|---|
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
+| `stage.put/remove/clear` | minds | overlay | (built) |
+| `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (planned M2) |
+| `host.heard` | host-mic | host-gate | (later) |
+| `digest.ready/unavailable` | chat-digest | anyone | (later) |
+| `persona.<id>.offer` | sources | mouth | (planned M2) |
+| `persona.<id>.speak/done` | mouth only | presenter, voice, ambiance, sources | (planned M2) |
+| `cue.audio` | voice | overlay | (planned M4) |
+| `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) | (later) |
+| `attention.request/resolve` | doorman | errand-runner | (later) |
+| `hub.join/leave` | hub | anyone | (later) |
 
 Passes encode the rules: only `host-gate` may publish `host.cmd`; only the mouth may
 publish `speak`/`done`; every source may publish `offer` and nothing else under
@@ -233,3 +238,46 @@ Model-calling nodes carry their own rate and spend limits and report when thrott
 models are never called by the hub. TTS runs locally, audio reaches the overlay as a
 hub-served file URL in `cue.audio` (the bus never carries audio bytes), and the hub
 keeps its log and stage in memory.
+
+## 8. Out of scope
+
+Decided for the foundation (`DESIGN.v2.md` section 1): video, screen or camera capture,
+WebRTC, stream-software control and scene switching, widget marketplace, desktop skin,
+accounts, OAuth and cloud sync, an admin dashboard, auto-updater and installer, a
+database, and private host channels. Voice, digest, ambiance, lens and errands are
+later features, each a node behind the same contract.
+
+## 9. Risks
+
+| Risk | Design answer |
+|---|---|
+| Prompt injection through chat | Chat is data. Only `host-gate` makes commands, from the host's verified identity. Chat-derived public lines are filtered in their source node |
+| Persona says something unsafe on stream | Source-side filter plus a mouth drop filter |
+| Errand detail leaks on stream | The spoken line is generic; details stay in the session |
+| Host account impersonation | Identity is the Twitch `user_id` or broadcaster badge, never the login alone |
+| Cost runaway | Per-node spend caps and a throttled signal |
+| Speech overlap and backlog | The mouth is the single owner: one line at a time, priority by kind, max age, cooldowns |
+| Latency (chat to speech) | Captions appear before audio; the digest is bounded by its window |
+
+## 10. Decided
+
+1. One shared view: no private audio, no host console.
+2. TTS runs locally.
+3. One persona, with its id in the body, not the topic (`DESIGN.v2.md` section 8). This
+   replaces the `persona.<id>.*` topic shape above.
+4. The hub carries no media.
+5. The hub owns stage expiry; there is no reaper node from M1.
+6. Host input is Twitch chat filtered to the host's identity.
+7. Errands are out of scope until confirmation and isolation exist.
+8. Models are called by agent nodes, never by the hub.
+9. Thoughts are host-written phrasebook lines, the lowest-priority line kind.
+10. Viewers act only through chat; faces publish nothing.
+11. Everything the persona says passes through the `mouth`.
+12. Persistence is only the optional NDJSON recorder.
+
+## 11. Open
+
+1. Target OS of the streaming PC. Default: Windows streamer.
+2. Voice commands from a mic. Default: allow-list `!shush`, `!clear` only.
+3. Node supervision. Default: none in the hub; `pulse.toml` lists in-process nodes.
+4. May `attention` cut the current line? Default: it waits.
