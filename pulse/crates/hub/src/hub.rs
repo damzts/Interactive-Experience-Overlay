@@ -10,13 +10,20 @@ pub fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// 128 random bits, for boot ids and short-lived keys.
+pub fn random_hex() -> String {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).expect("the operating system has randomness");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub struct Hub {
     bus: Mutex<Bus>,
 }
 
 impl Hub {
     pub fn new(passes: Passes) -> Self {
-        Self { bus: Mutex::new(Bus::new(passes, Limits::default())) }
+        Self { bus: Mutex::new(Bus::new(passes, Limits::default(), random_hex())) }
     }
 
     pub fn bus(&self) -> parking_lot::MutexGuard<'_, Bus> {

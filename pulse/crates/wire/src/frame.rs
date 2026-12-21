@@ -15,9 +15,9 @@ pub enum Up {
         /// Topic patterns to hear (`*` = one segment, trailing `**` = the rest).
         #[serde(default)]
         hear: Vec<String>,
-        /// Replay everything after this `n` first.
+        /// Replay everything after this point first.
         #[serde(default)]
-        resume: Option<u64>,
+        resume: Option<Resume>,
         /// Send the current stage before going live.
         #[serde(default)]
         stage: bool,
@@ -34,6 +34,13 @@ pub enum Up {
     },
 }
 
+/// Where a node stopped listening. `n` only means something within one hub boot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Resume {
+    pub epoch: String,
+    pub n: u64,
+}
+
 /// Hub → node.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -41,6 +48,14 @@ pub enum Down {
     Ready {
         who: String,
         n: u64,
+        /// Random per hub boot. Send it back to resume.
+        epoch: String,
+        /// Oldest `n` that can still be replayed.
+        oldest: u64,
+        /// Subscriptions in effect.
+        hear: Vec<String>,
+        /// Subscriptions asked for that the pass does not allow.
+        denied: Vec<String>,
     },
     /// Drop what you believe about the stage; a snapshot follows.
     Reset {

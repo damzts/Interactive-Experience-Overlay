@@ -59,6 +59,7 @@ struct Peer {
 
 pub struct Bus {
     log: Log,
+    epoch: String,
     passes: Passes,
     limits: Limits,
     peers: BTreeMap<SessionId, Peer>,
@@ -74,8 +75,9 @@ fn nope(tag: Option<String>, code: Code, why: impl Into<String>) -> Down {
 }
 
 impl Bus {
-    pub fn new(passes: Passes, limits: Limits) -> Self {
-        Self { log: Log::default(), passes, limits, peers: BTreeMap::new(), next_id: 0 }
+    /// `epoch` must differ on every boot; the shell supplies the randomness.
+    pub fn new(passes: Passes, limits: Limits, epoch: String) -> Self {
+        Self { log: Log::default(), epoch, passes, limits, peers: BTreeMap::new(), next_id: 0 }
     }
 
     pub fn n(&self) -> u64 {
@@ -99,16 +101,29 @@ impl Bus {
         };
         let session = Session::new(who, pass, hear);
 
-        let replayable = resume.is_some_and(|r| r.saturating_add(1) >= self.log.oldest());
-        let snapshot = stage || (resume.is_some() && !replayable);
+        let n = self.log.n();
+        // `None`: nothing to resume. `Some(None)`: asked to, but the log cannot answer.
+        let from = resume
+            .map(|r| (r.epoch == self.epoch && r.n <= n && r.n.checked_add(1)? >= self.log.oldest()).then_some(r.n));
+        let reset = from == Some(None);
+        let snapshot = stage || reset;
         let mut queue = VecDeque::new();
-        queue.push_back(frame(&Down::Ready { who: session.who.clone(), n: self.log.n() }));
+        queue.push_back(frame(&Down::Ready {
+            who: session.who.clone(),
+            n,
+            epoch: self.epoch.clone(),
+            oldest: self.log.oldest(),
+            hear: session.hear.clone(),
+            denied: session.denied.clone(),
+        }));
+        if reset {
+            queue.push_back(frame(&Down::Reset { n }));
+        }
         if snapshot {
             queue.push_back(self.stage_frame());
         }
         // A snapshot is already current; replaying old signals over it would undo removals.
-        if let Some(r) = resume
-            && replayable
+        if let Some(Some(r)) = from
             && !snapshot
         {
             let missed = self.log.since(r).filter(|s| session.hears(&s.topic));

@@ -9,12 +9,14 @@ pub struct Session {
     pub pass: Pass,
     /// Only what was both asked for and allowed by the pass.
     pub hear: Vec<String>,
+    /// Asked for and not allowed.
+    pub denied: Vec<String>,
 }
 
 impl Session {
     pub fn new(who: String, pass: Pass, asked: Vec<String>) -> Self {
-        let hear = asked.into_iter().filter(|p| pass.hear.iter().any(|g| topic::covers(g, p))).collect();
-        Self { who, pass, hear }
+        let (hear, denied) = asked.into_iter().partition(|p| pass.hear.iter().any(|g| topic::covers(g, p)));
+        Self { who, pass, hear, denied }
     }
 
     pub fn may_say(&self, topic: &str) -> Result<(), Refusal> {

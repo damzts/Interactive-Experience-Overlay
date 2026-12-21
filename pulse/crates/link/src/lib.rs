@@ -5,6 +5,7 @@ pub mod node;
 pub use node::{Node, Out};
 
 use futures_util::{SinkExt, StreamExt};
+pub use pulse_wire::Resume;
 use pulse_wire::{Down, PROTOCOL, Up};
 use serde_json::Value;
 use std::{
@@ -26,7 +27,7 @@ pub struct Join {
     pub who: String,
     pub key: Option<String>,
     pub hear: Vec<String>,
-    pub resume: Option<u64>,
+    pub resume: Option<Resume>,
     pub stage: bool,
 }
 

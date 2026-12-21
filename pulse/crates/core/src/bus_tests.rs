@@ -14,7 +14,7 @@ pass = [
 "#;
 
 fn bus(limits: Limits) -> Bus {
-    Bus::new(Config::parse(PASSES).unwrap().passes(), limits)
+    Bus::new(Config::parse(PASSES).unwrap().passes(), limits, "boot-1".into())
 }
 
 fn join(bus: &mut Bus, who: &str, extra: Value) -> SessionId {
@@ -94,9 +94,46 @@ fn join_catch_up_does_not_count_as_lag() {
     for _ in 0..10 {
         say(&mut bus, talker, "quiet.x", json!({}));
     }
-    let late = join(&mut bus, "quiet", json!({"hear":["quiet.**"],"resume":0}));
+    let late = join(&mut bus, "quiet", json!({"hear":["quiet.**"],"resume":{"epoch":"boot-1","n":0}}));
     say(&mut bus, talker, "quiet.x", json!({}));
     let (frames, closed) = drain(&mut bus, late);
     assert!(!closed);
     assert_eq!(frames.len(), 12, "ready, ten replayed, one live");
+}
+
+#[test]
+fn ready_names_the_boot_and_what_was_refused() {
+    let mut bus = bus(SMALL);
+    let id = join(&mut bus, "quiet", json!({"hear":["quiet.**","other.x"]}));
+    let ready = &drain(&mut bus, id).0[0];
+    assert_eq!(ready["epoch"], "boot-1");
+    assert_eq!(ready["oldest"], 1);
+    assert_eq!(ready["hear"], json!(["quiet.**"]));
+    assert_eq!(ready["denied"], json!(["other.x"]));
+}
+
+fn resumed(epoch: &str, n: u64) -> Vec<Value> {
+    let mut bus = bus(Limits::default());
+    let talker = join(&mut bus, "node", json!({}));
+    for i in 0..3 {
+        say(&mut bus, talker, "stage.put", json!({"id":format!("p{i}"),"kind":"text"}));
+    }
+    let id = join(&mut bus, "face", json!({"hear":["stage.**"],"resume":{"epoch":epoch,"n":n}}));
+    drain(&mut bus, id).0
+}
+
+fn types(frames: &[Value]) -> Vec<&str> {
+    frames.iter().map(|f| f["t"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn resume_replays_only_within_the_same_boot() {
+    assert_eq!(types(&resumed("boot-1", 1)), ["ready", "signal", "signal"]);
+    assert_eq!(types(&resumed("boot-0", 1)), ["ready", "reset", "stage"]);
+}
+
+#[test]
+fn resume_from_the_future_or_the_maximum_resets() {
+    assert_eq!(types(&resumed("boot-1", 4)), ["ready", "reset", "stage"]);
+    assert_eq!(types(&resumed("boot-1", u64::MAX)), ["ready", "reset", "stage"]);
 }

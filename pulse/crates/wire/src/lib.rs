@@ -6,7 +6,7 @@ pub mod stage;
 pub mod topic;
 pub mod twitch;
 
-pub use frame::{Code, Down, Up};
+pub use frame::{Code, Down, Resume, Up};
 pub use signal::Signal;
 
 /// Bumped on any breaking change to frames or reserved topics.

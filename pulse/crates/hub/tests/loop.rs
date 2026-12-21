@@ -100,7 +100,7 @@ async fn late_face_gets_stage_without_replaying_removed_props() {
 
     let mut l = Link::join(
         &url,
-        Join { who: "face".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume: Some(1), stage: true },
+        Join { who: "face".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume: None, stage: true },
     )
     .await
     .unwrap();
@@ -118,7 +118,15 @@ async fn resume_replays_missed_signals() {
     }
     let mut l = Link::join(
         &url,
-        Join { who: "face".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume: Some(1), stage: false },
+        Join { who: "face".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume: None, stage: false },
+    )
+    .await
+    .unwrap();
+    let Down::Ready { epoch, .. } = next(&mut l).await else { panic!("not ready") };
+    let resume = Some(pulse_link::Resume { epoch, n: 1 });
+    let mut l = Link::join(
+        &url,
+        Join { who: "face".into(), key: Some("f".into()), hear: pat(&["stage.**"]), resume, stage: false },
     )
     .await
     .unwrap();
