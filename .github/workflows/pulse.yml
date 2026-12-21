@@ -1,0 +1,35 @@
+name: Pulse
+
+on:
+  push:
+    branches: [develop, main, 'pulse/**']
+    paths: ['pulse/**', '.github/workflows/pulse.yml']
+  pull_request:
+    branches: [develop, main]
+    paths: ['pulse/**', '.github/workflows/pulse.yml']
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows is where the stream runs.
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: pulse
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal -c clippy -c rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Face tests and line budget
+        if: hashFiles('pulse/face/*.test.mjs') != ''
+        run: node --test face/*.test.mjs
