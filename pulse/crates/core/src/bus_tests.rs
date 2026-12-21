@@ -237,3 +237,17 @@ fn rejoining_does_not_refill_the_budget() {
     drain(&mut bus, again);
     assert_eq!(ask(&mut bus, again, 0)["code"], "throttled");
 }
+
+#[test]
+fn a_refused_signal_leaves_the_stage_alone() {
+    let mut bus = bus(Limits { rate: Rate(1000), ..Limits::default() });
+    let id = talker(&mut bus);
+    for _ in 0..64 {
+        answer(&mut bus, id, 1, 0);
+    }
+    let put = json!({"t":"say","topic":"stage.put","re":1,"body":{"id":"ghost","kind":"text"}});
+    bus.frame(id, &put.to_string(), Now::at(0));
+    assert_eq!(drain(&mut bus, id).0.pop().unwrap()["code"], "loop");
+    let face = join(&mut bus, "face", json!({"hear":["stage.**"],"stage":true}));
+    assert!(!drain(&mut bus, face).0[1]["props"].to_string().contains("ghost"));
+}

@@ -55,9 +55,12 @@ impl Log {
         if depth > MAX_DEPTH {
             return Err(Refusal::new(Code::Loop, format!("re chain longer than {MAX_DEPTH}")));
         }
-        self.stage.apply(topic, &body)?;
-        if depth > 0 && !self.causal.spend(root, now.mono_ms) {
+        if depth > 0 && !self.causal.has_room(root, now.mono_ms) {
             return Err(Refusal::new(Code::Loop, format!("signal {root} already has {MAX_FAN_OUT} descendants")));
+        }
+        self.stage.apply(topic, &body)?;
+        if depth > 0 {
+            self.causal.spend(root, now.mono_ms);
         }
         self.n += 1;
         let (at, topic, from) = (now.unix_ms, topic.into(), from.into());
