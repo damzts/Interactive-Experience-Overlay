@@ -1,0 +1,32 @@
+# Manual checks
+
+These need OBS or a real stream. M2 does not start until the M1 exit check passes (`PLAN.md`).
+
+## Setup (PowerShell, from `pulse\`)
+
+1. Copy `pulse.example.toml` to `pulse.toml`. Replace the `twitch` key with a long random string and set `user_id`.
+2. Terminal 1: `cargo run --release -p pulse-hub`
+3. Terminal 2: `$env:PULSE_KEY = "<the twitch key>"; cargo run --release -p pulse-twitch -- <channel>`
+4. In OBS add a Browser Source at `http://127.0.0.1:7777/`, sized to the canvas.
+
+## OBS spike (step 1.14, about one hour)
+
+Write the answers into `DESIGN.v2.md` section 9.
+
+- [ ] The background is transparent over a game or camera source.
+- [ ] "Refresh cache of current page" brings the wall back.
+- [ ] OBS remote DevTools can attach to the source and the console has no errors.
+- [ ] A test `<audio>` element autoplays in the Browser Source (needed before M4).
+
+## M1 exit check (two-hour real stream)
+
+- [ ] Chat shows on the overlay, at most 8 lines, and each leaves after about 8 s.
+- [ ] Stop the hub (Ctrl+C) and start it again. The overlay recovers with no OBS refresh.
+- [ ] Stop the Twitch node and start it again. Chat resumes.
+- [ ] Refresh the OBS source. No stuck prop and no flicker.
+- [ ] No manual restart was needed in two hours.
+- [ ] `http://127.0.0.1:7777/healthz` shows small `queued` numbers at the end.
+
+## M0 exit check
+
+- [ ] Push the branch and confirm `.github/workflows` is green on Linux and Windows.

@@ -87,7 +87,7 @@ Rules:
 4. At most six workspace members until M4. A new crate needs a milestone that uses it.
 5. Default run: `pulse` starts the hub and the nodes named in `pulse.toml` in-process. Any node can instead run as its own process over WebSocket; the code is the same.
 
-## 5. Hub (planned M1-M2)
+## 5. Hub (built)
 
 ### 5.1 Wire protocol v1
 
@@ -135,7 +135,7 @@ Timer-driven emits start a fresh root.
 - The hub publishes `stage.clear` with `{ids}`, the props it actually removed, so a face need not know who owns what.
 - Caps: 256 props, 16 KiB per prop body. Over the cap is `nope bad_body`.
 - Units are fixed: `x`, `y`, `w`, `h` are percent of the stage in both axes. `image.src` must be a hub-relative path (`/media/...`, `/cue/...`).
-- Prop vocabulary is a closed list with JSON Schemas in `wire`: `text`, `caption`, `image`, `avatar` for M1-M3. Unknown `kind` is stored, shown by no face, and logged once.
+- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (planned M2), with JSON Schemas in `wire` (planned M2). Unknown `kind` is stored, shown by no face, and logged once.
 
 ### 5.4 Security
 
@@ -173,7 +173,7 @@ clip URL and its exact duration), `digest` and `responder` (model calls with spe
 source-side filters), `ambiance`, `lens` (metadata-only subscription, first consumer),
 `recorder`, `host-mic`, `errand-runner` (needs confirmation and isolation first).
 
-## 7. Twitch node (planned M1)
+## 7. Twitch node (built)
 
 - Sense only. Publishes `twitch.chat {id, login, user_id, display, badges[], text, at}`. Never publishes a command.
 - Pure IRC line parser with property tests; a thin loop on top. `rustls`, not `native-tls`.
@@ -210,7 +210,7 @@ Anything derived from chat that the persona says is bounded in its source node b
 the offer: length cap, URL and @-mention stripping, blocklist, per-user cooldown. The
 mouth applies a final max length. Phrasebook lines are host-written and need no filter.
 
-## 9. Overlay (planned M1-M3)
+## 9. Overlay (built for M1; `avatar` planned M2, OBS spike pending, see `docs/CHECKS.md`)
 
 A static page served by the hub and loaded as an OBS Browser Source. It is a projection:
 `stage` snapshot plus `stage.put/remove/clear` become DOM; later `cue.audio` becomes
@@ -222,7 +222,7 @@ an `<audio>` element. It owns no state worth keeping and publishes nothing (no
 - One file per prop kind in `kinds/`; adding a kind never edits the reducer.
 - Reconnect: on `reset` or epoch change, rebuild from the snapshot with a keyed diff (no wipe and redraw, so no flicker).
 - Motion with CSS and the Web Animations API. A canvas layer is allowed only when a feature needs it.
-- Types: JSON Schema generated from `wire`, checked with `// @ts-check` and JSDoc. Not WASM.
+- Types (planned M2): JSON Schema generated from `wire`, checked with `// @ts-check` and JSDoc. Not WASM.
 - Served from disk in dev (edit, refresh); embedded with `rust-embed` in release.
 - Rejected for now: Rust to WASM, native window capture, NDI/Spout, Godot, Tauri. A native face remains possible later as another subscriber behind the same contract.
 - Verify OBS alpha, audio, and autoplay behaviour on the target OS in a one-hour spike during M1 before relying on them.
@@ -231,7 +231,7 @@ an `<audio>` element. It owns no state worth keeping and publishes nothing (no
 
 - Every protocol rule has a fault-injection test: flood, oversize frame, stale and overflowing resume, slow reader, duplicate `who`, join timeout, bad `re`.
 - Property tests (`proptest`) for topic matching (`matches` implies `covers`), stage invariants, mouth scheduling.
-- Golden frames (`insta`) for every wire type; the face's reducer consumes the same fixtures.
+- Golden frames in `fixtures/frames.json`; the Rust wire tests and the face's reducer consume the same file.
 - A drift test parses the node/topic tables and fails when a `(built)` item has no code or a topic constant has no doc.
 - CI from day one: `cargo fmt --check`, `clippy -D warnings`, `cargo test`, `node --test`, face LOC cap.
 - Small commits, one behaviour each, no mass regex edits, no `slop`/`savepoint` messages on main. Docs and code land in the same commit.
