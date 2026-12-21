@@ -1,5 +1,6 @@
+use pulse_core::config::Config;
 use pulse_hub::{
-    Hub, Passes, gate, host,
+    Hub, gate, host,
     minds::{chat_wall::ChatWall, reaper::Reaper},
 };
 use pulse_link::{Join, Link};
@@ -7,20 +8,22 @@ use pulse_wire::{Code, Down};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
-const PASSES: &str = r#"{"passes":[
-  {"who":"face","key":"f","say":["viewer.**"],"hear":["stage.**"]},
-  {"who":"twitch","key":"t","say":["twitch.**"],"hear":[]},
-  {"who":"agent","key":"a","say":["stage.**"],"hear":["viewer.**","twitch.**"]},
-  {"who":"chat-wall","say":["stage.put"],"hear":["twitch.chat"]},
-  {"who":"reaper","say":["stage.remove"],"hear":["stage.**"]}
-]}"#;
+const PASSES: &str = r#"
+pass = [
+  { who = "face", key = "f", say = ["viewer.**"], hear = ["stage.**"] },
+  { who = "twitch", key = "t", say = ["twitch.**"] },
+  { who = "agent", key = "a", say = ["stage.**"], hear = ["viewer.**", "twitch.**"] },
+  { who = "chat-wall", say = ["stage.put"], hear = ["twitch.chat"] },
+  { who = "reaper", say = ["stage.remove"], hear = ["stage.**"] },
+]
+"#;
 
 fn pat(p: &[&str]) -> Vec<String> {
     p.iter().map(|s| s.to_string()).collect()
 }
 
 async fn serve(passes: &str) -> (Arc<Hub>, String) {
-    let hub = Arc::new(Hub::new(Passes::from_json(passes).unwrap()));
+    let hub = Arc::new(Hub::new(Config::parse(passes).unwrap().passes()));
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/ws", l.local_addr().unwrap());
     let app = gate::router(hub.clone());

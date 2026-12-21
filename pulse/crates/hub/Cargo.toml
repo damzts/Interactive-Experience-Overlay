@@ -3,6 +3,10 @@ name = "pulse-hub"
 version.workspace = true
 edition.workspace = true
 
+[[bin]]
+name = "pulse"
+path = "src/main.rs"
+
 [dependencies]
 pulse-wire.workspace = true
 pulse-core.workspace = true

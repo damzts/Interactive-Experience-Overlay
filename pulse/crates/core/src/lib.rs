@@ -1,6 +1,7 @@
 //! Every rule the hub enforces, with no I/O and no async runtime, so each one can be
 //! tested in isolation.
 
+pub mod config;
 pub mod log;
 pub mod pass;
 pub mod refusal;

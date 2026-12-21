@@ -1,0 +1,79 @@
+//! `pulse.toml`: passes, host identity and limits, in one file.
+
+use crate::pass::{Pass, Passes};
+use serde::Deserialize;
+
+pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    /// Loopback unless the owner asks for LAN access.
+    #[serde(default = "default_bind")]
+    pub bind: String,
+    /// Nodes the hub runs in its own process.
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    #[serde(default)]
+    pub host: Host,
+    #[serde(default, rename = "pass")]
+    passes: Vec<Pass>,
+}
+
+/// The one person allowed to command the persona.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Host {
+    /// Twitch `user_id`. A login can be renamed, an id cannot.
+    #[serde(default)]
+    pub user_id: Option<String>,
+}
+
+fn default_bind() -> String {
+    DEFAULT_BIND.into()
+}
+
+impl Config {
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        if config.passes.is_empty() {
+            return Err("no [[pass]] entries: the hub is closed by default".into());
+        }
+        if config.passes.iter().any(|p| p.key.as_deref() == Some("")) {
+            return Err("a pass has an empty key".into());
+        }
+        Ok(config)
+    }
+
+    pub fn passes(&self) -> Passes {
+        Passes::new(self.passes.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ONE: &str = "[[pass]]\nwho = 'twitch'\nkey = 'k'\nsay = ['twitch.**']\n";
+
+    #[test]
+    fn reads_passes_and_defaults_to_loopback() {
+        let c = Config::parse(ONE).unwrap();
+        assert_eq!(c.bind, DEFAULT_BIND);
+        assert!(c.passes().check("twitch", Some("k")).is_some());
+        assert!(c.passes().check("twitch", Some("other")).is_none());
+        assert!(c.passes().check("twitch", None).is_none());
+    }
+
+    #[test]
+    fn refuses_configs_that_would_be_open_or_misread() {
+        assert!(Config::parse("").is_err(), "no passes");
+        assert!(Config::parse("[[pass]]\nwho = 'x'\nkey = ''\n").is_err(), "empty key");
+        assert!(Config::parse(&format!("bnid = '0.0.0.0:1'\n{ONE}")).is_err(), "typo");
+    }
+
+    #[test]
+    fn the_example_file_parses() {
+        Config::parse(include_str!("../../../pulse.example.toml")).unwrap();
+    }
+}

@@ -1,0 +1,25 @@
+# Copy to pulse.toml (git-ignored) and replace every key with a long random string.
+
+bind = "127.0.0.1:7777"
+nodes = ["chat-wall", "reaper"]
+
+[host]
+# Your Twitch user_id (a number), used to recognise your commands.
+user_id = ""
+
+# The Twitch node runs as its own process with PULSE_KEY set to this key.
+[[pass]]
+who = "twitch"
+key = "replace-with-a-long-random-string"
+say = ["twitch.**"]
+
+# A pass without a key can only be used by the hub's own in-process nodes.
+[[pass]]
+who = "chat-wall"
+say = ["stage.put"]
+hear = ["twitch.chat"]
+
+[[pass]]
+who = "reaper"
+say = ["stage.remove"]
+hear = ["stage.**"]

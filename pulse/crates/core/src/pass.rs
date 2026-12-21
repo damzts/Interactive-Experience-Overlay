@@ -13,12 +13,10 @@ pub struct Pass {
     pub hear: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default)]
 pub struct Passes {
-    #[serde(default)]
     passes: Vec<Pass>,
-    /// Dev mode: anyone gets a pass for everything. Must be explicit.
-    #[serde(default)]
+    /// Dev mode: anyone gets a pass for everything. Only `--dev-open` sets it.
     open: bool,
 }
 
@@ -27,8 +25,8 @@ impl Passes {
         Self { passes: vec![], open: true }
     }
 
-    pub fn from_json(s: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(s)
+    pub fn new(passes: Vec<Pass>) -> Self {
+        Self { passes, open: false }
     }
 
     /// The pass for a node the hub started itself, which needs no key.
