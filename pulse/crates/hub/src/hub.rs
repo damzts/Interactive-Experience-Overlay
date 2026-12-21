@@ -5,7 +5,7 @@ use pulse_core::{Bus, By, Limits, Now, Passes, Refusal};
 use pulse_wire::Signal;
 use serde_json::Value;
 use std::{
-    sync::{Arc, LazyLock, Weak},
+    sync::{Arc, LazyLock, OnceLock, Weak},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -25,6 +25,7 @@ pub fn random_hex() -> String {
 
 pub struct Hub {
     bus: Mutex<Bus>,
+    origins: OnceLock<Vec<String>>,
 }
 
 /// How often the hub looks for props whose time is up.
@@ -37,9 +38,18 @@ impl Hub {
     }
 
     pub fn with_limits(passes: Passes, limits: Limits) -> Arc<Self> {
-        let hub = Arc::new(Self { bus: Mutex::new(Bus::new(passes, limits, random_hex())) });
+        let hub = Arc::new(Self { bus: Mutex::new(Bus::new(passes, limits, random_hex())), origins: OnceLock::new() });
         tokio::spawn(expire(Arc::downgrade(&hub)));
         hub
+    }
+
+    /// Lets further browser origins connect. Only the first call counts.
+    pub fn allow_origins(&self, origins: Vec<String>) {
+        let _ = self.origins.set(origins);
+    }
+
+    pub fn origins(&self) -> &[String] {
+        self.origins.get().map_or(&[], Vec::as_slice)
     }
 
     pub fn bus(&self) -> parking_lot::MutexGuard<'_, Bus> {

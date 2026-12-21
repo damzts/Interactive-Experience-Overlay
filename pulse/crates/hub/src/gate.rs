@@ -5,7 +5,8 @@ use crate::{hub::Hub, session::serve};
 use axum::{
     Router,
     extract::{State, WebSocketUpgrade},
-    response::{Html, IntoResponse},
+    http::{HeaderMap, StatusCode, header},
+    response::{Html, IntoResponse, Response},
     routing::get,
 };
 use pulse_core::Trust;
@@ -18,7 +19,23 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .with_state(hub)
 }
 
-async fn upgrade(ws: WebSocketUpgrade, State(hub): State<Arc<Hub>>) -> impl IntoResponse {
+/// Browsers always name the page that is connecting, so a foreign page can be refused.
+/// Comparing with `Host` alone is not enough: a rebound DNS name agrees with itself.
+fn own_origin(headers: &HeaderMap, extra: &[String]) -> bool {
+    let text = |name| headers.get(name).map(|v: &header::HeaderValue| v.to_str().unwrap_or(""));
+    let Some(origin) = text(header::ORIGIN) else { return true };
+    if extra.iter().any(|e| e == origin) {
+        return true;
+    }
+    let host = text(header::HOST).unwrap_or("");
+    let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+    matches!(name, "127.0.0.1" | "localhost" | "[::1]") && origin == format!("http://{host}")
+}
+
+async fn upgrade(ws: WebSocketUpgrade, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    if !own_origin(&headers, hub.origins()) {
+        return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
+    }
     let max = hub.bus().limits().frame;
     // The socket refuses anything far over the limit before buffering it; the bus
     // enforces the exact figure and says why.

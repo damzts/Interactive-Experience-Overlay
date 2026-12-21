@@ -1,6 +1,9 @@
 //! `pulse.toml`: passes, host identity and limits, in one file.
 
-use crate::pass::{Pass, Passes};
+use crate::{
+    lint::lint,
+    pass::{Pass, Passes},
+};
 use serde::Deserialize;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
@@ -14,6 +17,9 @@ pub struct Config {
     /// Nodes the hub runs in its own process.
     #[serde(default)]
     pub nodes: Vec<String>,
+    /// Extra browser origins that may open a socket, needed only for LAN access.
+    #[serde(default)]
+    pub origins: Vec<String>,
     #[serde(default)]
     pub host: Host,
     #[serde(default, rename = "pass")]
@@ -42,6 +48,7 @@ impl Config {
         if config.passes.iter().any(|p| p.key.as_deref() == Some("")) {
             return Err("a pass has an empty key".into());
         }
+        lint(&config.passes)?;
         Ok(config)
     }
 
@@ -70,6 +77,15 @@ mod tests {
         assert!(Config::parse("").is_err(), "no passes");
         assert!(Config::parse("[[pass]]\nwho = 'x'\nkey = ''\n").is_err(), "empty key");
         assert!(Config::parse(&format!("bnid = '0.0.0.0:1'\n{ONE}")).is_err(), "typo");
+    }
+
+    #[test]
+    fn reserved_topics_have_at_most_one_sayer() {
+        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done"] {
+            let two = format!("pass = [{{ who = 'a', say = ['{topic}'] }}, {{ who = 'b', say = ['**'] }}]");
+            let why = Config::parse(&two).unwrap_err();
+            assert!(why.contains(topic) && why.contains("a, b"), "{why}");
+        }
     }
 
     #[test]

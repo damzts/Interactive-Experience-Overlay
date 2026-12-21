@@ -120,7 +120,7 @@ or evicted `re` is `nope bad_ref`, never silently depth 0. The hub stamps `root`
 1. depth above 8 is refused (`loop`);
 2. more than 64 descendants of one `root` within 10 s is refused.
 
-A chain ends at `persona.*.done`. A source reacting to `done` starts a new root, so the
+A chain ends at `persona.done`. A source reacting to `done` starts a new root, so the
 mouth's per-source rate limit, not the hop limit, bounds ambiance-style behaviour.
 Timer-driven emits start a fresh root.
 
@@ -141,9 +141,9 @@ Timer-driven emits start a fresh root.
 
 - Default is closed. `pulse.toml` must define passes. `--dev-open` exists, requires a loopback bind and prints a banner.
 - The hub binds `127.0.0.1` by default. LAN access is an explicit setting.
-- `/ws` upgrade rejects an `Origin` that is not the hub's own origin. Native nodes send no `Origin` and are allowed (they still need a key).
+- `/ws` upgrade rejects an `Origin` that is not the hub's own origin: a loopback `Host` whose `http://` form equals `Origin`, or an entry of `origins` in `pulse.toml`. Native nodes send no `Origin` and are allowed (they still need a key).
 - Keys are compared in constant time (`subtle`). The face page receives a short-lived `face` pass injected at serve time, so no key sits in the OBS URL.
-- Pass-file lint at start-up: reserved topics (`twitch.chat`, `host.cmd`, `persona.*.speak`, `persona.*.done`) must have exactly one sayer, otherwise the hub refuses to start.
+- Pass-file lint at start-up: reserved topics (`twitch.chat`, `host.cmd`, `persona.speak`, `persona.done`) may have at most one sayer, otherwise the hub refuses to start.
 - Content-Security-Policy on the face page: `default-src 'self'; connect-src 'self' ws:`.
 
 ### 5.5 Observability

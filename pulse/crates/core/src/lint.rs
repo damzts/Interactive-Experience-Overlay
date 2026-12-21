@@ -1,0 +1,18 @@
+//! Start-up checks on the passes: mistakes here are security holes at run time.
+
+use crate::pass::Pass;
+use pulse_wire::topic;
+
+/// Topics whose meaning depends on who said them, so only one node may say each.
+pub const RESERVED: [&str; 4] = ["twitch.chat", "host.cmd", "persona.speak", "persona.done"];
+
+pub fn lint(passes: &[Pass]) -> Result<(), String> {
+    for reserved in RESERVED {
+        let sayers: Vec<&str> =
+            passes.iter().filter(|p| topic::matches_any(&p.say, reserved)).map(|p| p.who.as_str()).collect();
+        if sayers.len() > 1 {
+            return Err(format!("only one pass may say {reserved}, but these do: {}", sayers.join(", ")));
+        }
+    }
+    Ok(())
+}

@@ -7,6 +7,7 @@ mod bus_tests;
 pub mod causal;
 pub mod clock;
 pub mod config;
+pub mod lint;
 pub mod log;
 pub mod pass;
 pub mod rate;

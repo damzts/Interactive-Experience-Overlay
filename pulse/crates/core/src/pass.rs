@@ -1,5 +1,6 @@
 use crate::rate::Rate;
 use serde::Deserialize;
+use subtle::ConstantTimeEq;
 
 /// Decides what happens when a node cannot keep up.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -70,6 +71,7 @@ impl Passes {
             });
         }
         let key = key?;
-        self.passes.iter().find(|p| p.who == who && p.key.as_deref() == Some(key)).cloned()
+        let matches = |p: &&Pass| p.key.as_ref().is_some_and(|k| k.as_bytes().ct_eq(key.as_bytes()).into());
+        self.passes.iter().filter(|p| p.who == who).find(matches).cloned()
     }
 }
