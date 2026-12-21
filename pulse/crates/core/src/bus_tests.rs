@@ -1,0 +1,102 @@
+//! Protocol rules, driven through frames exactly as a node would send them.
+
+use crate::bus::{Bus, Limits, Next, SessionId, Trust};
+use crate::config::Config;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+const PASSES: &str = r#"
+pass = [
+  { who = "face", key = "k", role = "face", hear = ["stage.**"] },
+  { who = "node", key = "k", say = ["**"], hear = ["**"] },
+  { who = "quiet", key = "k", say = ["quiet.**"], hear = ["quiet.**"] },
+]
+"#;
+
+fn bus(limits: Limits) -> Bus {
+    Bus::new(Config::parse(PASSES).unwrap().passes(), limits)
+}
+
+fn join(bus: &mut Bus, who: &str, extra: Value) -> SessionId {
+    try_join(bus, who, extra).unwrap_or_else(|f| panic!("refused: {f}"))
+}
+
+fn try_join(bus: &mut Bus, who: &str, extra: Value) -> Result<SessionId, Value> {
+    let mut j = json!({"t":"join","v":1,"who":who,"key":"k"});
+    j.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    bus.join(&j.to_string(), Trust::Key, Arc::new(|| {})).map_err(|f| serde_json::from_str(&f).unwrap())
+}
+
+fn say(bus: &mut Bus, id: SessionId, topic: &str, body: Value) {
+    bus.frame(id, &json!({"t":"say","topic":topic,"body":body}).to_string(), 0);
+}
+
+/// Everything queued for a session, and whether it is then told to close.
+fn drain(bus: &mut Bus, id: SessionId) -> (Vec<Value>, bool) {
+    let mut out = vec![];
+    loop {
+        match bus.next(id) {
+            Next::Send(f) => out.push(serde_json::from_str(&f).unwrap()),
+            Next::Wait => return (out, false),
+            Next::Close => return (out, true),
+        }
+    }
+}
+
+const SMALL: Limits = Limits { queue: 4 };
+
+#[test]
+fn a_slow_node_is_told_it_lagged_and_closed() {
+    let mut bus = bus(SMALL);
+    let talker = join(&mut bus, "node", json!({}));
+    let slow = join(&mut bus, "quiet", json!({"hear":["quiet.**"]}));
+    drain(&mut bus, slow);
+    for _ in 0..5 {
+        say(&mut bus, talker, "quiet.x", json!({}));
+    }
+    let (frames, closed) = drain(&mut bus, slow);
+    assert!(closed);
+    assert_eq!(frames.len(), 1);
+    assert_eq!(frames[0]["code"], "lagged");
+}
+
+#[test]
+fn a_burst_nobody_asked_for_does_not_lag_a_quiet_node() {
+    let mut bus = bus(SMALL);
+    let talker = join(&mut bus, "node", json!({}));
+    let quiet = join(&mut bus, "quiet", json!({"hear":["quiet.**"]}));
+    drain(&mut bus, quiet);
+    for _ in 0..100 {
+        say(&mut bus, talker, "noisy.x", json!({}));
+    }
+    assert_eq!(drain(&mut bus, quiet), (vec![], false));
+}
+
+#[test]
+fn a_slow_face_gets_a_fresh_picture_instead_of_the_backlog() {
+    let mut bus = bus(SMALL);
+    let talker = join(&mut bus, "node", json!({}));
+    let face = join(&mut bus, "face", json!({"hear":["stage.**"]}));
+    drain(&mut bus, face);
+    for i in 0..5 {
+        say(&mut bus, talker, "stage.put", json!({"id":format!("p{i}"),"kind":"text"}));
+    }
+    let (frames, closed) = drain(&mut bus, face);
+    assert!(!closed);
+    assert_eq!([&frames[0]["t"], &frames[1]["t"]], ["reset", "stage"]);
+    assert_eq!(frames[1]["n"], 5);
+}
+
+#[test]
+fn join_catch_up_does_not_count_as_lag() {
+    let mut bus = bus(SMALL);
+    let talker = join(&mut bus, "node", json!({}));
+    for _ in 0..10 {
+        say(&mut bus, talker, "quiet.x", json!({}));
+    }
+    let late = join(&mut bus, "quiet", json!({"hear":["quiet.**"],"resume":0}));
+    say(&mut bus, talker, "quiet.x", json!({}));
+    let (frames, closed) = drain(&mut bus, late);
+    assert!(!closed);
+    assert_eq!(frames.len(), 12, "ready, ten replayed, one live");
+}

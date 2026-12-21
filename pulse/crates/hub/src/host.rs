@@ -1,9 +1,7 @@
 //! Runs a node inside the hub process.
 
-use crate::{
-    hub::Hub,
-    session::{Trust, serve},
-};
+use crate::{hub::Hub, session::serve};
+use pulse_core::Trust;
 use pulse_link::{Error, Join, Link, Node};
 use pulse_wire::Down;
 use std::sync::Arc;

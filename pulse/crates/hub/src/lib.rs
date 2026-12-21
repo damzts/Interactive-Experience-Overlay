@@ -9,4 +9,4 @@ pub mod session;
 
 pub use host::host;
 pub use hub::Hub;
-pub use pulse_core::{Pass, Passes, Refusal};
+pub use pulse_core::{Pass, Passes, Refusal, Trust};

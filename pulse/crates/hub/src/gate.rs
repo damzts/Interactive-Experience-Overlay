@@ -1,16 +1,14 @@
 //! The gate: one WebSocket endpoint speaking `pulse_wire` frames. Browsers,
 //! agents and adapters all come in the same way.
 
-use crate::{
-    hub::Hub,
-    session::{Trust, serve},
-};
+use crate::{hub::Hub, session::serve};
 use axum::{
     Router,
     extract::{State, WebSocketUpgrade},
     response::{Html, IntoResponse},
     routing::get,
 };
+use pulse_core::Trust;
 use std::sync::Arc;
 
 pub fn router(hub: Arc<Hub>) -> Router {

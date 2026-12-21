@@ -42,7 +42,11 @@ pub enum Down {
         who: String,
         n: u64,
     },
-    /// All props currently on stage, keyed by id, as of `n`.
+    /// Drop what you believe about the stage; a snapshot follows.
+    Reset {
+        n: u64,
+    },
+    /// All props currently on stage, as of `n`.
     Stage {
         n: u64,
         props: Value,

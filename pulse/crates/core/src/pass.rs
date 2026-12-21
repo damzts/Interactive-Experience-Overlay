@@ -1,10 +1,22 @@
 use serde::Deserialize;
 
+/// Decides what happens when a node cannot keep up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    #[default]
+    Node,
+    /// Only renders the stage, so it can be caught up with a snapshot.
+    Face,
+}
+
 /// A backstage pass: what one node may say and hear. Nodes are the only
 /// principals; there are no special roles.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Pass {
     pub who: String,
+    #[serde(default)]
+    pub role: Role,
     #[serde(default)]
     pub key: Option<String>,
     #[serde(default)]
@@ -39,7 +51,13 @@ impl Passes {
 
     pub fn check(&self, who: &str, key: Option<&str>) -> Option<Pass> {
         if self.open {
-            return Some(Pass { who: who.into(), key: None, say: vec!["**".into()], hear: vec!["**".into()] });
+            return Some(Pass {
+                who: who.into(),
+                role: Role::default(),
+                key: None,
+                say: vec!["**".into()],
+                hear: vec!["**".into()],
+            });
         }
         let key = key?;
         self.passes.iter().find(|p| p.who == who && p.key.as_deref() == Some(key)).cloned()

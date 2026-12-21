@@ -1,0 +1,212 @@
+//! The bus: who is connected, what each of them is still owed, and the log they share.
+//! Frames go in as text and come out as text, so every rule is testable without a socket.
+
+use crate::{
+    log::Log,
+    pass::{Passes, Role},
+    refusal::Refusal,
+    session::Session,
+};
+use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+};
+
+pub type Frame = Arc<str>;
+pub type SessionId = u64;
+/// Called when a session has something new to send.
+pub type Wake = Arc<dyn Fn() + Send + Sync>;
+
+/// How a connection proved who it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Trust {
+    /// Over the network: the join must carry the key of a pass.
+    Key,
+    /// Started by the hub itself: the pass is looked up by name.
+    InProcess,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Live frames a node may fall behind by.
+    pub queue: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { queue: 1024 }
+    }
+}
+
+/// What a session should do next.
+#[derive(Debug, PartialEq)]
+pub enum Next {
+    Send(Frame),
+    Wait,
+    Close,
+}
+
+struct Peer {
+    session: Session,
+    queue: VecDeque<Frame>,
+    /// Join catch-up still queued; it does not count against the live limit.
+    backlog: usize,
+    closing: bool,
+    wake: Wake,
+}
+
+pub struct Bus {
+    log: Log,
+    passes: Passes,
+    limits: Limits,
+    peers: BTreeMap<SessionId, Peer>,
+    next_id: SessionId,
+}
+
+fn frame(down: &Down) -> Frame {
+    serde_json::to_string(down).expect("frames are plain data").into()
+}
+
+fn nope(tag: Option<String>, code: Code, why: impl Into<String>) -> Down {
+    Down::Nope { tag, code, why: why.into() }
+}
+
+impl Bus {
+    pub fn new(passes: Passes, limits: Limits) -> Self {
+        Self { log: Log::default(), passes, limits, peers: BTreeMap::new(), next_id: 0 }
+    }
+
+    pub fn n(&self) -> u64 {
+        self.log.n()
+    }
+
+    /// Handles a first frame. On refusal, returns the frame to send before closing.
+    pub fn join(&mut self, text: &str, trust: Trust, wake: Wake) -> Result<SessionId, Frame> {
+        let Ok(Up::Join { v, who, key, hear, resume, stage }) = serde_json::from_str(text) else {
+            return Err(frame(&nope(None, Code::Protocol, "first frame must be join")));
+        };
+        if v != PROTOCOL {
+            return Err(frame(&nope(None, Code::Version, format!("this hub speaks v{PROTOCOL}"))));
+        }
+        let pass = match trust {
+            Trust::Key => self.passes.check(&who, key.as_deref()),
+            Trust::InProcess => self.passes.named(&who),
+        };
+        let Some(pass) = pass else {
+            return Err(frame(&nope(None, Code::Denied, "unknown node or wrong key")));
+        };
+        let session = Session::new(who, pass, hear);
+
+        let replayable = resume.is_some_and(|r| r.saturating_add(1) >= self.log.oldest());
+        let snapshot = stage || (resume.is_some() && !replayable);
+        let mut queue = VecDeque::new();
+        queue.push_back(frame(&Down::Ready { who: session.who.clone(), n: self.log.n() }));
+        if snapshot {
+            queue.push_back(self.stage_frame());
+        }
+        // A snapshot is already current; replaying old signals over it would undo removals.
+        if let Some(r) = resume
+            && replayable
+            && !snapshot
+        {
+            let missed = self.log.since(r).filter(|s| session.hears(&s.topic));
+            queue.extend(missed.map(|s| frame(&Down::Signal(s.clone()))));
+        }
+
+        self.next_id += 1;
+        let backlog = queue.len();
+        self.peers.insert(self.next_id, Peer { session, queue, backlog, closing: false, wake: wake.clone() });
+        wake();
+        Ok(self.next_id)
+    }
+
+    /// Handles any frame after the join.
+    pub fn frame(&mut self, id: SessionId, text: &str, at: u64) {
+        let Some(peer) = self.peers.get(&id).filter(|p| !p.closing) else { return };
+        let reply = match serde_json::from_str(text) {
+            Ok(Up::Say { topic, body, re, tag }) => {
+                let from = peer.session.who.clone();
+                let said = peer.session.may_say(&topic).and_then(|()| self.publish(&from, &topic, body, re, at));
+                match said {
+                    Ok(sig) => tag.map(|tag| Down::Ack { tag, n: sig.n }),
+                    Err(r) => Some(nope(tag, r.code, r.why)),
+                }
+            }
+            _ => Some(nope(None, Code::Protocol, "expected say")),
+        };
+        if let Some(reply) = reply {
+            self.enqueue(id, frame(&reply));
+        }
+    }
+
+    /// Orders a signal and hands it to everyone who hears its topic.
+    pub fn publish(
+        &mut self,
+        from: &str,
+        topic: &str,
+        body: Value,
+        re: Option<u64>,
+        at: u64,
+    ) -> Result<Signal, Refusal> {
+        let sig = self.log.push(from, topic, body, re, at)?;
+        let hearing: Vec<SessionId> =
+            self.peers.iter().filter(|(_, p)| !p.closing && p.session.hears(topic)).map(|(id, _)| *id).collect();
+        if !hearing.is_empty() {
+            let text = frame(&Down::Signal(sig.clone()));
+            for id in hearing {
+                self.enqueue(id, text.clone());
+            }
+        }
+        Ok(sig)
+    }
+
+    pub fn next(&mut self, id: SessionId) -> Next {
+        let Some(peer) = self.peers.get_mut(&id) else { return Next::Close };
+        match peer.queue.pop_front() {
+            Some(f) => {
+                peer.backlog = peer.backlog.saturating_sub(1);
+                Next::Send(f)
+            }
+            None if peer.closing => Next::Close,
+            None => Next::Wait,
+        }
+    }
+
+    pub fn leave(&mut self, id: SessionId) {
+        self.peers.remove(&id);
+    }
+
+    fn stage_frame(&self) -> Frame {
+        frame(&Down::Stage { n: self.log.n(), props: self.log.stage().snapshot() })
+    }
+
+    /// Queues one frame, applying the lag policy of the node's role when it is full.
+    fn enqueue(&mut self, id: SessionId, f: Frame) {
+        let Some(peer) = self.peers.get_mut(&id) else { return };
+        if peer.queue.len() < self.limits.queue + peer.backlog {
+            peer.queue.push_back(f);
+        } else {
+            // A face only needs the present, so drop the past and resend it. Any other
+            // node must not miss signals: tell it to rejoin with `resume`.
+            peer.queue.clear();
+            peer.backlog = 0;
+            match peer.session.pass.role {
+                Role::Face if peer.session.hears(stage::PUT) => {
+                    let n = self.log.n();
+                    let snapshot = self.stage_frame();
+                    let peer = self.peers.get_mut(&id).expect("looked up above");
+                    peer.queue.extend([frame(&Down::Reset { n }), snapshot]);
+                }
+                _ => {
+                    peer.queue.push_back(frame(&nope(None, Code::Lagged, "fell behind; rejoin with resume")));
+                    peer.closing = true;
+                }
+            }
+        }
+        if let Some(peer) = self.peers.get(&id) {
+            (peer.wake)();
+        }
+    }
+}
