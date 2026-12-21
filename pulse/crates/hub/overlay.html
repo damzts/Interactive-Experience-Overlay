@@ -38,11 +38,11 @@ function connect() {
     hear: ["stage.**"], stage: true }));
   ws.onmessage = ({ data }) => {
     const f = JSON.parse(data);
-    if (f.t === "stage") { wipe(); for (const [id, p] of Object.entries(f.props)) draw(id, p.kind, p.props); }
+    if (f.t === "stage") { wipe(); for (const p of f.props) draw(p.id, p.kind, p.props); }
     else if (f.t === "signal") {
       if (f.topic === "stage.put") draw(f.body.id, f.body.kind, f.body.props);
       else if (f.topic === "stage.remove") drop(f.body.id);
-      else if (f.topic === "stage.clear") wipe();
+      else if (f.topic === "stage.clear") f.body.ids.forEach(drop);
     }
   };
   ws.onclose = () => setTimeout(connect, 1000);

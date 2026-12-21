@@ -1,8 +1,5 @@
 use pulse_core::config::Config;
-use pulse_hub::{
-    Hub, gate, host,
-    minds::{chat_wall::ChatWall, reaper::Reaper},
-};
+use pulse_hub::{Hub, gate, host, minds::chat_wall::ChatWall};
 use pulse_link::{Join, Link};
 use pulse_wire::{Code, Down};
 use serde_json::{Value, json};
@@ -14,7 +11,6 @@ pass = [
   { who = "twitch", key = "t", say = ["twitch.**"] },
   { who = "agent", key = "a", say = ["stage.**"], hear = ["viewer.**", "twitch.**"] },
   { who = "chat-wall", say = ["stage.put"], hear = ["twitch.chat"] },
-  { who = "reaper", say = ["stage.remove"], hear = ["stage.**"] },
 ]
 "#;
 
@@ -23,7 +19,7 @@ fn pat(p: &[&str]) -> Vec<String> {
 }
 
 async fn serve(passes: &str) -> (Arc<Hub>, String) {
-    let hub = Arc::new(Hub::new(Config::parse(passes).unwrap().passes()));
+    let hub = Hub::new(Config::parse(passes).unwrap().passes());
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}/ws", l.local_addr().unwrap());
     let app = gate::router(hub.clone());
@@ -107,7 +103,8 @@ async fn late_face_gets_stage_without_replaying_removed_props() {
     assert!(matches!(next(&mut l).await, Down::Ready { n: 3, .. }));
     let Down::Stage { n, props } = next(&mut l).await else { panic!() };
     assert_eq!(n, 3);
-    assert!(props.get("a").is_none() && props.get("b").is_some());
+    assert_eq!(props.as_array().unwrap().len(), 1);
+    assert_eq!(props[0]["id"], "b");
 }
 
 #[tokio::test]
@@ -136,10 +133,9 @@ async fn resume_replays_missed_signals() {
 }
 
 #[tokio::test]
-async fn twitch_chat_becomes_a_prop_then_the_reaper_removes_it() {
+async fn twitch_chat_becomes_a_prop_and_the_hub_expires_props() {
     let (hub, url) = serve(PASSES).await;
     host(hub.clone(), ChatWall::default()).await.unwrap();
-    host(hub.clone(), Reaper::new(Duration::from_millis(20))).await.unwrap();
     let mut face = node(&url, "face", "f", &["stage.**"], false).await;
 
     hub.say("twitch", "twitch.chat", json!({"id":"1","room":"r","user":"u","name":"U","text":"hi"}), None).unwrap();
@@ -154,7 +150,7 @@ async fn twitch_chat_becomes_a_prop_then_the_reaper_removes_it() {
     hub.say("agent", "stage.put", json!({"id":"blink","kind":"text","ttl_ms":40}), None).unwrap();
     assert_eq!(next_signal(&mut face).await.body["id"], "blink");
     let gone = next_signal(&mut face).await;
-    assert_eq!((gone.topic.as_str(), gone.from.as_str()), ("stage.remove", "reaper"));
+    assert_eq!((gone.topic.as_str(), gone.from.as_str()), ("stage.remove", "hub"));
     assert_eq!(gone.body["id"], "blink");
     assert_ne!(gone.body["id"], id);
 }

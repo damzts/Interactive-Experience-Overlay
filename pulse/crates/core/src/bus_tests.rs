@@ -9,6 +9,8 @@ const PASSES: &str = r#"
 pass = [
   { who = "face", key = "k", role = "face", hear = ["stage.**"] },
   { who = "node", key = "k", say = ["**"], hear = ["**"] },
+  { who = "other", key = "k", say = ["stage.**"] },
+  { who = "admin", key = "k", say = ["stage.**"], stage_admin = true },
   { who = "quiet", key = "k", rate = "3/s", say = ["quiet.**"], hear = ["quiet.**"] },
 ]
 "#;
@@ -24,7 +26,7 @@ fn join(bus: &mut Bus, who: &str, extra: Value) -> SessionId {
 fn try_join(bus: &mut Bus, who: &str, extra: Value) -> Result<SessionId, Value> {
     let mut j = json!({"t":"join","v":1,"who":who,"key":"k"});
     j.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-    bus.join(&j.to_string(), Trust::Key, Arc::new(|| {})).map_err(|f| serde_json::from_str(&f).unwrap())
+    bus.join(&j.to_string(), Trust::Key, Arc::new(|| {}), Now::at(0)).map_err(|f| serde_json::from_str(&f).unwrap())
 }
 
 fn say(bus: &mut Bus, id: SessionId, topic: &str, body: Value) {
@@ -250,4 +252,136 @@ fn a_refused_signal_leaves_the_stage_alone() {
     assert_eq!(drain(&mut bus, id).0.pop().unwrap()["code"], "loop");
     let face = join(&mut bus, "face", json!({"hear":["stage.**"],"stage":true}));
     assert!(!drain(&mut bus, face).0[1]["props"].to_string().contains("ghost"));
+}
+
+fn put(bus: &mut Bus, id: SessionId, body: Value) -> Value {
+    bus.frame(id, &json!({"t":"say","topic":"stage.put","body":body,"ref":"r"}).to_string(), Now::at(0));
+    drain(bus, id).0.pop().unwrap()
+}
+
+/// The stage as a face joining now would see it.
+fn picture(bus: &mut Bus) -> Vec<Value> {
+    let id = join(bus, "face", json!({"hear":["stage.**"],"stage":true}));
+    let props = drain(bus, id).0[1]["props"].as_array().unwrap().clone();
+    bus.leave(id);
+    props
+}
+
+fn ids(props: &[Value]) -> Vec<&str> {
+    props.iter().map(|p| p["id"].as_str().unwrap()).collect()
+}
+
+fn writers(bus: &mut Bus) -> [SessionId; 3] {
+    ["node", "other", "admin"].map(|who| {
+        let id = join(bus, who, json!({}));
+        drain(bus, id);
+        id
+    })
+}
+
+#[test]
+fn only_the_owner_or_an_admin_may_touch_a_prop() {
+    let mut bus = bus(Limits::default());
+    let [node, other, admin] = writers(&mut bus);
+    put(&mut bus, node, json!({"id":"a","kind":"text"}));
+    assert_eq!(picture(&mut bus)[0]["owner"], "node");
+    assert_eq!(put(&mut bus, other, json!({"id":"a","kind":"text"}))["code"], "denied");
+    say(&mut bus, other, "stage.remove", json!({"id":"a"}));
+    assert_eq!(drain(&mut bus, other).0.pop().unwrap()["code"], "denied");
+    assert_eq!(put(&mut bus, admin, json!({"id":"a","kind":"text","props":{"text":"x"}}))["t"], "ack");
+    assert_eq!(picture(&mut bus)[0]["owner"], "node", "an edit does not take ownership");
+}
+
+#[test]
+fn clear_removes_only_what_the_sender_owns_and_says_which() {
+    let mut bus = bus(Limits::default());
+    let [node, other, admin] = writers(&mut bus);
+    put(&mut bus, node, json!({"id":"a","kind":"text"}));
+    put(&mut bus, other, json!({"id":"b","kind":"text"}));
+    let face = join(&mut bus, "face", json!({"hear":["stage.**"]}));
+    drain(&mut bus, face);
+    say(&mut bus, node, "stage.clear", json!({}));
+    assert_eq!(drain(&mut bus, face).0[0]["body"], json!({"ids":["a"]}));
+    assert_eq!(ids(&picture(&mut bus)), ["b"]);
+    say(&mut bus, admin, "stage.clear", json!({}));
+    assert!(picture(&mut bus).is_empty());
+}
+
+#[test]
+fn null_unsets_a_key() {
+    let mut bus = bus(Limits::default());
+    let [node, ..] = writers(&mut bus);
+    put(&mut bus, node, json!({"id":"a","kind":"text","props":{"x":1,"color":"#fff"}}));
+    put(&mut bus, node, json!({"id":"a","kind":"text","props":{"color":null}}));
+    assert_eq!(picture(&mut bus)[0]["props"], json!({"x":1}));
+}
+
+#[test]
+fn the_snapshot_is_ordered_by_z_then_first_put() {
+    let mut bus = bus(Limits::default());
+    let [node, ..] = writers(&mut bus);
+    for (id, z) in [("late", 0), ("top", 5), ("early", 0)] {
+        put(&mut bus, node, json!({"id":id,"kind":"text","z":z}));
+    }
+    put(&mut bus, node, json!({"id":"late","kind":"text","props":{"x":2}}));
+    assert_eq!(ids(&picture(&mut bus)), ["late", "early", "top"]);
+}
+
+#[test]
+fn the_stage_is_bounded() {
+    let mut bus = bus(Limits { rate: Rate(1000), ..Limits::default() });
+    let [node, ..] = writers(&mut bus);
+    let big = "x".repeat(16 * 1024);
+    assert_eq!(put(&mut bus, node, json!({"id":"a","kind":"text","props":{"text":big}}))["code"], "bad_body");
+    for i in 0..256 {
+        assert_eq!(put(&mut bus, node, json!({"id":format!("p{i}"),"kind":"text"}))["t"], "ack");
+    }
+    assert_eq!(put(&mut bus, node, json!({"id":"one-more","kind":"text"}))["code"], "bad_body");
+    assert_eq!(put(&mut bus, node, json!({"id":"p0","kind":"text"}))["t"], "ack", "editing is still fine");
+}
+
+#[test]
+fn images_only_load_from_the_hub() {
+    let mut bus = bus(Limits::default());
+    let [node, ..] = writers(&mut bus);
+    let mut src = |s: &str| put(&mut bus, node, json!({"id":"i","kind":"image","props":{"src":s}}));
+    for bad in ["https://evil.example/x.png", "//evil.example/x.png", "/media/../secret", "/ws", "data:,x"] {
+        assert_eq!(src(bad)["code"], "bad_body", "{bad}");
+    }
+    assert_eq!(src("/media/cat.png")["t"], "ack");
+    assert_eq!(src("/cue/abc.png")["t"], "ack");
+}
+
+#[test]
+fn the_hub_expires_props_even_when_every_node_is_behind() {
+    let mut bus = bus(SMALL);
+    let node = join(&mut bus, "node", json!({"hear":["stage.**"]}));
+    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","ttl_ms":100}));
+    assert_eq!(picture(&mut bus)[0]["expires_at"], 100);
+    // Never drained: the node is as far behind as it can be.
+    for _ in 0..20 {
+        say(&mut bus, node, "stage.put", json!({"id":"b","kind":"text"}));
+    }
+    bus.expire(Now::at(99));
+    assert_eq!(ids(&picture(&mut bus)), ["a", "b"]);
+    bus.expire(Now::at(100));
+    assert_eq!(ids(&picture(&mut bus)), ["b"]);
+}
+
+#[test]
+fn expiry_is_a_signal_from_the_hub_and_null_cancels_it() {
+    let mut bus = bus(Limits::default());
+    let [node, ..] = writers(&mut bus);
+    put(&mut bus, node, json!({"id":"a","kind":"text","ttl_ms":100}));
+    put(&mut bus, node, json!({"id":"keep","kind":"text","ttl_ms":100}));
+    put(&mut bus, node, json!({"id":"keep","kind":"text","ttl_ms":null}));
+    let face = join(&mut bus, "face", json!({"hear":["stage.**"]}));
+    drain(&mut bus, face);
+    bus.expire(Now::at(100));
+    let frames = drain(&mut bus, face).0;
+    assert_eq!(
+        (&frames[0]["topic"], &frames[0]["from"], &frames[0]["body"]["id"]),
+        (&json!("stage.remove"), &json!("hub"), &json!("a"))
+    );
+    assert_eq!(frames.len(), 1);
 }

@@ -24,7 +24,7 @@ pub async fn serve<C: Conn>(mut conn: C, hub: Arc<Hub>, trust: Trust) {
     let Some(first) = conn.recv().await else { return };
     let ready = Arc::new(Notify::new());
     let wake = ready.clone();
-    let joined = hub.bus().join(&first, trust, Arc::new(move || wake.notify_one()));
+    let joined = hub.bus().join(&first, trust, Arc::new(move || wake.notify_one()), now());
     let id = match joined {
         Ok(id) => id,
         Err(refusal) => {

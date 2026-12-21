@@ -8,6 +8,7 @@ use crate::{
     rate::{Bucket, Rate},
     refusal::Refusal,
     session::Session,
+    stage::By,
 };
 use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage, topic};
 use serde_json::Value;
@@ -91,7 +92,7 @@ impl Bus {
     }
 
     /// Handles a first frame. On refusal, returns the frame to send before closing.
-    pub fn join(&mut self, text: &str, trust: Trust, wake: Wake) -> Result<SessionId, Frame> {
+    pub fn join(&mut self, text: &str, trust: Trust, wake: Wake, now: Now) -> Result<SessionId, Frame> {
         let Ok(Up::Join { v, who, key, hear, resume, stage }) = serde_json::from_str(text) else {
             return Err(frame(&nope(None, Code::Protocol, "first frame must be join")));
         };
@@ -131,7 +132,7 @@ impl Bus {
             queue.push_back(frame(&Down::Reset { n }));
         }
         if snapshot {
-            queue.push_back(self.stage_frame());
+            queue.push_back(self.stage_frame(now));
         }
         if let Some(Some(r)) = from {
             let missed = self.log.since(r).filter(|s| {
@@ -161,7 +162,11 @@ impl Bus {
                 let budget = self.budgets.entry(from.clone()).or_insert_with(|| Bucket::full(rate, now.mono_ms));
                 let said = match budget.take(rate, now.mono_ms) {
                     false => Err(Refusal::new(Code::Throttled, format!("more than {}/s", rate.0))),
-                    true => peer.session.may_say(&topic).and_then(|()| self.publish(&from, &topic, body, re, now)),
+                    true => {
+                        let admin = peer.session.pass.stage_admin;
+                        let may = peer.session.may_say(&topic);
+                        may.and_then(|()| self.publish(By { who: &from, admin }, &topic, body, re, now))
+                    }
                 };
                 match said {
                     Ok(sig) => tag.map(|tag| Down::Ack { tag, n: sig.n }),
@@ -171,29 +176,34 @@ impl Bus {
             _ => Some(nope(None, Code::Protocol, "expected say")),
         };
         if let Some(reply) = reply {
-            self.enqueue(id, frame(&reply));
+            self.enqueue(id, frame(&reply), now);
         }
     }
 
     /// Orders a signal and hands it to everyone who hears its topic.
-    pub fn publish(
-        &mut self,
-        from: &str,
-        topic: &str,
-        body: Value,
-        re: Option<u64>,
-        now: Now,
-    ) -> Result<Signal, Refusal> {
-        let sig = self.log.push(from, topic, body, re, now)?;
-        let hearing: Vec<SessionId> =
-            self.peers.iter().filter(|(_, p)| !p.closing && p.session.hears(topic)).map(|(id, _)| *id).collect();
-        if !hearing.is_empty() {
-            let text = frame(&Down::Signal(sig.clone()));
-            for id in hearing {
-                self.enqueue(id, text.clone());
-            }
-        }
+    pub fn publish(&mut self, by: By, topic: &str, body: Value, re: Option<u64>, now: Now) -> Result<Signal, Refusal> {
+        let sig = self.log.push(by, topic, body, re, now)?;
+        self.fan_out(&sig, now);
         Ok(sig)
+    }
+
+    /// Removes props whose time is up. The shell calls this on a timer.
+    pub fn expire(&mut self, now: Now) {
+        for sig in self.log.expire(now) {
+            self.fan_out(&sig, now);
+        }
+    }
+
+    fn fan_out(&mut self, sig: &Signal, now: Now) {
+        let hearing: Vec<SessionId> =
+            self.peers.iter().filter(|(_, p)| !p.closing && p.session.hears(&sig.topic)).map(|(id, _)| *id).collect();
+        if hearing.is_empty() {
+            return;
+        }
+        let text = frame(&Down::Signal(sig.clone()));
+        for id in hearing {
+            self.enqueue(id, text.clone(), now);
+        }
     }
 
     pub fn next(&mut self, id: SessionId) -> Next {
@@ -212,12 +222,12 @@ impl Bus {
         self.peers.remove(&id);
     }
 
-    fn stage_frame(&self) -> Frame {
-        frame(&Down::Stage { n: self.log.n(), props: self.log.stage().snapshot() })
+    fn stage_frame(&self, now: Now) -> Frame {
+        frame(&Down::Stage { n: self.log.n(), props: self.log.stage().snapshot(now) })
     }
 
     /// Queues one frame, applying the lag policy of the node's role when it is full.
-    fn enqueue(&mut self, id: SessionId, f: Frame) {
+    fn enqueue(&mut self, id: SessionId, f: Frame, now: Now) {
         let Some(peer) = self.peers.get_mut(&id) else { return };
         if peer.queue.len() < self.limits.queue + peer.backlog {
             peer.queue.push_back(f);
@@ -229,7 +239,7 @@ impl Bus {
             match peer.session.pass.role {
                 Role::Face if peer.session.hears(stage::PUT) => {
                     let n = self.log.n();
-                    let snapshot = self.stage_frame();
+                    let snapshot = self.stage_frame(now);
                     let peer = self.peers.get_mut(&id).expect("looked up above");
                     peer.queue.extend([frame(&Down::Reset { n }), snapshot]);
                 }

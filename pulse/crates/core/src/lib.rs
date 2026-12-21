@@ -20,3 +20,4 @@ pub use log::Log;
 pub use pass::{Pass, Passes, Role};
 pub use refusal::Refusal;
 pub use session::Session;
+pub use stage::By;

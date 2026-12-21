@@ -130,7 +130,9 @@ Timer-driven emits start a fresh root.
 
 - `owner` is `from`, stamped by the hub. Only the owner, or a pass with `stage_admin`, may change or remove a prop. `stage.clear` clears only the sender's props unless `stage_admin`.
 - `ttl_ms` in a `put` becomes `expires_at` on a monotonic clock. The hub expires props on one timer and emits `stage.remove` with `from: "hub"`. There is no reaper node. The snapshot carries `expires_at` so faces can animate exits.
-- `put` merges; a `null` value unsets a key. Snapshot order is `z`, then first-put `n`, so z-order after reconnect equals live order.
+- `put` merges; a `null` value unsets a key. An absent `ttl_ms` keeps the deadline and `null` clears it.
+- The snapshot is an array ordered by `z`, then first-put `n`, so z-order after reconnect equals live order. A JSON object could not carry that order.
+- The hub publishes `stage.clear` with `{ids}`, the props it actually removed, so a face need not know who owns what.
 - Caps: 256 props, 16 KiB per prop body. Over the cap is `nope bad_body`.
 - Units are fixed: `x`, `y`, `w`, `h` are percent of the stage in both axes. `image.src` must be a hub-relative path (`/media/...`, `/cue/...`).
 - Prop vocabulary is a closed list with JSON Schemas in `wire`: `text`, `caption`, `image`, `avatar` for M1-M3. Unknown `kind` is stored, shown by no face, and logged once.

@@ -1,9 +1,6 @@
 use pulse_core::config::{Config, DEFAULT_BIND};
-use pulse_hub::{
-    Hub, Passes, gate, host,
-    minds::{chat_wall::ChatWall, reaper::Reaper},
-};
-use std::{net::SocketAddr, process::exit, sync::Arc, time::Duration};
+use pulse_hub::{Hub, Passes, gate, host, minds::chat_wall::ChatWall};
+use std::{net::SocketAddr, process::exit};
 
 const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open]";
 
@@ -24,7 +21,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
         }
     }
     let (configured_bind, passes, nodes) = if open {
-        (DEFAULT_BIND.to_string(), Passes::open(), vec!["chat-wall".into(), "reaper".into()])
+        (DEFAULT_BIND.to_string(), Passes::open(), vec!["chat-wall".into()])
     } else {
         let path = path.unwrap_or_else(|| "pulse.toml".into());
         let text = std::fs::read_to_string(&path).map_err(|e| {
@@ -51,11 +48,10 @@ async fn main() {
     if open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
     }
-    let hub = Arc::new(Hub::new(setup.passes));
+    let hub = Hub::new(setup.passes);
     for node in &setup.nodes {
         let started = match node.as_str() {
             "chat-wall" => host(hub.clone(), ChatWall::default()).await,
-            "reaper" => host(hub.clone(), Reaper::new(Duration::from_millis(250))).await,
             other => Err(format!("unknown node {other:?} in `nodes`").into()),
         };
         if let Err(e) = started {

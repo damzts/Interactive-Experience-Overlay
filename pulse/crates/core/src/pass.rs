@@ -24,6 +24,9 @@ pub struct Pass {
     /// How fast this node may publish. Unset means [`crate::Limits::rate`].
     #[serde(default)]
     pub rate: Option<Rate>,
+    /// May change or remove props it does not own.
+    #[serde(default)]
+    pub stage_admin: bool,
     #[serde(default)]
     pub say: Vec<String>,
     #[serde(default)]
@@ -61,6 +64,7 @@ impl Passes {
                 role: Role::default(),
                 key: None,
                 rate: None,
+                stage_admin: false,
                 say: vec!["**".into()],
                 hear: vec!["**".into()],
             });

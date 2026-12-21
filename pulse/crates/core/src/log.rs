@@ -4,13 +4,15 @@ use crate::{
     causal::{CausalBudget, MAX_DEPTH, MAX_FAN_OUT},
     clock::Now,
     refusal::Refusal,
-    stage::Stage,
+    stage::{By, Stage},
 };
-use pulse_wire::{Code, Signal, topic};
+use pulse_wire::{Code, Signal, stage, topic};
 use serde_json::Value;
 use std::collections::VecDeque;
 
 const LOG_CAP: usize = 4096;
+/// The hub's own name, on the signals it publishes itself.
+pub const HUB: &str = "hub";
 
 #[derive(Default)]
 pub struct Log {
@@ -34,12 +36,41 @@ impl Log {
         &self.stage
     }
 
+    /// Publishes `stage.remove` for every prop whose time is up.
+    pub fn expire(&mut self, now: Now) -> Vec<Signal> {
+        let due = self.stage.expire(now);
+        due.into_iter()
+            .map(|id| {
+                self.n += 1;
+                let body = serde_json::json!(stage::Remove { id });
+                self.record(Signal {
+                    n: self.n,
+                    at: now.unix_ms,
+                    topic: stage::REMOVE.into(),
+                    from: HUB.into(),
+                    re: None,
+                    root: self.n,
+                    depth: 0,
+                    body,
+                })
+            })
+            .collect()
+    }
+
+    fn record(&mut self, sig: Signal) -> Signal {
+        if self.entries.len() == LOG_CAP {
+            self.entries.pop_front();
+        }
+        self.entries.push_back(sig.clone());
+        sig
+    }
+
     pub fn since(&self, n: u64) -> impl Iterator<Item = &Signal> {
         self.entries.iter().filter(move |s| s.n > n)
     }
 
     /// The only write path: validate, order, project onto the stage.
-    pub fn push(&mut self, from: &str, topic: &str, body: Value, re: Option<u64>, now: Now) -> Result<Signal, Refusal> {
+    pub fn push(&mut self, by: By, topic: &str, body: Value, re: Option<u64>, now: Now) -> Result<Signal, Refusal> {
         if !topic::valid(topic) {
             return Err(Refusal::new(Code::BadTopic, format!("invalid topic {topic:?}")));
         }
@@ -58,18 +89,14 @@ impl Log {
         if depth > 0 && !self.causal.has_room(root, now.mono_ms) {
             return Err(Refusal::new(Code::Loop, format!("signal {root} already has {MAX_FAN_OUT} descendants")));
         }
-        self.stage.apply(topic, &body)?;
+        let from = by.who.to_string();
+        let body = self.stage.apply(topic, body, by, now, self.n + 1)?;
         if depth > 0 {
             self.causal.spend(root, now.mono_ms);
         }
         self.n += 1;
-        let (at, topic, from) = (now.unix_ms, topic.into(), from.into());
-        let sig = Signal { n: self.n, at, topic, from, re, root, depth, body };
-        if self.entries.len() == LOG_CAP {
-            self.entries.pop_front();
-        }
-        self.entries.push_back(sig.clone());
-        Ok(sig)
+        let (at, topic) = (now.unix_ms, topic.into());
+        Ok(self.record(Signal { n: self.n, at, topic, from, re, root, depth, body }))
     }
 }
 
@@ -82,10 +109,13 @@ mod tests {
     fn hop_limit_stops_loops() {
         let mut log = Log::default();
         let now = Now::at(0);
-        let mut last = log.push("a", "x.y", json!({}), None, now).unwrap().n;
+        let mut last = log.push(By { who: "a", admin: false }, "x.y", json!({}), None, now).unwrap().n;
         for _ in 0..MAX_DEPTH {
-            last = log.push("a", "x.y", json!({}), Some(last), now).unwrap().n;
+            last = log.push(By { who: "a", admin: false }, "x.y", json!({}), Some(last), now).unwrap().n;
         }
-        assert_eq!(log.push("a", "x.y", json!({}), Some(last), now).unwrap_err().code, Code::Loop);
+        assert_eq!(
+            log.push(By { who: "a", admin: false }, "x.y", json!({}), Some(last), now).unwrap_err().code,
+            Code::Loop
+        );
     }
 }

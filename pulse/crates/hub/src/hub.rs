@@ -1,12 +1,12 @@
 //! The async shell around the bus: one lock and the clock.
 
 use parking_lot::Mutex;
-use pulse_core::{Bus, Limits, Now, Passes, Refusal};
+use pulse_core::{Bus, By, Limits, Now, Passes, Refusal};
 use pulse_wire::Signal;
 use serde_json::Value;
 use std::{
-    sync::LazyLock,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    sync::{Arc, LazyLock, Weak},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// Reads both clocks.
@@ -27,9 +27,15 @@ pub struct Hub {
     bus: Mutex<Bus>,
 }
 
+/// How often the hub looks for props whose time is up.
+const EXPIRY_TICK: Duration = Duration::from_millis(50);
+
 impl Hub {
-    pub fn new(passes: Passes) -> Self {
-        Self { bus: Mutex::new(Bus::new(passes, Limits::default(), random_hex())) }
+    /// Must be called inside a Tokio runtime: the hub runs its own expiry timer.
+    pub fn new(passes: Passes) -> Arc<Self> {
+        let hub = Arc::new(Self { bus: Mutex::new(Bus::new(passes, Limits::default(), random_hex())) });
+        tokio::spawn(expire(Arc::downgrade(&hub)));
+        hub
     }
 
     pub fn bus(&self) -> parking_lot::MutexGuard<'_, Bus> {
@@ -38,6 +44,15 @@ impl Hub {
 
     /// Say something as the hub's owner, without a session.
     pub fn say(&self, from: &str, topic: &str, body: Value, re: Option<u64>) -> Result<Signal, Refusal> {
-        self.bus().publish(from, topic, body, re, now())
+        self.bus().publish(By { who: from, admin: false }, topic, body, re, now())
+    }
+}
+
+async fn expire(hub: Weak<Hub>) {
+    let mut tick = tokio::time::interval(EXPIRY_TICK);
+    loop {
+        tick.tick().await;
+        let Some(hub) = hub.upgrade() else { return };
+        hub.bus().expire(now());
     }
 }

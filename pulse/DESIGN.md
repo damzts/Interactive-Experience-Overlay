@@ -94,7 +94,6 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `errand-runner` | Agent | `errand.<id>.*` | `host.cmd`, `attention.resolve` | no errands | (later) |
 | `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | errands wait | (later) |
 | `chat-wall` | Mind | `stage.put` | `twitch.chat` | no wall | (built) |
-| `reaper` | Mind | `stage.remove` | `stage.put` | no expiry; removed in M1 when the hub owns TTL | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard` | microphone | host types instead | (later) |
 
