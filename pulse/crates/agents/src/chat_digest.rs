@@ -1,6 +1,6 @@
 use crate::{
-    budget::{self, Budget},
-    summarize::{MAX_TOKENS, Reply, SYSTEM, summarize},
+    budget::Budget,
+    summarize::{Reply, request, summarize},
     window::Window,
 };
 use anthropic::Client;
@@ -81,8 +81,7 @@ impl DigestNode {
             return Self::unavailable("chat has said nothing new", re, out);
         }
         let (block, covers) = self.window.take();
-        let bytes = (SYSTEM.len() + block.len()) as u64;
-        if !self.budget.affords(budget::worst_case(self.config.model, bytes, MAX_TOKENS)) {
+        if !self.budget.affords(request(self.config.model, &block).worst_case()) {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();

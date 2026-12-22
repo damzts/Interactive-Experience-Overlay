@@ -31,6 +31,10 @@ pub struct Config {
     #[serde(default)]
     pub digest: Digest,
     #[serde(default)]
+    pub responder: Responder,
+    #[serde(default)]
+    pub claude: Claude,
+    #[serde(default)]
     pub voice: Option<Voice>,
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
@@ -49,8 +53,6 @@ pub enum Model {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Digest {
-    /// Without one, nothing is ever sent.
-    pub api_key: Option<String>,
     pub model: Model,
     /// A recap this often when chat has moved. Zero is only on `!digest`.
     pub every_minutes: u64,
@@ -62,7 +64,36 @@ pub struct Digest {
 
 impl Default for Digest {
     fn default() -> Self {
-        Self { api_key: None, model: Model::default(), every_minutes: 10, min_messages: 8, max_usd: 0.5 }
+        Self { model: Model::default(), every_minutes: 10, min_messages: 8, max_usd: 0.5 }
+    }
+}
+
+/// The account the model features use.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Claude {
+    /// Without one, nothing is ever sent.
+    pub api_key: Option<String>,
+}
+
+/// Answering viewers who speak to the persona.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Responder {
+    /// The word a viewer uses to speak to her.
+    pub name: String,
+    pub model: Model,
+    /// The least time between two calls.
+    pub gap_seconds: u64,
+    /// The same viewer is not answered again within this.
+    pub viewer_gap_seconds: u64,
+    /// The most to spend between one start of the hub and the next.
+    pub max_usd: f64,
+}
+
+impl Default for Responder {
+    fn default() -> Self {
+        Self { name: "ene".into(), model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
     }
 }
 

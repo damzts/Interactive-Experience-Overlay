@@ -1,0 +1,83 @@
+//! The one place a model is called: one instruction, one block of data, JSON back.
+
+use crate::budget;
+use anthropic::{
+    CallError, Client,
+    types::beta::messages::{
+        BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaJsonOutputFormat, BetaMessageParam,
+        BetaOutputConfig, BetaStopReason, MessageCreateParams,
+    },
+};
+use pulse_core::config::Model;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+pub(crate) struct Ask<'a> {
+    pub model: Model,
+    pub system: &'a str,
+    pub data: &'a str,
+    /// The JSON the reply must be.
+    pub schema: Value,
+    pub max_tokens: u64,
+}
+
+impl Ask<'_> {
+    pub fn worst_case(&self) -> u64 {
+        budget::worst_case(self.model, (self.system.len() + self.data.len()) as u64, self.max_tokens)
+    }
+}
+
+fn model_id(model: Model) -> &'static str {
+    match model {
+        Model::Opus => "claude-opus-5-6",
+        Model::Sonnet => "claude-sonnet-5-6",
+        Model::Haiku => "claude-haiku-5-5",
+    }
+}
+
+/// The reply and what it cost. A failed call may still have been billed.
+pub(crate) async fn ask<T: DeserializeOwned>(client: &Client, ask: Ask<'_>) -> (Result<T, String>, u64) {
+    let worst = ask.worst_case();
+    let output = BetaOutputConfig::new().effort(BetaEffortLevel::Low).format(BetaJsonOutputFormat::new(ask.schema));
+    let params =
+        MessageCreateParams::new(model_id(ask.model), [BetaMessageParam::user(ask.data)], ask.max_tokens as i64)
+            .system(ask.system)
+            .output_config(output);
+    // A declined request is retried on another model. Haiku has no such fallback.
+    let params = match ask.model {
+        Model::Haiku => params,
+        _ => params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default),
+    };
+    let message = match client.beta().messages().create(params).await {
+        Ok(message) => message,
+        Err(e) => {
+            // An error reply is not billed. Without a reply it is unknown, so it counts.
+            let cost = if matches!(e, CallError::Api(_)) { 0 } else { worst };
+            return (Err(format!("the model call failed: {e}")), cost);
+        }
+    };
+    let served = message.model == model_id(ask.model);
+    let input = message.usage.input_tokens.max(0) as u64;
+    let output = message.usage.output_tokens.max(0) as u64;
+    let cost = budget::cost(ask.model, served, input, output);
+    let reply = match message.stop_reason {
+        Some(BetaStopReason::EndTurn) => {
+            let text: String = message
+                .content
+                .iter()
+                .filter_map(|b| match b {
+                    BetaContentBlock::Text(t) => Some(t.text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            serde_json::from_str(&text).map_err(|e| format!("the reply was not the expected JSON: {e}"))
+        }
+        other => Err(format!("the model stopped early: {other:?}")),
+    };
+    (reply, cost)
+}
+
+/// A viewer's words as a JSON string that cannot look like anything else.
+pub(crate) fn quoted(text: &str) -> String {
+    Value::from(text).to_string().replace('<', "\\u003c")
+}

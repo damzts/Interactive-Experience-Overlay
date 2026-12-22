@@ -63,6 +63,12 @@ The plan says to stop here and use the foundation for several streams before M4.
 
 ## M6 check (chat digest, costs money)
 
-- [ ] Paste a key into `api_key` under `[digest]` in `pulse.toml`, remove the `#`, restart.
+- [ ] Paste a key into `api_key` under `[claude]` in `pulse.toml`, remove the `#`, restart.
 - [ ] Type a few chat lines, then `!digest`. Ene says "Chat recap: ..." within a few seconds.
 - [ ] The hub log shows `digest spend` with the amount so far.
+
+## M7 check (replies, costs money)
+
+- [ ] Add `"responder"` to `nodes` in `pulse.toml` and restart.
+- [ ] A viewer types `ene how are you`. Within a few seconds she answers, starting with their name.
+- [ ] A second message right away gets no answer (30 seconds between replies).

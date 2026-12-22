@@ -22,10 +22,14 @@ One line each: question, choice, why.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
 - Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
 - Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
-- Which model writes the digest? `claude-opus-5-6` by default; `model` under `[digest]` picks a cheaper one.
+- Which model writes the digest? `claude-opus-5-6` by default; `model` under `[digest]` or `[responder]` picks a cheaper one.
 - Is the spend cap per month? No, per run of the hub, because Pulse has no database. A monthly limit
   belongs on the API workspace in the Claude Console.
 - Are viewer names sent to the model? No, only message text.
 - When does a recap happen by itself? Every 10 minutes, if at least 8 new fit messages arrived.
 - Where does the key come from? Only `pulse.toml`. An `ANTHROPIC_API_KEY` in the environment is ignored,
   so nothing is billed without a choice made for Pulse.
+- Which messages does `responder` answer? Only ones that say `ene`. Asking the model about every message
+  would cost far more.
+- Is `responder` on by default? No. It can spend much more than the recap, so turning it on is a choice.
+- Does it remember the conversation? No, each reply sees one message.

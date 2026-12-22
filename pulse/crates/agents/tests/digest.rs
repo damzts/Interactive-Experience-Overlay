@@ -4,8 +4,8 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, mock::MockHttpClient},
 };
+use pulse_agents::{DigestNode, summarize::summarize};
 use pulse_core::config::{Digest, Model};
-use pulse_digest::{DigestNode, summarize::summarize};
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};

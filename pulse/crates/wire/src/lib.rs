@@ -5,6 +5,7 @@ pub mod digest;
 pub mod frame;
 pub mod host;
 pub mod persona;
+pub mod responder;
 pub mod signal;
 pub mod stage;
 pub mod topic;

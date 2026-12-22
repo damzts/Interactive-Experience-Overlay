@@ -177,11 +177,15 @@ source-side filters), `ambiance`, `lens` (metadata-only subscription, first cons
 `ambiance` and `lens` are built in `crates/world`. Both only `peek` at `twitch.chat`. `ambiance` draws
 motes at a seeded pace set by a calm, busy or glitch weather, and `lens` pulses once per message.
 
-`chat-digest` is built in `crates/digest`, the only code that calls a model. It uses the official
-`anthropic` crate with a key from `[digest]`, with no key meaning nothing is sent. Chat is filtered on
+`chat-digest` and `responder` are built in `crates/agents`, the only code that calls a model. They use
+the official `anthropic` crate with the key from `[claude]`, and with no key nothing is sent. Chat is filtered on
 the way in, sent without names as a JSON array inside `<chat>` tags, and the answer passes the same
 filter before it is published or offered. A call is made only if its worst case fits under
 `max_usd`, counted from the start of the hub, and there are no retries.
+
+`responder` calls only for a message naming the persona, at most one per `gap_seconds` and one per
+viewer per `viewer_gap_seconds`. It has its own `max_usd`, publishes `responder.unavailable` when a
+call fails or the cap is reached, and is not in the example `nodes`.
 
 ## 7. Twitch node (built)
 

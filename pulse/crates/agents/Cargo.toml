@@ -1,5 +1,5 @@
 [package]
-name = "pulse-digest"
+name = "pulse-agents"
 version.workspace = true
 edition.workspace = true
 

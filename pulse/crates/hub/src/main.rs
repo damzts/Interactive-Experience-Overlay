@@ -1,5 +1,5 @@
+use pulse_agents::{DigestNode, ResponderNode};
 use pulse_core::{Limits, config::Config, rate::Rate};
-use pulse_digest::DigestNode;
 use pulse_hub::{
     Hub, Passes, gate, host,
     minds::{chat_wall::ChatWall, recorder::Recorder},
@@ -91,6 +91,17 @@ fn phrasebook(setup: &Setup) -> Result<Phrasebook, String> {
     Phrasebook::parse(&text, seed).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The model account, if a key was given.
+fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigError> {
+    let Some(key) = setup.config.claude.api_key.as_deref().filter(|key| !key.is_empty()) else {
+        tracing::info!("model features are off: no api_key under [claude]");
+        return Ok(None);
+    };
+    // No retries, so that one request is never billed twice.
+    let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(Duration::from_secs(60)).build()?;
+    Ok(Some(client))
+}
+
 async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
     let persona = &setup.config.persona;
     let host_id = setup.config.host.user_id.clone();
@@ -122,22 +133,13 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
         }
         "lens" => host(hub, LensNode::default()).await?,
         "chat-digest" => {
-            let digest = setup.config.digest.clone();
-            let client = match digest.api_key.as_deref().filter(|key| !key.is_empty()) {
-                // No retries, so that one digest is never billed twice.
-                Some(key) => Some(
-                    anthropic::Client::builder()
-                        .api_key(key)
-                        .max_retries(0)
-                        .timeout(std::time::Duration::from_secs(60))
-                        .build()?,
-                ),
-                None => {
-                    tracing::info!("chat digests are off: no api_key under [digest]");
-                    None
-                }
-            };
-            host(hub, DigestNode::new(digest, &persona.deny, client)).await?
+            let client = claude(setup)?;
+            host(hub, DigestNode::new(setup.config.digest.clone(), &persona.deny, client)).await?
+        }
+        "responder" => {
+            let client = claude(setup)?;
+            let config = setup.config.responder.clone();
+            host(hub, ResponderNode::new(config, &persona.deny, client)).await?
         }
         "twitch" => {
             let (channel, key) = setup

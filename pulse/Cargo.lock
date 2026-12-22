@@ -1210,19 +1210,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "pulse-core"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "pulse-wire",
- "serde",
- "serde_json",
- "subtle",
- "toml",
-]
-
-[[package]]
-name = "pulse-digest"
+name = "pulse-agents"
 version = "0.1.0"
 dependencies = [
  "anthropic",
@@ -1238,6 +1226,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-core"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "pulse-wire",
+ "serde",
+ "serde_json",
+ "subtle",
+ "toml",
+]
+
+[[package]]
 name = "pulse-hub"
 version = "0.1.0"
 dependencies = [
@@ -1246,8 +1246,8 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "parking_lot",
+ "pulse-agents",
  "pulse-core",
- "pulse-digest",
  "pulse-link",
  "pulse-persona",
  "pulse-twitch",

@@ -32,12 +32,23 @@ user_id = ""
 
 # A local password between the hub and the Twitch node, which both read it from this file.
 # Make one up. It is NOT your Twitch stream key: reading chat needs no Twitch key at all.
-# Chat digests. Paste a Claude API key to turn them on; this costs money.
-[digest]
+# The Claude account for the recap and for replies. Using it costs money.
+[claude]
 # api_key = ""
+
+# A recap of chat.
+[digest]
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
 # min_messages = 8
+# max_usd = 0.5         # per run of the hub
+
+# Replies to viewers, when "responder" is in `nodes`.
+[responder]
+# name = "ene"          # viewers say this to speak to her
+# model = "opus"
+# gap_seconds = 30
+# viewer_gap_seconds = 120
 # max_usd = 0.5         # per run of the hub
 
 [[pass]]
@@ -105,3 +116,9 @@ peek = ["twitch.chat"]
 who = "chat-digest"
 say = ["digest.ready", "digest.unavailable", "persona.offer.digest"]
 hear = ["twitch.chat", "host.cmd"]
+
+# Ene answers viewers who say "ene". Add "responder" to `nodes` to turn it on; this costs money.
+[[pass]]
+who = "responder"
+say = ["persona.offer.reply", "responder.unavailable"]
+hear = ["twitch.chat"]

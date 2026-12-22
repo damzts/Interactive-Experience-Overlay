@@ -1,6 +1,7 @@
 //! The chat a digest is made from. Filtering happens on the way in, so nothing unfit is
 //! ever held, let alone sent. No names are kept in what is sent.
 
+use crate::claude::quoted;
 use pulse_persona::chat_reader::clean;
 use pulse_wire::twitch::Chat;
 use std::collections::VecDeque;
@@ -44,12 +45,12 @@ impl Window {
         let mut kept: Vec<String> = vec![];
         let mut bytes = 0;
         for (_, text) in self.lines.iter().rev() {
-            let quoted = serde_json::Value::from(text.as_str()).to_string().replace('<', "\\u003c");
-            bytes += quoted.len() + 1;
+            let line = quoted(text);
+            bytes += line.len() + 1;
             if bytes > MAX_BYTES {
                 break;
             }
-            kept.push(quoted);
+            kept.push(line);
         }
         kept.reverse();
         self.lines.clear();
