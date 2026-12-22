@@ -45,7 +45,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .card[data-tone="failed"] { --tone: var(--failed); }
 .card b, .card small { display: block; }
 .card b { color: var(--tone); text-transform: capitalize; }
-.card p { margin: 0.2em 0; }
+.card p { margin: 0.2em 0; white-space: pre-line; }
 .card p:empty { display: none; }
 .card small { font-size: 0.8em; opacity: 0.8; }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }

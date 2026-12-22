@@ -38,6 +38,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[reader]` | She reads chat when she is free | nothing |
 | `[idle]` | She says something when it is quiet | `phrasebook.toml` |
 | `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
+| `[vote]` | Chat votes on the weather or the theme, now and then or on `!vote` | nothing. For the weather, `[ambiance]` |
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
 | `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
@@ -62,6 +63,15 @@ Put this line at the top of `pulse.toml`, above the first `[table]`, and restart
 `!theme amber-terminal` changes it while you are live, until the hub restarts. It changes every Browser Source at once.
 Chat keeps the colours that viewers chose for themselves.
 
+## Votes
+
+With `[vote]` on, chat is asked by itself every 15 minutes, if at least three people wrote in the last five. A card at the
+top right shows the answers and the count. To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer
+counts once, and the last vote stands. With fewer than three voters nothing changes, and a tie is drawn by lot.
+
+The weather is how the motes behave: calm, busy or glitch. The winner lasts three minutes. A winning theme stays until
+the next vote or your `!theme`. If chat must not change your look, set `about = ["weather"]`.
+
 ## What you can tell her
 
 Type these in your chat, or say them without the `!`. With an open mic, start with her name: "Ene, clear chat".
@@ -73,6 +83,7 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!clear` | "clear chat" | Wipes the chat lines |
 | `!read` | "read chat" | Reads a recent message |
 | `!theme <name>` | "theme amber terminal" | Changes how the overlay looks |
+| `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | Lets chat decide |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
 | `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |

@@ -17,6 +17,12 @@ user_id = ""
 [ambiance]      # motes drifting by
 [lens]          # a pulse for each message
 
+[vote]          # chat votes on the weather of the motes or on the theme, by typing !1, !2 ...
+# about = ["weather", "theme"]   # leave out "theme" to keep the look yours
+# every_minutes = 15   # when chat is active; 0 is only on !vote
+# seconds = 60         # how long a vote is open
+# min_voters = 3       # fewer voters change nothing
+
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
 # A folder next to this file, and one picture in it for each mood.

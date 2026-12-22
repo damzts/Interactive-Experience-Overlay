@@ -1,0 +1,402 @@
+//! Chat decides something small together. Viewers only choose from a list: a message counts
+//! when all of it is `!` and the number of an answer, and nothing else in it is read. Only the
+//! counted result acts.
+
+use pulse_core::config::Vote;
+use pulse_link::{Grant, Node, Out, now_ms, rng::Rng};
+use pulse_wire::{
+    Signal, host,
+    persona::{self, Mood, Offer},
+    stage::{self, Area, CardProps, CardTone, Theme},
+    twitch,
+    vote::{self, Choice, Outcome, Subject, Weather},
+};
+use serde_json::json;
+use std::{collections::HashMap, time::Duration};
+
+/// Chat is active when enough different people wrote within this.
+const ACTIVE_MS: u64 = 5 * 60_000;
+/// How long the result stays on screen.
+const RESULT_MS: u64 = 12_000;
+/// The card changes at most this often, however fast chat is.
+const TICK: Duration = Duration::from_millis(500);
+/// The countdown moves in steps of this many seconds.
+const COUNTDOWN_S: u64 = 5;
+
+fn choices(subject: Subject) -> Vec<Choice> {
+    match subject {
+        Subject::Weather => [Weather::Calm, Weather::Busy, Weather::Glitch].map(Choice::Weather).to_vec(),
+        Subject::Theme => Theme::ALL.map(Choice::Theme).to_vec(),
+    }
+}
+
+fn title(subject: Subject) -> &'static str {
+    match subject {
+        Subject::Weather => "Vote: weather",
+        Subject::Theme => "Vote: theme",
+    }
+}
+
+fn label(choice: Choice) -> String {
+    match choice {
+        Choice::Weather(Weather::Calm) => "calm".into(),
+        Choice::Weather(Weather::Busy) => "busy".into(),
+        Choice::Weather(Weather::Glitch) => "glitch".into(),
+        Choice::Theme(theme) => theme.name().replace('-', " "),
+    }
+}
+
+/// The answer a message picks, counted from zero. "!2" and nothing around it, so that "2",
+/// "1 more game" and "!2 pls" stay chat.
+fn pick(text: &str) -> Option<usize> {
+    // Some chat programs add an invisible character, so that the same message can be sent twice.
+    match text.trim_matches(|c: char| c.is_whitespace() || c == '\u{e0000}').as_bytes() {
+        [b'!', digit @ b'1'..=b'9'] => Some(usize::from(digit - b'1')),
+        _ => None,
+    }
+}
+
+/// A question that is open.
+struct Ballot {
+    subject: Subject,
+    choices: Vec<Choice>,
+    until: u64,
+    /// The last answer of each viewer, by `user_id`.
+    votes: HashMap<String, usize>,
+}
+
+impl Ballot {
+    fn counts(&self) -> Vec<u32> {
+        let mut counts = vec![0; self.choices.len()];
+        self.votes.values().for_each(|choice| counts[*choice] += 1);
+        counts
+    }
+
+    /// Nobody wins below `min` voters. A tie is drawn by lot.
+    fn outcome(&self, min: usize, rng: &mut Rng) -> Option<Outcome> {
+        let counts = self.counts();
+        let most = *counts.iter().max()?;
+        if most == 0 || self.votes.len() < min {
+            return None;
+        }
+        let tied: Vec<usize> = (0..counts.len()).filter(|i| counts[*i] == most).collect();
+        let won = self.choices[tied[rng.range(0, tied.len() as u64) as usize]];
+        Some(Outcome { won, votes: most, voters: self.votes.len() as u32 })
+    }
+
+    fn card(&self, now: u64) -> CardProps {
+        let answers = self.choices.iter().zip(self.counts()).enumerate();
+        let lines: Vec<String> = answers.map(|(i, (c, n))| format!("!{} {}: {n}", i + 1, label(*c))).collect();
+        let left = self.until.saturating_sub(now).div_ceil(COUNTDOWN_S * 1_000) * COUNTDOWN_S;
+        CardProps {
+            title: title(self.subject).into(),
+            text: lines.join("\n"),
+            note: format!("Type !1 to !{} in chat. {left} s left", self.choices.len()),
+            tone: CardTone::Asks,
+        }
+    }
+}
+
+/// When to ask, what to ask, and what came out.
+pub struct Votes {
+    config: Vote,
+    rng: Rng,
+    open: Option<Ballot>,
+    /// When each viewer last wrote.
+    chatters: HashMap<String, u64>,
+    /// When to ask unasked. Unset until the first tick.
+    next_at: Option<u64>,
+    /// How many votes there were, which also picks the next subject.
+    asked: usize,
+}
+
+impl Votes {
+    pub fn new(config: Vote, seed: u64) -> Self {
+        Self { config, rng: Rng::new(seed), open: None, chatters: HashMap::new(), next_at: None, asked: 0 }
+    }
+
+    fn every_ms(&self) -> u64 {
+        self.config.every_minutes.saturating_mul(60_000)
+    }
+
+    pub fn hear(&mut self, user_id: &str, text: &str, now: u64) {
+        if user_id.is_empty() {
+            return;
+        }
+        if self.config.every_minutes > 0 {
+            self.chatters.insert(user_id.into(), now);
+        }
+        if let Some(ballot) = self.open.as_mut().filter(|b| now < b.until)
+            && let Some(choice) = pick(text).filter(|i| *i < ballot.choices.len())
+        {
+            ballot.votes.insert(user_id.into(), choice);
+        }
+    }
+
+    /// Asks about `subject`, or about the next one in turn. False if a vote is open already, or
+    /// if this is not something to vote on here.
+    pub fn open(&mut self, subject: Option<Subject>, now: u64) -> bool {
+        let next = self.config.about.get(self.asked % self.config.about.len().max(1));
+        let subject = subject.or(next.copied()).filter(|s| self.config.about.contains(s));
+        let Some(subject) = subject.filter(|_| self.open.is_none()) else { return false };
+        self.asked += 1;
+        let until = now.saturating_add(self.config.seconds.saturating_mul(1_000));
+        self.open = Some(Ballot { subject, choices: choices(subject), until, votes: HashMap::new() });
+        true
+    }
+
+    /// Opens a vote if it is time and chat is active.
+    pub fn due(&mut self, now: u64) -> bool {
+        let every = self.every_ms();
+        let next = *self.next_at.get_or_insert(now.saturating_add(every));
+        if every == 0 || self.open.is_some() || now < next {
+            return false;
+        }
+        self.chatters.retain(|_, at| now.saturating_sub(*at) < ACTIVE_MS);
+        self.chatters.len() >= self.config.min_voters && self.open(None, now)
+    }
+
+    /// Ends the vote if its time is up.
+    pub fn close(&mut self, now: u64) -> Option<(Subject, Option<Outcome>)> {
+        let ballot = self.open.take_if(|b| b.until <= now)?;
+        self.next_at = Some(now.saturating_add(self.every_ms()));
+        Some((ballot.subject, ballot.outcome(self.config.min_voters, &mut self.rng)))
+    }
+}
+
+pub struct VoteNode {
+    votes: Votes,
+    /// The card on screen while a vote is open, so that only a change is sent.
+    shown: Option<CardProps>,
+}
+
+impl VoteNode {
+    pub fn new(config: Vote, seed: u64) -> Self {
+        Self { votes: Votes::new(config, seed), shown: None }
+    }
+
+    fn show(card: &CardProps, ttl_ms: u64, out: &mut Out) {
+        out.say(
+            stage::PUT,
+            json!({"id": "vote", "kind": "card", "area": Area::Board, "props": card, "ttl_ms": ttl_ms}),
+        );
+    }
+
+    fn offer(&self, part: &str, text: String, out: &mut Out) {
+        let line_id = format!("vote-{}-{part}", self.votes.asked);
+        out.say(persona::OFFER_REPLY, json!(Offer { line_id, text, mood: Mood::Excited }));
+    }
+
+    fn announce(&self, out: &mut Out) {
+        let Some(ballot) = &self.votes.open else { return };
+        let what = match ballot.subject {
+            Subject::Weather => "the weather",
+            Subject::Theme => "how the stream looks",
+        };
+        self.offer("open", format!("Chat, vote on {what}! The answers are on screen."), out);
+    }
+
+    fn finish(&mut self, subject: Subject, outcome: Option<Outcome>, out: &mut Out) {
+        self.shown = None;
+        let (text, tone) = match &outcome {
+            Some(o) => (format!("{} wins with {} of {}", label(o.won), o.votes, o.voters), CardTone::Done),
+            None => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
+        };
+        Self::show(&CardProps { title: title(subject).into(), text, note: String::new(), tone }, RESULT_MS, out);
+        if let Some(outcome) = outcome {
+            self.offer("result", format!("The votes are in. Chat chose {}!", label(outcome.won)), out);
+            out.say(vote::RESULT, json!(outcome));
+        }
+    }
+}
+
+impl Node for VoteNode {
+    const WHO: &str = "vote";
+    const MAY: Grant = Grant {
+        say: &[vote::RESULT, persona::OFFER_REPLY, stage::PUT],
+        hear: &[twitch::CHAT, host::CMD],
+        ..Grant::NONE
+    };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(TICK)
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        if sig.topic == twitch::CHAT {
+            let text = |key: &str| sig.body[key].as_str().unwrap_or("");
+            self.votes.hear(text("user_id"), text("text"), now_ms());
+        } else if sig.body["cmd"] == "vote" {
+            let args = sig.body["args"].as_str().unwrap_or("").to_lowercase();
+            // Nothing after it means the next subject in turn.
+            let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
+            match subject {
+                Ok(subject) if self.votes.open(subject, now_ms()) => self.announce(out),
+                _ => tracing::warn!("no vote started: one is open, or {args:?} is not in `about` under [vote]"),
+            }
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some((subject, outcome)) = self.votes.close(now) {
+            self.finish(subject, outcome, out);
+        } else if self.votes.due(now) {
+            self.announce(out);
+        }
+        if let Some(ballot) = &self.votes.open {
+            let card = ballot.card(now);
+            if self.shown.as_ref() != Some(&card) {
+                // It outlives the vote a little, so that a crash leaves nothing stuck.
+                Self::show(&card, ballot.until.saturating_sub(now) + 2_000, out);
+                self.shown = Some(card);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    const MINUTE: u64 = 60_000;
+
+    /// A vote on the weather that is open from 0 to 60 seconds and needs three voters.
+    fn open() -> Votes {
+        let mut votes = Votes::new(Vote::default(), 1);
+        assert!(votes.open(Some(Subject::Weather), 0));
+        votes
+    }
+
+    fn result(votes: &mut Votes) -> Option<Outcome> {
+        votes.close(MINUTE).expect("its time is up").1
+    }
+
+    fn weather(won: Weather, votes: u32, voters: u32) -> Option<Outcome> {
+        Some(Outcome { won: Choice::Weather(won), votes, voters })
+    }
+
+    #[test]
+    fn each_viewer_counts_once_with_their_last_vote() {
+        let mut votes = open();
+        for (who, text) in [("a", "!1"), ("a", "!1"), ("a", "!1"), ("a", "!3"), ("b", "!2"), ("c", " !2 \u{e0000}")] {
+            votes.hear(who, text, 1);
+        }
+        assert_eq!(result(&mut votes), weather(Weather::Busy, 2, 3));
+    }
+
+    #[test]
+    fn ordinary_chat_is_never_a_vote() {
+        let mut votes = open();
+        let chat =
+            ["1", "2", "!", "!0", "!4", "!12", "!1!", "!2 please", "1 more game", "! 1", "!+1", "!busy", "I say !1"];
+        for (i, text) in chat.iter().enumerate() {
+            votes.hear(&format!("viewer-{i}"), text, 1);
+        }
+        votes.hear("", "!1", 1);
+        assert_eq!(result(&mut votes), None);
+    }
+
+    #[test]
+    fn nobody_wins_with_too_few_voters_or_after_the_end() {
+        let mut votes = open();
+        votes.hear("a", "!2", 1);
+        votes.hear("b", "!2", MINUTE - 1);
+        votes.hear("c", "!2", MINUTE);
+        assert!(votes.close(MINUTE - 1).is_none(), "still open");
+        assert_eq!(result(&mut votes), None);
+        let mut enough = open();
+        ["a", "b", "c"].iter().for_each(|who| enough.hear(who, "!2", 1));
+        assert_eq!(result(&mut enough), weather(Weather::Busy, 3, 3));
+    }
+
+    #[test]
+    fn a_tie_goes_to_one_of_the_tied() {
+        let mut wins = [0, 0];
+        for seed in 0..40 {
+            let mut votes = Votes::new(Vote::default(), seed);
+            votes.open(Some(Subject::Weather), 0);
+            [("a", "!1"), ("b", "!1"), ("c", "!3"), ("d", "!3")]
+                .iter()
+                .for_each(|(who, text)| votes.hear(who, text, 1));
+            match result(&mut votes).unwrap().won {
+                Choice::Weather(Weather::Calm) => wins[0] += 1,
+                Choice::Weather(Weather::Glitch) => wins[1] += 1,
+                other => panic!("{other:?} had no votes"),
+            }
+        }
+        assert!(wins[0] > 5 && wins[1] > 5, "{wins:?}");
+    }
+
+    /// Whether a vote opens by itself, with this many viewers writing at `wrote`.
+    fn opens(votes: &mut Votes, viewers: usize, wrote: u64, now: u64) -> bool {
+        (0..viewers).for_each(|i| votes.hear(&i.to_string(), "hi", wrote));
+        votes.due(now)
+    }
+
+    #[test]
+    fn it_asks_by_itself_only_when_chat_is_active_and_takes_turns() {
+        let mut votes = Votes::new(Vote::default(), 1);
+        assert!(!opens(&mut votes, 9, 0, 0), "not at the start");
+        assert!(!opens(&mut votes, 9, 14 * MINUTE, 15 * MINUTE - 1), "too early");
+        let mut quiet = Votes::new(Vote::default(), 1);
+        assert!(!quiet.due(0) && !opens(&mut quiet, 2, 14 * MINUTE, 15 * MINUTE), "two people are not a crowd");
+        assert!(!opens(&mut quiet, 9, 15 * MINUTE, 21 * MINUTE), "they left");
+        assert!(opens(&mut quiet, 3, 22 * MINUTE, 22 * MINUTE), "as soon as chat wakes up");
+
+        assert!(opens(&mut votes, 3, 15 * MINUTE, 15 * MINUTE));
+        assert_eq!(votes.close(16 * MINUTE).unwrap().0, Subject::Weather);
+        assert!(!opens(&mut votes, 3, 30 * MINUTE, 31 * MINUTE - 1), "the wait starts at the end");
+        assert!(opens(&mut votes, 3, 31 * MINUTE, 31 * MINUTE));
+        assert_eq!(votes.close(32 * MINUTE).unwrap().0, Subject::Theme);
+
+        let mut by_hand = Votes::new(Vote { every_minutes: 0, ..Vote::default() }, 1);
+        assert!(!by_hand.due(0) && !opens(&mut by_hand, 9, 99 * MINUTE, 99 * MINUTE));
+    }
+
+    #[test]
+    fn one_vote_at_a_time_and_only_about_what_is_there() {
+        let mut votes = Votes::new(Vote { about: vec![Subject::Theme], ..Vote::default() }, 1);
+        assert!(!votes.open(Some(Subject::Weather), 0));
+        assert!(votes.open(None, 0));
+        assert!(!votes.open(None, 1));
+        assert_eq!(votes.close(MINUTE).unwrap().0, Subject::Theme);
+    }
+
+    fn chat(node: &mut VoteNode, topic: &str, body: Value) -> Vec<(String, Value)> {
+        let sig = Signal { n: 1, at: 0, topic: topic.into(), from: "x".into(), re: None, root: 1, depth: 0, body };
+        let mut out = Out::new(Some(1));
+        node.on_signal(&sig, &mut out);
+        out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect()
+    }
+
+    fn tick(node: &mut VoteNode, now: u64) -> Vec<(String, Value)> {
+        let mut out = Out::new(None);
+        node.on_tick(now, &mut out);
+        out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect()
+    }
+
+    #[test]
+    fn a_flood_of_votes_changes_the_card_once_a_tick_and_the_result_is_said_once() {
+        let mut node = VoteNode::new(Vote::default(), 1);
+        let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
+        assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
+        let now = now_ms();
+        assert_eq!(tick(&mut node, now).len(), 1);
+        for i in 0..1_000 {
+            assert!(chat(&mut node, twitch::CHAT, json!({"user_id": i.to_string(), "text": "!2"})).is_empty());
+        }
+        let cards = tick(&mut node, now);
+        assert_eq!((cards.len(), cards[0].0.as_str()), (1, stage::PUT));
+        assert_eq!(cards[0].1["props"]["text"], "!1 calm: 0\n!2 busy: 1000\n!3 glitch: 0");
+        assert!(tick(&mut node, now).is_empty(), "nothing changed");
+
+        let end = tick(&mut node, now + 2 * MINUTE);
+        assert_eq!(
+            end.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
+            [stage::PUT, persona::OFFER_REPLY, vote::RESULT]
+        );
+        assert_eq!(end[2].1, json!({"about": "weather", "pick": "busy", "votes": 1000, "voters": 1000}));
+        assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
+    }
+}

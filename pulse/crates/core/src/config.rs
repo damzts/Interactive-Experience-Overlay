@@ -6,7 +6,7 @@ use crate::{
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::{persona::Mood, stage::Theme};
+use pulse_wire::{persona::Mood, stage::Theme, vote::Subject};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -37,6 +37,7 @@ pub struct Config {
     pub idle: Option<Idle>,
     pub ambiance: Option<Plain>,
     pub lens: Option<Plain>,
+    pub vote: Option<Vote>,
     pub recorder: Option<Plain>,
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
@@ -262,6 +263,38 @@ pub struct Twitch {
     pub channel: String,
 }
 
+/// Chat decides on the weather or the theme together.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Vote {
+    /// What to ask about, in turn.
+    pub about: Vec<Subject>,
+    /// Asks by itself this long after the last vote, if chat is active. Zero is only on `!vote`.
+    pub every_minutes: u64,
+    /// How long a vote is open.
+    pub seconds: u64,
+    /// Fewer voters than this change nothing. As many people must be writing before it asks.
+    pub min_voters: usize,
+}
+
+impl Default for Vote {
+    fn default() -> Self {
+        Self { about: vec![Subject::Weather, Subject::Theme], every_minutes: 15, seconds: 60, min_voters: 3 }
+    }
+}
+
+impl Vote {
+    fn check(&self) -> Result<(), String> {
+        if self.about.is_empty() {
+            return Err("[vote] `about` needs \"weather\" or \"theme\"".into());
+        }
+        if self.seconds < 10 || self.min_voters < 1 {
+            return Err("[vote] `seconds` must be at least 10 and `min_voters` at least 1".into());
+        }
+        Ok(())
+    }
+}
+
 /// The program that speaks her lines.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -348,6 +381,7 @@ impl Config {
             ("idle", self.idle.is_some(), she, true),
             ("ambiance", self.ambiance.is_some(), true, true),
             ("lens", self.lens.is_some(), true, true),
+            ("vote", self.vote.is_some(), true, true),
             ("recorder", self.recorder.is_some(), true, true),
             ("mic", self.mic.is_some(), she, true),
             ("digest", self.digest.is_some(), she, key),
@@ -370,6 +404,12 @@ impl Config {
         }
         if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
+        }
+        if let Some(vote) = &self.vote {
+            vote.check()?;
+            if self.ambiance.is_none() && !vote.about.contains(&Subject::Theme) {
+                return Err("[vote] about the weather needs [ambiance]".into());
+            }
         }
         if let Some(errand) = &self.errand {
             errand.check()?;
@@ -484,6 +524,10 @@ mod tests {
                 "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
                 "expected `pull_request`",
             ),
+            ("[vote]\nabout = ['weather']", "needs [ambiance]"),
+            ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
+            ("[vote]\nabout = []", "`about` needs"),
+            ("[vote]\nmin_voters = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
@@ -516,7 +560,7 @@ mod tests {
 
     #[test]
     fn reserved_topics_have_at_most_one_sayer() {
-        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done"] {
+        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.result"] {
             let two = format!(
                 "pass = [{{ who = 'a', key = 'k', say = ['{topic}'] }}, {{ who = 'b', key = 'k', say = ['**'] }}]"
             );

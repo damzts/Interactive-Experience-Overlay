@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 pulse-wire.workspace = true
+pulse-core.workspace = true
 pulse-link.workspace = true
 serde_json.workspace = true
 tracing.workspace = true

@@ -82,7 +82,7 @@ pub struct AvatarProps {
 pub enum CardTone {
     #[default]
     Working,
-    /// The host is needed.
+    /// Somebody is needed: the host, or chat in a vote.
     Asks,
     Done,
     Failed,
