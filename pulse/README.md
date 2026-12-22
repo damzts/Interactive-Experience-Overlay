@@ -216,7 +216,8 @@ load, start it with `server` and let `command` ask it.
 
 - `listen.ps1` keeps the mic open, whichever window has the focus. Your words appear above hers on the
   overlay while you speak, and a word can still change until you pause. She only acts on a line that starts or ends with her name
-  or one of `names`, which are other spellings of it. Without `names` she acts on every line.
+  or one of `names`, which are other spellings of it. Without `names` she acts on every line. A breath does not end
+  what you tell her, a pause of 0.7 seconds does.
 - `record.ps1` has no open mic, only a key to hold (`-Key`). Leave out `names`.
 
 `listen.ps1` has two keys. Change them in the `record` line, then restart the hub:

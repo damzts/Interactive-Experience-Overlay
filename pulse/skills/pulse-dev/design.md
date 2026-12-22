@@ -189,6 +189,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - A clip that is not ready when its line ends is not played.
 - Clips are kept in `cache/voice`, and used again for the same line. At start the oldest go until 200 MB are left.
 - `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
+- A recorder may cut a sentence, so that captions keep up. `host.heard` with `more` is only shown. The last one has the rest
+  in `before`, and only then does `host-gate` act, once.
 - With `[mic] names` set, an open mic acts only on a line that starts or ends with one of them or with her own name. A held key needs no name.
 
 ## Votes

@@ -3,6 +3,8 @@
 # While the mic is open it cuts at pauses. While the hold key is down it records everything,
 # and prints "held " before the path, which means it was said to her. During speech it also
 # prints what there is so far, with "part " before the path, for live captions.
+# A long sentence is cut at a breath, with "more " before the path. It goes on in the next file, or
+# "end" says that nothing followed. "drop" says to forget it, because the mic was closed halfway.
 # Keys are named as in F9, M, 5, Ctrl+Shift+M, Mouse4 or Mouse5. "" is no key.
 param(
     # Hold to talk to her, without her name.
@@ -37,15 +39,17 @@ namespace Pulse {
         // New speech worth another look at an unfinished clip.
         public const int PartMs = 300;
         readonly double minLevel, overRoom;
-        readonly Action<byte[]> clip, part;
+        // Gets the mark of each line to print, and the sound that goes with it, if any.
+        readonly Action<string, byte[]> tell;
         readonly Queue<byte[]> lead = new Queue<byte[]>();
         readonly Queue<double> room = new Queue<double>();
         readonly List<byte[]> kept = new List<byte[]>();
-        bool talking;
+        // Whether the last clip was cut before the end of the sentence.
+        bool talking, unfinished;
         int loudMs, voiceMs, quietMs, newMs;
 
-        public Cutter(double minLevel, double overRoom, Action<byte[]> clip, Action<byte[]> part) {
-            this.minLevel = minLevel; this.overRoom = overRoom; this.clip = clip; this.part = part;
+        public Cutter(double minLevel, double overRoom, Action<string, byte[]> tell) {
+            this.minLevel = minLevel; this.overRoom = overRoom; this.tell = tell;
         }
 
         static double Level(byte[] frame) {
@@ -70,6 +74,8 @@ namespace Pulse {
                 lead.Enqueue(frame);
                 if (lead.Count > (LeadMs + StartMs) / FrameMs) lead.Dequeue();
                 loudMs = loud ? loudMs + FrameMs : 0;
+                if (!loud) quietMs += FrameMs;
+                if (unfinished && quietMs >= PauseMs) Finish();
                 if (loudMs < StartMs) return;
                 talking = true;
                 kept.AddRange(lead);
@@ -83,23 +89,44 @@ namespace Pulse {
             kept.Add(frame);
             if (loud) { voiceMs += FrameMs; newMs += FrameMs; quietMs = 0; } else quietMs += FrameMs;
             int length = kept.Count * FrameMs;
-            if (quietMs >= (length >= LongMs ? ShortPauseMs : PauseMs) || length >= MostMs) End();
-            else if (newMs >= PartMs) { newMs = 0; part(Join(kept)); }
+            if (quietMs >= PauseMs) End();
+            else if ((length >= LongMs && quietMs >= ShortPauseMs) || length >= MostMs) Cut();
+            else if (newMs >= PartMs) { newMs = 0; tell("part ", Join(kept)); }
         }
 
-        public void Drop() {
+        void Forget() {
             kept.Clear();
             lead.Clear();
             talking = false;
             loudMs = 0;
         }
 
+        // A click or a cough is not speech.
+        bool Spoken() { return talking && voiceMs >= LeastVoiceMs; }
+
+        // The pause so far still counts toward the one that ends the sentence.
+        void Cut() {
+            if (Spoken()) { tell("more ", Join(kept)); unfinished = true; }
+            Forget();
+        }
+
+        void Finish() {
+            if (unfinished) tell("end", null);
+            unfinished = false;
+        }
+
+        // The sentence is over.
         public void End() {
-            // A click or a cough is not speech.
-            if (talking && voiceMs >= LeastVoiceMs) {
-                clip(Join(kept));
-            }
-            Drop();
+            if (Spoken()) { tell("", Join(kept)); unfinished = false; }
+            Finish();
+            Forget();
+        }
+
+        // The mic was closed. What was being said is not kept, and half a sentence is no command.
+        public void Close() {
+            if (unfinished && talking) { tell("drop", null); unfinished = false; }
+            Finish();
+            Forget();
         }
 
         public static byte[] Join(List<byte[]> frames) {
@@ -187,20 +214,27 @@ namespace Pulse {
             if (code != 0) throw new Exception("the microphone refused to " + what + " (error " + code + ")");
         }
 
-        static void Save(string dir, byte[] sound, string mark) {
+        static readonly int me = System.Diagnostics.Process.GetCurrentProcess().Id;
+
+        static void Tell(string dir, string mark, byte[] sound) {
+            string path = sound == null ? "" : Save(dir, sound);
+            Console.Out.WriteLine(mark + path);
+            Console.Out.Flush();
+        }
+
+        static string Save(string dir, byte[] sound) {
             // Numbered, because two clips can end within one tick of the clock.
-            string path = Path.Combine(dir, DateTime.Now.Ticks + "-" + saved++ + ".wav");
+            string path = Path.Combine(dir, DateTime.Now.Ticks + "-" + me + "-" + saved++ + ".wav");
             using (var w = new BinaryWriter(File.Create(path))) {
                 w.Write("RIFF".ToCharArray()); w.Write(36 + sound.Length); w.Write("WAVEfmt ".ToCharArray());
                 w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(Cutter.Rate); w.Write(Cutter.Rate * 2);
                 w.Write((short)2); w.Write((short)16); w.Write("data".ToCharArray()); w.Write(sound.Length); w.Write(sound);
             }
-            Console.Out.WriteLine(mark + path);
-            Console.Out.Flush();
+            return path;
         }
 
         public static void FromFile(string file, string dir, double minLevel, double overRoom) {
-            var cutter = new Cutter(minLevel, overRoom, s => Save(dir, s, ""), s => Save(dir, s, "part "));
+            var cutter = new Cutter(minLevel, overRoom, (mark, sound) => Tell(dir, mark, sound));
             byte[] all = File.ReadAllBytes(file);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             for (int at = 44; at + Cutter.FrameBytes <= all.Length; at += Cutter.FrameBytes) {
@@ -222,7 +256,7 @@ namespace Pulse {
             Console.Error.WriteLine("the mic is " + (open ? "open" : "closed") + (toggle == null ? "" : ", " + openKey + " changes that"));
             List<byte[]> held = null;
             var closed = Console.OpenStandardInput().ReadAsync(new byte[1], 0, 1);
-            var cutter = new Cutter(minLevel, overRoom, s => Save(dir, s, ""), s => Save(dir, s, "part "));
+            var cutter = new Cutter(minLevel, overRoom, (mark, sound) => Tell(dir, mark, sound));
             var format = new Format { Tag = 1, Channels = 1, Rate = Cutter.Rate, BytesPerSec = Cutter.Rate * 2, Align = 2, Bits = 16 };
             int size = Marshal.SizeOf(typeof(Header));
             int flags = Marshal.OffsetOf(typeof(Header), "Flags").ToInt32(), recorded = Marshal.OffsetOf(typeof(Header), "Recorded").ToInt32();
@@ -242,7 +276,7 @@ namespace Pulse {
                     if (toggle != null && toggle.Pressed()) {
                         open = !open;
                         // What was being said when the mic was closed is not kept.
-                        if (!open) cutter.Drop();
+                        if (!open) cutter.Close();
                         Console.Error.WriteLine("the mic is " + (open ? "open" : "closed"));
                         Console.Beep(open ? 880 : 440, 80);
                     }
@@ -250,7 +284,7 @@ namespace Pulse {
                     if (down && held == null) { cutter.End(); held = new List<byte[]>(); }
                     if (!down && held != null) {
                         // A tap is not speech.
-                        if (held.Count * Cutter.FrameMs >= 300) Save(dir, Cutter.Join(held), "held ");
+                        if (held.Count * Cutter.FrameMs >= 300) Tell(dir, "held ", Cutter.Join(held));
                         held = null;
                     }
                     if ((Marshal.ReadInt32(headers[next], flags) & Done) == 0) {
@@ -265,7 +299,7 @@ namespace Pulse {
                         Marshal.Copy(Marshal.ReadIntPtr(headers[next]), frame, 0, frame.Length);
                         if (held != null) {
                             held.Add(frame);
-                            if (held.Count * Cutter.FrameMs % Cutter.PartMs == 0) Save(dir, Cutter.Join(held), "part ");
+                            if (held.Count * Cutter.FrameMs % Cutter.PartMs == 0) Tell(dir, "part ", Cutter.Join(held));
                         }
                         else if (open) cutter.Hear(frame);
                     }

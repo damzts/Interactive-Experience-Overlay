@@ -15,12 +15,19 @@ pub struct Hearing {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Heard {
+    /// Empty if nothing followed `before`.
     pub text: String,
     /// Said while holding the key to talk to her, so it needs no name.
     #[serde(default)]
     pub held: bool,
+    /// The sentence goes on in the next one, so this is only shown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
+    /// How the sentence began, if it was cut. Each of these was already heard with `more`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub before: Vec<String>,
 }
 
 /// What the host says is on now, fit to repeat.

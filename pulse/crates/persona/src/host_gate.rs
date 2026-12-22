@@ -1,9 +1,14 @@
 //! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
 
-use pulse_wire::{host::Cmd, stage::Theme, twitch::Chat};
+use pulse_wire::{
+    host::{Cmd, Heard},
+    stage::Theme,
+    twitch::Chat,
+};
 
-/// Spoken lines longer than this are a mic left open, not somebody talking to her.
-const MAX_SPOKEN: usize = 300;
+/// Spoken lines longer than this are a mic left open, not somebody talking to her. An errand may
+/// have 1,000, and needs a few words before it.
+const MAX_SPOKEN: usize = 1_100;
 
 /// Words that may come before her name, in English and Spanish, as recognizers spell them.
 const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye", "ey", "oy", "y", "e", "and"];
@@ -41,6 +46,15 @@ pub fn meant_for(text: &str, held: bool, names: &Names) -> Option<Meant> {
 }
 
 fn called(text: &str, names: &Names) -> Option<Meant> {
+    called_at(text, names).map(|(meant, _)| meant)
+}
+
+fn starts_with_a_name(text: &str, names: &Names) -> bool {
+    called_at(text, names).is_some_and(|(_, first)| first)
+}
+
+/// Also whether the name came first.
+fn called_at(text: &str, names: &Names) -> Option<(Meant, bool)> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let fold = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
@@ -59,10 +73,10 @@ fn called(text: &str, names: &Names) -> Option<Meant> {
     if let Some((to, name, at)) = names.iter().find_map(|(to, name)| Some((to, name, starts(name)?))) {
         let rest = words[at + name.len()..].join(" ");
         // Only a name is still something to answer.
-        return Some(Meant { to: to.cloned(), text: if rest.is_empty() { text.into() } else { rest } });
+        return Some((Meant { to: to.cloned(), text: if rest.is_empty() { text.into() } else { rest } }, true));
     }
     let (to, _) = names.iter().find(|(_, name)| heard.ends_with(name))?;
-    Some(Meant { to: to.cloned(), text: text.into() })
+    Some((Meant { to: to.cloned(), text: text.into() }, false))
 }
 
 /// What becomes of the words after a phrase.
@@ -140,7 +154,12 @@ fn fold(word: &str) -> String {
 /// misheard word does is one of these.
 pub fn spoken(text: &str) -> Option<Cmd> {
     let text = text.trim();
-    if !text.chars().any(char::is_alphanumeric) || text.chars().count() > MAX_SPOKEN {
+    if !text.chars().any(char::is_alphanumeric) {
+        return None;
+    }
+    let length = text.chars().count();
+    if length > MAX_SPOKEN {
+        tracing::warn!(length, most = MAX_SPOKEN, "what you said to her was too long, so she did nothing");
         return None;
     }
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -177,6 +196,17 @@ pub fn asked(text: &str, held: bool, names: &Names) -> Option<Cmd> {
     let named = called(text, names).filter(|meant| cmd.cmd == "talk" && meant.to == to);
     let cmd = named.and_then(|meant| spoken(&meant.text)).filter(|c| c.cmd != "talk").unwrap_or(cmd);
     Some(Cmd { to, ..cmd })
+}
+
+/// As [`asked`], for a sentence that may have been cut into recordings. It is for whoever is named
+/// first at the start of one of them, because a name can follow a breath: "... anyway. Ene, shush".
+pub fn asked_in(heard: &Heard, names: &Names) -> Option<Cmd> {
+    if heard.more {
+        return None;
+    }
+    let parts: Vec<&str> = heard.before.iter().chain([&heard.text]).map(|part| part.trim()).collect();
+    let from = parts.iter().position(|part| starts_with_a_name(part, names)).unwrap_or(0);
+    asked(parts[from..].join(" ").trim(), heard.held, names)
 }
 
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
@@ -238,7 +268,8 @@ mod tests {
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(heard("say"), is("talk", "say"));
-        assert_eq!(spoken(&"a ".repeat(200)), None);
+        assert!(spoken(&format!("errand coder {}", "a".repeat(1_000))).is_some(), "as long as an errand may be");
+        assert_eq!(spoken(&"a ".repeat(600)), None);
     }
 
     #[test]
@@ -304,6 +335,32 @@ mod tests {
         }
         let names = Names { lead: vec!["Ene".into()], ..Default::default() };
         assert_eq!(asked("Ene, how are you?", true, &names).unwrap().args, "Ene, how are you?");
+    }
+
+    #[test]
+    fn a_sentence_that_was_cut_is_one_command() {
+        let kaz = ("kaz".to_string(), vec!["Kaz".to_string()]);
+        let names = Names { lead: vec!["Ene".into()], needed: true, guests: vec![kaz] };
+        let heard = |parts: &[&str]| {
+            let (text, before) = parts.split_last().unwrap();
+            let before = before.iter().map(|part| part.to_string()).collect();
+            asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, &names)
+                .map(|c| (c.cmd, c.args, c.to))
+        };
+        let is = |cmd: &str, args: &str, to: Option<&str>| Some((cmd.into(), args.into(), to.map(String::from)));
+        assert_eq!(
+            heard(&["Ene, errand coder, fix the README so it", "explains the breath,", "then open a pull request."]),
+            is("errand", "coder, fix the README so it explains the breath, then open a pull request.", None)
+        );
+        assert_eq!(heard(&["Ene, clear chat.", ""]), is("clear", "", None), "nothing followed");
+        assert_eq!(heard(&["This boss is so hard, anyway.", "Ene, shush."]), is("shush", "", None));
+        assert_eq!(
+            heard(&["So I went there,", "what do you think, Kaz?"]),
+            is("talk", "So I went there, what do you think, Kaz?", Some("kaz"))
+        );
+        assert_eq!(heard(&["This boss is", "so hard."]), None);
+        let first = Heard { text: "Ene, clear chat.".into(), more: true, ..Default::default() };
+        assert_eq!(asked_in(&first, &names), None, "it goes on");
     }
 
     #[test]
