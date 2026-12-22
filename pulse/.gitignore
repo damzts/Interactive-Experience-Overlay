@@ -4,3 +4,4 @@
 *.ndjson
 /recordings
 /cache
+/whisper/

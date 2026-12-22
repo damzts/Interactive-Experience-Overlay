@@ -221,7 +221,8 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 - The mic is `host-mic` running two programs from `[mic]`. `record` (by default `record.ps1`) records
   while a key is held and prints the path of a WAV file. `transcribe` (by default `transcribe.ps1`,
   Windows speech recognition) gets that path as its last argument and prints what was said, so another
-  recognizer is a config change. The recording is deleted once read. It publishes `host.heard {text}`, and `host-gate` alone reads
+  recognizer is a config change. `setup-whisper.ps1` installs whisper.cpp for that, pinned by hash. The
+  recording is deleted once read. It publishes `host.heard {text}`, and `host-gate` alone reads
   it. A known phrase (`shush`, `clear chat`, `read chat`, `chat recap`, `say ...`) becomes that
   command; anything else becomes `host.cmd {cmd: "talk"}`, which `responder` answers without the
   name, the gap or the per-viewer wait. The key is the only guard against her own voice.

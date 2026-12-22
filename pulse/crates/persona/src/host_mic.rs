@@ -47,7 +47,10 @@ fn program(command: &[String], home: &Path) -> std::io::Result<Command> {
     let [name, args @ ..] = command else {
         return Err(std::io::Error::other("a [mic] command is empty"));
     };
-    let mut command = Command::new(name);
+    // A path, unlike a bare name, is relative to the config's folder on every system.
+    let local = home.join(name);
+    let mut command =
+        Command::new(if name.contains(['/', '\\']) && local.is_file() { local.as_path() } else { Path::new(name) });
     command.args(args);
     if !home.as_os_str().is_empty() {
         command.current_dir(home);

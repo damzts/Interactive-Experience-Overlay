@@ -37,8 +37,10 @@ user_id = ""
 [mic]
 # Records while the key is held and prints the path of a WAV file.
 record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "record.ps1", "-Key", "F9"]
-# Gets that path as its last argument and prints what was said. Swap in any recognizer, for
-# example whisper.cpp: ["whisper-cli", "-m", "models/ggml-base.en.bin", "-nt", "-np", "-f"]
+# Gets that path as its last argument and prints what was said. This is Windows' own
+# recognizer. For whisper.cpp, which is far better, run setup-whisper.ps1 and use:
+# transcribe = ["whisper/Release/whisper-cli.exe", "-m", "whisper/ggml-base.bin", "-l", "auto", "-nt", "-np", "-sns",
+#               "--vad", "-vm", "whisper/ggml-silero-v6.2.0.bin", "-f"]
 transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
 
 # The Claude account for the recap and for replies. Using it costs money.

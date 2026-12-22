@@ -40,3 +40,5 @@ One line each: question, choice, why.
 - Which key? F9. Change it in `[mic] record`.
 - Why two programs? So that changing the recognizer does not mean rewriting push-to-talk and recording.
   A transcriber that loads a large model loads it again at each press.
+- Which Whisper setup? CPU build, so it does not compete with a game for the graphics card, the
+  multilingual `base` model, and a voice detector. Without the detector it wrote words for noise.
