@@ -1,6 +1,6 @@
 //! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists.
 
-use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
+use pulse_agents::{BanterNode, DigestNode, ErrandNode, ResponderNode};
 use pulse_hub::minds::{chat_wall::ChatWall, recorder::Recorder};
 use pulse_link::{Grant, Node};
 use pulse_persona::{
@@ -24,6 +24,7 @@ fn grants() -> Vec<(&'static str, Grant)> {
         grant::<DigestNode>(),
         grant::<ChatAskerNode>(),
         grant::<ResponderNode>(),
+        grant::<BanterNode>(),
         grant::<ChatReaderNode>(),
         grant::<IdleNode>(),
         grant::<ThanksNode>(),

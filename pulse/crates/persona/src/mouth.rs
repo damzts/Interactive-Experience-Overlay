@@ -19,20 +19,26 @@ const REPEAT_MS: u64 = 60_000;
 const VOICE_TAIL_MS: u64 = 300;
 const MAX_CLIP_MS: u64 = 30_000;
 
+/// Never waits in line: it is said into silence or not at all.
+fn is_filler(kind: Kind) -> bool {
+    matches!(kind, Kind::Thought | Kind::Banter)
+}
+
 /// A queued line older than this is no longer worth saying.
 fn max_age_ms(kind: Kind) -> u64 {
     match kind {
         Kind::Attention | Kind::Digest => 60_000,
         Kind::Reply => 30_000,
         Kind::Read => 20_000,
-        Kind::Thought => 0,
+        Kind::Thought | Kind::Banter => 0,
     }
 }
 
 /// Least time between two accepted lines of one kind.
 fn kind_gap_ms(kind: Kind) -> u64 {
     match kind {
-        Kind::Attention => 0,
+        // The lines of a scene follow each other, and `banter` decides how often there is one.
+        Kind::Attention | Kind::Banter => 0,
         Kind::Digest => 30_000,
         Kind::Reply => 3_000,
         Kind::Read => 10_000,
@@ -129,7 +135,7 @@ impl Mouth {
             || (!host && self.recent.iter().any(|(t, at)| *t == text && now.saturating_sub(*at) < REPEAT_MS))
         {
             Some("duplicate")
-        } else if line.kind == Kind::Thought && (self.playing.is_some() || !self.queue.is_empty()) {
+        } else if is_filler(line.kind) && (self.playing.is_some() || !self.queue.is_empty()) {
             Some("busy")
         } else if !host
             && (soon(self.last_kind.get(&line.kind), kind_gap_ms(line.kind))
@@ -179,7 +185,7 @@ impl Mouth {
         }
         let (stale, fresh): (Vec<_>, Vec<_>) = std::mem::take(&mut self.queue)
             .into_iter()
-            .partition(|q| now.saturating_sub(q.at) > max_age_ms(q.line.kind) && q.line.kind != Kind::Thought);
+            .partition(|q| now.saturating_sub(q.at) > max_age_ms(q.line.kind) && !is_filler(q.line.kind));
         self.queue = fresh;
         acts.extend(stale.iter().map(|q| self.done(&q.line, Some("stale"), None)));
         if self.playing.is_none() {

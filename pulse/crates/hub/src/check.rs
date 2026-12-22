@@ -90,7 +90,11 @@ pub fn check(setup: &Setup) -> Vec<Found> {
     }
     // The error may quote the key, so it is not passed on.
     let key = || claude(setup).map(drop).map_err(|_| "`api_key` under [claude] is not a key. Paste it again".into());
-    for (name, on) in [("digest", config.digest.is_some()), ("responder", config.responder.is_some())] {
+    for (name, on) in [
+        ("digest", config.digest.is_some()),
+        ("responder", config.responder.is_some()),
+        ("banter", config.banter.is_some()),
+    ] {
         if on {
             add(format!("[{name}] key, not tried"), key());
         }

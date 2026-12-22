@@ -49,6 +49,11 @@
               "type": "string"
             },
             {
+              "const": "banter",
+              "description": "The personas among themselves. Plays only in silence.",
+              "type": "string"
+            },
+            {
               "const": "thought",
               "description": "Filler. Plays only in silence.",
               "type": "string"
@@ -611,6 +616,11 @@
                 "reply",
                 "attention"
               ],
+              "type": "string"
+            },
+            {
+              "const": "banter",
+              "description": "The personas among themselves. Plays only in silence.",
               "type": "string"
             },
             {

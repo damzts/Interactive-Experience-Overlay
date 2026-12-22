@@ -1,7 +1,7 @@
 mod check;
 mod keep_log;
 
-use pulse_agents::{DigestNode, ErrandNode, ResponderNode, budget::Budget};
+use pulse_agents::{BanterNode, DigestNode, ErrandNode, ResponderNode, budget::Budget};
 use pulse_core::{
     Limits,
     cast::Member,
@@ -199,6 +199,11 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let cast = cast.clone();
             host(hub(), move || Ok(ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone())))
                 .await?;
+        }
+        if let Some(banter) = &config.banter {
+            let (client, budget) = (claude(setup)?, Budget::open(banter.max_usd, &setup.home, "banter"));
+            let cast = cast.clone();
+            host(hub(), move || Ok(BanterNode::new(banter.clone(), &cast, client.clone(), budget.clone()))).await?;
         }
         if let Some(errand) = &config.errand {
             let client = claude(setup)?;

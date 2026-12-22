@@ -51,6 +51,7 @@ pub struct Config {
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
+    pub banter: Option<Banter>,
     pub errand: Option<Errand>,
 
     /// Programs outside the hub that may join it, each with a key.
@@ -261,6 +262,23 @@ pub struct Responder {
 impl Default for Responder {
     fn default() -> Self {
         Self { name: None, model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
+    }
+}
+
+/// The personas talk to each other when it is quiet.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Banter {
+    pub model: Model,
+    /// A scene this often when chat is active. Zero is only on `!banter`.
+    pub every_minutes: u64,
+    /// The most to spend in any 24 hours.
+    pub max_usd: f64,
+}
+
+impl Default for Banter {
+    fn default() -> Self {
+        Self { model: Model::default(), every_minutes: 15, max_usd: 0.5 }
     }
 }
 
@@ -513,6 +531,7 @@ impl Config {
             ("mic", self.mic.is_some(), she, true),
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
+            ("banter", self.banter.is_some(), she, key),
             ("errand", self.errand.is_some(), she, key),
         ];
         for (name, on, persona, key) in features {
@@ -537,6 +556,9 @@ impl Config {
         }
         if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
+        }
+        if self.banter.is_some() && self.cast.is_empty() {
+            return Err("[banter] needs somebody to talk to: add a table like [cast.shintaro]".into());
         }
         if !self.cast.is_empty() {
             self.check_cast()?;
@@ -671,6 +693,8 @@ mod tests {
             ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs [persona]"),
             ("[persona]\n[responder]", "[responder] needs `api_key`"),
             ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
+            ("[persona]\n[banter]", "[banter] needs `api_key`"),
+            ("[persona]\n[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
             ("[persona]\navatar = { neutral = 'x.png' }", "media"),
             ("[persona]\nname = ' !'", "[persona] `name`"),
             ("[persona]\n[responder]\nname = 'ene'\n[claude]\napi_key = 'k'", "`name` under [persona]"),

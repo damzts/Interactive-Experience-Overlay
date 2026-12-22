@@ -115,3 +115,9 @@ One line each: question, choice, why.
 - Cast, do guests get the gaps of `[responder]` each? No, they share them. A viewer who asked Ene waits for Shintaro as well.
 - Cast, is there an "everybody" to call? Not yet. A line without a name is the lead's, as before.
 - Cast, may a viewer make a guest say something? Only through the model, as with the lead. `say` is the host's.
+- Banter, why one call for a scene, and not one for each line? It costs a quarter, the lines fit together, and it has an end.
+- Banter, why a kind of its own? `thought` needs 20 seconds between lines, and a scene would block the idle lines.
+- Banter, does a scene go on after an interruption? No. Its next line would answer something that viewers have forgotten.
+- Banter, does chat's text go into it? No. It only learns that somebody wrote. The topic comes from the host.
+- Banter, do the replies remember a scene? Not yet. Its lines would push the talk with viewers out of the short memory.
+- Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.

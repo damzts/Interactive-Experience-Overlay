@@ -9,6 +9,7 @@ pub const OFFER_DIGEST: &str = "persona.offer.digest";
 pub const OFFER_REPLY: &str = "persona.offer.reply";
 pub const OFFER_READ: &str = "persona.offer.read";
 pub const OFFER_THOUGHT: &str = "persona.offer.thought";
+pub const OFFER_BANTER: &str = "persona.offer.banter";
 pub const SPEAK: &str = "persona.speak";
 pub const DONE: &str = "persona.done";
 
@@ -20,6 +21,8 @@ pub const LEAD: &str = "main";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    /// The personas among themselves. Plays only in silence.
+    Banter,
     /// Filler. Plays only in silence.
     Thought,
     Read,
@@ -37,6 +40,7 @@ impl Kind {
             OFFER_DIGEST => Some(Self::Digest),
             OFFER_READ => Some(Self::Read),
             OFFER_THOUGHT => Some(Self::Thought),
+            OFFER_BANTER => Some(Self::Banter),
             _ => None,
         }
     }

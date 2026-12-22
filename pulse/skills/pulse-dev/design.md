@@ -15,7 +15,8 @@ same commit as the behavior.
 | Audience | World | Votes. Only the counted result acts |
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
-| Host | Background AI | `!digest`, `!talk`, and `!errand`, which needs a code before it starts |
+| Persona | Persona | Short scenes when it is quiet, from `banter`. Anybody else who speaks ends one |
+| Host | Background AI | `!digest`, `!talk`, `!banter`, and `!errand`, which needs a code before it starts |
 | Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the errand card |
 
 ## Words
@@ -36,6 +37,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
 | `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
+| `banter` | Agent | `persona.offer.banter` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
@@ -68,7 +70,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
 | `digest.ready/unavailable` | chat-digest | chat-asker, anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
-| `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
+| `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-asker, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
@@ -100,7 +102,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
-| What recaps and replies cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json` and `cache/spent-responder.json` | yes |
+| What recaps, replies and scenes cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-banter.json` | yes |
 
 `[mic] names` are other spellings that a recognizer writes for her name, not a second name. `names` of a guest are the same.
 
@@ -151,7 +153,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 ## Persona
 
 - A source chooses a kind, never a priority. The kind is in the topic, so a node can offer only the kinds in its `Grant`.
-- The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`. It drops a line
+- The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`, `banter`. The last two never wait in line. It drops a line
   and never rewrites it. `!shush` is the only thing that cuts one.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
@@ -166,6 +168,10 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
   itself, because that is a loop that costs money.
+- `banter` has one call write a whole scene of two to four lines, and offers each when the one before has ended. It starts
+  one by itself only when nobody has talked for 8 seconds and somebody wrote in the last 5 minutes. Once a scene has begun,
+  any other line, the host's voice, a command or `!shush` drops the rest of it. A scene is cut before the first line that
+  is unfit or belongs to nobody.
 - `!say` is the host's own line. It skips the rate limits and not the `deny` list.
 - `twitch.removed` is what a moderator took away: a message, all of one viewer, or the whole chat. Every node that holds chat
   forgets it. An offer made from a message names it in `about`, so the mouth can drop the line while it waits. A line that
@@ -201,7 +207,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
 - What the host says is on goes with each request as data, not in the system prompt.
 - A call is made only if its worst case fits under the cap. There are no retries.
-- `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
+- `max_usd` of `[digest]`, `[responder]` and `[banter]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
   A request that never connected costs nothing.
