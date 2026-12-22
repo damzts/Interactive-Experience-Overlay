@@ -1,7 +1,7 @@
 //! The host's words on screen while they are being said, so viewers can follow both sides.
 
 use crate::{chat_reader::denied, mouth::est_ms, nodes::body};
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, host,
     stage::{self, Area, TextProps},
@@ -43,7 +43,7 @@ impl Node for HostCaption {
         };
         // A recognizer can mishear a word into one that must not be on stream.
         let Some(text) = text.filter(|t| !t.is_empty() && !denied(t, &self.deny)) else { return };
-        let now = now_ms();
+        let now = steady_ms();
         if let Some((before, _)) = self.said.take().filter(|(_, until)| now < *until) {
             out.say(stage::PUT, line("host-caption-before", -2, &before, BEFORE_MS));
         }

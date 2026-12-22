@@ -2,7 +2,7 @@
 //! talking, and once the host has answered she says whose it was. No model is called.
 
 use crate::{chat_reader::clean, host_gate::is_host, nodes::body};
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     digest::{self, Question, Ready},
@@ -209,7 +209,7 @@ impl Node for ChatAskerNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
-        let now = now_ms();
+        let now = steady_ms();
         match sig.topic.as_str() {
             host::HEARD | host::HEARING => self.asker.host_spoke(now),
             digest::READY => {

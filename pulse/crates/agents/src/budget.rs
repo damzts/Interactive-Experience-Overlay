@@ -2,7 +2,7 @@
 //! dollar, so a price per million tokens in dollars is a whole number per token.
 
 use pulse_core::config::Model;
-use pulse_link::now_ms;
+use pulse_link::unix_ms;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     io::ErrorKind,
@@ -117,7 +117,7 @@ impl Budget {
             Ok(spent) => book.spent = spent.unwrap_or_default(),
             Err(why) => {
                 tracing::warn!("{why}");
-                book.spent.add(now_ms(), cap);
+                book.spent.add(unix_ms(), cap);
                 // Else each restart would find the damage again, and the 24 hours would never end.
                 write(&file, &book);
             }
@@ -133,7 +133,7 @@ impl Budget {
     /// [`Self::settle`], so a call that nobody hears back from counts in full.
     #[must_use]
     pub fn reserve(&self, worst: u64) -> bool {
-        let (now, worst, mut book) = (now_ms(), dollars(worst), self.book());
+        let (now, worst, mut book) = (unix_ms(), dollars(worst), self.book());
         if book.all().today(now) + worst > self.cap {
             return false;
         }
@@ -152,12 +152,12 @@ impl Budget {
         if let Some(i) = book.open.iter().position(|(_, usd)| *usd == dollars(worst)) {
             book.open.remove(i);
         }
-        book.spent.add(now_ms(), dollars(cost));
+        book.spent.add(unix_ms(), dollars(cost));
         write(&self.file, &book);
     }
 
     pub fn spent_usd(&self) -> f64 {
-        self.book().all().today(now_ms())
+        self.book().all().today(unix_ms())
     }
 }
 
@@ -217,7 +217,7 @@ mod tests {
     fn spending_is_forgotten_after_a_day() {
         let home = home("day");
         let hour = 60 * 60_000;
-        let old = Spent(vec![(now_ms() - 25 * hour, 0.4), (now_ms() - 23 * hour, 0.1)]);
+        let old = Spent(vec![(unix_ms() - 25 * hour, 0.4), (unix_ms() - 23 * hour, 0.1)]);
         save(&home.join("cache/spent-x.json"), &old).unwrap();
         assert_eq!(Budget::open(0.5, &home, "x").spent_usd(), 0.1);
     }
@@ -230,7 +230,7 @@ mod tests {
         std::fs::write(&file, "[[17").unwrap();
         assert!(!Budget::open(0.5, &home, "x").reserve(1));
         let kept: Spent = load(&file).unwrap().expect("it is written again, so that it can grow old");
-        assert_eq!(kept.today(now_ms() + DAY_MS), 0.0);
+        assert_eq!(kept.today(unix_ms() + DAY_MS), 0.0);
         std::fs::remove_file(&file).unwrap();
         assert!(Budget::open(0.5, &home, "x").reserve(1));
     }

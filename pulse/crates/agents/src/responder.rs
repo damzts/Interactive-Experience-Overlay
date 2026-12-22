@@ -12,7 +12,7 @@ use pulse_core::{
     cast::{Cast, Member},
     config::Responder,
 };
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_persona::chat_reader::shortened;
 use pulse_wire::{
     Signal,
@@ -229,7 +229,7 @@ impl ResponderNode {
         let me = self.cast.get(to.to.as_deref());
         let rules = if to.viewer.is_some() { VIEWER } else { HOST };
         let system = speaking_as(&me.who, &format!("{}{rules}", beside(&self.cast, me)));
-        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.who.name, now_ms());
+        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.who.name, steady_ms());
         let data = format!("{}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let worst = request(&self.config, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
@@ -304,10 +304,10 @@ impl Node for ResponderNode {
             }
         } else if sig.topic == persona::SPEAK {
             if let Ok(speak) = serde_json::from_value::<Speak>(body) {
-                self.memory.spoken(&speak.line_id, now_ms());
+                self.memory.spoken(&speak.line_id, steady_ms());
             }
         } else if let Ok(chat) = serde_json::from_value::<Chat>(body) {
-            self.consider(&chat, sig.n, now_ms(), out);
+            self.consider(&chat, sig.n, steady_ms(), out);
         }
     }
 

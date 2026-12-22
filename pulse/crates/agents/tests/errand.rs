@@ -1,7 +1,7 @@
 use anthropic::transport::mock::MockHttpClient;
 use pulse_agents::ErrandNode;
 use pulse_core::config::Errand;
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Node, Out, steady_ms};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -126,7 +126,7 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
     cmd(&mut runner, &mut out, "confirm", "0001");
     cmd(&mut runner, &mut out, "confirm", "0002");
     cmd(&mut runner, &mut out, "confirm", "4711");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
     assert_eq!(lines.last().map(String::as_str), Some("I dropped that errand."), "{lines:?}");
     assert!(api.requests().is_empty());
@@ -134,7 +134,7 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
     let mut tokenless = node(&api, "", &home("tokenless"));
     cmd(&mut tokenless, &mut out, "errand", "fix it");
     cmd(&mut tokenless, &mut out, "confirm", "4711");
-    run(&mut tokenless, &mut out, now_ms()).await;
+    run(&mut tokenless, &mut out, steady_ms()).await;
     assert_eq!(said(&mut out), ["I can't run errands yet. Check the console."]);
     assert!(api.requests().is_empty());
 }
@@ -156,7 +156,7 @@ async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
             {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": question},
         ])),
     );
-    let start = now_ms();
+    let start = steady_ms();
     run(&mut runner, &mut out, start).await;
     assert_eq!(
         said(&mut out),
@@ -241,14 +241,14 @@ async fn an_errand_that_names_nobody_goes_to_the_agent_that_fits() {
     let mut out = Out::new(None);
     api.push_json(200, picks("reviewer"));
     cmd(&mut runner, &mut out, "errand", "look for <bugs>");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     assert_eq!(said(&mut out), ["Errand ready for the reviewer. The code is on your screen."]);
     let asked = api.last_request().json().to_string();
     assert!(asked.contains("reviewer: Reports defects.") && !asked.contains("<bugs>"), "{asked}");
 
     api.push_json(200, picks(""));
     cmd(&mut runner, &mut out, "errand", "make coffee");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     cmd(&mut runner, &mut out, "errand", "");
     let who = "Say who should do it, and what: coder, reviewer.";
     assert_eq!(said(&mut out), [who, who]);
@@ -289,7 +289,7 @@ async fn choosing_an_agent_is_counted_before_the_answer_comes() {
     api.push_json(200, picks("reviewer"));
     cmd(&mut runner, &mut out, "errand", "look for bugs");
     assert!(spent() > 0.001, "{}", spent());
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     // 100 tokens in and 10 out of Haiku.
     assert!((spent() - 0.000_015).abs() < 1e-12, "{}", spent());
 }
@@ -303,7 +303,7 @@ async fn an_errand_whose_cost_cannot_be_kept_does_not_start() {
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "errand", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     assert_eq!(said(&mut out).last().unwrap(), "I can't start that. Check the console.");
     assert!(api.requests().is_empty());
 }
@@ -367,7 +367,7 @@ async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() 
         (does("agent.mcp_tool_use", "create_pull_request"), "using GitHub"),
     ];
     let (mut runner, mut out) = running(&api, "steps", true);
-    let mut now = now_ms();
+    let mut now = steady_ms();
     for (event, words) in steps {
         // The newest event that tells counts, and an older one does not.
         let result = json!({"id": "r1", "type": "agent.tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "hunter2"}]});
@@ -392,7 +392,7 @@ async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() 
 async fn an_errand_nobody_may_follow_says_and_asks_nothing_more() {
     let api = MockHttpClient::new();
     let (mut runner, mut out) = running(&api, "unwatched", false);
-    let now = now_ms();
+    let now = steady_ms();
     api.push_json(200, events(json!([does("agent.tool_use", "bash")])));
     run(&mut runner, &mut out, now).await;
     assert_eq!(api.requests().len(), 7, "six to start, and one for the poll");
@@ -422,7 +422,7 @@ async fn every_ending_says_once_what_was_used() {
         let api = MockHttpClient::new();
         let (mut runner, mut out) = running(&api, &format!("end-{name}"), true);
         api.push_json(200, events(list)).push_json(200, used(cents));
-        run(&mut runner, &mut out, now_ms()).await;
+        run(&mut runner, &mut out, steady_ms()).await;
         let expected = json!({"work": "errand", "model": "claude-opus-5-6", "input_tokens": 4321, "output_tokens": 7,
             "thinking_tokens": 0, "usd": usd});
         assert_eq!(dones(&out.drain()), [expected], "{name}");
@@ -432,7 +432,7 @@ async fn every_ending_says_once_what_was_used() {
     let (mut runner, mut out) = running(&api, "end-cancelled", true);
     cmd(&mut runner, &mut out, "cancel", "");
     api.push_json(200, json!({"data": []}).to_string()).push_json(200, used(Some("30")));
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     let done = dones(&out.drain());
     assert_eq!((done.len(), &done[0]["usd"], &done[0]["input_tokens"]), (1, &json!(0.3), &json!(4321)));
 
@@ -442,7 +442,7 @@ async fn every_ending_says_once_what_was_used() {
     let mut runner = node(&api, "ghp_x", &home("end-unstarted")).watched(true);
     cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4711");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     let expected =
         json!({"work": "errand", "model": "", "input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "usd": 0.0});
     assert_eq!(dones(&out.drain()), [expected]);
@@ -458,7 +458,7 @@ async fn choosing_an_agent_says_what_it_used_even_when_cancelled() {
     cmd(&mut runner, &mut out, "errand", "look for bugs");
     cmd(&mut runner, &mut out, "cancel", "");
     cmd(&mut runner, &mut out, "errand", "look again");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     let done = dones(&out.drain());
     assert_eq!(done.len(), 2);
     for done in done {
@@ -480,7 +480,7 @@ async fn an_errand_kept_off_the_stream_still_shows_its_step_and_cost() {
     cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4711");
     api.push_json(200, events(json!([does("agent.tool_use", "edit")]))).push_json(200, used(Some("42")));
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     let all = out.drain();
     assert_eq!(note(&all), "editing files · $0.42 of $5.00");
     assert!(!format!("{all:?}").contains("readme"), "{all:?}");
@@ -513,10 +513,10 @@ async fn a_late_choice_of_agent_leaves_a_newer_errand_alone() {
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "errand", "fix the readme");
     cmd(&mut runner, &mut out, "errand", "coder, fix the tests");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     made(&api);
     cmd(&mut runner, &mut out, "confirm", "4711");
-    run(&mut runner, &mut out, now_ms()).await;
+    run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
     assert!(lines.contains(&"The coder is on it.".to_string()), "{lines:?}");
 }

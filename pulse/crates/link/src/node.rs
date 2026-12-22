@@ -1,7 +1,7 @@
 //! A node is a small state machine: it hears signals and says new ones. The same code
 //! runs inside the hub or as its own process, because both arrive as a [`Link`].
 
-use crate::{Backoff, Error, Join, Link, now_ms};
+use crate::{Backoff, Error, Join, Link, steady_ms};
 use pulse_wire::{Down, Resume, Signal};
 use serde_json::Value;
 use std::time::Duration;
@@ -132,7 +132,7 @@ async fn drive<N: Node>(mut link: Link, node: &mut N, last: &mut u64) -> Result<
             },
             _ = async { tick.as_mut().expect("guarded").tick().await }, if tick.is_some() => {
                 out = Out::new(None);
-                node.on_tick(now_ms(), &mut out);
+                node.on_tick(steady_ms(), &mut out);
             }
         }
         for (topic, body, re) in out.drain() {

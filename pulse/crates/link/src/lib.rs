@@ -12,8 +12,11 @@ pub use pulse_wire::Resume;
 use pulse_wire::{Down, PROTOCOL, Up};
 use serde_json::Value;
 use std::{
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{
+        Arc, LazyLock,
+        atomic::{AtomicI64, Ordering::Relaxed},
+    },
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::{net::TcpStream, sync::mpsc};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
@@ -24,9 +27,22 @@ pub const PRIVATE: &str = "private";
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 
-/// Unix millis.
-pub fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+/// How far a test has moved the PC's clock, in millis.
+#[doc(hidden)]
+pub static CLOCK_MOVED: AtomicI64 = AtomicI64::new(0);
+
+/// The PC's clock, in Unix millis. For what must outlive a restart, such as the spending of 24
+/// hours. It can jump when the clock is corrected, so it never measures how long something takes.
+pub fn unix_ms() -> u64 {
+    let read = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    read.saturating_add_signed(CLOCK_MOVED.load(Relaxed))
+}
+
+/// Millis that only go forward, for every wait, gap and length. They count from the PC's clock at
+/// the first call, so they are never near zero.
+pub fn steady_ms() -> u64 {
+    static START: LazyLock<(Instant, u64)> = LazyLock::new(|| (Instant::now(), unix_ms()));
+    START.1 + START.0.elapsed().as_millis() as u64
 }
 
 #[derive(Debug, Default, Clone)]
