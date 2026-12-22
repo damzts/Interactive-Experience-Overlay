@@ -101,6 +101,11 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # viewer_gap_seconds = 120
 # max_usd = 0.5         # in any 24 hours
 
+# [banter]              # your characters talk to each other when it is quiet. Needs a [cast] table
+# model = "opus"
+# every_minutes = 15    # when chat is active; 0 is only on !banter
+# max_usd = 0.5         # in any 24 hours
+
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
 # [errand]
 # github_token = ""         # for this repository only

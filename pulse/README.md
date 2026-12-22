@@ -44,6 +44,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
 | `[digest]` | Recaps chat, on a timer or on `!digest`, and asks you what chat wants to know | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say her name or a guest's | a key under `[claude]`, **costs money** |
+| `[banter]` | Your characters talk to each other when it is quiet | a table under `[cast]` and a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
@@ -98,6 +99,7 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | Lets chat decide |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
+| `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | They play a short scene |
 | `!now <text>` | "now playing ..." | She knows what is on, and uses it in replies and recaps. `!now` alone, or "now playing nothing", clears it |
 | `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |
 | `!errand <agent> <goal>` | "errand coder, ..." | The same, with the agent you name |
@@ -139,11 +141,20 @@ avatar = { neutral = "shintaro/Shintaro_2.webp" }
   makes him say it. While you hold the key, a line without a name is for Ene.
 - **Viewers** do the same in chat. If a message has two names, the first one answers.
 - **Each other**: they know who else is there and what was said in the last ten minutes, so "Konoha, is Shintaro right?"
-  works. They do not start talking to each other by themselves.
+  works. With `[banter]` they also talk among themselves.
 
 They take turns, so nobody talks over anybody, and `!shush` stops whoever is talking. They share the limits of
 `[responder]`, so more characters do not cost more. `deny` and the built-in rules hold for all of them. Ene still does the
 recaps, the reading, the idle lines and the thanks.
+
+### When they talk to each other
+
+`[banter]` lets them play a short scene of two to four lines, every 15 minutes at most, when it has been quiet for some
+seconds and somebody wrote in chat lately. `!banter the last boss` asks for one now, about that. People come first: when you
+speak, or one of them answers somebody or reads chat, the rest of the scene is dropped. They know what you set with `!now`.
+Each scene is one request to Claude, under a `max_usd` of its own. They do not remember a scene when you ask them about it later.
+
+A picture is on screen only while its character talks, and then fades out slowly.
 
 `languages` works as it does for her. A character without `avatar` gets a drawn face. One without its own voice sounds like
 Ene. For another voice, add `[cast.shintaro.voice]` with a `command`, as under `[voice]`. With `neural-voice.ps1`, give

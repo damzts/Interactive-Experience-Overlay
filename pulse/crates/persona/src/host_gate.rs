@@ -80,6 +80,7 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         "clear chat" | "clear the screen" => cmd("clear", ""),
         "read chat" => cmd("read", ""),
         "chat recap" => cmd("digest", ""),
+        "talk to each other" => cmd("banter", ""),
         "start a vote" => cmd("vote", ""),
         "vote on the weather" => cmd("vote", "weather"),
         "vote on the theme" => cmd("vote", "theme"),
@@ -105,6 +106,8 @@ fn phrase(text: &str) -> Cmd {
         cmd("say", rest)
     } else if let Some(goal) = after("errand") {
         cmd("errand", goal)
+    } else if let Some(topic) = after("talk to each other about") {
+        cmd("banter", topic)
     } else if let Some(on) = after("now playing") {
         cmd("now", on)
     } else if let Some(rest) = after("tell the agent") {
@@ -168,6 +171,8 @@ mod tests {
         assert_eq!(heard("Cancel the errand."), is("cancel", ""));
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
+        assert_eq!(heard("Talk to each other."), is("banter", ""));
+        assert_eq!(heard("Talk to each other about the boss."), is("banter", "the boss."));
         assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
         assert_eq!(heard("Now playing Elden Ring."), is("now", "Elden Ring."));
         assert_eq!(heard("Now playing nothing."), is("now", ""));

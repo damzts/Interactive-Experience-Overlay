@@ -168,7 +168,8 @@ impl Node for MouthNode {
 
 #[derive(Default)]
 pub struct Presenter {
-    showing: Option<String>,
+    /// The line on screen, and whose it is.
+    showing: Option<(String, String)>,
     /// When the hub takes the current line down.
     until: u64,
     pictures: Pictures,
@@ -189,11 +190,11 @@ impl Node for Presenter {
         if sig.topic == cue::AUDIO {
             // A clip that arrives after the line left the screen changes nothing.
             if let Some(audio) = body::<cue::Audio>(sig)
-                && self.showing.as_ref() == Some(&audio.line_id)
+                && let Some((_, persona)) = self.showing.as_ref().filter(|(line_id, _)| *line_id == audio.line_id)
                 && now_ms() < self.until
             {
                 self.until = now_ms() + audio.duration_ms + 300;
-                for (topic, put) in presenter::extend(audio.duration_ms + 300) {
+                for (topic, put) in presenter::extend(persona, audio.duration_ms + 300) {
                     out.say(topic, put);
                 }
             }
@@ -203,10 +204,10 @@ impl Node for Presenter {
                     out.say(topic, put);
                 }
                 self.until = now_ms() + speak.est_ms;
-                self.showing = Some(speak.line_id);
+                self.showing = Some((speak.line_id, speak.persona));
             }
         } else if let Some(done) = body::<Done>(sig) {
-            for (topic, remove) in presenter::hide(&done, self.showing.as_deref()) {
+            for (topic, remove) in presenter::hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str())) {
                 out.say(topic, remove);
             }
         }
