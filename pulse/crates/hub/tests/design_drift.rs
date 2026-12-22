@@ -1,4 +1,4 @@
-//! Fails when `DESIGN.md` and the code disagree about what exists.
+//! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists.
 
 use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_hub::minds::{chat_wall::ChatWall, recorder::Recorder};
@@ -160,7 +160,7 @@ fn problems(doc: &str) -> Vec<String> {
 }
 
 fn design() -> String {
-    fs::read_to_string(root().join("DESIGN.md")).unwrap()
+    fs::read_to_string(root().join("skills/pulse-dev/design.md")).unwrap()
 }
 
 #[test]
