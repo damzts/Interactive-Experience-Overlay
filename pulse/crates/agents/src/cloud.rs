@@ -1,9 +1,9 @@
 //! The errands' agents, run by Anthropic (Managed Agents). Their sandbox sees a clone of one
 //! repository and nothing of this computer. The GitHub token never enters the sandbox.
 
-use crate::claude::model_id;
+use crate::claude::{billed, model_id};
 use anthropic::{
-    Client, Upload,
+    CallError, Client, Upload,
     types::beta::{
         BetaCurrency, BetaMonetaryAmount,
         agents::{
@@ -19,7 +19,7 @@ use anthropic::{
         sessions::{
             BetaManagedAgentsBranchCheckout, BetaManagedAgentsBudget, BetaManagedAgentsGitHubRepositoryResourceParams,
             BetaManagedAgentsListOrder, BetaManagedAgentsSessionInitialEventParams,
-            BetaManagedAgentsSessionResourceParams, SessionCreateParams,
+            BetaManagedAgentsSessionResourceParams, SessionCreateParams, SessionListParams,
             events::{
                 BetaManagedAgentsAgentMessageContentBlock as Block, BetaManagedAgentsEventParams as Send,
                 BetaManagedAgentsSessionEvent as Event, BetaManagedAgentsSessionStatusIdleEventStopReason as Stop,
@@ -40,6 +40,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     path::Path,
+    time::Duration,
 };
 
 /// What the agents call that server.
@@ -169,8 +170,46 @@ fn fingerprint(of: impl Hash) -> u64 {
     hasher.finish()
 }
 
-fn fail(what: &str) -> impl Fn(anthropic::CallError) -> String + '_ {
+fn fail(what: &str) -> impl Fn(CallError) -> String + '_ {
     move |e| format!("{what} failed: {e}")
+}
+
+/// What went wrong while making something in the owner's account.
+struct Fault {
+    why: String,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    /// The API said that the request was wrong.
+    Refused,
+    /// There was no answer, so it may have been done.
+    Lost,
+    /// It was not done.
+    Other,
+}
+
+impl From<String> for Fault {
+    fn from(why: String) -> Self {
+        Self { why, kind: Kind::Other }
+    }
+}
+
+fn fault(what: &str) -> impl Fn(CallError) -> Fault + '_ {
+    move |e| {
+        let kind = match &e {
+            CallError::Api(e) if e.status().is_client_error() => Kind::Refused,
+            e if billed(e) => Kind::Lost,
+            _ => Kind::Other,
+        };
+        Fault { why: fail(what)(e), kind }
+    }
+}
+
+/// What its session is called in the Console, which is how it is found again.
+fn title(id: &str) -> String {
+    format!("errand {id}")
 }
 
 /// Every skill that is a folder must be one, which is found out at start and not mid-stream.
@@ -199,9 +238,9 @@ fn hash_folder(folder: &Path, into: &mut DefaultHasher) -> std::io::Result<()> {
 }
 
 /// The skill's id, after uploading the folder if it is new or has changed.
-async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Result<String, String> {
+async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Result<String, Fault> {
     let folder = home.join(name);
-    let unreadable = |e: std::io::Error| format!("reading the skill {name} failed: {e}");
+    let unreadable = |e: std::io::Error| Fault::from(format!("reading the skill {name} failed: {e}"));
     let mut hasher = DefaultHasher::new();
     hash_folder(&folder, &mut hasher).map_err(unreadable)?;
     let from = hasher.finish();
@@ -214,10 +253,10 @@ async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Res
         // Agents follow the latest version, so they need no change.
         Some(have) => {
             let version = VersionCreateParams::builder().skill_id(&have.id).files(files).build();
-            client.skills().versions().create(version).await.map_err(fail("updating a skill"))?;
+            client.skills().versions().create(version).await.map_err(fault("updating a skill"))?;
             have.id
         }
-        None => client.skills().create(files).await.map_err(fail("uploading a skill"))?.id,
+        None => client.skills().create(files).await.map_err(fault("uploading a skill"))?.id,
     };
     made.skills.insert(name.into(), Item { from, id: id.clone() });
     Ok(id)
@@ -225,20 +264,20 @@ async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Res
 
 /// Makes whatever the agent `name` still lacks and returns its id. What was made stays in
 /// `made` even when a later step fails.
-pub async fn provision(
+async fn provision(
     client: &Client,
     config: &Errand,
     home: &Path,
     name: &str,
     made: &mut Made,
-) -> Result<String, String> {
+) -> Result<String, Fault> {
     let agent = config.agents.get(name).ok_or_else(|| format!("there is no agent {name}"))?;
     let beta = client.beta();
     if made.environment.is_empty() {
         let network = BetaLimitedNetworkParams::new().allow_package_managers(true).allow_mcp_servers(true);
         let environment =
             EnvironmentCreateParams::new("pulse-errands").config(BetaCloudConfigParams::new().networking(network));
-        made.environment = beta.environments().create(environment).await.map_err(fail("making the sandbox"))?.id;
+        made.environment = beta.environments().create(environment).await.map_err(fault("making the sandbox"))?.id;
     }
     vault(client, config, made).await?;
 
@@ -273,7 +312,7 @@ pub async fn provision(
         .description(agent.description.clone())
         .system(system)
         .skills(skills);
-    let id = beta.agents().create(tools(params, agent)).await.map_err(fail("making the agent"))?.id;
+    let id = beta.agents().create(tools(params, agent)).await.map_err(fault("making the agent"))?.id;
     made.agents.insert(name.into(), Item { from, id: id.clone() });
     Ok(id)
 }
@@ -306,19 +345,19 @@ fn tools(params: AgentCreateParams, agent: &Agent) -> AgentCreateParams {
 }
 
 /// Puts the GitHub token where the platform adds it to requests, out of the sandbox's reach.
-async fn vault(client: &Client, config: &Errand, made: &mut Made) -> Result<(), String> {
+async fn vault(client: &Client, config: &Errand, made: &mut Made) -> Result<(), Fault> {
     let from = fingerprint(config.github_token.reveal());
     if !made.vault.is_empty() && made.from == from {
         return Ok(());
     }
     let vaults = client.beta().vaults();
-    let id = vaults.create(VaultCreateParams::new("pulse-errands")).await.map_err(fail("making the token vault"))?.id;
+    let id = vaults.create(VaultCreateParams::new("pulse-errands")).await.map_err(fault("making the token vault"))?.id;
     let token = BetaManagedAgentsStaticBearerCreateParams::builder()
         .token(config.github_token.reveal().unwrap_or_default())
         .mcp_server_url(GITHUB_MCP)
         .build();
     let credential = CredentialCreateParams::builder().vault_id(&id).auth(token).build();
-    vaults.credentials().create(credential).await.map_err(fail("storing the GitHub token"))?;
+    vaults.credentials().create(credential).await.map_err(fault("storing the GitHub token"))?;
     let old = std::mem::replace(&mut made.vault, id);
     made.from = from;
     // It holds a copy of the token that nothing uses any more.
@@ -331,32 +370,125 @@ async fn vault(client: &Client, config: &Errand, made: &mut Made) -> Result<(), 
 }
 
 /// Starts a session on the errand and returns its id.
-pub async fn start(
-    client: &Client,
-    config: &Errand,
-    made: &Made,
-    agent: &str,
-    max_usd: f64,
-    id: &str,
-    goal: &str,
-) -> Result<String, String> {
+async fn start(client: &Client, config: &Errand, made: &Made, agent: &str, task: &Task) -> Result<String, Fault> {
+    let Task { id, goal, max_usd, .. } = task;
     let cents = (max_usd * 100.0).round().max(1.0) as u64;
     let cap = BetaMonetaryAmount::builder().amount(cents.to_string()).currency(BetaCurrency::Usd).build();
     let repo = BetaManagedAgentsGitHubRepositoryResourceParams::new(&config.repo)
         .authorization_token(config.github_token.reveal().unwrap_or_default().to_string())
         .checkout(BetaManagedAgentsBranchCheckout::new(&config.base))
         .mount_path("/workspace/repo".to_string());
-    let task = format!("Errand id: {id}\nThe owner asks: {goal}");
+    let asked = format!("Errand id: {id}\nThe owner asks: {goal}");
     let params = SessionCreateParams::builder()
         .agent(agent)
         .environment_id(&made.environment)
         .build()
-        .title(format!("errand {id}"))
+        .title(title(id))
         .budget(BetaManagedAgentsBudget::limit(cap))
         .vault_ids(vec![made.vault.clone()])
         .resources(vec![BetaManagedAgentsSessionResourceParams::GitHubRepository(repo)])
-        .initial_events(vec![BetaManagedAgentsSessionInitialEventParams::user_message(task)]);
-    Ok(client.beta().sessions().create(params).await.map_err(fail("starting the session"))?.id)
+        .initial_events(vec![BetaManagedAgentsSessionInitialEventParams::user_message(asked)]);
+    Ok(client.beta().sessions().create(params).await.map_err(fault("starting the session"))?.id)
+}
+
+/// An errand to start.
+pub struct Task {
+    pub id: String,
+    pub agent: String,
+    pub goal: String,
+    pub max_usd: f64,
+}
+
+/// Why there is no session to follow.
+pub struct Unstarted {
+    pub why: String,
+    /// Nobody knows whether one was made. If so it is running, and may spend all it was allowed.
+    pub may_run: bool,
+}
+
+/// Makes what is missing and starts a session on the errand. Returns its id.
+pub async fn begin(
+    client: &Client,
+    config: &Errand,
+    home: &Path,
+    made: &mut Made,
+    task: &Task,
+) -> Result<String, Unstarted> {
+    let mut checked = false;
+    loop {
+        let no = |why| Err(Unstarted { why, may_run: false });
+        let (fault, starting) = match provision(client, config, home, &task.agent, made).await {
+            Err(fault) => (fault, false),
+            Ok(agent) => match start(client, config, made, &agent, task).await {
+                Ok(session) => return Ok(session),
+                Err(fault) => (fault, true),
+            },
+        };
+        match fault.kind {
+            // Something it needs may have been deleted, or the key is of another workspace.
+            Kind::Refused if !std::mem::replace(&mut checked, true) => {
+                if !forget_missing(client, made, &task.agent).await {
+                    return no(fault.why);
+                }
+                tracing::warn!("{}. Something was deleted in the Console, so it is made again", fault.why);
+            }
+            Kind::Lost if starting => {
+                let found = find(client, &task.id).await;
+                return found.ok_or(Unstarted { why: fault.why, may_run: true });
+            }
+            _ => return no(fault.why),
+        }
+    }
+}
+
+/// The session of an errand whose start got no answer, if it shows up.
+async fn find(client: &Client, id: &str) -> Option<String> {
+    let title = title(id);
+    for wait in [0, 2, 5] {
+        tokio::time::sleep(Duration::from_secs(wait)).await;
+        // The newest come first.
+        match client.beta().sessions().list(SessionListParams::new().limit(20)).await {
+            Ok(page) => {
+                if let Some(session) = page.data.iter().find(|s| s.title.as_deref() == Some(&title)) {
+                    return Some(session.id.clone());
+                }
+            }
+            Err(e) => tracing::warn!(%e, "cannot look for {title}"),
+        }
+    }
+    None
+}
+
+/// Forgets what the agent `name` uses and is no longer in the account. False if all of it is there.
+async fn forget_missing(client: &Client, made: &mut Made, name: &str) -> bool {
+    /// Whether the API says that it is not there.
+    fn gone<T>(answer: Result<T, CallError>, archived: impl Fn(&T) -> bool) -> bool {
+        match answer {
+            Ok(there) => archived(&there),
+            Err(CallError::Api(e)) => e.status().as_u16() == 404,
+            Err(_) => false,
+        }
+    }
+    let (beta, before) = (client.beta(), made.clone());
+    if !made.environment.is_empty()
+        && gone(beta.environments().retrieve(&made.environment).await, |e| e.archived_at.is_some())
+    {
+        made.environment.clear();
+    }
+    if !made.vault.is_empty() && gone(beta.vaults().retrieve(&made.vault).await, |v| v.archived_at.is_some()) {
+        made.vault.clear();
+    }
+    if let Some(agent) = made.agents.get(name)
+        && gone(beta.agents().retrieve(&agent.id).await, |a| a.archived_at.is_some())
+    {
+        made.agents.remove(name);
+    }
+    for (folder, skill) in before.skills.iter() {
+        if gone(client.skills().retrieve(&skill.id).await, |_| false) {
+            made.skills.remove(folder);
+        }
+    }
+    *made != before
 }
 
 /// Where the session stands, from its newest events. Calls in `answered` are not open.

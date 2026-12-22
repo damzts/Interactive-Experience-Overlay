@@ -222,7 +222,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
 - What the host says is on goes with each request as data, not in the system prompt.
-- A call is made only if its worst case fits under the cap. There are no retries.
+- A call is made only if its worst case fits under the cap. There are no retries. When a model declines, the API may ask
+  one more, and both are paid for. The worst case and the cost count both.
 - `max_usd` of `[digest]`, `[responder]` and `[banter]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
@@ -236,6 +237,10 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 ## Errands
 
 - An errand runs in Anthropic's cloud, on a clone of one repository. It sees nothing of the host's computer.
+- What an errand needs in the owner's account is made once and reused. If the API refuses a start, Pulse looks whether any
+  of it was deleted, makes that again, and tries once more. The key of another workspace is the same case.
+- A start that got no answer may have worked, so Pulse looks for the session by its title. If it finds none, the errand's
+  whole limit counts. Only an error from the API, or a connection that was never made, counts as nothing.
 - It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
 - Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
   questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.

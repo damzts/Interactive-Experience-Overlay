@@ -27,15 +27,22 @@ pub fn price(model: Model) -> Price {
     }
 }
 
-/// The price of a reply, given whether the asked-for model wrote it.
-pub fn cost(model: Model, served: bool, input: u64, output: u64) -> u64 {
-    let at = if served { price(model) } else { FALLBACK };
+/// The price of what one model read and wrote. `None` is a model that this program never asks for.
+pub fn cost(model: Option<Model>, input: u64, output: u64) -> u64 {
+    let at = model.map_or(FALLBACK, price);
     input * at.input + output * at.output
 }
 
 /// The most a request could cost. A token is never shorter than a byte.
 pub fn worst_case(model: Model, prompt_bytes: u64, max_tokens: u64) -> u64 {
-    cost(model, model == Model::Haiku, prompt_bytes + 1_000, max_tokens)
+    let prompt = prompt_bytes + 1_000;
+    let asked = cost(Some(model), prompt, max_tokens);
+    match model {
+        // It has no fallback.
+        Model::Haiku => asked,
+        // It can write all it may and decline then. One other model reads that too, and answers.
+        _ => asked + cost(None, prompt + max_tokens, max_tokens),
+    }
 }
 
 /// The limits count this far back.
@@ -186,7 +193,7 @@ mod tests {
         let home = home("cap");
         let budget = Budget::open(0.5, &home, "x");
         let worst = worst_case(Model::Opus, 5_000, 4_000);
-        assert_eq!(worst, 6_000 * 5_000 + 4_000 * 25_000);
+        assert_eq!(worst, 6_000 * 4_000 + 4_000 * 20_000 + 10_000 * 5_000 + 4_000 * 25_000);
         let mut calls = 0;
         // Each time by a new node, as after a crash.
         while budget.clone().reserve(worst) {

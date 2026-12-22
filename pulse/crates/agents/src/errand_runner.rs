@@ -6,7 +6,7 @@
 use crate::{
     budget::{Spent, load, save, worst_case},
     claude::{Ask, ask, quoted},
-    cloud::{self, Made, Progress, Step, Usage},
+    cloud::{self, Made, Progress, Step, Task, Unstarted, Usage},
     watch::Watch,
 };
 use anthropic::Client;
@@ -110,7 +110,7 @@ struct Pick {
 enum Reply {
     /// The agent, and what choosing cost above the worst case already counted, in dollars.
     Picked(Result<Pick, String>, f64),
-    Started(Made, Result<String, String>),
+    Started(Made, Result<String, Unstarted>),
     /// Where it stands, and what it has used if that was read.
     Seen(Result<Progress, String>, Option<Usage>),
     Answered(Vec<String>, Result<(), String>),
@@ -420,11 +420,9 @@ impl ErrandNode {
         self.set_card(CardTone::Working, "", "starting");
         self.show_card(CARD_MS, out);
         let (config, home, mut made) = (self.config.clone(), self.home.clone(), self.made.clone());
+        let task = Task { id: job.id, agent: job.agent, goal: job.goal, max_usd: job.max_usd };
         self.spawn(async move {
-            let session = match cloud::provision(&client, &config, &home, &job.agent, &mut made).await {
-                Ok(agent) => cloud::start(&client, &config, &made, &agent, job.max_usd, &job.id, &job.goal).await,
-                Err(why) => Err(why),
-            };
+            let session = cloud::begin(&client, &config, &home, &mut made, &task).await;
             Reply::Started(made, session)
         });
     }
@@ -527,7 +525,12 @@ impl ErrandNode {
                         self.announce(&line, Mood::Happy, None, out);
                         self.keep();
                     }
-                    Err(why) => {
+                    Err(Unstarted { why, may_run: true }) => {
+                        tracing::warn!(%why, "errand {id} may be running: check the Console. ${cap:.2} is counted for it");
+                        let line = "I don't know if the errand started. Check the console.";
+                        self.fail(cap, line, "not sure it started", out);
+                    }
+                    Err(Unstarted { why, .. }) => {
                         tracing::warn!(%why, "the errand did not start");
                         self.fail(0.0, "The errand did not start. Check the console.", "did not start", out);
                     }
