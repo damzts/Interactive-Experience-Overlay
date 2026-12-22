@@ -137,8 +137,10 @@ One line each: question, choice, why.
 - Programs, does a server start again with the recorder? No. Without a mic the recorder is tried every 30 seconds for as long
   as it takes, and loading a model each time would take the processor from the game.
 - Programs, is a server that hangs replaced? Not yet. Only one that ends. Each line or recording gives up on it in time.
-- Replies, how long may one take? 20 seconds. This is reasoned and not measured: a line waits up to 30 seconds more to be
-  said, and chat has moved on by then. The log now has the time of each call, so the owner can set a better one.
+- Replies, how long may one take? 5 seconds with Haiku. On 2026-12-22, 90 replies took 1.0 s (median) and 1.3 s (longest),
+  streamed or not, on one PC within a minute. A busy hour may be slower, so the limit is about four times the longest.
+  Sonnet and Opus keep 20 seconds, which is reasoned and not measured. `cargo run -p pulse-agents --example reply_times`
+  measures the model in `pulse.toml`, and the log has the time of each call.
 - Memory, are the recaps in it the ones she says aloud? No. The same call also writes a note to herself, so it costs little
   more, and the spoken recap stays about chat.
 - Memory, does she remember what the host told her when captions are off? No, only her answers. She could tell viewers.
