@@ -4,6 +4,7 @@
 use crate::{
     budget::Budget,
     claude::{Ask, UNHURRIED, ask, mood, moods, on_now, quoted},
+    known::Known,
     watch::Watch,
 };
 use anthropic::Client;
@@ -202,6 +203,7 @@ pub struct BanterNode {
     earlier: VecDeque<String>,
     /// What the host says is on.
     now: String,
+    known: Known,
     watch: Watch,
 }
 
@@ -261,6 +263,7 @@ impl BanterNode {
             offered: String::new(),
             earlier: VecDeque::new(),
             now: String::new(),
+            known: Known::default(),
             watch,
         }
     }
@@ -268,6 +271,11 @@ impl BanterNode {
     /// Whether viewers may see what the calls used.
     pub fn watched(mut self, on: bool) -> Self {
         self.watch.on = on;
+        self
+    }
+
+    pub fn knowing(mut self, known: Known) -> Self {
+        self.known = known;
         self
     }
 
@@ -290,8 +298,9 @@ impl BanterNode {
             true => String::new(),
             false => format!("<earlier>{}</earlier>", quoted(json!(self.earlier))),
         };
-        let data = format!("{}{topic}{earlier}Write the scene.", on_now(&self.now));
-        let system = system(&self.cast);
+        let (known, of_known) = self.known.told();
+        let data = format!("{}{known}{topic}{earlier}Write the scene.", on_now(&self.now));
+        let system = system(&self.cast) + &of_known;
         let worst = request(&self.config, &self.cast, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
             return Err("the spend cap is reached");

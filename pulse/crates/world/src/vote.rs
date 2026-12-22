@@ -91,6 +91,7 @@ impl Ballot {
             text: lines.join("\n"),
             note: format!("Type !1 to !{} in chat. {left} s left", self.choices.len()),
             tone: CardTone::Asks,
+            scroll_seconds: None,
         }
     }
 }
@@ -201,7 +202,7 @@ impl VoteNode {
             None => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
         };
         Self::show(
-            &CardProps { title: title(subject).into(), text, note: String::new(), tone },
+            &CardProps { title: title(subject).into(), text, tone, ..CardProps::default() },
             self.votes.config.show_seconds.saturating_mul(1_000),
             out,
         );

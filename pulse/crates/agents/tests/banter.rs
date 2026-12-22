@@ -1,7 +1,7 @@
 //! What a scene costs, what is sent for it, and which of its lines are said.
 
 use anthropic::transport::mock::MockHttpClient;
-use pulse_agents::{BanterNode, budget::Budget};
+use pulse_agents::{BanterNode, Known, Past, budget::Budget};
 use pulse_core::{
     cast::{Cast, Member},
     config::{Banter, Persona},
@@ -103,6 +103,22 @@ async fn one_call_writes_a_whole_scene_and_the_next_one_knows_it() {
     assert!(play(&mut node).await.is_empty());
     let sent = api.last_request().json()["messages"][0]["content"].to_string();
     assert!(sent.contains("Kaz: I was.") && !sent.contains("<topic>"), "{sent}");
+}
+
+#[tokio::test]
+async fn a_scene_knows_what_all_of_them_remember() {
+    let api = MockHttpClient::new();
+    api.push_json(200, scene(json!([])));
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("banter-past");
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let kept = json!({"lasting": "The boss is a duck.", "recent": []}).to_string();
+    std::fs::write(home.join("cache/memory.json"), kept).unwrap();
+    let mut node = node(&api, "knows", 0.5).knowing(Known::new(Some(Past::open(&home, &[]))));
+    order(&mut node, "banter", "");
+    play(&mut node).await;
+    let request = api.last_request().json();
+    assert!(request["messages"].to_string().contains("The boss is a duck."), "{request}");
+    assert!(request["system"].to_string().contains("<past>") && !request["system"].to_string().contains("duck"));
 }
 
 #[tokio::test]

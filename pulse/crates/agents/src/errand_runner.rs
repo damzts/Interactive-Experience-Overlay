@@ -8,13 +8,14 @@ use crate::{
     budget::{Spent, load, save, worst_case},
     claude::{Ask, UNHURRIED, ask, quoted},
     cloud::{self, Made, Progress, Step, Task, Unstarted, Usage},
+    known::{Cost, Known, Told},
+    private::Private,
     routine::Routine,
     watch::Watch,
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, Model, RunsOn};
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
-use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
     claude::{self, Done, Work},
@@ -43,6 +44,10 @@ const GOAL_CHARS: usize = 1_000;
 const CARD_MS: u64 = 60_000;
 /// What fits on the card, and in a line of hers with the agent's name before it.
 const PUBLIC_CHARS: usize = 160;
+/// Of a report, on the card and in what the personas know.
+const REPORT_CHARS: usize = 3_000;
+/// How fast a report scrolls by, which is a little faster than people read aloud.
+const READ_CHARS_PER_SECOND: u64 = 20;
 const PICK_TOKENS: u64 = 2_000;
 /// With less than this left for the day an errand would stop before doing anything.
 const LEAST_USD: f64 = 0.10;
@@ -125,6 +130,7 @@ enum Reply {
 pub struct ErrandNode {
     config: Errand,
     deny: Vec<String>,
+    private: Private,
     accounts: Accounts,
     home: PathBuf,
     state: State,
@@ -138,6 +144,8 @@ pub struct ErrandNode {
     watched: bool,
     /// One for each choice of an agent under way. A cancelled one may still run beside the next.
     picks: Vec<Watch>,
+    /// What every persona knows. Only this node changes the errand in it.
+    known: Known,
 }
 
 /// Four digits from the system's randomness.
@@ -163,16 +171,6 @@ fn named<'a>(config: &Errand, goal: &'a str) -> Option<(String, &'a str)> {
         }
         rest = after.trim_start();
     }
-}
-
-/// "pull request 12" for a link to one in this repository.
-fn opened(repo: &str, report: &str) -> Option<String> {
-    let base = repo.trim_end_matches('/').trim_end_matches(".git");
-    [("pull request", "pull"), ("issue", "issues")].into_iter().find_map(|(what, path)| {
-        let (_, after) = report.split_once(&format!("{base}/{path}/"))?;
-        let number: String = after.chars().take_while(char::is_ascii_digit).collect();
-        (!number.is_empty()).then(|| format!("{what} {number}"))
-    })
 }
 
 fn capital(name: &str) -> String {
@@ -219,6 +217,7 @@ impl ErrandNode {
             None => State::Free,
         };
         let mut node = Self {
+            private: Private::new(&config, deny),
             config,
             deny: deny.to_vec(),
             accounts,
@@ -232,6 +231,7 @@ impl ErrandNode {
             new_code: code,
             watched: false,
             picks: vec![],
+            known: Known::default(),
         };
         if found {
             node.keep();
@@ -264,6 +264,37 @@ impl ErrandNode {
         self
     }
 
+    /// Shares what an errand does with every persona, one from before a restart too.
+    pub fn knowing(mut self, known: Known) -> Self {
+        self.known = known;
+        match self.state {
+            State::Busy(_) => self.tell("working", None),
+            // The node before this one may have stopped in the middle of an errand.
+            _ => self.known.set(None),
+        }
+        self
+    }
+
+    /// Has the personas know where the errand stands.
+    fn tell(&self, state: &str, end: Option<&End>) {
+        let State::Busy(job) = &self.state else { return };
+        let Usage { input_tokens, output_tokens, usd, .. } = job.used;
+        let tokens = input_tokens.saturating_add(output_tokens);
+        self.known.set(Some(Told {
+            agent: job.agent.clone(),
+            asked: self.public(&job.goal),
+            state: state.into(),
+            cost: match job.runs_on {
+                RunsOn::Subscription => Cost::Plan,
+                RunsOn::Key => Cost::Key { usd, max_usd: job.max_usd, tokens },
+            },
+            began: job.began,
+            ended: end.map(|_| unix_ms()),
+            may_run: end.is_some_and(|end| end.may_run),
+            report: end.and_then(|end| end.report.clone()),
+        }));
+    }
+
     /// False if what errands cost could not be written down.
     fn keep(&self) -> bool {
         let job = match &self.state {
@@ -280,16 +311,7 @@ impl ErrandNode {
 
     /// The text as viewers may get it, or nothing if they may not.
     fn public(&self, text: &str) -> Option<String> {
-        let words: Vec<&str> = text.split_whitespace().filter(|w| !w.contains("://") && !w.starts_with('@')).collect();
-        let text = words.join(" ");
-        if !self.config.on_stream || !text.chars().any(char::is_alphanumeric) || denied(&text, &self.deny) {
-            return None;
-        }
-        if text.chars().count() <= PUBLIC_CHARS {
-            return Some(text);
-        }
-        let cut: String = text.chars().take(PUBLIC_CHARS - 1).collect();
-        Some(format!("{}…", cut.rsplit_once(' ').map_or(cut.as_str(), |(whole, _)| whole)))
+        self.config.on_stream.then(|| self.private.line(text, PUBLIC_CHARS)).flatten()
     }
 
     /// Something for Ene to say. It is public, so agents' words come here through `public`.
@@ -322,7 +344,7 @@ impl ErrandNode {
     fn set_card(&mut self, tone: CardTone, text: &str, note: &str) {
         let State::Busy(job) = &self.state else { return };
         let text = self.public(if text.is_empty() { &job.goal } else { text }).unwrap_or_default();
-        let card = CardProps { title: job.agent.clone(), text, note: note.into(), tone };
+        let card = CardProps { title: job.agent.clone(), text, note: note.into(), tone, scroll_seconds: None };
         if let State::Busy(job) = &mut self.state {
             job.card = card;
         }
@@ -342,6 +364,8 @@ impl ErrandNode {
             "confirm" => self.confirm(&digits(&cmd.args), re, now, out),
             "answer" => self.answer(cmd.args.trim(), re, out),
             "cancel" => self.cancel(re, out),
+            // One that is under way ends later, and viewers hear of it then.
+            "forget" if !matches!(self.state, State::Busy(_)) => self.known.set(None),
             _ => {}
         }
     }
@@ -468,6 +492,7 @@ impl ErrandNode {
             return self.announce("I can't start that. Check the console.", Mood::Sad, Some(re), out);
         }
         self.set_card(CardTone::Working, "", "starting");
+        self.tell("starting", None);
         self.show_card(CARD_MS, out);
         let (config, home, mut made) = (self.config.clone(), self.home.clone(), self.made.clone());
         let task = Task { id: job.id, agent: job.agent, goal: job.goal, max_usd: job.max_usd };
@@ -511,7 +536,13 @@ impl ErrandNode {
 
     /// Ends the job on the bus, out loud and on the card. `usd` is what it cost.
     fn end(&mut self, usd: f64, on: &str, end: End, out: &mut Out) {
-        self.show_card(self.config.show_seconds.saturating_mul(1_000), out);
+        if let (Some(report), State::Busy(job)) = (&end.report, &mut self.state) {
+            job.card.text = format!("{}\n{report}", job.card.text).trim_start().into();
+            job.card.scroll_seconds = Some(job.card.text.chars().count() as u64 / READ_CHARS_PER_SECOND + 10);
+        }
+        let read = if let State::Busy(job) = &self.state { job.card.scroll_seconds.unwrap_or(0) } else { 0 };
+        self.show_card(self.config.show_seconds.max(read).saturating_mul(1_000), out);
+        self.tell(&end.line, Some(&end));
         let State::Busy(job) = std::mem::replace(&mut self.state, State::Free) else { return };
         if job.runs_on == RunsOn::Key {
             self.spent.add(unix_ms(), usd);
@@ -526,13 +557,17 @@ impl ErrandNode {
             let done = Done { work: Work::Errand, model, input_tokens, output_tokens, thinking_tokens: 0, usd };
             out.say(claude::DONE, json!(done));
         }
+        // Only what viewers got, because she may repeat it. What came of it goes first, as a long text is cut.
+        if let Some(goal) = self.public(&job.goal) {
+            self.known.remember(&format!("{} The errand for the {} was: {goal}", end.line, job.agent));
+        }
         self.announce(&end.line, end.mood, None, out);
         self.keep();
     }
 
-    fn fail(&mut self, usd: f64, line: &str, note: &str, out: &mut Out) {
+    fn fail(&mut self, usd: f64, line: &str, note: &str, may_run: bool, out: &mut Out) {
         self.set_card(CardTone::Failed, "", note);
-        self.end(usd, topic::FAILED, End { line: line.into(), mood: Mood::Sad }, out);
+        self.end(usd, topic::FAILED, End { line: line.into(), mood: Mood::Sad, report: None, may_run }, out);
     }
 
     fn take(&mut self, reply: Reply, now: u64, out: &mut Out) {
@@ -574,6 +609,7 @@ impl ErrandNode {
                         let line = format!("The {} is on it.", job.agent);
                         out.say(topic::START, json!(Body { id }));
                         self.set_card(CardTone::Working, "", "working");
+                        self.tell("working", None);
                         self.show_card(CARD_MS, out);
                         self.announce(&line, Mood::Happy, None, out);
                         self.keep();
@@ -581,17 +617,18 @@ impl ErrandNode {
                     Err(Unstarted { why, may_run: true }) => {
                         tracing::warn!(%why, "errand {id} may be running: check the Console. ${cap:.2} is counted for it");
                         let line = "I don't know if the errand started. Check the console.";
-                        self.fail(cap, line, "not sure it started", out);
+                        self.fail(cap, line, "not sure it started", true, out);
                     }
                     Err(Unstarted { why, .. }) => {
                         tracing::warn!(%why, "the errand did not start");
-                        self.fail(0.0, "The errand did not start. Check the console.", "did not start", out);
+                        self.fail(0.0, "The errand did not start. Check the console.", "did not start", false, out);
                     }
                 }
             }
             Reply::Seen(Ok(Progress::Working(step)), _) => {
                 job.open.clear();
                 self.set_card(CardTone::Working, "", &self.working(step));
+                self.tell(step.words(), None);
                 self.show_card(CARD_MS, out);
             }
             Reply::Seen(Ok(Progress::Asks { calls, question, on_stream }), _) => {
@@ -606,36 +643,42 @@ impl ErrandNode {
                     self.set_card(CardTone::Asks, &on_stream, "waiting for an answer");
                     self.announce(&line, Mood::Excited, None, out);
                 }
+                let asks = self.public(&on_stream).map(|asks| format!(": {asks}")).unwrap_or_default();
+                self.tell(&format!("waiting for the host to answer a question{asks}"), None);
                 self.show_card(CARD_MS, out);
             }
             Reply::Seen(Ok(Progress::Finished { report, on_stream }), _) => {
                 tracing::info!(target: PRIVATE, "errand {id} is done:\n{report}\n{on_stream}");
-                let opened = opened(&self.config.repo, &report);
+                let opened = self.private.opened(&report);
+                let shown = self.config.on_stream && self.config.full_report;
+                let report = shown.then(|| self.private.report(&report, REPORT_CHARS)).flatten();
                 let line = match (self.public(&on_stream), &opened) {
                     (Some(result), _) => format!("{who} is done. {result}"),
                     (None, Some(opened)) => format!("{who} is done. It opened {opened}."),
                     (None, None) => format!("{who} is done. Check the console."),
                 };
                 self.set_card(CardTone::Done, &on_stream, opened.as_deref().unwrap_or("done"));
-                self.end(usd.unwrap_or(cap), topic::DONE, End { line, mood: Mood::Happy }, out);
+                self.end(usd.unwrap_or(cap), topic::DONE, End { line, mood: Mood::Happy, report, may_run: false }, out);
             }
             Reply::Seen(Ok(Progress::OutOfBudget), _) => {
                 tracing::warn!("errand {id} reached its limit of ${cap:.2}");
-                self.fail(usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", out);
+                self.fail(usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", false, out);
             }
             Reply::Seen(Ok(Progress::Failed(why)), _) => {
                 tracing::warn!(%why, "errand {id} failed");
-                self.fail(usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", out);
+                self.fail(usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", false, out);
             }
             // The next poll tries again: the session carries on without us.
             Reply::Seen(Err(why), _) => {
                 tracing::warn!(%why, "errand {id}");
+                self.tell("not known now, because its session could not be read", None);
                 self.show_card(CARD_MS, out);
             }
             Reply::Answered(calls, Ok(())) => {
                 job.answered.extend(calls);
                 job.open.clear();
                 self.set_card(CardTone::Working, "", &self.working(Step::Other));
+                self.tell(Step::Other.words(), None);
                 self.show_card(CARD_MS, out);
                 self.announce("I passed that on.", Mood::Happy, None, out);
             }
@@ -645,6 +688,7 @@ impl ErrandNode {
             }
             Reply::Stopped(sent, _) => {
                 // If it could not be stopped it may spend all it was allowed.
+                let may_run = sent.is_err();
                 let (usd, line) = match sent {
                     Ok(()) => (usd.unwrap_or(cap), "The errand is cancelled."),
                     Err(why) => {
@@ -652,16 +696,19 @@ impl ErrandNode {
                         (cap, "I stopped following the errand, but it may still be running.")
                     }
                 };
-                self.fail(usd, line, "cancelled", out);
+                self.fail(usd, line, "cancelled", may_run, out);
             }
         }
     }
 }
 
-/// What Ene says about how it ended.
+/// What Ene says about how it ended, and the report as viewers may get it.
 struct End {
     line: String,
     mood: Mood,
+    report: Option<String>,
+    /// Nobody knows whether its session goes on.
+    may_run: bool,
 }
 
 impl Node for ErrandNode {
@@ -711,13 +758,11 @@ impl Node for ErrandNode {
             });
         } else if now >= self.next_poll {
             self.next_poll = now + POLL_MS;
-            let (answered, watched) = (job.answered.clone(), self.watched);
+            let answered = job.answered.clone();
             let (id, began) = (job.id.clone(), job.began);
             self.spawn(async move {
                 let seen = account.progress(&id, &session, began, &answered).await;
-                // Only a finished errand is charged, so before that the cost is worth a request only to viewers.
-                let ended = matches!(seen, Ok(Progress::Finished { .. } | Progress::OutOfBudget | Progress::Failed(_)));
-                let read = ended || (watched && seen.is_ok());
+                let read = seen.is_ok();
                 Reply::Seen(seen, if read { account.spent(&session).await } else { None })
             });
         }
@@ -749,14 +794,6 @@ mod tests {
         assert_eq!(who("coder"), coder(""));
         assert_eq!(who("fix what the coder did"), None);
         assert_eq!(who("the"), None);
-    }
-
-    #[test]
-    fn only_a_link_into_the_repository_counts_as_opened() {
-        let opened = |text| opened("https://github.com/o/r", text);
-        assert_eq!(opened("see https://github.com/o/r/pull/12.").as_deref(), Some("pull request 12"));
-        assert_eq!(opened("https://github.com/o/r/issues/7").as_deref(), Some("issue 7"));
-        assert_eq!(opened("https://github.com/x/y/pull/12"), None);
     }
 
     #[test]

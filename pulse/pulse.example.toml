@@ -112,7 +112,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # [digest]              # recaps chat
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
-# remember = true       # she remembers earlier streams, in cache/memory.json
+# remember = true       # she remembers earlier streams and how errands ended, in cache/memory.json
 # min_messages = 8
 # ask = true            # she passes chat's open questions on to you when it is quiet
 # ask_every_minutes = 4 # the least time between two of them
@@ -152,7 +152,8 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # max_usd = 5.0             # the most for one errand
 # max_usd_per_day = 10.0    # the most for all of them in 24 hours
 # on_stream = true          # viewers see and hear the job, the questions and the result
-# show_seconds = 60         # how long the result stays on screen
+# full_report = true        # and the agent's whole report, without what looks like a secret
+# show_seconds = 60         # how long the result stays on screen. A long report stays longer
 
 # An agent for each kind of work. Say the name ("errand coder, ...") or let the descriptions decide.
 # [errand.agents.coder]

@@ -100,6 +100,9 @@ pub struct CardProps {
     pub text: String,
     pub note: String,
     pub tone: CardTone,
+    /// For a text too long to show at once: how long it takes to scroll by.
+    #[serde(default)]
+    pub scroll_seconds: Option<u64>,
 }
 
 /// Something she has open, for as long as she works on it. It holds text and nothing else.

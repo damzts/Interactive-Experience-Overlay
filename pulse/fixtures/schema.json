@@ -110,6 +110,16 @@
         "note": {
           "type": "string"
         },
+        "scroll_seconds": {
+          "default": null,
+          "description": "For a text too long to show at once: how long it takes to scroll by.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "text": {
           "type": "string"
         },

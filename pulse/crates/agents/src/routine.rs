@@ -124,7 +124,10 @@ impl Routine {
         let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(&mark)));
         Ok(own.map(|own| {
             let path = if own.pull_request.is_some() { "pull" } else { "issues" };
-            let report = format!("https://github.com/{}/{path}/{}", self.repo, own.number);
+            // The link goes first, because the text may name others.
+            let link = format!("https://github.com/{}/{path}/{}", self.repo, own.number);
+            let text = own.body.unwrap_or_default().replace(&mark, "");
+            let report = format!("{link}\n{}", text.trim());
             Progress::Finished { report, on_stream: own.title }
         }))
     }

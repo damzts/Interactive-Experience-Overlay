@@ -75,7 +75,12 @@ One line each: question, choice, why.
 - Errands, why a routine for the subscription? `claude --cloud` starts sessions only from a terminal with a person at it, and
   running Claude on the host's PC would let an errand see it.
 - Errands, how long may one on a subscription take? Two hours, because nothing says that it failed.
-- Errands, does the card show the cost? Only with `[backstage]`. Otherwise money stays in the hub's window.
+- Errands, does the card show the cost? Only with `[backstage]`. The personas always know it (owner's choice), so a viewer who
+  asks may hear it.
+- Errands, is the agent's report shown? Yes, all of it (owner's choice), up to 3,000 characters, which take two and a half
+  minutes to scroll by. `full_report = false` turns it off.
+- Errands, what counts as sensitive in it? What a pattern in `private.rs` finds, and `deny`. A model could judge better, but it
+  is one more paid call that can also be wrong. When in doubt it hides, so the rest of a line after "token:" is lost too.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.
 - Backstage, may viewers see money? Yes, if the owner adds `[backstage]`, because they asked for usage on stream.
@@ -155,7 +160,13 @@ One line each: question, choice, why.
 - Memory, what if a moderator removes a message after its recap was made? It stays. A recap does not say who it came from.
 - Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
 - Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
-- Memory, does the banter use it? Not yet.
+- Memory, do guests and the banter use it? Yes, all personas share one (owner's choice).
+- Memory, what of an errand is in it? The goal and the line she said at its end, as one more recap. The report is not, because
+  a recap has 300 characters. A recap later folds it into the lasting text.
+- Memory, do they know of an errand that is still running? Yes (owner's choice), without a setting, and also without `[digest]`.
+- Memory, does she reflect on it unasked? No, only when somebody asks her. A line of her own would be a paid call that nobody
+  asked for.
+- Memory, does `!forget` cover an errand under way? No. It ends later, and viewers hear of it then.
 - Desk, is it on by default? No, `[desk]` turns it on, because it puts viewers' words over the game in a new place.
 - Desk, does what the host says get a window? No. Captions already show it, and the scene is about viewers.
 - Desk, what does it show with Haiku? Mostly "thinking", because an answer takes about a second. The window stays while she speaks.
