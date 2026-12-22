@@ -543,15 +543,17 @@ async fn both_answers_at_their_worst_must_fit_under_the_cap() {
 
 #[tokio::test(start_paused = true)]
 async fn a_reply_that_hangs_is_given_up_and_the_viewer_may_ask_again() {
-    for watched in [false, true] {
+    let limits = [(Model::Haiku, 5), (Model::Sonnet, 20), (Model::Opus, 20)];
+    for (watched, (model, seconds)) in [false, true].into_iter().flat_map(|w| limits.map(|limit| (w, limit))) {
         let api = MockHttpClient::new();
         api.push_stall().push_json(200, reply("Hi!"));
-        let config = Responder { gap_seconds: 0, viewer_gap_seconds: 120, ..Default::default() };
+        let config = Responder { model, gap_seconds: 0, viewer_gap_seconds: 120, ..Default::default() };
         let (mut node, mut out) = (patient(&api, config).watched(watched), Out::new(None));
         node.on_signal(&chat(1, "ene hi"), &mut out);
+        tokio::time::sleep(std::time::Duration::from_secs(seconds - 1)).await;
         ticks(&mut node, &mut out).await;
         assert!(!out.drain().iter().any(|(topic, ..)| topic == "responder.unavailable"));
-        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         ticks(&mut node, &mut out).await;
         let said = out.drain();
         let gave_up = said.iter().find(|(topic, ..)| topic == "responder.unavailable").unwrap();
@@ -560,6 +562,6 @@ async fn a_reply_that_hangs_is_given_up_and_the_viewer_may_ask_again() {
         let mut node = node.watched(false);
         node.on_signal(&Signal { n: 2, ..chat(1, "ene hi") }, &mut out);
         ticks(&mut node, &mut out).await;
-        assert_eq!(out.drain()[0].1["text"], "Vee, Hi!", "watched: {watched}");
+        assert_eq!(out.drain()[0].1["text"], "Vee, Hi!", "{model:?}, watched: {watched}");
     }
 }
