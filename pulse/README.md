@@ -8,7 +8,7 @@ page. It runs on your PC.
 You need Rust. From this folder:
 
 1. Copy `pulse.example.toml` to `pulse.toml`.
-2. In `pulse.toml`, set `channel` under `[twitch]` to your channel and add `"twitch"` to `nodes`.
+2. In `pulse.toml`, set `channel` under `[twitch]` to your channel.
 3. `cargo run --release -p pulse-hub`
 4. In OBS add a Browser Source for `http://127.0.0.1:7777`, the size of your canvas.
 
