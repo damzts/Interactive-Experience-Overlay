@@ -160,6 +160,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   and never rewrites it. `!shush` is the only thing that cuts one.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
+- Names of Twitch emotes are shown on the wall, and never read, answered or sent to a model.
 - `denied` in `chat_reader.rs` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
   no difference to it.
 - `twitch` asks Twitch for an answer after 45 seconds without a word, and connects again if none comes in 10.

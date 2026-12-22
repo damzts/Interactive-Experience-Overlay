@@ -80,7 +80,7 @@ fn cut(text: &str, max_chars: usize) -> String {
 
 /// The sentence to say for a message, or nothing if it is not fit to repeat.
 pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
-    let line = format!("{} says: {}", chat.display, clean(&chat.text, deny, MAX_CHARS)?);
+    let line = format!("{} says: {}", chat.display, clean(&chat.words(), deny, MAX_CHARS)?);
     (!denied(&line, deny)).then_some(line)
 }
 
@@ -235,6 +235,13 @@ mod tests {
             assert_eq!(got, want.map(|w| format!("U1 says: {w}")), "{text:?}");
         }
         assert_eq!(public_line(&chat("badword", "hi"), &deny), None, "the name is said too");
+    }
+
+    #[test]
+    fn emote_names_are_not_read() {
+        let kappa = |text: &str, emotes: &[(usize, usize)]| Chat { emotes: emotes.to_vec(), ..chat("1", text) };
+        assert_eq!(public_line(&kappa("Kappa Kappa", &[(0, 5), (6, 11)]), &[]), None);
+        assert_eq!(public_line(&kappa("so good Kappa", &[(8, 13)]), &[]), Some("U1 says: so good".into()));
     }
 
     #[test]

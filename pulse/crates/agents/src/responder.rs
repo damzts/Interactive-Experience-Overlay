@@ -191,11 +191,12 @@ impl ResponderNode {
         if self.client.is_none() || chat.text.starts_with('!') {
             return;
         }
-        let Some(to) = self.cast.named_in(&chat.text).map(|member| member.id.clone()) else { return };
+        let words = chat.words();
+        let Some(to) = self.cast.named_in(&words).map(|member| member.id.clone()) else { return };
         if self.calling.is_some() {
             return Self::ignored("she was thinking about another answer", re);
         }
-        let text = match shortened(&chat.text, &self.deny, MESSAGE_CHARS) {
+        let text = match shortened(&words, &self.deny, MESSAGE_CHARS) {
             Ok(text) => text,
             Err(why) => return Self::ignored(why, re),
         };
