@@ -413,7 +413,7 @@ pub struct Persona {
     pub character: String,
     /// The languages she may use, best first. Empty means the one she is spoken to in.
     pub languages: Vec<String>,
-    /// A line containing any of these, ignoring case, is never said.
+    /// A line with any of these, ignoring case, is never said. Whole words, unless a `*` is at an end.
     pub deny: Vec<String>,
     /// Folder of pictures, relative to this file.
     pub media: Option<String>,

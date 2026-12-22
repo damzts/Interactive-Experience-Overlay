@@ -35,7 +35,21 @@ pub(crate) fn fold(text: &str) -> String {
 /// Whether the text has a phrase the host never wants said. Nothing else compares with `deny`.
 pub fn denied(text: &str, deny: &[String]) -> bool {
     let folded = fold(text);
-    deny.iter().map(|d| fold(d)).any(|d| !d.is_empty() && folded.contains(&d))
+    deny.iter().any(|d| has_phrase(&folded, &fold(d)))
+}
+
+/// Whether the entry is there as whole words, so "ass" is not in "class". A `*` at an end of
+/// the entry lets the word go on there, which finds it inside a viewer's name.
+fn has_phrase(text: &str, entry: &str) -> bool {
+    let phrase = entry.trim_matches(['*', ' ']);
+    let (Some(first), Some(last)) = (phrase.chars().next(), phrase.chars().next_back()) else { return false };
+    let (any_before, any_after) = (entry.starts_with('*'), entry.ends_with('*'));
+    let goes_on = |next: Option<char>, end: char| next.is_some_and(char::is_alphanumeric) && end.is_alphanumeric();
+    text.char_indices().any(|(i, _)| {
+        let Some(after) = text[i..].strip_prefix(phrase) else { return false };
+        (any_before || !goes_on(text[..i].chars().next_back(), first))
+            && (any_after || !goes_on(after.chars().next(), last))
+    })
 }
 
 /// Text fit to pass on: mentions and links removed. Nothing for a command, for text
@@ -219,7 +233,7 @@ mod tests {
 
     #[test]
     fn hostile_input_is_stripped_or_dropped() {
-        let deny = ["BadWord".to_string()];
+        let deny = ["*BadWord*".to_string()];
         let long = "a".repeat(151);
         let cases: &[(&str, Option<&str>)] = &[
             ("hello there", Some("hello there")),
@@ -255,6 +269,27 @@ mod tests {
             assert!(denied(text, &deny), "{text:?}");
         }
         assert!(!denied("a bad sword is no match, and an empty phrase matches nothing", &deny));
+    }
+
+    #[test]
+    fn a_denied_phrase_is_only_found_as_whole_words() {
+        let deny = ["ass", "coño", "go away", "🍆"].map(String::from);
+        for text in ["ass", "what an ASS!", "class ass", "x_ass_x", "¡Coño!", "please go away.", "yum🍆yum"] {
+            assert!(denied(text, &deny), "{text:?}");
+        }
+        for text in ["class", "assets", "ass2", "coños", "ñass", "cargo away", "go awayyy"] {
+            assert!(!denied(text, &deny), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_star_lets_a_denied_word_go_on_at_that_end() {
+        let found = |entry: &str| ["bad", "xbad", "badx", "xbadx"].map(|text| denied(text, &[entry.to_string()]));
+        assert_eq!(found("bad"), [true, false, false, false]);
+        assert_eq!(found("bad*"), [true, false, true, false]);
+        assert_eq!(found("*bad"), [true, true, false, false]);
+        assert_eq!(found("*bad*"), [true; 4]);
+        assert_eq!(found("*"), [false; 4]);
     }
 
     #[test]
