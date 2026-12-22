@@ -116,7 +116,7 @@ impl DigestNode {
         let line = json!(Offer {
             line_id: format!("digest-{}", self.made),
             text: format!("Chat recap: {}", summary.summary),
-            mood: Default::default(),
+            mood: summary.mood,
         });
         match re {
             Some(n) => {

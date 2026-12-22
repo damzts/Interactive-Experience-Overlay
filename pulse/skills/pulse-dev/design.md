@@ -170,6 +170,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - The owner's `character` goes first in the system prompt. The rules on data, links, insults, personal details and length
   are in code and follow it.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
+- The model picks one of the moods in `persona::Mood` with each reply and recap. Any other answer is neutral.
 - A call is made only if its worst case fits under the cap. There are no retries.
 - `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off

@@ -16,8 +16,12 @@ fn chat(n: u64, text: &str) -> Signal {
 }
 
 fn reply(text: &str) -> String {
+    answer(json!({ "reply": text }))
+}
+
+fn answer(body: Value) -> String {
     json!({"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6","stop_reason":"end_turn",
-        "stop_sequence":null,"content":[{"type":"text","text":json!({"reply":text}).to_string()}],
+        "stop_sequence":null,"content":[{"type":"text","text":body.to_string()}],
         "usage":{"input_tokens":300,"output_tokens":50}})
     .to_string()
 }
@@ -157,4 +161,21 @@ async fn she_is_who_the_owner_says_and_the_rules_stay() {
     let today =
         "You are Ene, a cheerful, slightly teasing companion on screen during a livestream. A viewer spoke to you.";
     assert!(system.contains(today) && !system.contains("Write only in"), "{system}");
+}
+
+#[tokio::test]
+async fn she_makes_the_face_the_model_chose_and_never_loses_a_line_to_it() {
+    let moods =
+        [(json!("excited"), "excited"), (json!("sad"), "sad"), (json!("furious"), "neutral"), (json!(7), "neutral")];
+    for (chosen, shown) in moods {
+        let api = MockHttpClient::new();
+        api.push_json(200, answer(json!({"reply": "Oh!", "mood": chosen})));
+        let said = hear(&mut node(&api, Responder::default()), "ene hi").await;
+        assert_eq!((said[0].1["text"].as_str(), said[0].1["mood"].as_str()), (Some("Vee, Oh!"), Some(shown)));
+        let schema = api.last_request().json()["output_config"]["format"]["schema"]["properties"]["mood"].to_string();
+        assert!(schema.contains("neutral") && schema.contains("excited"), "{schema}");
+    }
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Oh!"));
+    assert_eq!(hear(&mut node(&api, Responder::default()), "ene hi").await[0].1["mood"], "neutral");
 }

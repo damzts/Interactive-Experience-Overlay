@@ -3,7 +3,7 @@
 
 use crate::{
     budget::Budget,
-    claude::{Ask, ask, quoted, speaking_as},
+    claude::{Ask, ask, mood, moods, quoted, speaking_as},
 };
 use anthropic::Client;
 use pulse_core::config::{Persona, Responder};
@@ -12,7 +12,7 @@ use pulse_persona::chat_reader::clean;
 use pulse_wire::{
     Signal,
     host::{self, Cmd},
-    persona::{self, Offer},
+    persona::{self, Mood, Offer},
     responder::{self, Unavailable},
     twitch::{self, Chat},
 };
@@ -46,13 +46,15 @@ empty if it was clearly not meant for you.";
 #[derive(Deserialize)]
 struct Answer {
     reply: String,
+    #[serde(default, deserialize_with = "mood")]
+    mood: Mood,
 }
 
 fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
     let schema = json!({
         "type": "object",
-        "properties": {"reply": {"type": "string"}},
-        "required": ["reply"],
+        "properties": {"reply": {"type": "string"}, "mood": moods()},
+        "required": ["reply", "mood"],
         "additionalProperties": false,
     });
     Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS }
@@ -170,15 +172,15 @@ impl ResponderNode {
     }
 
     /// Offers what came back, if it is fit to say.
-    fn offer(&self, reply: &str, viewer: Option<String>, re: u64, out: &mut Out) {
+    fn offer(&self, answer: &Answer, viewer: Option<String>, re: u64, out: &mut Out) {
         // Empty, or not fit to say: nobody is answered.
-        let Some(reply) = clean(reply, &self.persona.deny, REPLY_CHARS) else { return };
+        let Some(reply) = clean(&answer.reply, &self.persona.deny, REPLY_CHARS) else { return };
         let line = match viewer {
             Some(viewer) => clean(&format!("{viewer}, {reply}"), &self.persona.deny, LINE_CHARS),
             None => Some(reply),
         };
         let Some(text) = line else { return };
-        let offer = Offer { line_id: format!("reply-{re}"), text, mood: Default::default() };
+        let offer = Offer { line_id: format!("reply-{re}"), text, mood: answer.mood };
         out.answer(re, persona::OFFER_REPLY, json!(offer));
     }
 }
@@ -218,7 +220,7 @@ impl Node for ResponderNode {
         let Some(Calling { re, viewer, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
         match answer {
-            Ok(answer) => self.offer(&answer.reply, viewer, re, out),
+            Ok(answer) => self.offer(&answer, viewer, re, out),
             Err(why) => Self::unavailable(why, re, out),
         }
         if let Some((text, re)) = self.waiting.take() {

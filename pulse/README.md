@@ -108,6 +108,8 @@ Set these under `[persona]` in `pulse.toml` and restart the hub:
 | `character` | a cheerful, slightly teasing companion | How the replies and the recap sound. It finishes "You are Ene, ...", and more sentences may follow |
 | `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language she is spoken to in |
 
+Claude also picks her mood for each reply and recap, which picks the picture from `avatar`.
+
 Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
 name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
 line, so that it is written correctly.
