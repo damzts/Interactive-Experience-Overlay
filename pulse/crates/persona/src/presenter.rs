@@ -10,16 +10,25 @@ use std::collections::HashMap;
 const CAPTION: &str = "caption";
 const AVATAR: &str = "avatar";
 
+/// The pictures of each persona, by its id.
+pub type Pictures = HashMap<String, HashMap<Mood, String>>;
+
 /// Returns the `stage.*` signals for a line. The hub's timer takes them down, so a
 /// crashed persona leaves nothing stuck.
-pub fn show(line: &Speak, pictures: &HashMap<Mood, String>) -> [(&'static str, Value); 2] {
-    let picture = pictures.get(&line.mood).or_else(|| pictures.get(&Mood::Neutral));
+pub fn show(line: &Speak, pictures: &Pictures) -> [(&'static str, Value); 2] {
+    let own = pictures.get(&line.persona);
+    let picture = own.and_then(|own| own.get(&line.mood).or_else(|| own.get(&Mood::Neutral)));
     let src = picture.map(|file| format!("/media/{file}"));
+    let mut avatar = json!(AvatarProps { mood: line.mood, talking: true, src });
+    if picture.is_none() {
+        // The avatar of the one before may still be up, and a prop keeps what is not set again.
+        avatar["src"] = Value::Null;
+    }
     let put = |kind: &str, area: Area, props: Value| {
         (stage::PUT, json!({"id": kind, "kind": kind, "area": area, "props": props, "ttl_ms": line.est_ms}))
     };
     [
-        put(AVATAR, Area::Persona, json!(AvatarProps { mood: line.mood, talking: true, src })),
+        put(AVATAR, Area::Persona, avatar),
         put(CAPTION, Area::Caption, json!(CaptionProps { text: line.text.clone(), tone: line.kind })),
     ]
 }

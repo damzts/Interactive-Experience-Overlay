@@ -2,11 +2,16 @@
 //! say and hear is not here, it is part of the node.
 
 use crate::{
+    cast::{Cast, Member, words},
     lint::lint,
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::{persona::Mood, stage::Theme, vote::Subject};
+use pulse_wire::{
+    persona::{LEAD, Mood},
+    stage::Theme,
+    vote::Subject,
+};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -32,6 +37,9 @@ pub struct Config {
     pub twitch: Option<Twitch>,
     pub chat: Option<Plain>,
     pub persona: Option<Persona>,
+    /// Who else is on stream, by a short name of the owner's choice.
+    #[serde(default)]
+    pub cast: BTreeMap<String, Guest>,
     pub voice: Option<Voice>,
     pub reader: Option<Reader>,
     pub idle: Option<Idle>,
@@ -105,9 +113,9 @@ pub struct Mic {
 }
 
 impl Mic {
-    /// Every way to call her, or none when each line is hers.
-    pub fn names_with(&self, name: &str) -> Vec<String> {
-        if self.names.is_empty() { vec![] } else { [&[name.to_string()], &self.names[..]].concat() }
+    /// Whether a line from the open mic must name somebody. Without `names` every line is hers.
+    pub fn needs_a_name(&self) -> bool {
+        !self.names.is_empty()
     }
 }
 
@@ -306,7 +314,7 @@ impl Vote {
 }
 
 /// The program that speaks her lines.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Voice {
     /// Program and arguments; `{out}` becomes the WAV file to write. The line is on stdin.
@@ -345,6 +353,27 @@ impl Default for Persona {
             avatar: HashMap::new(),
         }
     }
+}
+
+/// Another persona on the same stream. The host and viewers call it by name. It shares the mouth,
+/// the spend cap, `deny` and `media` with the lead, so more of them do not say or cost more.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Guest {
+    pub name: String,
+    /// Finishes the sentence "You are <name>, ...". More sentences may follow.
+    pub character: String,
+    /// The languages it may use, best first. Empty means the one it is spoken to in.
+    #[serde(default)]
+    pub languages: Vec<String>,
+    /// Other spellings that a recognizer writes for its name.
+    #[serde(default)]
+    pub names: Vec<String>,
+    /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
+    #[serde(default)]
+    pub avatar: HashMap<Mood, String>,
+    /// Its own voice. Without one it has the lead's.
+    pub voice: Option<Voice>,
 }
 
 /// She reads chat aloud when she is free.
@@ -411,6 +440,59 @@ impl Config {
         Ok(config)
     }
 
+    /// Everybody on stream, or nobody without `[persona]`.
+    pub fn cast(&self) -> Option<Cast> {
+        let lead = self.persona.clone()?;
+        let guest = |(id, guest): (&String, &Guest)| Member {
+            id: id.clone(),
+            names: guest.names.clone(),
+            who: Persona {
+                name: guest.name.clone(),
+                character: guest.character.clone(),
+                languages: guest.languages.clone(),
+                avatar: guest.avatar.clone(),
+                ..lead.clone()
+            },
+        };
+        let guests = self.cast.iter().map(guest).collect();
+        let names = self.mic.as_ref().map(|mic| mic.names.clone()).unwrap_or_default();
+        Some(Cast::new(Member { id: LEAD.into(), names, who: lead }, guests))
+    }
+
+    /// A guest that nobody could call, or that would answer to another's name, is a mistake.
+    fn check_cast(&self) -> Result<(), String> {
+        for (id, guest) in &self.cast {
+            let at = format!("[cast.{id}]");
+            if id == LEAD || id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase()) {
+                return Err(format!("{at}: use one word in small letters, and not \"{LEAD}\""));
+            }
+            if guest.character.trim().is_empty() {
+                return Err(format!("{at} needs a `character`"));
+            }
+            if guest.voice.is_some() && self.voice.is_none() {
+                return Err(format!("{at} `voice` needs [voice], which turns voices on"));
+            }
+            if !guest.avatar.is_empty() && self.persona.as_ref().is_some_and(|p| p.media.is_none()) {
+                return Err(format!("{at} avatar needs `media` under [persona], the folder the pictures are in"));
+            }
+        }
+        // Compared as the mic gate hears them, for which "K.A.Z." is "Kaz".
+        let mut taken: Vec<(String, String)> = vec![];
+        for member in self.cast().iter().flat_map(Cast::members) {
+            for name in member.called() {
+                let heard = words(name).concat();
+                if heard.is_empty() {
+                    return Err(format!("[cast.{}] every name needs a letter or a number", member.id));
+                }
+                if let Some((other, _)) = taken.iter().find(|(id, n)| *n == heard && *id != member.id) {
+                    return Err(format!("[cast.{}] is called {name:?}, and so is {other}", member.id));
+                }
+                taken.push((member.id.clone(), heard));
+            }
+        }
+        Ok(())
+    }
+
     /// Each feature with what it cannot work without, so a missing piece stops the hub
     /// instead of leaving the feature silent.
     fn check(&self) -> Result<(), String> {
@@ -419,6 +501,7 @@ impl Config {
             ("twitch", self.twitch.is_some(), true, true),
             ("chat", self.chat.is_some(), true, true),
             ("persona", she, true, true),
+            ("cast", !self.cast.is_empty(), she, true),
             ("voice", self.voice.is_some(), she, true),
             ("reader", self.reader.is_some(), she, true),
             ("idle", self.idle.is_some(), she, true),
@@ -454,6 +537,9 @@ impl Config {
         }
         if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
+        }
+        if !self.cast.is_empty() {
+            self.check_cast()?;
         }
         if let Some(vote) = &self.vote {
             vote.check()?;
@@ -543,8 +629,35 @@ mod tests {
         };
         assert_eq!((mic("").names.len(), mic("").captions), (0, true));
         assert!(!mic("captions = false").captions);
-        assert!(mic("").names_with("Ene").is_empty(), "every line is hers");
-        assert_eq!(mic("names = ['eny']").names_with("Ene"), ["Ene", "eny"]);
+        assert!(!mic("").needs_a_name() && mic("names = ['eny']").needs_a_name());
+    }
+
+    #[test]
+    fn a_guest_is_somebody_else_under_the_same_limits() {
+        let text = "[persona]\ndeny = ['x']\nmedia = 'm'\n[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
+        let cast = Config::parse(text).unwrap().cast().unwrap();
+        let (kaz, lead) = (cast.get(Some("kaz")), cast.get(None));
+        assert_eq!((lead.id.as_str(), kaz.id.as_str()), ("main", "kaz"));
+        assert_eq!((kaz.who.name.as_str(), &kaz.who.deny, &kaz.who.media), ("Kaz", &lead.who.deny, &lead.who.media));
+        assert!(Config::parse("[persona]").unwrap().cast().unwrap().guests().is_empty());
+        assert!(Config::parse("[chat]").unwrap().cast().is_none());
+
+        let kaz = "[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
+        let mic = "[mic]\nrecord = ['r']\ntranscribe = ['t']\nnames = ['K.A.Z.']\n";
+        let refused = [
+            (kaz.to_string(), "[cast] needs [persona]"),
+            (format!("[persona]\n{kaz}voice = {{ command = ['v'] }}"), "needs [voice]"),
+            (format!("[persona]\n{kaz}avatar = {{ neutral = 'x.png' }}"), "`media`"),
+            (format!("[persona]\nname = 'KAZ'\n{kaz}"), "and so is main"),
+            (format!("[persona]\n{mic}{kaz}"), "and so is main"),
+            (format!("[persona]\n{kaz}names = ['!']"), "needs a letter"),
+            ("[persona]\n[cast.main]\nname = 'Kaz'\ncharacter = 'x'".into(), "one word in small letters"),
+            ("[persona]\n[cast.kaz]\nname = 'Kaz'\ncharacter = ' '".into(), "needs a `character`"),
+        ];
+        for (text, says) in refused {
+            let why = Config::parse(&text).unwrap_err();
+            assert!(why.contains(says), "{text:?}: {why}");
+        }
     }
 
     #[test]

@@ -436,6 +436,13 @@
         "cmd": {
           "description": "Lowercase, without the `!`.",
           "type": "string"
+        },
+        "to": {
+          "description": "The persona the host called by name, unless it is the lead.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -574,6 +581,13 @@
         "mood": {
           "$ref": "#/$defs/Mood",
           "default": "neutral"
+        },
+        "persona": {
+          "description": "Who says it. Nobody named means the lead.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "text": {
           "type": "string"
