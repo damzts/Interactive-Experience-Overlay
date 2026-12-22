@@ -9,6 +9,9 @@ nodes = ["chat-wall", "host-gate", "mouth", "presenter", "twitch"]
 channel = "your_channel"
 
 [persona]
+# The persona's pictures: a folder next to this file, and one picture for each mood.
+media = "persona"
+avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
 # Lines containing any of these are never said.
 deny = []
 

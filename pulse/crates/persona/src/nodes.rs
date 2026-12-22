@@ -12,7 +12,7 @@ use pulse_wire::{
     twitch,
 };
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
     serde_json::from_value::<T>(Value::clone(&sig.body)).ok()
@@ -109,6 +109,13 @@ impl Node for MouthNode {
 #[derive(Default)]
 pub struct Presenter {
     showing: Option<String>,
+    pictures: HashMap<Mood, String>,
+}
+
+impl Presenter {
+    pub fn new(pictures: HashMap<Mood, String>) -> Self {
+        Self { showing: None, pictures }
+    }
 }
 
 impl Node for Presenter {
@@ -123,7 +130,7 @@ impl Node for Presenter {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
-                for (topic, put) in presenter::show(&speak) {
+                for (topic, put) in presenter::show(&speak, &self.pictures) {
                     out.say(topic, put);
                 }
                 self.showing = Some(speak.line_id);

@@ -17,6 +17,13 @@
         "mood": {
           "$ref": "#/$defs/Mood"
         },
+        "src": {
+          "description": "A picture under `/media/`. Without one the face draws its own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "talking": {
           "type": "boolean"
         }

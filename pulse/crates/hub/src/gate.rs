@@ -21,6 +21,7 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .route("/healthz", get(healthz))
         .route("/face/pass", get(face_pass))
         .route("/", get(page))
+        .route("/media/{*path}", get(media))
         .route("/{*path}", get(asset))
         .with_state(hub)
 }
@@ -81,6 +82,29 @@ async fn page(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
 
 async fn asset(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
     file(&path, &headers, &hub)
+}
+
+/// A picture from the media folder. Only plain names below it, and only image types.
+async fn media(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    if !own_host(&headers, hub.origins()) {
+        return (StatusCode::FORBIDDEN, "unknown host").into_response();
+    }
+    let kind = match path.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("webp") => "image/webp",
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    // A backslash or drive letter would let Windows step outside the folder.
+    let plain = !path.contains(['\\', ':']) && path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
+    let Some(file) = hub.media().filter(|_| plain).map(|dir| dir.join(&path)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(file).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 #[derive(serde::Serialize)]

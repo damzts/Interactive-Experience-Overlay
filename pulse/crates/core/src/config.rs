@@ -4,7 +4,9 @@ use crate::{
     lint::lint,
     pass::{Pass, Passes},
 };
+use pulse_wire::persona::Mood;
 use serde::Deserialize;
+use std::collections::HashMap;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
 
@@ -53,6 +55,12 @@ pub struct Persona {
     /// A line containing any of these, ignoring case, is never said.
     #[serde(default)]
     pub deny: Vec<String>,
+    /// Folder of pictures, relative to this file.
+    #[serde(default)]
+    pub media: Option<String>,
+    /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
+    #[serde(default)]
+    pub avatar: HashMap<Mood, String>,
 }
 
 fn default_bind() -> String {
@@ -69,6 +77,9 @@ impl Config {
             return Err("a pass has an empty key".into());
         }
         lint(&config.passes)?;
+        if !config.persona.avatar.is_empty() && config.persona.media.is_none() {
+            return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
+        }
         if config.nodes.iter().any(|n| n == "twitch") {
             if config.twitch.as_ref().is_none_or(|t| t.channel.is_empty()) {
                 return Err("`nodes` lists twitch: set `channel` under [twitch]".into());

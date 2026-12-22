@@ -1,22 +1,25 @@
 //! How a line looks: a caption, and the avatar while it lasts.
 
 use pulse_wire::{
-    persona::{Done, Outcome, Speak},
+    persona::{Done, Mood, Outcome, Speak},
     stage::{self, AvatarProps, CaptionProps},
 };
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 const CAPTION: &str = "caption";
 const AVATAR: &str = "avatar";
 
 /// Returns the `stage.*` signals for a line. The hub's timer takes them down, so a
 /// crashed persona leaves nothing stuck.
-pub fn show(line: &Speak) -> [(&'static str, Value); 2] {
+pub fn show(line: &Speak, pictures: &HashMap<Mood, String>) -> [(&'static str, Value); 2] {
+    let picture = pictures.get(&line.mood).or_else(|| pictures.get(&Mood::Neutral));
+    let src = picture.map(|file| format!("/media/{file}"));
     let put = |kind: &str, z: i32, props: Value| {
         (stage::PUT, json!({"id": kind, "kind": kind, "props": props, "z": z, "ttl_ms": line.est_ms}))
     };
     [
-        put(AVATAR, 9, json!(AvatarProps { mood: line.mood, talking: true })),
+        put(AVATAR, 9, json!(AvatarProps { mood: line.mood, talking: true, src })),
         put(CAPTION, 10, json!(CaptionProps { text: line.text.clone(), tone: line.kind })),
     ]
 }

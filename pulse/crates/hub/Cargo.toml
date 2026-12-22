@@ -18,7 +18,7 @@ serde_json.workspace = true
 parking_lot = "0.12"
 getrandom = "0.4"
 rust-embed = { version = "8", features = ["include-exclude"] }
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 axum = { version = "0.8", features = ["ws"] }

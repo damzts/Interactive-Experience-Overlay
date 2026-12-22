@@ -121,11 +121,11 @@ impl Stage {
         if Value::Object(next.props.clone()).to_string().len() + next.kind.len() > MAX_PROP_BYTES {
             return Err(bad(format!("a prop is limited to {MAX_PROP_BYTES} bytes")));
         }
-        if next.kind == "image"
+        if matches!(next.kind.as_str(), "image" | "avatar")
             && let Some(src) = next.props.get("src")
             && !src.as_str().is_some_and(hub_path)
         {
-            return Err(bad("image src must be a path under /media/ or /cue/"));
+            return Err(bad("src must be a path under /media/ or /cue/"));
         }
         self.props.insert(put.id, next);
         Ok(())
