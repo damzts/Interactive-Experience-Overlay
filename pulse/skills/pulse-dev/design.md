@@ -284,9 +284,18 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
   questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.
 - If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
-  used, and each errand ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
+  used, and each errand on a key ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
   commands and files are never said. This holds with `on_stream = false` too.
 - The agent cannot read issues, because strangers write them.
+- An errand runs on the API key or on the owner's Claude subscription, by a routine that they made with the prompt in
+  `errand-routine.md`. `runs_on` of the agent decides, then that of `[errand]`, then whether there is a routine. The host
+  sees which before the code is repeated, and it never moves to the other by itself. `account.rs` is the only file that knows how the two differ.
+- On a subscription nothing says how a session goes. The errand is done when a pull request or issue with its id is on
+  GitHub, and failed after two hours without one. Only the agent knows the id before that, so the oldest one counts, and
+  its title is the sentence for viewers. The agent asks nothing, and `!cancel` only stops following it.
+- A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. What the agent
+  may open, that it must not merge, and that it must not read issues are only instructions there.
+- An errand is not followed after a restart without what it runs on. One on a key then counts its whole limit.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 
 ## Overlay

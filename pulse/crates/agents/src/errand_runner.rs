@@ -4,13 +4,15 @@
 //! One errand at a time, so there is never a queue of requests for the host's attention.
 
 use crate::{
+    account::{Account, Accounts},
     budget::{Spent, load, save, worst_case},
     claude::{Ask, UNHURRIED, ask, quoted},
     cloud::{self, Made, Progress, Step, Task, Unstarted, Usage},
+    routine::Routine,
     watch::Watch,
 };
 use anthropic::Client;
-use pulse_core::config::{Errand, Model};
+use pulse_core::config::{Errand, Model, RunsOn};
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
@@ -59,8 +61,11 @@ struct Job {
     session: Option<String>,
     agent: String,
     goal: String,
-    /// The most it may spend.
+    /// The most it may spend. Zero on a subscription, which is not paid by use.
     max_usd: f64,
+    runs_on: RunsOn,
+    /// When it was confirmed, in unix milliseconds.
+    began: u64,
     /// The calls waiting for the host's answer.
     #[serde(skip)]
     open: Vec<String>,
@@ -120,8 +125,7 @@ enum Reply {
 pub struct ErrandNode {
     config: Errand,
     deny: Vec<String>,
-    /// `None` without an API key: nothing is ever sent.
-    client: Option<Client>,
+    accounts: Accounts,
     home: PathBuf,
     state: State,
     made: Made,
@@ -177,9 +181,11 @@ fn capital(name: &str) -> String {
 }
 
 impl ErrandNode {
+    /// `client` is for the agents that run on a key, and to choose an agent.
     /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
     pub fn new(config: Errand, deny: &[String], client: Option<Client>, home: &Path) -> Result<Self, String> {
         cloud::check_skills(&config, home)?;
+        let accounts = Accounts { key: client, routine: Routine::of(&config)? };
         let read = load::<Kept>(&home.join(KEPT));
         // Spending found out only now, which is written down at once.
         let mut found = read.is_err();
@@ -197,6 +203,15 @@ impl ErrandNode {
                 found = true;
                 State::Free
             }
+            Some(job) if accounts.get(job.runs_on).is_none() => {
+                tracing::warn!(
+                    "errand {} cannot be followed, because what it runs on was taken out of the config",
+                    job.id
+                );
+                kept.spent.add(unix_ms(), job.max_usd);
+                found = true;
+                State::Free
+            }
             Some(job) => {
                 tracing::info!(errand = %job.id, "following an errand from before the restart");
                 State::Busy(Box::new(job))
@@ -206,7 +221,7 @@ impl ErrandNode {
         let mut node = Self {
             config,
             deny: deny.to_vec(),
-            client,
+            accounts,
             home: home.into(),
             state,
             made: kept.made,
@@ -229,6 +244,18 @@ impl ErrandNode {
     pub fn coded(mut self, new_code: fn() -> String) -> Self {
         self.new_code = new_code;
         self
+    }
+
+    /// Sends what a subscription needs to `url` instead, so a test can answer it.
+    pub fn served_by(mut self, url: &str) -> Self {
+        self.accounts.routine = self.accounts.routine.map(|routine| routine.at(url));
+        self
+    }
+
+    /// The account of the errand under way, and its session once there is one.
+    fn session(&self) -> Option<(Account, String)> {
+        let State::Busy(job) = &self.state else { return None };
+        Some((self.accounts.get(job.runs_on)?, job.session.clone()?))
     }
 
     /// Whether viewers may follow the errand: the kind of step it is on, and what it used.
@@ -320,10 +347,11 @@ impl ErrandNode {
     }
 
     fn ask(&mut self, goal: &str, re: u64, now: u64, out: &mut Out) {
-        let Some(client) = self.client.clone().filter(|_| self.config.github_token.reveal().is_some()) else {
-            tracing::warn!("an errand needs `api_key` under [claude] and `github_token` under [errand]");
+        let account = self.accounts.key.is_some() || self.accounts.routine.is_some();
+        if !account || self.config.github_token.reveal().is_none() {
+            tracing::warn!("an errand needs `github_token` under [errand], and an `api_key` or a `routine`");
             return self.announce("I can't run errands yet. Check the console.", Mood::Sad, Some(re), out);
-        };
+        }
         if matches!(self.state, State::Busy(_)) {
             return self.announce("I'm still on the last errand.", Mood::Neutral, Some(re), out);
         }
@@ -339,6 +367,8 @@ impl ErrandNode {
         if let (Some(only), 1) = (self.config.agents.keys().next(), self.config.agents.len()) {
             return self.prepare(only.clone(), goal.into(), re, now, out);
         }
+        // Choosing takes a call that only a key can make.
+        let Some(client) = self.accounts.key.clone() else { return self.who(re, out) };
         let mut data: String =
             self.config.agents.iter().map(|(name, a)| format!("{name}: {}\n", a.description.trim())).collect();
         data += &format!("<errand>{}</errand>", quoted(goal));
@@ -384,17 +414,22 @@ impl ErrandNode {
 
     fn prepare(&mut self, agent: String, goal: String, re: u64, now: u64, out: &mut Out) {
         self.state = State::Free;
-        let cap = self.config.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.config.max_usd);
-        let left = self.config.max_usd_per_day - self.spent.today(unix_ms());
-        let max_usd = cap.min(left);
-        if max_usd < cap.min(LEAST_USD) {
-            tracing::warn!("errands may spend ${:.2} in 24 hours, and did", self.config.max_usd_per_day);
-            return self.announce("The errand budget for today is used up.", Mood::Sad, Some(re), out);
-        }
+        let (max_usd, limit) = if self.config.runs_on(&agent) == RunsOn::Subscription {
+            (0.0, "on your Claude subscription, with no limit of its own".to_string())
+        } else {
+            let cap = self.config.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.config.max_usd);
+            let left = self.config.max_usd_per_day - self.spent.today(unix_ms());
+            let max_usd = cap.min(left);
+            if max_usd < cap.min(LEAST_USD) {
+                tracing::warn!("errands may spend ${:.2} in 24 hours, and did", self.config.max_usd_per_day);
+                return self.announce("The errand budget for today is used up.", Mood::Sad, Some(re), out);
+            }
+            (max_usd, format!("on your API key, up to ${max_usd:.2} (${left:.2} left today)"))
+        };
         let code = (self.new_code)();
         tracing::info!(
             target: PRIVATE,
-            "errand asked: {goal:?} for the {agent}, on {} from {}, up to ${max_usd:.2} (${left:.2} left today). \
+            "errand asked: {goal:?} for the {agent}, on {} from {}, {limit}. \
              To start it: !confirm {code}",
             self.config.repo,
             self.config.base,
@@ -415,10 +450,18 @@ impl ErrandNode {
             }
             return self.announce("That code is wrong.", Mood::Neutral, Some(re), out);
         }
-        let Some(client) = self.client.clone() else { return };
-        let id = format!("{}-{code}", unix_ms() / 1_000);
-        let job =
-            Job { id, agent: agent.clone(), goal: goal.clone(), max_usd: *max_usd, session: None, ..Job::default() };
+        let runs_on = self.config.runs_on(agent);
+        let Some(account) = self.accounts.get(runs_on) else { return };
+        let began = unix_ms();
+        let job = Job {
+            id: format!("{}-{code}", began / 1_000),
+            agent: agent.clone(),
+            goal: goal.clone(),
+            max_usd: *max_usd,
+            runs_on,
+            began,
+            ..Job::default()
+        };
         self.state = State::Busy(Box::new(job.clone()));
         if !self.keep() {
             self.state = State::Free;
@@ -429,20 +472,20 @@ impl ErrandNode {
         let (config, home, mut made) = (self.config.clone(), self.home.clone(), self.made.clone());
         let task = Task { id: job.id, agent: job.agent, goal: job.goal, max_usd: job.max_usd };
         self.spawn(async move {
-            let session = cloud::begin(&client, &config, &home, &mut made, &task).await;
+            let session = account.begin(&config, &home, &mut made, &task).await;
             Reply::Started(made, session)
         });
     }
 
     fn answer(&mut self, text: &str, re: u64, out: &mut Out) {
         let State::Busy(job) = &self.state else { return };
-        let (Some(client), Some(session)) = (self.client.clone(), job.session.clone()) else { return };
+        let Some((account, session)) = self.session() else { return };
         if job.open.is_empty() || text.is_empty() || self.calling.is_some() {
             return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
         }
         let (calls, text) = (job.open.clone(), text.to_string());
         self.spawn(async move {
-            let sent = cloud::answer(&client, &session, &calls, &text).await;
+            let sent = account.answer(&session, &calls, &text).await;
             Reply::Answered(calls, sent)
         });
     }
@@ -470,11 +513,14 @@ impl ErrandNode {
     fn end(&mut self, usd: f64, on: &str, end: End, out: &mut Out) {
         self.show_card(self.config.show_seconds.saturating_mul(1_000), out);
         let State::Busy(job) = std::mem::replace(&mut self.state, State::Free) else { return };
-        self.spent.add(unix_ms(), usd);
-        let (max, today) = (self.config.max_usd_per_day, self.spent.today(unix_ms()));
-        tracing::info!("errand {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}", job.id);
+        if job.runs_on == RunsOn::Key {
+            self.spent.add(unix_ms(), usd);
+            let (max, today) = (self.config.max_usd_per_day, self.spent.today(unix_ms()));
+            tracing::info!("errand {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}", job.id);
+        }
         out.say(on, json!(Body { id: job.id }));
-        if self.watched {
+        // What a subscription used is not known, and zero would be wrong.
+        if self.watched && job.runs_on == RunsOn::Key {
             let Usage { model, input_tokens, output_tokens, .. } = job.used;
             // The API does not count a session's thinking apart.
             let done = Done { work: Work::Errand, model, input_tokens, output_tokens, thinking_tokens: 0, usd };
@@ -508,6 +554,7 @@ impl ErrandNode {
                 }
             };
         }
+        let link = self.session().map(|(account, session)| account.link(&session)).unwrap_or_default();
         let State::Busy(job) = &mut self.state else { return };
         let (id, who, cap) = (job.id.clone(), capital(&job.agent), job.max_usd);
         if let Reply::Seen(_, used) | Reply::Stopped(_, used) = &reply {
@@ -521,9 +568,8 @@ impl ErrandNode {
                 self.made = made;
                 match session {
                     Ok(session) => {
-                        tracing::info!(
-                            "errand {id} is running: https://platform.claude.com/workspaces/default/agents/sessions/{session}"
-                        );
+                        let link = self.accounts.get(job.runs_on).map(|a| a.link(&session)).unwrap_or_default();
+                        tracing::info!("errand {id} is running: {link}");
                         job.session = Some(session);
                         let line = format!("The {} is on it.", job.agent);
                         out.say(topic::START, json!(Body { id }));
@@ -599,11 +645,14 @@ impl ErrandNode {
             }
             Reply::Stopped(sent, _) => {
                 // If it could not be stopped it may spend all it was allowed.
-                let usd = if sent.is_ok() { usd.unwrap_or(cap) } else { cap };
-                if let Err(why) = sent {
-                    tracing::warn!(%why, "errand {id} may still be running: check the Console");
-                }
-                self.fail(usd, "The errand is cancelled.", "cancelled", out);
+                let (usd, line) = match sent {
+                    Ok(()) => (usd.unwrap_or(cap), "The errand is cancelled."),
+                    Err(why) => {
+                        tracing::warn!(%why, "errand {id} may still be running: {link}");
+                        (cap, "I stopped following the errand, but it may still be running.")
+                    }
+                };
+                self.fail(usd, line, "cancelled", out);
             }
         }
     }
@@ -654,21 +703,22 @@ impl Node for ErrandNode {
             }
         }
         let State::Busy(job) = &self.state else { return };
-        let (Some(client), Some(session)) = (self.client.clone(), job.session.clone()) else { return };
+        let Some((account, session)) = self.session() else { return };
         if job.stopping {
             self.spawn(async move {
-                let sent = cloud::stop(&client, &session).await;
-                Reply::Stopped(sent, cloud::spent(&client, &session).await)
+                let sent = account.stop(&session).await;
+                Reply::Stopped(sent, account.spent(&session).await)
             });
         } else if now >= self.next_poll {
             self.next_poll = now + POLL_MS;
             let (answered, watched) = (job.answered.clone(), self.watched);
+            let (id, began) = (job.id.clone(), job.began);
             self.spawn(async move {
-                let seen = cloud::progress(&client, &session, &answered).await;
+                let seen = account.progress(&id, &session, began, &answered).await;
                 // Only a finished errand is charged, so before that the cost is worth a request only to viewers.
                 let ended = matches!(seen, Ok(Progress::Finished { .. } | Progress::OutOfBudget | Progress::Failed(_)));
                 let read = ended || (watched && seen.is_ok());
-                Reply::Seen(seen, if read { cloud::spent(&client, &session).await } else { None })
+                Reply::Seen(seen, if read { account.spent(&session).await } else { None })
             });
         }
     }

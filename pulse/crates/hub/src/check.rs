@@ -3,6 +3,7 @@
 
 use super::{Setup, claude, phrasebook};
 use pulse_agents::check_skills;
+use pulse_core::config::RunsOn;
 use pulse_hub::gate;
 use pulse_persona::{phrasebook::Phrasebook, program};
 use std::{net::TcpListener, path::Path};
@@ -100,7 +101,13 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         }
     }
     if let Some(errand) = &config.errand {
-        add("[errand] key, not tried".into(), key());
+        if errand.uses(RunsOn::Key) {
+            add("[errand] key, not tried".into(), key());
+        }
+        if errand.uses(RunsOn::Subscription) {
+            // The config is refused without its id and token.
+            add("[errand] routine on your Claude subscription, not tried".into(), Ok(()));
+        }
         let token = errand.github_token.reveal().map(drop);
         add(
             "[errand] github_token, not tried".into(),
