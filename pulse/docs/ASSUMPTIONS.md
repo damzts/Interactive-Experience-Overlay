@@ -13,5 +13,5 @@ One line each: question, choice, why.
 - Should the chat wall hide `!commands`? Not decided, so they still show, as before.
 - Which node says idle lines? A new `idle` node, so the phrasebook stays out of the mouth.
 - Does `!read` read the host's own messages? No, only viewers'.
-- Is reading every Nth message on by default? No (`read_every = 0`), so nothing from chat is said unasked until the owner turns it on.
+- Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
 - What does a replay play? Only `stage.*`, which is what viewers saw, so no node has to run again.

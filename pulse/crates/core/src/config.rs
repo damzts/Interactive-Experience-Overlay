@@ -67,9 +67,13 @@ pub struct Persona {
     /// How long the persona is quiet before it says one. Zero is never.
     #[serde(default = "default_idle_seconds")]
     pub idle_seconds: u64,
-    /// Read every Nth fit chat message unasked. Zero is only on `!read`.
-    #[serde(default)]
+    /// Read chat unasked once this many fit messages arrived. Zero is only on `!read`.
+    #[serde(default = "default_read_every")]
     pub read_every: u64,
+}
+
+fn default_read_every() -> u64 {
+    1
 }
 
 fn default_idle_seconds() -> u64 {

@@ -5,7 +5,16 @@ use pulse_wire::twitch::Chat;
 use std::collections::HashMap;
 
 const MAX_CHARS: usize = 150;
-const USER_REST_MS: u64 = 120_000;
+/// The same author is not read unasked twice within this.
+const USER_REST_MS: u64 = 20_000;
+/// Breathing room after any line before chat is read unasked.
+const PAUSE_MS: u64 = 3_000;
+/// The mouth takes one read this often, so offering sooner only loses the line.
+const READ_GAP_MS: u64 = 10_000;
+/// An older line has scrolled out of the conversation.
+const STALE_MS: u64 = 60_000;
+/// How long past its estimate a line may run before its `done` is given up on.
+const DONE_GRACE_MS: u64 = 30_000;
 
 /// A link, with or without a scheme.
 fn is_url(word: &str) -> bool {
@@ -32,15 +41,26 @@ pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
     (!deny.iter().any(|d| !d.is_empty() && folded.contains(&d.to_lowercase()))).then_some(line)
 }
 
+struct Candidate {
+    user: String,
+    line: String,
+    at: u64,
+}
+
+/// Reads chat by itself when the persona is free, newest fit line first. A line waits
+/// out whatever is being said, so nothing is lost by arriving at a busy moment.
 #[derive(Default)]
 pub struct ChatReader {
-    /// Offer every Nth fit message unasked. Zero is off.
+    /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.
     every: u64,
     deny: Vec<String>,
-    fit: u64,
-    /// The newest fit line not yet offered, with its author.
-    latest: Option<(String, String)>,
-    offered: HashMap<String, u64>,
+    unread: u64,
+    latest: Option<Candidate>,
+    read_at: HashMap<String, u64>,
+    last_read: Option<u64>,
+    /// The line being said, and when to stop waiting for its `done`.
+    busy: Option<(String, u64)>,
+    free_since: Option<u64>,
 }
 
 impl ChatReader {
@@ -48,24 +68,47 @@ impl ChatReader {
         Self { every, deny: deny.to_vec(), ..Default::default() }
     }
 
-    fn rested(&self, user: &str, now: u64) -> bool {
-        self.offered.get(user).is_none_or(|at| now.saturating_sub(*at) >= USER_REST_MS)
+    pub fn hear(&mut self, chat: &Chat, now: u64) {
+        if let Some(line) = public_line(chat, &self.deny) {
+            self.latest = Some(Candidate { user: chat.user_id.clone(), line, at: now });
+            self.unread += 1;
+        }
     }
 
-    /// Takes in a message. Returns a line when it is this one's turn.
-    pub fn hear(&mut self, chat: &Chat, now: u64) -> Option<String> {
-        let line = public_line(chat, &self.deny).filter(|_| self.rested(&chat.user_id, now))?;
-        self.latest = Some((chat.user_id.clone(), line));
-        self.fit += 1;
-        if self.every > 0 && self.fit.is_multiple_of(self.every) { self.read(now) } else { None }
+    pub fn speaking(&mut self, line_id: &str, now: u64, est_ms: u64) {
+        self.busy = Some((line_id.into(), now.saturating_add(est_ms + DONE_GRACE_MS)));
     }
 
-    /// The host asked: the newest fit line, once.
+    pub fn finished(&mut self, line_id: &str, now: u64) {
+        if self.busy.as_ref().is_some_and(|(id, _)| id == line_id) {
+            self.busy = None;
+            self.free_since = Some(now);
+        }
+    }
+
+    /// The newest fit line, once. This is also what `!read` asks for.
     pub fn read(&mut self, now: u64) -> Option<String> {
-        let (user, line) = self.latest.take()?;
-        self.offered.retain(|_, at| now.saturating_sub(*at) < USER_REST_MS);
-        self.offered.insert(user, now);
-        Some(line)
+        let next = self.latest.take()?;
+        self.unread = 0;
+        self.last_read = Some(now);
+        self.read_at.retain(|_, at| now.saturating_sub(*at) < USER_REST_MS);
+        self.read_at.insert(next.user, now);
+        Some(next.line)
+    }
+
+    /// A line to read unasked, if this is the moment for one.
+    pub fn due(&mut self, now: u64) -> Option<String> {
+        let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
+        let next = self.latest.as_ref()?;
+        let free = self.busy.as_ref().is_none_or(|(_, until)| now >= *until);
+        let ready = self.every > 0
+            && self.unread >= self.every
+            && free
+            && waited(self.free_since, PAUSE_MS)
+            && waited(self.last_read, READ_GAP_MS)
+            && waited(self.read_at.get(&next.user).copied(), USER_REST_MS)
+            && now.saturating_sub(next.at) < STALE_MS;
+        if ready { self.read(now) } else { None }
     }
 }
 
@@ -102,22 +145,47 @@ mod tests {
     }
 
     #[test]
-    fn read_gives_the_newest_line_once_and_rests_its_author() {
-        let mut reader = ChatReader::new(0, &[]);
-        assert_eq!(reader.hear(&chat("1", "one"), 0), None);
-        reader.hear(&chat("2", "two"), 1);
-        assert_eq!(reader.read(2).as_deref(), Some("U2 says: two"));
-        assert_eq!(reader.read(3), None);
-        reader.hear(&chat("2", "again"), 4);
-        assert_eq!(reader.read(5), None, "that author is resting");
-        reader.hear(&chat("2", "later"), 130_000);
-        assert!(reader.read(130_001).is_some());
+    fn reads_by_itself_once_free_and_keeps_the_newest_line_until_then() {
+        let mut reader = ChatReader::new(1, &[]);
+        reader.speaking("x", 0, 2_000);
+        reader.hear(&chat("1", "one"), 100);
+        reader.hear(&chat("2", "two"), 200);
+        assert_eq!(reader.due(5_000), None, "talking");
+        reader.finished("x", 6_000);
+        assert_eq!(reader.due(8_999), None, "pausing");
+        assert_eq!(reader.due(9_000).as_deref(), Some("U2 says: two"));
+        assert_eq!(reader.due(30_000), None, "nothing new");
     }
 
     #[test]
-    fn every_nth_fit_message_is_offered_unasked() {
-        let mut reader = ChatReader::new(3, &[]);
-        let offered: Vec<bool> = (0..6).map(|i| reader.hear(&chat(&i.to_string(), "hi"), i).is_some()).collect();
-        assert_eq!(offered, [false, false, true, false, false, true]);
+    fn unasked_reads_are_spaced_and_one_author_cannot_take_over() {
+        let mut reader = ChatReader::new(1, &[]);
+        reader.hear(&chat("1", "one"), 0);
+        assert!(reader.due(0).is_some());
+        reader.hear(&chat("2", "two"), 1_000);
+        assert_eq!(reader.due(9_999), None);
+        assert!(reader.due(10_000).is_some());
+        reader.hear(&chat("2", "again"), 11_000);
+        assert_eq!(reader.due(25_000), None, "resting");
+        assert!(reader.due(30_000).is_some());
+        reader.hear(&chat("3", "old news"), 40_000);
+        assert_eq!(reader.due(100_000), None, "stale");
+    }
+
+    #[test]
+    fn zero_leaves_it_to_the_host_and_n_waits_for_n_messages() {
+        let mut quiet = ChatReader::new(0, &[]);
+        quiet.hear(&chat("1", "hi"), 0);
+        assert_eq!(quiet.due(1), None);
+        assert!(quiet.read(2).is_some());
+        assert_eq!(quiet.read(3), None);
+
+        let mut third = ChatReader::new(3, &[]);
+        for i in 0..2 {
+            third.hear(&chat(&i.to_string(), "hi"), i);
+        }
+        assert_eq!(third.due(10), None);
+        third.hear(&chat("9", "hi"), 11);
+        assert!(third.due(12).is_some());
     }
 }

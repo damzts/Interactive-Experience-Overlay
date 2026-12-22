@@ -149,11 +149,12 @@ impl Node for Presenter {
 pub struct ChatReaderNode {
     reader: ChatReader,
     host_id: Option<String>,
+    unasked: u64,
 }
 
 impl ChatReaderNode {
     pub fn new(every: u64, deny: &[String], host_id: Option<String>) -> Self {
-        Self { reader: ChatReader::new(every, deny), host_id }
+        Self { reader: ChatReader::new(every, deny), host_id, unasked: 0 }
     }
 }
 
@@ -167,20 +168,39 @@ impl Node for ChatReaderNode {
     }
 
     fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, host::CMD]
+        &[twitch::CHAT, host::CMD, persona::SPEAK, persona::DONE]
+    }
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let line = if sig.topic == host::CMD {
-            body::<host::Cmd>(sig).filter(|c| c.cmd == "read").and_then(|_| self.reader.read(now_ms()))
-        } else {
+        let now = now_ms();
+        if sig.topic == twitch::CHAT {
             // The host's own chatter is not something to read back.
-            body::<twitch::Chat>(sig)
-                .filter(|c| !host_gate::is_host(c, self.host_id.as_deref()))
-                .and_then(|c| self.reader.hear(&c, now_ms()))
-        };
-        if let Some(text) = line {
+            if let Some(chat) = body::<twitch::Chat>(sig).filter(|c| !host_gate::is_host(c, self.host_id.as_deref())) {
+                self.reader.hear(&chat, now);
+            }
+        } else if sig.topic == persona::SPEAK {
+            if let Some(speak) = body::<Speak>(sig) {
+                self.reader.speaking(&speak.line_id, now, speak.est_ms);
+            }
+        } else if sig.topic == persona::DONE {
+            if let Some(done) = body::<Done>(sig) {
+                self.reader.finished(&done.line_id, now);
+            }
+        } else if body::<host::Cmd>(sig).is_some_and(|c| c.cmd == "read")
+            && let Some(text) = self.reader.read(now)
+        {
             offer(persona::OFFER_READ, format!("read-{}", sig.n), text, Mood::Neutral, out);
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some(text) = self.reader.due(now) {
+            self.unasked += 1;
+            offer(persona::OFFER_READ, format!("read-auto-{}", self.unasked), text, Mood::Neutral, out);
         }
     }
 }

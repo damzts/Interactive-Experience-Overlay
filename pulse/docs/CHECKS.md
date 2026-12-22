@@ -42,7 +42,7 @@ Your `pulse.toml` needs the `[persona]` section, the three persona nodes in `nod
 ## M3 exit check (on a stream)
 
 - [ ] Leave chat quiet for 90 s. The persona says a line from `phrasebook.toml`.
-- [ ] After a viewer writes, type `!read`. Their line is said, without links or @mentions.
+- [ ] A viewer writes. Within a few seconds she reads it unasked, without links or @mentions. Your own messages are not read.
 - [ ] Over a whole stream the persona never answers itself or repeats in a loop.
 
 The plan says to stop here and use the foundation for several streams before M4.

@@ -102,3 +102,14 @@ async fn a_quiet_persona_says_a_phrase() {
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
     assert_eq!(of(&said, persona::SPEAK)[0]["kind"], "thought");
 }
+
+#[tokio::test]
+async fn a_viewer_line_is_read_without_being_asked() {
+    let (hub, mut bus) = start().await;
+    host(hub.clone(), ChatReaderNode::new(1, &[], Some("7".into()))).await.unwrap();
+    chat(&hub, "7", "my own words");
+    chat(&hub, "8", "what game is this?");
+    let said = heard(&mut bus).await;
+    assert_eq!(of(&said, persona::SPEAK).len(), 1);
+    assert_eq!(of(&said, persona::SPEAK)[0]["text"], "U says: what game is this?");
+}

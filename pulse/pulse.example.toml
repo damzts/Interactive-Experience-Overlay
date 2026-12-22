@@ -17,8 +17,8 @@ deny = []
 # Lines for quiet moments, and how many quiet seconds before one (0 is never).
 phrasebook = "phrasebook.toml"
 idle_seconds = 90
-# Read every Nth chat message unasked. 0 means only when you type !read.
-read_every = 0
+# She reads chat by herself when free, once this many new messages arrived. 0 is only on !read.
+read_every = 1
 
 [host]
 # Your Twitch user_id (a number), used to recognise your commands.
@@ -57,7 +57,7 @@ hear = ["persona.speak", "persona.done"]
 [[pass]]
 who = "chat-reader"
 say = ["persona.offer.read"]
-hear = ["twitch.chat", "host.cmd"]
+hear = ["twitch.chat", "host.cmd", "persona.speak", "persona.done"]
 
 [[pass]]
 who = "idle"
