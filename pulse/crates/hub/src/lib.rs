@@ -7,6 +7,7 @@ pub mod hub;
 pub mod minds;
 pub mod replay;
 pub mod session;
+pub mod unheard;
 
 pub use host::host;
 pub use hub::Hub;
