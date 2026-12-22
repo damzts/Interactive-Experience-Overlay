@@ -334,3 +334,19 @@ async fn an_errand_cut_off_while_starting_counts_all_it_was_allowed() {
     cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
     assert_eq!(said(&mut out), ["The errand budget for today is used up."], "damaged");
 }
+
+#[tokio::test]
+async fn a_late_choice_of_agent_leaves_a_newer_errand_alone() {
+    let api = MockHttpClient::new();
+    api.push_json(200, picks("reviewer"));
+    let mut runner = node(&api, "ghp_x", &home("late-pick"));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "fix the readme");
+    cmd(&mut runner, &mut out, "errand", "coder, fix the tests");
+    run(&mut runner, &mut out, now_ms()).await;
+    made(&api);
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, now_ms()).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"The coder is on it.".to_string()), "{lines:?}");
+}

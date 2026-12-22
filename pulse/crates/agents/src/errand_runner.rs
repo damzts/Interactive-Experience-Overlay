@@ -445,8 +445,10 @@ impl ErrandNode {
         if let Reply::Picked(pick, usd) = reply {
             self.spent.add(now, usd);
             self.keep();
-            // Cancelled or replaced meanwhile.
-            let State::Choosing { goal, re } = std::mem::replace(&mut self.state, State::Free) else { return };
+            // Cancelled or replaced meanwhile, and what replaced it stays.
+            let State::Choosing { goal, re } = &self.state else { return };
+            let (goal, re) = (goal.clone(), *re);
+            self.state = State::Free;
             return match pick {
                 Ok(pick) if self.config.agents.contains_key(&pick.agent) => {
                     self.prepare(pick.agent, goal, re, now, out)
