@@ -4,7 +4,7 @@ use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
@@ -278,4 +278,19 @@ async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
         of(&seen, stage::PUT).into_iter().map(put).collect::<Vec<_>>(),
         [shown("host-caption-before", "clear chat"), shown(now, "Ene"), shown(now, "Ene, clear chat")]
     );
+}
+
+#[tokio::test]
+async fn the_host_says_what_is_on_and_she_confirms() {
+    let (hub, mut bus) = start_hearing("'host.now', 'persona.speak'").await;
+    host(hub.clone(), || Ok(NowNode::new(&["secretword".into()]))).await.unwrap();
+    chat(&hub, "8", "!now a lie from a viewer");
+    chat(&hub, "7", "!now Elden Ring https://evil.example");
+    let seen = heard(&mut bus).await;
+    assert_eq!(of(&seen, "host.now"), [&json!({"text": "Elden Ring"})]);
+    assert_eq!(of(&seen, persona::SPEAK)[0]["text"], "Got it, now it's Elden Ring.");
+
+    chat(&hub, "7", "!now secretword");
+    chat(&hub, "7", "!now");
+    assert_eq!(of(&heard(&mut bus).await, "host.now"), [&json!({"text": ""})], "unfit text changes nothing");
 }

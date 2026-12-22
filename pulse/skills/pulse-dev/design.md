@@ -32,8 +32,9 @@ Every node is optional. Saying something that nobody hears is valid.
 |---|---|---|---|---|---|
 | `twitch` | Sense | `twitch.**` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
-| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd` | no summaries | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd`, `persona.speak` | persona doesn't answer chat | (built) |
+| `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd`, `host.now` | no summaries | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
@@ -59,7 +60,8 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, vote, ambiance and lens (metadata) | (built) |
 | `twitch.event` | twitch | thanks | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, theme, vote, errand-runner, doorman | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, now, theme, vote, errand-runner, doorman | (built) |
+| `host.now` | now | responder, chat-digest | (built) |
 | `host.heard` | host-mic | host-gate, host-caption | (built) |
 | `host.hearing` | host-mic | host-caption | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
@@ -84,6 +86,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What the persona is saying, and what waits | `mouth` | no |
 | Features, settings, keys, and who the host is | `pulse.toml`, read once at start | yes |
 | Defaults of a setting | the Rust struct of its table | yes |
+| What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
 | Her name, character and languages | `[persona]` in `pulse.toml` | yes |
 | Where things are on screen | `face/face.css` | yes |
@@ -174,6 +177,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - The model picks one of the moods in `persona::Mood` with each reply and recap. Any other answer is neutral.
 - `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
+- What the host says is on goes with each request as data, not in the system prompt.
 - A call is made only if its worst case fits under the cap. There are no retries.
 - `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off

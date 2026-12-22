@@ -92,6 +92,7 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | Lets chat decide |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
+| `!now <text>` | "now playing ..." | She knows what is on, and uses it in replies and recaps. `!now` alone, or "now playing nothing", clears it |
 | `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |
 | `!errand <agent> <goal>` | "errand coder, ..." | The same, with the agent you name |
 | `!confirm <code>` | "confirm 1 2 3 4" | Starts it |

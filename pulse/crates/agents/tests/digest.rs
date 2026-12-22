@@ -71,7 +71,9 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     let api = MockHttpClient::new();
     let answer = json!({"summary":"Chat loved that jump.","questions":["When is the next boss?","see www.evil.example"],"mood":"happy"});
     api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
-    let said = ask(&mut node(&api, Digest::default())).await;
+    let mut node = node(&api, Digest::default());
+    node.on_signal(&signal(40, "host.now", json!({"text":"Elden Ring"})), &mut Out::new(None));
+    let said = ask(&mut node).await;
 
     let request = api.last_request().json();
     assert_eq!(request["model"], "claude-opus-5-6");
@@ -81,7 +83,10 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     assert_eq!(request["fallbacks"], "default");
     assert!(request["system"].to_string().contains("You are Ene, a cheerful"));
     let sent = request["messages"][0]["content"].to_string();
-    assert!(sent.contains("boss fight") && sent.contains("that jump was great"), "{sent}");
+    assert!(
+        sent.contains("Elden Ring") && sent.contains("boss fight") && sent.contains("that jump was great"),
+        "{sent}"
+    );
     assert!(!sent.contains("secretword") && !sent.contains("evil") && !sent.contains("Viewer"), "{sent}");
 
     let topics: Vec<&str> = said.iter().map(|(t, _)| t.as_str()).collect();

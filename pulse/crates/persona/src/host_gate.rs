@@ -52,6 +52,7 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         "start a vote" => cmd("vote", ""),
         "vote on the weather" => cmd("vote", "weather"),
         "vote on the theme" => cmd("vote", "theme"),
+        "now playing" | "now playing nothing" => cmd("now", ""),
         "cancel errand" | "cancel the errand" => cmd("cancel", ""),
         _ => Some(phrase(text)),
     }
@@ -73,6 +74,8 @@ fn phrase(text: &str) -> Cmd {
         cmd("say", rest)
     } else if let Some(goal) = after("errand") {
         cmd("errand", goal)
+    } else if let Some(on) = after("now playing") {
+        cmd("now", on)
     } else if let Some(rest) = after("tell the agent") {
         cmd("answer", rest)
     } else if let Some(rest) = after("confirm").filter(code) {
@@ -134,6 +137,9 @@ mod tests {
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
         assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
+        assert_eq!(heard("Now playing Elden Ring."), is("now", "Elden Ring."));
+        assert_eq!(heard("Now playing nothing."), is("now", ""));
+        assert_eq!(heard("now what do we do"), is("talk", "now what do we do"));
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(spoken(&"a ".repeat(200)), None);

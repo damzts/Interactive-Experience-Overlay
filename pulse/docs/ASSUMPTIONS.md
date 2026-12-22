@@ -95,3 +95,6 @@ One line each: question, choice, why.
 - Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
   words as before. The recap now has her character too.
 - Persona, does `languages` set the recognizer's language? No. `-Language` belongs to the program in `[mic] server`.
+- Now, why a node of its own? So that one place cleans the text, keeps it to 100 characters and confirms it, whichever
+  agents are on.
+- Now, does it survive a restart? No. A game from yesterday would be wrong more often than right.

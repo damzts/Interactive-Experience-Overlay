@@ -23,6 +23,15 @@ pub struct Heard {
     pub held: bool,
 }
 
+/// What the host says is on now, fit to repeat.
+pub const NOW: &str = "host.now";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Now {
+    /// Empty when nothing is.
+    pub text: String,
+}
+
 /// `!say hello there` is `cmd: "say"`, `args: "hello there"`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Cmd {

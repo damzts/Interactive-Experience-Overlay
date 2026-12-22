@@ -1,5 +1,6 @@
 use crate::{
     budget::Budget,
+    claude::on_now,
     summarize::{Reply, request, summarize, system},
     window::Window,
 };
@@ -9,7 +10,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
     digest::{self, Ready, Unavailable},
-    host,
+    host::{self, Now},
     persona::{self, Offer},
     twitch::{self, Chat},
 };
@@ -36,6 +37,8 @@ pub struct DigestNode {
     client: Option<Client>,
     budget: Budget,
     window: Window,
+    /// What the host says is on.
+    now: String,
     calling: Option<Calling>,
     started: Option<u64>,
     last_try: Option<u64>,
@@ -50,6 +53,7 @@ impl DigestNode {
             client,
             budget,
             window: Window::default(),
+            now: String::new(),
             calling: None,
             started: None,
             last_try: None,
@@ -79,7 +83,8 @@ impl DigestNode {
         if self.window.fresh() == 0 {
             return Self::unavailable("chat has said nothing new", re, out);
         }
-        let (block, covers) = self.window.take();
+        let (chat, covers) = self.window.take();
+        let block = on_now(&self.now) + &chat;
         let worst = request(self.config.model, &system(&self.persona), &block).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached", re, out);
@@ -135,7 +140,7 @@ impl Node for DigestNode {
     const WHO: &str = "chat-digest";
     const MAY: Grant = Grant {
         say: &[digest::READY, digest::UNAVAILABLE, persona::OFFER_DIGEST],
-        hear: &[twitch::CHAT, host::CMD],
+        hear: &[twitch::CHAT, host::CMD, host::NOW],
         ..Grant::NONE
     };
 
@@ -147,6 +152,10 @@ impl Node for DigestNode {
         if sig.topic == twitch::CHAT {
             if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
                 self.window.hear(&chat, &self.persona.deny);
+            }
+        } else if sig.topic == host::NOW {
+            if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {
+                self.now = now.text;
             }
         } else if sig.body["cmd"] == "digest" {
             let now = now_ms();

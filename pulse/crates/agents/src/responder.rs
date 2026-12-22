@@ -3,7 +3,7 @@
 
 use crate::{
     budget::Budget,
-    claude::{Ask, ask, mood, moods, quoted, speaking_as},
+    claude::{Ask, ask, mood, moods, on_now, quoted, speaking_as},
     memory::{Exchange, Memory},
 };
 use anthropic::Client;
@@ -12,7 +12,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::clean;
 use pulse_wire::{
     Signal,
-    host::{self, Cmd},
+    host::{self, Cmd, Now},
     persona::{self, Mood, Offer, Speak},
     responder::{self, Unavailable},
     twitch::{self, Chat},
@@ -128,6 +128,8 @@ pub struct ResponderNode {
     /// What the host said while another answer was being made.
     waiting: Option<Said>,
     memory: Memory,
+    /// What the host says is on.
+    now: String,
 }
 
 impl ResponderNode {
@@ -147,6 +149,7 @@ impl ResponderNode {
             calling: None,
             waiting: None,
             memory: Memory::default(),
+            now: String::new(),
         }
     }
 
@@ -184,7 +187,7 @@ impl ResponderNode {
         let Some(client) = self.client.clone() else { return };
         let system = speaking_as(&self.persona, if to.viewer.is_some() { VIEWER } else { HOST });
         let memory = self.memory.block(to.viewer.as_ref().map(|v| v.id.as_str()), now_ms());
-        let data = format!("{memory}<chat>{}</chat>", quoted(to.text.as_str()));
+        let data = format!("{}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let worst = request(&self.config, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
@@ -220,7 +223,7 @@ impl Node for ResponderNode {
     const WHO: &str = "responder";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_REPLY, responder::UNAVAILABLE],
-        hear: &[twitch::CHAT, host::CMD, persona::SPEAK],
+        hear: &[twitch::CHAT, host::CMD, host::NOW, persona::SPEAK],
         ..Grant::NONE
     };
 
@@ -235,6 +238,10 @@ impl Node for ResponderNode {
                 && cmd.cmd == "talk"
             {
                 self.hear_host(&cmd.args, sig.n, out);
+            }
+        } else if sig.topic == host::NOW {
+            if let Ok(now) = serde_json::from_value::<Now>(body) {
+                self.now = now.text;
             }
         } else if sig.topic == persona::SPEAK {
             if let Ok(speak) = serde_json::from_value::<Speak>(body) {

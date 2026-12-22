@@ -9,7 +9,7 @@ use pulse_hub::{
     replay::replay,
 };
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, VoiceNode,
     host_mic::HostMic,
     phrasebook::{self, Phrasebook},
     voice::{self, Synth},
@@ -185,6 +185,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let client = claude(setup)?;
             host(hub(), move || Ok(ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?)).await?;
         }
+        host(hub(), || Ok(NowNode::new(deny))).await?;
         let names = config.mic.as_ref().map(|mic| mic.names_with(&persona.name)).unwrap_or_default();
         host(hub(), move || Ok(HostGate::new(config.host.user_id.clone(), names.clone()))).await?;
         if let Some(mic) = &config.mic {

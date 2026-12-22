@@ -15,6 +15,7 @@ fn current() -> Value {
             "host.cmd": schema_for!(host::Cmd),
             "host.heard": schema_for!(host::Heard),
             "host.hearing": schema_for!(host::Hearing),
+            "host.now": schema_for!(host::Now),
             "persona.offer": schema_for!(persona::Offer),
             "persona.speak": schema_for!(persona::Speak),
             "persona.done": schema_for!(persona::Done),
