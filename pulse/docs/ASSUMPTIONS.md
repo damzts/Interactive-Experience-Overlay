@@ -18,7 +18,8 @@ One line each: question, choice, why.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
   languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.
 - Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
-- Are old clips deleted? No. `cache/voice` grows until the owner clears it.
+- Are old clips deleted? Yes. When the hub starts and `cache/voice` holds more than 200 MB, the oldest go, some hundreds of
+  lines are kept, and a deleted line is made again in half a second. There is no setting. Files with other names stay.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
 - Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
 - Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.

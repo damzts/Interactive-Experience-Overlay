@@ -153,6 +153,7 @@ prompts in `responder.rs`.
 - The mouth paces on the length of the clip that `voice` reports. Without a clip it uses an estimate from the text.
 - Text from chat or from a model is cleaned in the node that offers it: links and mentions out, length capped, and `deny`
   applied. Phrasebook lines are the host's and need no cleaning.
+- Clips are kept in `cache/voice`, and used again for the same line. At start the oldest go until 200 MB are left.
 - `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
 - With `[mic] names` set, an open mic acts only on a line that starts or ends with a name. A held key needs no name.
 
