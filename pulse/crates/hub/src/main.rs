@@ -9,7 +9,8 @@ use pulse_persona::{
     ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic,
     phrasebook::Phrasebook, voice::Synth,
 };
-use pulse_world::{AmbianceNode, LensNode, ThemeNode};
+use pulse_wire::vote::Subject;
+use pulse_world::{AmbianceNode, LensNode, ThemeNode, VoteNode};
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
@@ -120,6 +121,13 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
     }
     if config.lens.is_some() {
         host(hub(), LensNode::default()).await?;
+    }
+    if let Some(vote) = &config.vote {
+        let mut vote = vote.clone();
+        // Without `[ambiance]` there is no weather to change.
+        vote.about.retain(|subject| *subject != Subject::Weather || config.ambiance.is_some());
+        tracing::info!(seed = now, "ties in a vote are seeded");
+        host(hub(), VoteNode::new(vote, now)).await?;
     }
     // Everything here speaks through the persona, so `Config` refuses it without one.
     if let Some(persona) = &config.persona {

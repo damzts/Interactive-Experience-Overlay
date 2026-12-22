@@ -93,7 +93,7 @@
             },
             {
               "const": "asks",
-              "description": "The host is needed.",
+              "description": "Somebody is needed: the host, or chat in a vote.",
               "type": "string"
             }
           ]
@@ -628,6 +628,84 @@
         "text"
       ],
       "title": "Chat",
+      "type": "object"
+    },
+    "vote.result": {
+      "$defs": {
+        "Theme": {
+          "description": "How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
+          "enum": [
+            "plain",
+            "signal-ghost",
+            "amber-terminal",
+            "frutiger-aero"
+          ],
+          "type": "string"
+        },
+        "Weather": {
+          "description": "The mood of the ambient world.",
+          "enum": [
+            "calm",
+            "busy",
+            "glitch"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One answer, with the question it belongs to.",
+      "oneOf": [
+        {
+          "properties": {
+            "about": {
+              "const": "weather",
+              "type": "string"
+            },
+            "pick": {
+              "$ref": "#/$defs/Weather"
+            }
+          },
+          "required": [
+            "about",
+            "pick"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "about": {
+              "const": "theme",
+              "type": "string"
+            },
+            "pick": {
+              "$ref": "#/$defs/Theme"
+            }
+          },
+          "required": [
+            "about",
+            "pick"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "voters": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "votes": {
+          "description": "How many chose it, and how many voted at all.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "votes",
+        "voters"
+      ],
+      "title": "Outcome",
       "type": "object"
     }
   }

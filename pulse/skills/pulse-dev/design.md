@@ -12,6 +12,7 @@ same commit as the behavior.
 |---|---|---|
 | Host | Persona | `!commands` in chat, or the mic. Only `host-gate` turns either into `host.cmd` |
 | Audience | Persona | Chat. It is data and never a command |
+| Audience | World | Votes. Only the counted result acts |
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
 | Host | Background AI | `!digest`, `!talk`, and `!errand`, which needs a code before it starts |
@@ -39,9 +40,10 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
-| `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `twitch.chat` (peek) | still world | (built) |
+| `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `vote.result`, `twitch.chat` (peek) | still world | (built) |
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
-| `theme` | Mind | `stage.put` | `host.cmd` | the plain look | (built) |
+| `vote` | Mind | `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
@@ -53,9 +55,9 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, vote, ambiance and lens (metadata) | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, theme, errand-runner, doorman | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, theme, vote, errand-runner, doorman | (built) |
 | `host.heard` | host-mic | host-gate, host-caption | (built) |
 | `host.hearing` | host-mic | host-caption | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
@@ -63,6 +65,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
+| `vote.result` | vote | ambiance, theme | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
 | `attention.request/resolve` | doorman | anyone | (later) |
 | `hub.join/leave` | hub | anyone | (later) |
@@ -82,6 +85,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Idle lines | `phrasebook.toml` | yes |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
+| The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 
@@ -138,6 +142,13 @@ prompts in `responder.rs`.
   applied. Phrasebook lines are the host's and need no cleaning.
 - `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
 - With `[mic] names` set, an open mic acts only on a line that starts or ends with a name. A held key needs no name.
+
+## Votes
+
+- A vote counts only a message that is nothing but `!` and the number of an answer, sent while the vote is open.
+- It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
+- No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
+- The winning weather lasts three minutes. The winning theme stays until the next vote or `!theme`.
 
 ## Models
 

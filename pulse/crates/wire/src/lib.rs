@@ -11,6 +11,7 @@ pub mod signal;
 pub mod stage;
 pub mod topic;
 pub mod twitch;
+pub mod vote;
 
 pub use frame::{Code, Down, Resume, Up};
 pub use signal::Signal;

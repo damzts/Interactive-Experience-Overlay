@@ -1,6 +1,6 @@
 //! The frames in `fixtures/` are the contract. The face's tests replay the same file.
 
-use pulse_wire::{Down, Up, twitch};
+use pulse_wire::{Down, Up, twitch, vote};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -23,4 +23,12 @@ fn a_chat_body_round_trips() {
     let chat = serde_json::json!({"id":"i","room":"r","login":"l","user_id":"7","display":"L","text":"hi",
         "at":1,"color":"#000000","badges":["broadcaster"],"action":false});
     round_trips::<twitch::Chat>(&Value::Array(vec![chat]));
+}
+
+#[test]
+fn vote_results_round_trip() {
+    round_trips::<vote::Outcome>(&serde_json::json!([
+        {"about":"weather","pick":"glitch","votes":5,"voters":8},
+        {"about":"theme","pick":"signal-ghost","votes":2,"voters":3},
+    ]));
 }

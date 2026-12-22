@@ -49,6 +49,9 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         "clear chat" | "clear the screen" => cmd("clear", ""),
         "read chat" => cmd("read", ""),
         "chat recap" => cmd("digest", ""),
+        "start a vote" => cmd("vote", ""),
+        "vote on the weather" => cmd("vote", "weather"),
+        "vote on the theme" => cmd("vote", "theme"),
         "cancel errand" | "cancel the errand" => cmd("cancel", ""),
         _ => Some(phrase(text)),
     }
@@ -130,6 +133,7 @@ mod tests {
         assert_eq!(heard("Cancel the errand."), is("cancel", ""));
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
+        assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(spoken(&"a ".repeat(200)), None);

@@ -62,3 +62,8 @@ One line each: question, choice, why.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.
 - Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
 - Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
+- Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.
+- Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, bots and the host included.
+- Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
+- Votes, which kind of line announces one? `reply`. A `read` would nearly always lose to the chat reader's own lines.
+- Votes, are names or votes kept? Only in memory until the vote closes. `recorder` keeps the chat they came from.

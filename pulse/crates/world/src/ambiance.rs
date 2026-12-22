@@ -2,7 +2,10 @@
 //! and now and then a short glitch. All its randomness lives here, seeded.
 
 use pulse_link::rng::Rng;
-use pulse_wire::stage::{MoteProps, MoteStyle, Place};
+use pulse_wire::{
+    stage::{MoteProps, MoteStyle, Place},
+    vote::Weather,
+};
 use std::collections::VecDeque;
 
 /// Motes reuse this many ids, so there are never more on screen.
@@ -11,13 +14,8 @@ pub const SLOTS: u64 = 12;
 const BUSY_MESSAGES: usize = 6;
 const BUSY_WINDOW_MS: u64 = 30_000;
 const GLITCH_MS: u64 = 4_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Weather {
-    Calm,
-    Busy,
-    Glitch,
-}
+/// How long the weather that chat voted for lasts.
+const HELD_MS: u64 = 3 * 60_000;
 
 struct Climate {
     every_ms: (u64, u64),
@@ -25,14 +23,14 @@ struct Climate {
     style: MoteStyle,
 }
 
-impl Weather {
-    fn climate(self) -> Climate {
-        let (every_ms, life_ms, style) = match self {
-            Self::Calm => ((3_000, 6_000), (7_000, 11_000), MoteStyle::Drift),
-            Self::Busy => ((800, 1_800), (4_000, 7_000), MoteStyle::Drift),
-            Self::Glitch => ((150, 400), (500, 1_200), MoteStyle::Flicker),
+impl Climate {
+    fn of(weather: Weather) -> Self {
+        let (every_ms, life_ms, style) = match weather {
+            Weather::Calm => ((3_000, 6_000), (7_000, 11_000), MoteStyle::Drift),
+            Weather::Busy => ((800, 1_800), (4_000, 7_000), MoteStyle::Drift),
+            Weather::Glitch => ((150, 400), (500, 1_200), MoteStyle::Flicker),
         };
-        Climate { every_ms, life_ms, style }
+        Self { every_ms, life_ms, style }
     }
 }
 
@@ -53,11 +51,21 @@ pub struct Ambiance {
     glitch_from: Option<u64>,
     /// The persona has the floor until then, and the world keeps to its calm pace.
     hushed_until: u64,
+    /// The weather chat voted for, and until when.
+    held: Option<(Weather, u64)>,
 }
 
 impl Ambiance {
     pub fn new(seed: u64) -> Self {
-        Self { rng: Rng::new(seed), spawned: 0, next_at: 0, chat: VecDeque::new(), glitch_from: None, hushed_until: 0 }
+        Self {
+            rng: Rng::new(seed),
+            spawned: 0,
+            next_at: 0,
+            chat: VecDeque::new(),
+            glitch_from: None,
+            hushed_until: 0,
+            held: None,
+        }
     }
 
     pub fn chat(&mut self, now: u64) {
@@ -75,10 +83,18 @@ impl Ambiance {
         self.hushed_until = now;
     }
 
+    /// Chat voted for this weather.
+    pub fn hold(&mut self, weather: Weather, now: u64) {
+        self.held = Some((weather, now + HELD_MS));
+    }
+
     pub fn weather(&mut self, now: u64) -> Weather {
         let from = *self.glitch_from.get_or_insert_with(|| now + self.rng.range(120_000, 300_000));
         if now < self.hushed_until {
             return Weather::Calm;
+        }
+        if let Some((weather, _)) = self.held.filter(|(_, until)| now < *until) {
+            return weather;
         }
         if now >= from + GLITCH_MS {
             self.glitch_from = None;
@@ -91,7 +107,7 @@ impl Ambiance {
     }
 
     pub fn tick(&mut self, now: u64) -> Option<Spawn> {
-        let climate = self.weather(now).climate();
+        let climate = Climate::of(self.weather(now));
         // A glitch does not wait for the slow schedule of the calm before it.
         self.next_at = self.next_at.min(now + climate.every_ms.1);
         if now < self.next_at {
@@ -147,6 +163,18 @@ mod tests {
         let styles: Vec<(u64, MoteStyle)> = run(2, 700_000, false).iter().map(|(at, m)| (*at, m.props.style)).collect();
         let first = styles.iter().find(|(_, s)| *s == MoteStyle::Flicker).expect("a glitch").0;
         assert!(styles.iter().any(|(at, s)| *at > first + GLITCH_MS && *s == MoteStyle::Drift));
+    }
+
+    #[test]
+    fn the_weather_chat_voted_for_lasts_a_while_but_never_over_the_persona() {
+        let mut world = Ambiance::new(1);
+        world.hold(Weather::Glitch, 0);
+        assert_eq!(world.weather(HELD_MS - 1), Weather::Glitch);
+        assert_eq!(world.weather(HELD_MS), Weather::Calm);
+        world.hold(Weather::Busy, HELD_MS);
+        world.speaking(HELD_MS, 5_000);
+        assert_eq!(world.weather(HELD_MS + 1), Weather::Calm);
+        assert_eq!(world.weather(HELD_MS + 5_000), Weather::Busy);
     }
 
     #[test]
