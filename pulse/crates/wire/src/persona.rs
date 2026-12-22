@@ -9,14 +9,20 @@ pub const OFFER_DIGEST: &str = "persona.offer.digest";
 pub const OFFER_REPLY: &str = "persona.offer.reply";
 pub const OFFER_READ: &str = "persona.offer.read";
 pub const OFFER_THOUGHT: &str = "persona.offer.thought";
+pub const OFFER_BANTER: &str = "persona.offer.banter";
 pub const SPEAK: &str = "persona.speak";
 pub const DONE: &str = "persona.done";
+
+/// The persona under `[persona]`. The others go by the name of their table under `[cast]`.
+pub const LEAD: &str = "main";
 
 /// How urgent a line is, lowest first. The topic of an offer carries it, so a pass can
 /// reserve a kind for one node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
+    /// The personas among themselves. Plays only in silence.
+    Banter,
     /// Filler. Plays only in silence.
     Thought,
     Read,
@@ -34,6 +40,7 @@ impl Kind {
             OFFER_DIGEST => Some(Self::Digest),
             OFFER_READ => Some(Self::Read),
             OFFER_THOUGHT => Some(Self::Thought),
+            OFFER_BANTER => Some(Self::Banter),
             _ => None,
         }
     }
@@ -53,6 +60,9 @@ pub enum Mood {
 pub struct Offer {
     pub line_id: String,
     pub text: String,
+    /// Who says it. Nobody named means the lead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persona: Option<String>,
     #[serde(default)]
     pub mood: Mood,
     /// The chat message it repeats or answers. If that is removed, a line that waits is dropped.

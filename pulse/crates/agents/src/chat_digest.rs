@@ -140,6 +140,7 @@ impl DigestNode {
             text: format!("Chat recap: {}", summary.summary),
             mood: summary.mood,
             about: None,
+            persona: None,
         });
         match re {
             Some(n) => {

@@ -2,11 +2,11 @@
 
 use crate::{
     chat_reader::ChatReader,
-    host_gate,
+    host_gate::{self, Meant, Names, meant_for},
     idle::Idle,
     mouth::{Act, HOST, Line, Mouth},
     phrasebook::Phrasebook,
-    presenter,
+    presenter::{self, Pictures},
     program::{Running, keep},
     thanks::{Lines, Thanks},
     voice::Synth,
@@ -30,12 +30,11 @@ pub(crate) fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
 
 pub struct HostGate {
     host_id: Option<String>,
-    /// What a line from the mic must call her. Empty when every line is hers.
-    names: Vec<String>,
+    names: Names,
 }
 
 impl HostGate {
-    pub fn new(host_id: Option<String>, names: Vec<String>) -> Self {
+    pub fn new(host_id: Option<String>, names: Names) -> Self {
         Self { host_id, names }
     }
 }
@@ -47,10 +46,15 @@ impl Node for HostGate {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
             body::<host::Heard>(sig)
-                .and_then(|h| if h.held { Some(h.text) } else { host_gate::addressed(&h.text, &self.names) })
-                .and_then(|text| host_gate::spoken(&text))
+                .and_then(|h| meant_for(&h.text, h.held, &self.names))
+                .and_then(|Meant { to, text }| host_gate::spoken(&text).map(|cmd| host::Cmd { to, ..cmd }))
         } else {
-            body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()))
+            let typed = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
+            // `!talk Kaz, hi` is for Kaz, as it would be aloud.
+            typed.map(|cmd| match meant_for(&cmd.args, true, &self.names) {
+                Some(Meant { to, text }) if cmd.cmd == "talk" => host::Cmd { args: text, to, ..cmd },
+                _ => cmd,
+            })
         };
         if let Some(cmd) = cmd {
             out.say(host::CMD, json!(cmd));
@@ -117,8 +121,8 @@ impl Node for MouthNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(kind) = Kind::from_offer_topic(&sig.topic) {
-            if let Some(Offer { line_id, text, mood, about }) = body(sig) {
-                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), about };
+            if let Some(Offer { line_id, text, persona, mood, about }) = body(sig) {
+                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), persona, about };
                 say(self.mouth.offer(line, now_ms()), out);
             }
         } else if sig.topic == persona::SPEAK {
@@ -143,6 +147,7 @@ impl Node for MouthNode {
                         kind: Kind::Attention,
                         mood: Mood::Neutral,
                         source: HOST.into(),
+                        persona: cmd.to,
                         about: None,
                     };
                     say(self.mouth.offer(line, now_ms()), out);
@@ -163,14 +168,15 @@ impl Node for MouthNode {
 
 #[derive(Default)]
 pub struct Presenter {
-    showing: Option<String>,
+    /// The line on screen, and whose it is.
+    showing: Option<(String, String)>,
     /// When the hub takes the current line down.
     until: u64,
-    pictures: HashMap<Mood, String>,
+    pictures: Pictures,
 }
 
 impl Presenter {
-    pub fn new(pictures: HashMap<Mood, String>) -> Self {
+    pub fn new(pictures: Pictures) -> Self {
         Self { showing: None, until: 0, pictures }
     }
 }
@@ -184,11 +190,11 @@ impl Node for Presenter {
         if sig.topic == cue::AUDIO {
             // A clip that arrives after the line left the screen changes nothing.
             if let Some(audio) = body::<cue::Audio>(sig)
-                && self.showing.as_ref() == Some(&audio.line_id)
+                && let Some((_, persona)) = self.showing.as_ref().filter(|(line_id, _)| *line_id == audio.line_id)
                 && now_ms() < self.until
             {
                 self.until = now_ms() + audio.duration_ms + 300;
-                for (topic, put) in presenter::extend(audio.duration_ms + 300) {
+                for (topic, put) in presenter::extend(persona, audio.duration_ms + 300) {
                     out.say(topic, put);
                 }
             }
@@ -198,10 +204,10 @@ impl Node for Presenter {
                     out.say(topic, put);
                 }
                 self.until = now_ms() + speak.est_ms;
-                self.showing = Some(speak.line_id);
+                self.showing = Some((speak.line_id, speak.persona));
             }
         } else if let Some(done) = body::<Done>(sig) {
-            for (topic, remove) in presenter::hide(&done, self.showing.as_deref()) {
+            for (topic, remove) in presenter::hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str())) {
                 out.say(topic, remove);
             }
         }
@@ -221,7 +227,7 @@ impl ChatReaderNode {
 }
 
 fn read_out(line_id: String, (text, from): (String, twitch::Origin), out: &mut Out) {
-    out.say(persona::OFFER_READ, json!(Offer { line_id, text, mood: Mood::Neutral, about: Some(from) }));
+    out.say(persona::OFFER_READ, json!(Offer { line_id, text, persona: None, mood: Mood::Neutral, about: Some(from) }));
 }
 
 impl Node for ChatReaderNode {
@@ -305,7 +311,7 @@ impl Node for IdleNode {
         {
             self.said += 1;
             let line_id = format!("idle-{}", self.said);
-            let offer = Offer { line_id, text: phrase.text, mood: phrase.mood, about: None };
+            let offer = Offer { line_id, text: phrase.text, persona: None, mood: phrase.mood, about: None };
             out.say(persona::OFFER_THOUGHT, json!(offer));
         }
     }
@@ -351,8 +357,10 @@ impl Node for ThanksNode {
 /// Speaks each line aloud. The program runs on its own thread, so a slow voice never
 /// holds up the bus, and the caption is already on screen while it works.
 pub struct VoiceNode {
-    synth: Synth,
-    _server: Option<Running>,
+    lead: Synth,
+    /// The voices of the guests who have their own, by id.
+    guests: HashMap<String, Synth>,
+    _servers: Vec<Running>,
     making: Vec<Making>,
 }
 
@@ -365,10 +373,12 @@ struct Making {
 }
 
 impl VoiceNode {
-    /// Starts the voice's server, if it has one.
-    pub fn start(synth: Synth) -> std::io::Result<Self> {
-        let server = (!synth.server.is_empty()).then(|| keep(&synth.server, &synth.home)).transpose()?;
-        Ok(Self { synth, _server: server, making: vec![] })
+    /// Starts the server of each voice that has one.
+    pub fn start(lead: Synth, guests: HashMap<String, Synth>) -> std::io::Result<Self> {
+        let voices = std::iter::once(&lead).chain(guests.values());
+        let servers = voices.filter(|v| !v.server.is_empty()).map(|v| keep(&v.server, &v.home));
+        let servers = servers.collect::<Result<_, _>>()?;
+        Ok(Self { lead, guests, _servers: servers, making: vec![] })
     }
 }
 
@@ -384,7 +394,7 @@ impl Node for VoiceNode {
         if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
                 let (send, ready) = channel();
-                let synth = self.synth.clone();
+                let synth = self.guests.get(&speak.persona).unwrap_or(&self.lead).clone();
                 std::thread::spawn(move || send.send(synth.clip(&speak.text)));
                 self.making.push(Making { line_id: speak.line_id, speak: sig.n, ready });
             }

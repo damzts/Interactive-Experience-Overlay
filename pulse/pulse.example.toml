@@ -35,6 +35,22 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
 # Lines containing any of these are never said.
 deny = []
 
+# More characters, who answer when you or a viewer call them by name. See README.md.
+# [cast.shintaro]
+# name = "Shintaro"
+# character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
+# names = ["shin taro", "chintaro"]   # other spellings the transcriber writes for the name
+# avatar = { neutral = "shintaro/Shintaro_2.webp" }
+# [cast.shintaro.voice]               # without it, he sounds like her
+# command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
+#   "-Voice", "Microsoft David Desktop", "-Rate", "0"]
+
+# [cast.konoha]
+# name = "Konoha"
+# character = "a quiet, gentle android who is always hungry and misses the obvious."
+# names = ["konoa", "conoha"]
+# avatar = { neutral = "konoha/konoha_1.webp" }
+
 [reader]        # she reads chat by herself when free
 # every = 1     # after this many new messages; 0 is only on !read
 
@@ -83,6 +99,11 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # model = "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120
+# max_usd = 0.5         # in any 24 hours
+
+# [banter]              # your characters talk to each other when it is quiet. Needs a [cast] table
+# model = "opus"
+# every_minutes = 15    # when chat is active; 0 is only on !banter
 # max_usd = 0.5         # in any 24 hours
 
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.

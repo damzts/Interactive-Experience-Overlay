@@ -4,14 +4,14 @@ use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Names, NowNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
 use pulse_wire::{Down, Signal, cue, persona, stage};
 use pulse_world::{AmbianceNode, LensNode};
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 /// The mouth with a bug: it panics when the host says `!crash`.
 struct Fragile(MouthNode);
@@ -44,11 +44,15 @@ async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
 
 async fn start_named(topics: &str, names: &[&str]) -> (Arc<Hub>, Link) {
     let hub = Hub::with_limits(Passes::default(), Limits { restart_ms: 50, ..Default::default() });
-    let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    let kaz = ("kaz".to_string(), vec!["Kaz".to_string()]);
+    let lead = names.iter().map(|n| n.to_string()).collect();
+    let names = Names { lead, needed: !names.is_empty(), guests: vec![kaz] };
     host(hub.clone(), move || Ok(HostGate::new(Some("7".into()), names.clone()))).await.unwrap();
     let bus = hub.clone();
     host(hub.clone(), move || Ok(Fragile(MouthNode::new("main", &[]).after(bus.bus().recent())))).await.unwrap();
-    host(hub.clone(), || Ok(Presenter::default())).await.unwrap();
+    let pictures = |file: &str| HashMap::from([(persona::Mood::Neutral, file.to_string())]);
+    let pictures = HashMap::from([("main".to_string(), pictures("ene.png"))]);
+    host(hub.clone(), move || Ok(Presenter::new(pictures.clone()))).await.unwrap();
     // A second look at the bus from inside, with the face's eyes plus the persona's.
     let hear: Vec<String> = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
     hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
@@ -170,7 +174,7 @@ fn voiced(test: &str, text: &str, ms: u32) -> (Synth, String) {
 async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let (voice, url) = voiced("voice-long", "hi", 3_000);
-    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;
     let cue = of(&first, cue::AUDIO)[0];
@@ -184,10 +188,50 @@ async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
 }
 
 #[tokio::test]
+async fn a_guest_the_host_calls_speaks_with_its_own_voice_and_picture() {
+    let (hub, mut bus) = start_named("'stage.**', 'persona.**', 'cue.**', 'host.cmd'", &["Ene"]).await;
+    let (hers, her_clip) = voiced("voice-lead", "hello", 100);
+    let (mut own, _) = voiced("voice-guest", "hello", 100);
+    // Another voice, so another name for the same words.
+    own.command.push("kaz".into());
+    let clip = clip_name(&own.command, &[], "hello");
+    std::fs::copy(hers.cache.join(clip_name(&hers.command, &[], "hello")), own.cache.join(&clip)).unwrap();
+    let guests = HashMap::from([("kaz".to_string(), own)]);
+    host(hub.clone(), move || Ok(VoiceNode::start(hers.clone(), guests.clone())?)).await.unwrap();
+
+    let say = |text: &str| hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
+    say("Ene, say hello");
+    let first = heard(&mut bus).await;
+    assert_eq!(of(&first, persona::SPEAK)[0]["persona"], "main");
+    assert_eq!(of(&first, stage::PUT)[0]["props"]["src"], "/media/ene.png");
+    assert_eq!(of(&first, cue::AUDIO)[0]["url"], her_clip.as_str());
+
+    // The same words again, because the host asked for them.
+    say("Kaz, say hello");
+    let second = heard(&mut bus).await;
+    assert_eq!(of(&second, persona::SPEAK)[0]["persona"], "kaz");
+    // A picture of its own, so that the lead's can fade behind it.
+    assert_eq!(
+        (&of(&first, stage::PUT)[0]["id"], &of(&second, stage::PUT)[0]["id"]),
+        (&json!("avatar"), &json!("avatar-kaz"))
+    );
+    assert_eq!(of(&second, stage::PUT)[0]["props"].get("src").filter(|src| !src.is_null()), None);
+    let longer: Vec<_> = of(&second, stage::PUT)[2..].iter().map(|b| b["id"].clone()).collect();
+    assert_eq!(longer, ["avatar-kaz", "caption"], "both last as long as the clip");
+    assert_eq!(of(&second, cue::AUDIO)[0]["url"], format!("/cue/{clip}"));
+
+    chat(&hub, "7", "!talk kaz, how are you");
+    chat(&hub, "7", "!talk how is kaz doing");
+    let typed = heard(&mut bus).await;
+    let cmds: Vec<_> = of(&typed, "host.cmd").iter().map(|c| (c["args"].clone(), c.get("to").cloned())).collect();
+    assert_eq!(cmds, [(json!("how are you"), Some(json!("kaz"))), (json!("how is kaz doing"), None)]);
+}
+
+#[tokio::test]
 async fn shush_stops_the_sound() {
     let (hub, mut bus) = start_hearing("'persona.**', 'cue.**'").await;
     let voice = voiced("voice-shush", "hi", 3_000).0;
-    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
     chat(&hub, "7", "!say hi");
     heard(&mut bus).await;
     chat(&hub, "7", "!shush");
@@ -218,7 +262,7 @@ async fn a_message_that_is_removed_while_she_speaks_is_never_said() {
 
 #[tokio::test]
 async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
-    let mut voice = VoiceNode::start(voiced("voice-late", "slow", 3_000).0).unwrap();
+    let mut voice = VoiceNode::start(voiced("voice-late", "slow", 3_000).0, HashMap::new()).unwrap();
     let mut out = Out::new(None);
     let signal = |n, topic: &str, body| Signal {
         n,
@@ -249,7 +293,7 @@ async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
 async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let voice = voiced("voice-crash", "hi", 3_000).0;
-    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
     host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;

@@ -251,8 +251,13 @@ impl ErrandNode {
     /// Something for Ene to say. It is public, so agents' words come here through `public`.
     fn announce(&mut self, text: &str, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
-        let offer =
-            Offer { line_id: format!("errand-{}-{}", now_ms(), self.said), text: text.into(), mood, about: None };
+        let offer = Offer {
+            line_id: format!("errand-{}-{}", now_ms(), self.said),
+            text: text.into(),
+            mood,
+            about: None,
+            persona: None,
+        };
         match re {
             Some(re) => out.answer(re, persona::OFFER_ATTENTION, json!(offer)),
             None => out.say(persona::OFFER_ATTENTION, json!(offer)),
