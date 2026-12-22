@@ -1,4 +1,5 @@
-//! `pulse.toml`: passes, host identity and limits, in one file.
+//! `pulse.toml`: what the owner decides. A table turns its feature on. What each node may
+//! say and hear is not here, it is part of the node.
 
 use crate::{
     lint::lint,
@@ -17,33 +18,37 @@ pub struct Config {
     /// Loopback unless the owner asks for LAN access.
     #[serde(default = "default_bind")]
     pub bind: String,
-    /// Nodes the hub runs in its own process.
-    #[serde(default)]
-    pub nodes: Vec<String>,
     /// Extra browser origins that may open a socket, needed only for LAN access.
     #[serde(default)]
     pub origins: Vec<String>,
     #[serde(default)]
     pub host: Host,
     #[serde(default)]
-    pub twitch: Option<Twitch>,
-    #[serde(default)]
-    pub persona: Persona,
-    #[serde(default)]
-    pub mic: Option<Mic>,
-    #[serde(default)]
-    pub errand: Option<Errand>,
-    #[serde(default)]
-    pub digest: Digest,
-    #[serde(default)]
-    pub responder: Responder,
-    #[serde(default)]
     pub claude: Claude,
-    #[serde(default)]
+
+    pub twitch: Option<Twitch>,
+    pub chat: Option<Plain>,
+    pub persona: Option<Persona>,
     pub voice: Option<Voice>,
+    pub reader: Option<Reader>,
+    pub idle: Option<Idle>,
+    pub ambiance: Option<Plain>,
+    pub lens: Option<Plain>,
+    pub recorder: Option<Plain>,
+    pub mic: Option<Mic>,
+    pub digest: Option<Digest>,
+    pub responder: Option<Responder>,
+    pub errand: Option<Errand>,
+
+    /// Programs outside the hub that may join it, each with a key.
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
 }
+
+/// A feature with nothing to set.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plain {}
 
 /// The models the digest may use. A closed list, because the spend cap needs a price.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -159,35 +164,45 @@ pub struct Voice {
     pub command: Vec<String>,
 }
 
+/// Her words and looks: host commands, one line at a time, and the caption and avatar.
 #[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Persona {
     /// A line containing any of these, ignoring case, is never said.
-    #[serde(default)]
     pub deny: Vec<String>,
     /// Folder of pictures, relative to this file.
-    #[serde(default)]
     pub media: Option<String>,
     /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
-    #[serde(default)]
     pub avatar: HashMap<Mood, String>,
-    /// The host-written lines the `idle` node picks from, relative to this file.
-    #[serde(default)]
-    pub phrasebook: Option<String>,
-    /// How long the persona is quiet before it says one. Zero is never.
-    #[serde(default = "default_idle_seconds")]
-    pub idle_seconds: u64,
-    /// Read chat unasked once this many fit messages arrived. Zero is only on `!read`.
-    #[serde(default = "default_read_every")]
-    pub read_every: u64,
 }
 
-fn default_read_every() -> u64 {
-    1
+/// She reads chat aloud when she is free.
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Reader {
+    /// Reads once this many fit messages arrived. Zero is only on `!read`.
+    pub every: u64,
 }
 
-fn default_idle_seconds() -> u64 {
-    90
+impl Default for Reader {
+    fn default() -> Self {
+        Self { every: 1 }
+    }
+}
+
+/// She says a host-written line when it has been quiet.
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Idle {
+    /// The lines, relative to this file.
+    pub phrasebook: String,
+    pub seconds: u64,
+}
+
+impl Default for Idle {
+    fn default() -> Self {
+        Self { phrasebook: "phrasebook.toml".into(), seconds: 90 }
+    }
 }
 
 fn default_bind() -> String {
@@ -195,32 +210,62 @@ fn default_bind() -> String {
 }
 
 impl Config {
-    /// What an open hub runs without a file. It has no passes: the hub is given open ones.
-    pub fn open(nodes: &[&str]) -> Self {
-        Self { bind: DEFAULT_BIND.into(), nodes: nodes.iter().map(|n| n.to_string()).collect(), ..Default::default() }
+    /// What an open hub runs without a file.
+    pub fn open() -> Self {
+        Self { chat: Some(Plain {}), persona: Some(Persona::default()), ..Self::closed() }
+    }
+
+    /// Nothing turned on, for a replay.
+    pub fn closed() -> Self {
+        Self { bind: DEFAULT_BIND.into(), ..Self::default() }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
         let config: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
-        if config.passes.is_empty() {
-            return Err("no [[pass]] entries: the hub is closed by default".into());
+        config.check()?;
+        Ok(config)
+    }
+
+    /// Each feature with what it cannot work without, so a missing piece stops the hub
+    /// instead of leaving the feature silent.
+    fn check(&self) -> Result<(), String> {
+        let (she, key) = (self.persona.is_some(), self.claude.api_key.reveal().is_some());
+        let features = [
+            ("twitch", self.twitch.is_some(), true, true),
+            ("chat", self.chat.is_some(), true, true),
+            ("persona", she, true, true),
+            ("voice", self.voice.is_some(), she, true),
+            ("reader", self.reader.is_some(), she, true),
+            ("idle", self.idle.is_some(), she, true),
+            ("ambiance", self.ambiance.is_some(), true, true),
+            ("lens", self.lens.is_some(), true, true),
+            ("recorder", self.recorder.is_some(), true, true),
+            ("mic", self.mic.is_some(), she, true),
+            ("digest", self.digest.is_some(), she, key),
+            ("responder", self.responder.is_some(), she, key),
+            ("errand", self.errand.is_some(), she, key),
+        ];
+        for (name, on, persona, key) in features {
+            if on && !persona {
+                return Err(format!("[{name}] needs [persona]"));
+            }
+            if on && !key {
+                return Err(format!("[{name}] needs `api_key` under [claude]"));
+            }
         }
-        if config.passes.iter().any(|p| p.key.as_ref().is_some_and(|k| k.reveal().is_none())) {
-            return Err("a pass has an empty key".into());
+        if self.passes.is_empty() && !features.iter().any(|(_, on, ..)| *on) {
+            return Err("nothing is turned on: add [twitch] and [chat], see pulse.example.toml".into());
         }
-        lint(&config.passes)?;
-        if !config.persona.avatar.is_empty() && config.persona.media.is_none() {
+        if self.twitch.as_ref().is_some_and(|t| t.channel.is_empty()) {
+            return Err("set `channel` under [twitch]".into());
+        }
+        if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
         }
-        if config.nodes.iter().any(|n| n == "twitch") {
-            if config.twitch.as_ref().is_none_or(|t| t.channel.is_empty()) {
-                return Err("`nodes` lists twitch: set `channel` under [twitch]".into());
-            }
-            if config.key("twitch").is_none() {
-                return Err("`nodes` lists twitch: it needs a [[pass]] with a key".into());
-            }
+        if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
+            return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
         }
-        Ok(config)
+        lint(&self.passes)
     }
 
     /// The password a separate node process presents when it joins as `who`.
@@ -270,7 +315,7 @@ mod tests {
 
     #[test]
     fn printing_a_config_shows_no_key() {
-        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\n\
+        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\npersona = {}\n\
                     pass = [{ who = 'x', key = 'FAKE-3' }]";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.claude.api_key.reveal(), Some("FAKE-1"));
@@ -278,25 +323,54 @@ mod tests {
     }
 
     #[test]
-    fn refuses_configs_that_would_be_open_or_misread() {
-        assert!(Config::parse("").is_err(), "no passes");
-        assert!(Config::parse("[[pass]]\nwho = 'x'\nkey = ''\n").is_err(), "empty key");
-        assert!(Config::parse(&format!("bnid = '0.0.0.0:1'\n{ONE}")).is_err(), "typo");
+    fn a_table_turns_a_feature_on_with_its_defaults() {
+        let c = Config::parse("[persona]\n[reader]\n[idle]\nseconds = 5\n").unwrap();
+        assert_eq!(c.reader.unwrap().every, 1);
+        let idle = c.idle.unwrap();
+        assert_eq!((idle.phrasebook.as_str(), idle.seconds), ("phrasebook.toml", 5));
+        assert!(c.voice.is_none() && c.chat.is_none());
     }
 
     #[test]
-    fn a_listed_twitch_node_needs_a_channel_and_a_key() {
-        let listed = format!("nodes = ['twitch']\n{ONE}");
-        assert!(Config::parse(&listed).unwrap_err().contains("channel"));
-        assert!(Config::parse(&format!("{listed}[twitch]\nchannel = 'c'\n")).is_ok());
-        let keyless = "nodes = ['twitch']\ntwitch = { channel = 'c' }\npass = [{ who = 'twitch' }]";
-        assert!(Config::parse(keyless).unwrap_err().contains("key"));
+    fn a_feature_missing_something_is_refused_by_name() {
+        let refused = [
+            ("", "nothing is turned on"),
+            ("[chta]", "chta"),
+            ("[chat]\nlines = 3", "lines"),
+            ("[reader]", "[reader] needs [persona]"),
+            ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs [persona]"),
+            ("[persona]\n[responder]", "[responder] needs `api_key`"),
+            ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
+            ("[persona]\navatar = { neutral = 'x.png' }", "media"),
+            ("[twitch]\nchannel = ''", "channel"),
+            ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
+            ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
+        ];
+        for (text, says) in refused {
+            let why = Config::parse(text).unwrap_err();
+            assert!(why.contains(says), "{text:?}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_built_in_node_brings_its_own_pass() {
+        let mut passes = Config::parse(ONE).unwrap().passes();
+        let brings = |who: &str, topic: &str| Pass { who: who.into(), say: vec![topic.into()], ..Default::default() };
+        assert!(passes.admit(brings("twitch", "x.y")).unwrap_err().contains("delete the [[pass]] for twitch"));
+        assert!(
+            passes.admit(brings("other", "twitch.chat")).unwrap_err().contains("only one pass may say twitch.chat")
+        );
+        passes.admit(brings("lens", "stage.put")).unwrap();
+        assert!(passes.named("lens").is_some());
+        assert!(passes.check("lens", None).is_none(), "nobody can join as it from outside");
     }
 
     #[test]
     fn reserved_topics_have_at_most_one_sayer() {
         for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done"] {
-            let two = format!("pass = [{{ who = 'a', say = ['{topic}'] }}, {{ who = 'b', say = ['**'] }}]");
+            let two = format!(
+                "pass = [{{ who = 'a', key = 'k', say = ['{topic}'] }}, {{ who = 'b', key = 'k', say = ['**'] }}]"
+            );
             let why = Config::parse(&two).unwrap_err();
             assert!(why.contains(topic) && why.contains("a, b"), "{why}");
         }

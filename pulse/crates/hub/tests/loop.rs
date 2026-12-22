@@ -10,7 +10,6 @@ pass = [
   { who = "face", key = "f", role = "face", say = ["viewer.**"], hear = ["stage.**"] },
   { who = "twitch", key = "t", say = ["twitch.**"] },
   { who = "agent", key = "a", say = ["stage.**"], hear = ["viewer.**", "twitch.**"] },
-  { who = "chat-wall", say = ["stage.put"], hear = ["twitch.chat"] },
 ]
 "#;
 

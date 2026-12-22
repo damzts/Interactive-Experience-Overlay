@@ -3,7 +3,7 @@
 pub mod node;
 pub mod rng;
 
-pub use node::{Node, Out};
+pub use node::{Grant, Node, Out};
 
 use futures_util::{SinkExt, StreamExt};
 pub use pulse_wire::Resume;

@@ -1,157 +1,68 @@
-# Copy to pulse.toml (git-ignored) and replace every key with a long random string.
-
-bind = "127.0.0.1:7777"
-# The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
-# here and run `cargo run -p pulse-twitch -- <channel>`.
-nodes = ["chat-wall", "host-gate", "mouth", "presenter", "voice", "chat-reader", "idle", "ambiance", "lens", "chat-digest", "twitch"]
+# Copy to pulse.toml, which git ignores. A table turns its feature on; delete it or put
+# a # before each of its lines to turn it off. Restart the hub after a change.
 
 [twitch]
 channel = "your_channel"
 
+[host]
+# Your Twitch user_id (a number), used to recognise your commands. Left empty, only the
+# broadcaster badge counts, which is enough in your own channel.
+user_id = ""
+
+[chat]          # chat on screen
+[ambiance]      # motes drifting by
+[lens]          # a pulse for each message
+
+# Ene: your commands, what she says, her caption and her picture.
 [persona]
-# The persona's pictures: a folder next to this file, and one picture for each mood.
+# A folder next to this file, and one picture in it for each mood.
 media = "persona"
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
 # Lines containing any of these are never said.
 deny = []
-# Lines for quiet moments, and how many quiet seconds before one (0 is never).
-phrasebook = "phrasebook.toml"
-idle_seconds = 90
-# She reads chat by herself when free, once this many new messages arrived. 0 is only on !read.
-read_every = 1
 
-# The voice. Any program that reads the line on stdin and writes a WAV file to {out} will
+[reader]        # she reads chat by herself when free
+# every = 1     # after this many new messages; 0 is only on !read
+
+[idle]          # she says a line from phrasebook.toml when it is quiet
+# seconds = 90
+
+# Her voice. Any program that reads the line on stdin and writes a WAV file to {out} will
 # do. voice.ps1 uses Windows speech: change -Voice or -Rate (-10 to 10) to taste.
 [voice]
 command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
   "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
 
-[host]
-# Your Twitch user_id (a number), used to recognise your commands.
-user_id = ""
-
-# A local password between the hub and the Twitch node, which both read it from this file.
-# Make one up. It is NOT your Twitch stream key: reading chat needs no Twitch key at all.
-# Your mic, when "host-mic" is in `nodes`. Hold the key and talk to her, or say "shush",
-# "clear chat", "read chat", "chat recap" or "say ...".
-[mic]
-# Records while the key is held and prints the path of a WAV file.
-record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "record.ps1", "-Key", "F9"]
-# Gets that path as its last argument and prints what was said. This is Windows' own
-# recognizer. For whisper.cpp, which is far better, run setup-whisper.ps1 and use:
+# Your mic: hold F9 and talk to her. For whisper.cpp, which hears far better than Windows,
+# run setup-whisper.ps1 and use the other `transcribe`.
+# [mic]
+# record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "record.ps1", "-Key", "F9"]
+# transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
 # transcribe = ["whisper/Release/whisper-cli.exe", "-m", "whisper/ggml-base.bin", "-l", "auto", "-nt", "-np", "-sns",
-#               "--vad", "-vm", "whisper/ggml-silero-v6.2.0.bin", "-f"]
-transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
+#   "--vad", "-vm", "whisper/ggml-silero-v6.2.0.bin", "-f"]
 
-# The Claude account for the recap and for replies. Using it costs money.
-[claude]
+# [recorder]    # keeps every signal in recordings/, chat included
+
+# The features below use a Claude model and COST MONEY. They need this key.
+# [claude]
 # api_key = ""
 
-# A recap of chat.
-[digest]
+# [digest]              # recaps chat
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
 # min_messages = 8
-# max_usd = 0.5         # per run of the hub
+# max_usd = 0.5         # for each run of the hub
 
-# Errands, when "errand-runner" is in `nodes`: a Claude agent in Anthropic's cloud works on a
-# GitHub repository and opens a pull request or an issue. It needs api_key under [claude].
-# Say "errand ..." or type !errand, then confirm with the code printed in this window.
-# [errand]
-# A fine-grained token for this repository only, with Contents, Pull requests and Issues
-# set to "Read and write". Protect your main branches: the token can push to them.
-# github_token = ""
-# repo = "https://github.com/you/your_repo"
-# base = "main"         # the branch it starts from and opens pull requests into
-# model = "opus"        # or "sonnet" or "haiku" (cheaper, weaker)
-# max_usd = 5.0         # the most one errand may spend
-
-# Replies to viewers, when "responder" is in `nodes`.
-[responder]
-# name = "ene"          # viewers say this to speak to her
+# [responder]           # answers you, and viewers who say her name
+# name = "ene"
 # model = "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120
-# max_usd = 0.5         # per run of the hub
+# max_usd = 0.5         # for each run of the hub
 
-[[pass]]
-who = "twitch"
-key = "replace-with-a-long-random-string"
-say = ["twitch.**"]
-
-# A pass without a key can only be used by the hub's own in-process nodes.
-[[pass]]
-who = "chat-wall"
-say = ["stage.put", "stage.clear"]
-hear = ["twitch.chat", "host.cmd"]
-
-
-# The persona. Only host-gate may say host.cmd, and only the mouth may commit a line.
-[[pass]]
-who = "host-gate"
-say = ["host.cmd"]
-hear = ["twitch.chat", "host.heard"]
-
-[[pass]]
-who = "mouth"
-say = ["persona.speak", "persona.done"]
-hear = ["persona.offer.*", "host.cmd", "persona.speak", "cue.audio"]
-
-[[pass]]
-who = "presenter"
-say = ["stage.put", "stage.remove"]
-hear = ["persona.speak", "persona.done", "cue.audio"]
-
-[[pass]]
-who = "voice"
-say = ["cue.audio", "cue.stop"]
-hear = ["persona.speak", "persona.done"]
-
-[[pass]]
-who = "chat-reader"
-say = ["persona.offer.read"]
-hear = ["twitch.chat", "host.cmd", "persona.speak", "persona.done"]
-
-[[pass]]
-who = "idle"
-say = ["persona.offer.thought"]
-hear = ["persona.speak", "persona.done"]
-
-# Optional: add "recorder" to `nodes` to keep every signal in recordings/, chat included.
-[[pass]]
-who = "recorder"
-hear = ["**"]
-
-# The world. Both only peek at chat: they learn that a message came, never what it said.
-[[pass]]
-who = "ambiance"
-say = ["stage.put"]
-hear = ["persona.speak", "persona.done"]
-peek = ["twitch.chat"]
-
-[[pass]]
-who = "lens"
-say = ["stage.put"]
-peek = ["twitch.chat"]
-
-# A recap of chat, made by a Claude model. It does nothing until [digest] has an api_key.
-[[pass]]
-who = "chat-digest"
-say = ["digest.ready", "digest.unavailable", "persona.offer.digest"]
-hear = ["twitch.chat", "host.cmd"]
-
-# Ene answers viewers who say "ene". Add "responder" to `nodes` to turn it on; this costs money.
-[[pass]]
-who = "responder"
-say = ["persona.offer.reply", "responder.unavailable"]
-hear = ["twitch.chat", "host.cmd"]
-
-[[pass]]
-who = "host-mic"
-say = ["host.heard"]
-
-# Errands for a cloud agent. What it is asked and what it answers stay out of the bus.
-[[pass]]
-who = "errand-runner"
-say = ["persona.offer.attention", "errand.*"]
-hear = ["host.cmd"]
+# [errand]              # hands a job on a GitHub repository to a cloud agent, see README.md
+# github_token = ""     # for this repository only
+# repo = "https://github.com/you/your_repo"
+# base = "main"         # the branch it starts from and opens pull requests into
+# model = "opus"
+# max_usd = 5.0         # for each errand

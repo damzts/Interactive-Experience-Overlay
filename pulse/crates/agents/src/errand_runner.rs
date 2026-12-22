@@ -5,7 +5,7 @@
 use crate::cloud::{self, Made, Progress};
 use anthropic::Client;
 use pulse_core::config::Errand;
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
     errand::{self as topic, Errand as Body},
@@ -300,13 +300,8 @@ impl ErrandNode {
 }
 
 impl Node for ErrandNode {
-    fn who(&self) -> &'static str {
-        "errand-runner"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[host::CMD]
-    }
+    const WHO: &str = "errand-runner";
+    const MAY: Grant = Grant { say: &[persona::OFFER_ATTENTION, "errand.*"], hear: &[host::CMD], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))

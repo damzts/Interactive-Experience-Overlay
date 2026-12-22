@@ -1,4 +1,4 @@
-use crate::{rate::Rate, secret::Secret};
+use crate::{lint::lint, rate::Rate, secret::Secret};
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
 
@@ -14,7 +14,7 @@ pub enum Role {
 
 /// A backstage pass: what one node may say and hear. Nodes are the only
 /// principals; there are no special roles.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pass {
     pub who: String,
@@ -40,16 +40,7 @@ pub struct Pass {
 impl Pass {
     /// What a fetched face key grants: watching, and nothing else.
     pub fn face() -> Self {
-        Self {
-            who: "face".into(),
-            role: Role::Face,
-            key: None,
-            rate: None,
-            stage_admin: false,
-            say: vec![],
-            hear: vec!["stage.**".into(), "cue.**".into()],
-            peek: vec![],
-        }
+        Self { who: "face".into(), role: Role::Face, hear: vec!["stage.**".into(), "cue.**".into()], ..Self::default() }
     }
 }
 
@@ -69,26 +60,28 @@ impl Passes {
         Self { passes, open: false }
     }
 
+    /// Adds the pass a built-in node brings with it.
+    pub fn admit(&mut self, pass: Pass) -> Result<(), String> {
+        if self.passes.iter().any(|p| p.who == pass.who) {
+            return Err(format!(
+                "{0} runs inside the hub and brings its own pass: delete the [[pass]] for {0}",
+                pass.who
+            ));
+        }
+        self.passes.push(pass);
+        lint(&self.passes).inspect_err(|_| {
+            self.passes.pop();
+        })
+    }
+
     /// The pass for a node the hub started itself, which needs no key.
     pub fn named(&self, who: &str) -> Option<Pass> {
-        if self.open {
-            return self.check(who, None);
-        }
         self.passes.iter().find(|p| p.who == who).cloned()
     }
 
     pub fn check(&self, who: &str, key: Option<&str>) -> Option<Pass> {
         if self.open {
-            return Some(Pass {
-                who: who.into(),
-                role: Role::default(),
-                key: None,
-                rate: None,
-                stage_admin: false,
-                say: vec!["**".into()],
-                hear: vec!["**".into()],
-                peek: vec![],
-            });
+            return Some(Pass { who: who.into(), say: vec!["**".into()], hear: vec!["**".into()], ..Pass::default() });
         }
         let key = key?;
         let matches = |p: &&Pass| {

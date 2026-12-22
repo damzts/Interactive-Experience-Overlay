@@ -1,7 +1,7 @@
 use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_core::{Limits, config::Config, rate::Rate};
 use pulse_hub::{
-    Hub, Passes, gate, host,
+    Hub, Pass, Passes, gate, host,
     minds::{chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
@@ -53,8 +53,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     }
     let path = path.unwrap_or_else(|| "pulse.toml".into());
     let (config, passes) = if open {
-        let nodes: &[&str] = if recording.is_some() { &[] } else { &["chat-wall", "host-gate", "mouth", "presenter"] };
-        (Config::open(nodes), Passes::open())
+        (if recording.is_some() { Config::closed() } else { Config::open() }, Passes::open())
     } else {
         let text = std::fs::read_to_string(&path).map_err(|e| {
             format!("cannot read {path}: {e}\nwrite a config, or pass --dev-open for local development")
@@ -83,8 +82,7 @@ fn local_ws(mut bind: SocketAddr) -> String {
     format!("ws://{bind}/ws")
 }
 
-fn phrasebook(setup: &Setup) -> Result<Phrasebook, String> {
-    let file = setup.config.persona.phrasebook.as_ref().ok_or("the idle node needs `phrasebook` under [persona]")?;
+fn phrasebook(setup: &Setup, file: &str) -> Result<Phrasebook, String> {
     let path = setup.home.join(file);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let seed = pulse_hub::hub::now().unix_ms;
@@ -94,81 +92,83 @@ fn phrasebook(setup: &Setup) -> Result<Phrasebook, String> {
 
 /// The model account, if a key was given.
 fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigError> {
-    let Some(key) = setup.config.claude.api_key.reveal() else {
-        tracing::info!("model features are off: no api_key under [claude]");
-        return Ok(None);
-    };
+    let Some(key) = setup.config.claude.api_key.reveal() else { return Ok(None) };
     // No retries, so that one request is never billed twice.
     let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(Duration::from_secs(60)).build()?;
     Ok(Some(client))
 }
 
-async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
-    let persona = &setup.config.persona;
-    let host_id = setup.config.host.user_id.clone();
-    let hub = hub.clone();
-    match node {
-        "chat-wall" => host(hub, ChatWall::default()).await?,
-        "host-gate" => host(hub, HostGate::new(host_id)).await?,
-        "mouth" => host(hub, MouthNode::new(PERSONA, &persona.deny)).await?,
-        "presenter" => host(hub, Presenter::new(persona.avatar.clone())).await?,
-        "chat-reader" => host(hub, ChatReaderNode::new(persona.read_every, &persona.deny, host_id)).await?,
-        "idle" => host(hub, IdleNode::new(persona.idle_seconds.saturating_mul(1_000), phrasebook(setup)?)).await?,
-        "recorder" => {
-            let recorder = Recorder::create(&setup.home.join("recordings"), pulse_hub::hub::now().unix_ms)?;
-            host(hub, recorder).await?
+/// Starts every feature that has a table. Listeners come before those who speak to them.
+async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
+    let config = &setup.config;
+    let host_id = config.host.user_id.clone();
+    let hub = || hub.clone();
+    let now = pulse_hub::hub::now().unix_ms;
+    if config.recorder.is_some() {
+        host(hub(), Recorder::create(&setup.home.join("recordings"), now)?).await?;
+    }
+    if config.chat.is_some() {
+        host(hub(), ChatWall::default()).await?;
+    }
+    if config.ambiance.is_some() {
+        tracing::info!(seed = now, "the ambient world is seeded");
+        host(hub(), AmbianceNode::new(now)).await?;
+    }
+    if config.lens.is_some() {
+        host(hub(), LensNode::default()).await?;
+    }
+    // Everything here speaks through the persona, so `Config` refuses it without one.
+    if let Some(persona) = &config.persona {
+        let deny = &persona.deny;
+        if let Some(dir) = &persona.media {
+            hub().serve_media(setup.home.join(dir));
         }
-        "voice" => {
-            let voice = setup.config.voice.as_ref().ok_or("the voice node needs `command` under [voice]")?;
+        host(hub(), Presenter::new(persona.avatar.clone())).await?;
+        if let Some(voice) = &config.voice {
             // Absolute, because the program runs in the config's folder.
             let here = if setup.home.as_os_str().is_empty() { Path::new(".") } else { &setup.home };
             let home = std::path::absolute(here)?;
             let cache = home.join("cache").join("voice");
-            hub.serve_cues(cache.clone());
-            host(hub, VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?
+            hub().serve_cues(cache.clone());
+            host(hub(), VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?;
         }
-        "host-mic" => {
-            let mic =
-                setup.config.mic.as_ref().ok_or("the host-mic node needs `record` and `transcribe` under [mic]")?;
-            host(hub, HostMic::start(&mic.record, &mic.transcribe, &setup.home)?).await?
+        host(hub(), MouthNode::new(PERSONA, deny)).await?;
+        if let Some(reader) = &config.reader {
+            host(hub(), ChatReaderNode::new(reader.every, deny, host_id.clone())).await?;
         }
-        "ambiance" => {
-            let seed = pulse_hub::hub::now().unix_ms;
-            tracing::info!(seed, "the ambient world is seeded");
-            host(hub, AmbianceNode::new(seed)).await?
+        if let Some(idle) = &config.idle {
+            let book = phrasebook(setup, &idle.phrasebook)?;
+            host(hub(), IdleNode::new(idle.seconds.saturating_mul(1_000), book)).await?;
         }
-        "lens" => host(hub, LensNode::default()).await?,
-        "chat-digest" => {
-            let client = claude(setup)?;
-            host(hub, DigestNode::new(setup.config.digest.clone(), &persona.deny, client)).await?
+        if let Some(digest) = &config.digest {
+            host(hub(), DigestNode::new(digest.clone(), deny, claude(setup)?)).await?;
         }
-        "errand-runner" => {
-            let config = setup.config.errand.clone().ok_or("the errand-runner node needs [errand]")?;
+        if let Some(responder) = &config.responder {
+            host(hub(), ResponderNode::new(responder.clone(), deny, claude(setup)?)).await?;
+        }
+        if let Some(errand) = &config.errand {
             let file = setup.home.join("cache").join("errand.json");
-            host(hub, ErrandNode::new(config, claude(setup)?, file)).await?
+            host(hub(), ErrandNode::new(errand.clone(), claude(setup)?, file)).await?;
         }
-        "responder" => {
-            let client = claude(setup)?;
-            let config = setup.config.responder.clone();
-            host(hub, ResponderNode::new(config, &persona.deny, client)).await?
+        host(hub(), HostGate::new(host_id)).await?;
+        if let Some(mic) = &config.mic {
+            host(hub(), HostMic::start(&mic.record, &mic.transcribe, &setup.home)?).await?;
         }
-        "twitch" => {
-            let (channel, key) = setup
-                .config
-                .twitch
-                .as_ref()
-                .zip(setup.config.key("twitch"))
-                .ok_or("the twitch node needs a config file with [twitch] and its pass")?;
-            tokio::spawn(pulse_twitch::run(pulse_twitch::Config {
-                hub_url: local_ws(setup.bind),
-                hub_key: Some(key.into()),
-                channel: channel.channel.clone(),
-                irc_url: pulse_twitch::IRC_URL.into(),
-                timing: Default::default(),
-            }))
-        }
-        other => return Err(format!("unknown node {other:?} in `nodes`").into()),
-    };
+    }
+    if let Some(twitch) = &config.twitch {
+        // It joins over the socket, so it gets a key made for this run.
+        let key = pulse_hub::hub::random_hex();
+        let say = pulse_twitch::SAYS.map(String::from).to_vec();
+        let pass = Pass { who: pulse_twitch::WHO.into(), key: Some(key.clone().into()), say, ..Default::default() };
+        hub().bus().admit(pass)?;
+        tokio::spawn(pulse_twitch::run(pulse_twitch::Config {
+            hub_url: local_ws(setup.bind),
+            hub_key: Some(key),
+            channel: twitch.channel.clone(),
+            irc_url: pulse_twitch::IRC_URL.into(),
+            timing: Default::default(),
+        }));
+    }
     Ok(())
 }
 
@@ -189,19 +189,14 @@ async fn main() {
     };
     let hub = Hub::with_limits(std::mem::take(&mut setup.passes), limits);
     hub.allow_origins(setup.config.origins.clone());
-    if let Some(dir) = &setup.config.persona.media {
-        hub.serve_media(setup.home.join(dir));
-    }
     // Twitch joins over the socket, so it starts once the port is known to be ours.
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)
     });
-    for node in &setup.config.nodes {
-        if let Err(e) = start(node, &hub, &setup).await {
-            eprintln!("pulse: {e}");
-            exit(2)
-        }
+    if let Err(e) = start(&hub, &setup).await {
+        eprintln!("pulse: {e}");
+        exit(2)
     }
     if let Some(recording) = setup.recording.take() {
         let hub = hub.clone();

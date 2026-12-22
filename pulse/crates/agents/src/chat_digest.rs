@@ -5,7 +5,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::config::Digest;
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
     digest::{self, Ready, Unavailable},
@@ -131,13 +131,12 @@ impl DigestNode {
 }
 
 impl Node for DigestNode {
-    fn who(&self) -> &'static str {
-        "chat-digest"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, host::CMD]
-    }
+    const WHO: &str = "chat-digest";
+    const MAY: Grant = Grant {
+        say: &[digest::READY, digest::UNAVAILABLE, persona::OFFER_DIGEST],
+        hear: &[twitch::CHAT, host::CMD],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(200))

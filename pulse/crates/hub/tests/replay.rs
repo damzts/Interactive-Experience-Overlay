@@ -1,19 +1,16 @@
 //! A recorded stream replays to the same stage.
 
-use pulse_core::{Limits, config::Config, rate::Rate};
-use pulse_hub::{Hub, host, minds::recorder::Recorder, replay::replay};
+use pulse_core::{Limits, rate::Rate};
+use pulse_hub::{Hub, Pass, Passes, host, minds::recorder::Recorder, replay::replay};
 use pulse_link::{Join, Link};
 use pulse_wire::Down;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-const PASSES: &str = "pass = [
-  { who = 'recorder', hear = ['**'] }, { who = 'a', say = ['stage.**'] }, { who = 'b', say = ['stage.**'] },
-  { who = 'eye', hear = ['stage.**'] },
-]";
-
 /// What a face joining now would be shown, without the clock-dependent deadlines.
 async fn stage(hub: &Arc<Hub>) -> Vec<Value> {
+    let pass = Pass { who: "eye".into(), hear: vec!["stage.**".into()], ..Default::default() };
+    hub.bus().admit(pass).unwrap();
     let join = Join { who: "eye".into(), hear: vec!["stage.**".into()], stage: true, ..Default::default() };
     let (mut link, end) = Link::local(join).await.unwrap();
     tokio::spawn(pulse_hub::session::serve(end, hub.clone(), pulse_core::Trust::InProcess));
@@ -29,7 +26,7 @@ async fn stage(hub: &Arc<Hub>) -> Vec<Value> {
 async fn a_recording_replays_to_the_same_stage() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("replay-test");
     let _ = std::fs::remove_dir_all(&dir);
-    let hub = Hub::new(Config::parse(PASSES).unwrap().passes());
+    let hub = Hub::new(Passes::default());
     host(hub.clone(), Recorder::create(&dir, 1).unwrap()).await.unwrap();
 
     let put = |who: &str, body: Value| hub.say(who, "stage.put", body, None).unwrap();
@@ -43,7 +40,7 @@ async fn a_recording_replays_to_the_same_stage() {
 
     let recording = std::fs::read_to_string(dir.join("1.ndjson")).unwrap();
     let fast = Limits { rate: Rate(10_000), ..Default::default() };
-    let fresh = Hub::with_limits(Config::parse(PASSES).unwrap().passes(), fast);
+    let fresh = Hub::with_limits(Passes::default(), fast);
     assert_eq!(replay(&fresh, &recording, false).await.unwrap(), 6);
     tokio::time::sleep(Duration::from_millis(300)).await;
 

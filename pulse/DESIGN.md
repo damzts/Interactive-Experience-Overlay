@@ -81,23 +81,23 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 
 | Node | Role | Publishes | Subscribes | If absent | Status |
 |---|---|---|---|---|---|
-| `twitch` | Sense | `twitch.chat` | Twitch | no chat | (built) |
+| `twitch` | Sense | `twitch.**` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
-| `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries | (built) |
-| `responder` | Agent | offer (`reply`) | `twitch.chat` | persona doesn't answer chat | (built) |
-| `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat | (built) |
-| `idle` | Mind | offer (`thought`) | `persona.speak`, `persona.done` | silent when quiet | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd` | no summaries | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd` | persona doesn't answer chat | (built) |
+| `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
+| `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `recorder` | Sense | none | `**` | no replay | (built) |
-| `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (built) |
-| `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (built) |
-| `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (built) |
-| `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (built) |
-| `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (built) |
-| `errand-runner` | Agent | `errand.*`, offer (`attention`) | `host.cmd` | no errands | (built) |
+| `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio` | persona is mute | (built) |
+| `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
+| `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
+| `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `twitch.chat` (peek) | still world | (built) |
+| `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
+| `errand-runner` | Agent | `persona.offer.attention`, `errand.*` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | one errand at a time | (later) |
-| `chat-wall` | Mind | `stage.put` | `twitch.chat` | no wall | (built) |
+| `chat-wall` | Mind | `stage.put`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible | (built) |
-| `host-mic` | Sense | `host.heard` | microphone | host types instead | (built) |
+| `host-mic` | Sense | `host.heard` | none | host types instead | (built) |
 
 A node names signals, never other nodes.
 

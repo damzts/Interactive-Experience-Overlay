@@ -169,6 +169,11 @@ impl Bus {
         true
     }
 
+    /// Lets a built-in node join, with the pass it brings.
+    pub fn admit(&mut self, pass: Pass) -> Result<(), String> {
+        self.passes.admit(pass)
+    }
+
     pub fn limits(&self) -> Limits {
         self.limits
     }

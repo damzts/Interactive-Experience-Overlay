@@ -6,10 +6,22 @@ use pulse_wire::{Down, Signal};
 use serde_json::Value;
 use std::time::Duration;
 
+/// What a node may do on the bus. It is part of the node, so it cannot fall behind it.
+#[derive(Debug, Clone, Copy)]
+pub struct Grant {
+    pub say: &'static [&'static str],
+    pub hear: &'static [&'static str],
+    /// Topics it learns about without reading: the hub removes the body.
+    pub peek: &'static [&'static str],
+}
+
+impl Grant {
+    pub const NONE: Self = Self { say: &[], hear: &[], peek: &[] };
+}
+
 pub trait Node: Send + 'static {
-    fn who(&self) -> &'static str;
-    /// Patterns this node listens to.
-    fn hears(&self) -> &'static [&'static str];
+    const WHO: &'static str;
+    const MAY: Grant;
     fn tick_every(&self) -> Option<Duration> {
         None
     }
@@ -56,7 +68,7 @@ pub async fn run<N: Node>(mut link: Link, mut node: N) -> Result<(), Error> {
                     node.on_signal(&sig, &mut out);
                 }
                 Some(Down::Nope { code, why, .. }) => {
-                    tracing::warn!(who = node.who(), ?code, %why, "node refused");
+                    tracing::warn!(who = N::WHO, ?code, %why, "node refused");
                     continue;
                 }
                 Some(_) => continue,

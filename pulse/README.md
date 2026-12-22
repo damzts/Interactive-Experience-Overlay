@@ -16,18 +16,25 @@ You need Rust. From this folder:
 
 ## What you can turn on
 
-Each is a name in `nodes`. The sections and passes it needs are in `pulse.example.toml`.
+Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it to turn it off, then
+restart the hub. `pulse.example.toml` shows every setting.
 
-| Node | What it does | Needs |
+| Table | What it does | Needs |
 |---|---|---|
-| `voice` | Ene speaks aloud | Windows speech, `[voice]` |
-| `chat-reader` | Reads chat when she is free | nothing |
-| `idle` | Says something when it is quiet | `phrasebook.toml` |
-| `ambiance`, `lens` | Motes on screen and a pulse per message | nothing |
-| `chat-digest` | Recaps chat, on a timer or `!digest` | a key under `[claude]`, **costs money** |
-| `responder` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
-| `errand-runner` | Hands a job on your GitHub repository to a Claude agent | a key and `[errand]`, **costs money** |
-| `host-mic` | Hold F9 to talk to her | `[mic]`; run `setup-whisper.ps1` for good recognition |
+| `[twitch]` | Reads your chat | your channel's name |
+| `[chat]` | Shows chat on screen | `[twitch]` |
+| `[persona]` | Ene: your commands, her captions and picture | nothing |
+| `[voice]` | She speaks aloud | Windows speech |
+| `[reader]` | She reads chat when she is free | nothing |
+| `[idle]` | She says something when it is quiet | `phrasebook.toml` |
+| `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
+| `[mic]` | Hold F9 to talk to her | run `setup-whisper.ps1` for good recognition |
+| `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
+| `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
+| `[errand]` | Hands a job on your GitHub repository to a Claude agent | a key and a GitHub token, **costs money** |
+| `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
+
+If something is missing or misspelled, the hub does not start and says what to fix.
 
 ## What you can tell her
 
@@ -52,7 +59,7 @@ Type these in your chat, or say them while holding F9 without the `!`.
    **Issues** set to read and write. Put it in `pulse.toml` under `[errand]` with `repo` and `base`.
 2. Protect your main branches on GitHub. The token can push, and only the agent's instructions keep it
    on its own `errand/...` branch.
-3. Add `"errand-runner"` to `nodes`, restart, and say what you want done.
+3. Restart the hub and say what you want done.
 
 The job's text and the code are printed in the hub's window, so keep that window off stream. The agent
 runs in Anthropic's cloud and cannot see your PC. Each errand stops at `max_usd`.

@@ -2,7 +2,7 @@ use crate::{
     ambiance::Ambiance,
     lens::{LIFE_MS, Lens},
 };
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Speak},
@@ -26,13 +26,8 @@ impl AmbianceNode {
 }
 
 impl Node for AmbianceNode {
-    fn who(&self) -> &'static str {
-        "ambiance"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, persona::SPEAK, persona::DONE]
-    }
+    const WHO: &str = "ambiance";
+    const MAY: Grant = Grant { say: &[stage::PUT], hear: &[persona::SPEAK, persona::DONE], peek: &[twitch::CHAT] };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
@@ -61,13 +56,8 @@ impl Node for AmbianceNode {
 pub struct LensNode(Lens);
 
 impl Node for LensNode {
-    fn who(&self) -> &'static str {
-        "lens"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT]
-    }
+    const WHO: &str = "lens";
+    const MAY: Grant = Grant { say: &[stage::PUT], peek: &[twitch::CHAT], ..Grant::NONE };
 
     fn on_signal(&mut self, _sig: &Signal, out: &mut Out) {
         if let Some((slot, props)) = self.0.seen(now_ms()) {

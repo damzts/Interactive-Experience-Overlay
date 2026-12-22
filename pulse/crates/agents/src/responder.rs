@@ -7,7 +7,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::config::Responder;
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::clean;
 use pulse_wire::{
     Signal,
@@ -178,13 +178,9 @@ impl ResponderNode {
 }
 
 impl Node for ResponderNode {
-    fn who(&self) -> &'static str {
-        "responder"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, host::CMD]
-    }
+    const WHO: &str = "responder";
+    const MAY: Grant =
+        Grant { say: &[persona::OFFER_REPLY, responder::UNAVAILABLE], hear: &[twitch::CHAT, host::CMD], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))

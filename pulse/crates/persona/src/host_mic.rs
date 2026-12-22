@@ -4,7 +4,7 @@
 //! `host.heard`. It cannot command anything itself: the host gate decides what a heard
 //! line means.
 
-use pulse_link::{Node, Out};
+use pulse_link::{Grant, Node, Out};
 use pulse_wire::host::{self, Heard};
 use serde_json::json;
 use std::{
@@ -85,13 +85,8 @@ fn run_transcriber(transcribe: &[String], home: &Path, wav: &str) -> String {
 }
 
 impl Node for HostMic {
-    fn who(&self) -> &'static str {
-        "host-mic"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[]
-    }
+    const WHO: &str = "host-mic";
+    const MAY: Grant = Grant { say: &[host::HEARD], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(50))

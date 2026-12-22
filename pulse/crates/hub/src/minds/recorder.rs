@@ -1,6 +1,6 @@
 //! Writes every signal to a file, one JSON line each, so a bad stream can be replayed.
 
-use pulse_link::{Node, Out};
+use pulse_link::{Grant, Node, Out};
 use pulse_wire::Signal;
 use std::{
     fs::File,
@@ -22,13 +22,8 @@ impl Recorder {
 }
 
 impl Node for Recorder {
-    fn who(&self) -> &'static str {
-        "recorder"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &["**"]
-    }
+    const WHO: &str = "recorder";
+    const MAY: Grant = Grant { hear: &["**"], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
         let written = serde_json::to_string(sig).map_err(io::Error::from).and_then(|l| writeln!(self.file, "{l}"));

@@ -9,11 +9,11 @@ use crate::{
     presenter,
     voice::Synth,
 };
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal, cue, host,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
-    twitch,
+    stage, twitch,
 };
 use serde_json::{Value, json};
 use std::{
@@ -37,13 +37,8 @@ impl HostGate {
 }
 
 impl Node for HostGate {
-    fn who(&self) -> &'static str {
-        "host-gate"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, host::HEARD]
-    }
+    const WHO: &str = "host-gate";
+    const MAY: Grant = Grant { say: &[host::CMD], hear: &[twitch::CHAT, host::HEARD], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
@@ -78,13 +73,12 @@ fn say(acts: Vec<Act>, out: &mut Out) {
 }
 
 impl Node for MouthNode {
-    fn who(&self) -> &'static str {
-        "mouth"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO]
-    }
+    const WHO: &str = "mouth";
+    const MAY: Grant = Grant {
+        say: &[persona::SPEAK, persona::DONE],
+        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
@@ -138,13 +132,9 @@ impl Presenter {
 }
 
 impl Node for Presenter {
-    fn who(&self) -> &'static str {
-        "presenter"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[persona::SPEAK, persona::DONE, cue::AUDIO]
-    }
+    const WHO: &str = "presenter";
+    const MAY: Grant =
+        Grant { say: &[stage::PUT, stage::REMOVE], hear: &[persona::SPEAK, persona::DONE, cue::AUDIO], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == cue::AUDIO {
@@ -191,13 +181,12 @@ fn offer(topic: &str, id: String, text: String, mood: Mood, out: &mut Out) {
 }
 
 impl Node for ChatReaderNode {
-    fn who(&self) -> &'static str {
-        "chat-reader"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, host::CMD, persona::SPEAK, persona::DONE]
-    }
+    const WHO: &str = "chat-reader";
+    const MAY: Grant = Grant {
+        say: &[persona::OFFER_READ],
+        hear: &[twitch::CHAT, host::CMD, persona::SPEAK, persona::DONE],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(200))
@@ -247,13 +236,8 @@ impl IdleNode {
 }
 
 impl Node for IdleNode {
-    fn who(&self) -> &'static str {
-        "idle"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[persona::SPEAK, persona::DONE]
-    }
+    const WHO: &str = "idle";
+    const MAY: Grant = Grant { say: &[persona::OFFER_THOUGHT], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(200))
@@ -300,13 +284,8 @@ impl VoiceNode {
 }
 
 impl Node for VoiceNode {
-    fn who(&self) -> &'static str {
-        "voice"
-    }
-
-    fn hears(&self) -> &'static [&'static str] {
-        &[persona::SPEAK, persona::DONE]
-    }
+    const WHO: &str = "voice";
+    const MAY: Grant = Grant { say: &[cue::AUDIO, cue::STOP], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(30))

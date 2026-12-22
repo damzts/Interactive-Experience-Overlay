@@ -1,7 +1,7 @@
 //! The simplest useful node: float recent Twitch chat across the stage for a few
 //! seconds. Also the reference for writing your own.
 
-use pulse_link::{Node, Out};
+use pulse_link::{Grant, Node, Out};
 use pulse_wire::{Signal, host, stage, twitch};
 use serde_json::json;
 
@@ -17,12 +17,8 @@ pub struct ChatWall {
 }
 
 impl Node for ChatWall {
-    fn who(&self) -> &'static str {
-        "chat-wall"
-    }
-    fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT, host::CMD]
-    }
+    const WHO: &str = "chat-wall";
+    const MAY: Grant = Grant { say: &[stage::PUT, stage::CLEAR], hear: &[twitch::CHAT, host::CMD], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         // `!clear` from the host, typed or spoken. It removes only what the wall put up.

@@ -4,7 +4,7 @@ These need OBS or a real stream. M2 does not start until the M1 exit check passe
 
 ## Setup (PowerShell, from `pulse\`)
 
-1. Copy `pulse.example.toml` to `pulse.toml`. Replace the `twitch` key with any long random string (not your Twitch stream key) set `channel` under `[twitch]`, and set `user_id` to your numeric Twitch id.
+1. Copy `pulse.example.toml` to `pulse.toml`. Set `channel` under `[twitch]` and `user_id` under `[host]`. No Twitch key is needed.
 2. Run `cargo run --release -p pulse-hub`. It starts the Twitch node too. Restart it after editing `pulse.toml`.
 3. In OBS add a Browser Source at `http://127.0.0.1:7777/`, sized to the canvas.
 
@@ -21,7 +21,6 @@ Write the answers into `DESIGN.v2.md` section 9.
 
 - [ ] Chat shows on the overlay, at most 8 lines, and each leaves after about 8 s.
 - [ ] Stop the hub (Ctrl+C) and start it again. The overlay recovers with no OBS refresh.
-- [ ] With `twitch` removed from `nodes` and run in its own terminal, stop it and start it again. Chat resumes.
 - [ ] Refresh the OBS source. No stuck prop and no flicker.
 - [ ] No manual restart was needed in two hours.
 - [ ] `http://127.0.0.1:7777/healthz` shows small `queued` numbers at the end.
@@ -32,8 +31,6 @@ Write the answers into `DESIGN.v2.md` section 9.
 
 
 ## M2 exit check (on a stream, after M1 passes)
-
-Your `pulse.toml` needs the `[persona]` section, the three persona nodes in `nodes` and their passes. Copy them from `pulse.example.toml`.
 
 - [ ] Type `!say hello`. A caption and the avatar appear, then clear by themselves.
 - [ ] Type a long `!say`, then `!shush`. Both vanish at once.
@@ -59,7 +56,7 @@ The plan says to stop here and use the foundation for several streams before M4.
 
 - [ ] Motes drift over the game without getting in the way, and more of them when chat is lively.
 - [ ] Each chat message gives a small pulse on the right edge.
-- [ ] Too much? Remove `ambiance` or `lens` from `nodes` and restart.
+- [ ] Too much? Delete `[ambiance]` or `[lens]` from `pulse.toml` and restart.
 
 ## M6 check (chat digest, costs money)
 
@@ -69,17 +66,17 @@ The plan says to stop here and use the foundation for several streams before M4.
 
 ## M7 check (replies, costs money)
 
-- [ ] Add `"responder"` to `nodes` in `pulse.toml` and restart.
+- [ ] Add `[responder]` to `pulse.toml` and restart.
 - [ ] A viewer types `ene how are you`. Within a few seconds she answers, starting with their name.
 - [ ] A second message right away gets no answer (30 seconds between replies).
 
 ## M8 check (mic)
 
-- [ ] Add `"host-mic"` to `nodes` in `pulse.toml` and restart. The log says `hold F9 and speak`.
+- [ ] Add `[mic]` to `pulse.toml` and restart. The log says `hold F9 and speak`.
 - [ ] After each press the log shows `mic heard` with what it understood.
 - [ ] While Ene is talking, hold F9 and say "shush". She stops.
 - [ ] Hold F9 and say "clear chat". The chat lines disappear.
-- [ ] Hold F9, ask her something, release. She answers (needs "responder" and a key).
+- [ ] Hold F9, ask her something, release. She answers (needs `[responder]` and a key).
 - [ ] Talk without holding F9. Nothing happens.
 - [ ] F9 works while your game has the focus.
 

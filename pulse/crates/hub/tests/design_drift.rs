@@ -1,6 +1,43 @@
 //! Fails when `DESIGN.md` and the code disagree about what exists.
 
+use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
+use pulse_hub::minds::{chat_wall::ChatWall, recorder::Recorder};
+use pulse_link::{Grant, Node};
+use pulse_persona::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic};
+use pulse_world::{AmbianceNode, LensNode};
 use std::{fs, path::Path, path::PathBuf};
+
+fn grant<N: Node>() -> (&'static str, Grant) {
+    (N::WHO, N::MAY)
+}
+
+/// Every built-in node with what its code says it may do.
+fn grants() -> Vec<(&'static str, Grant)> {
+    let twitch = Grant { say: &pulse_twitch::SAYS, ..Grant::NONE };
+    vec![
+        (pulse_twitch::WHO, twitch),
+        grant::<HostGate>(),
+        grant::<DigestNode>(),
+        grant::<ResponderNode>(),
+        grant::<ChatReaderNode>(),
+        grant::<IdleNode>(),
+        grant::<Recorder>(),
+        grant::<MouthNode>(),
+        grant::<Presenter>(),
+        grant::<VoiceNode>(),
+        grant::<AmbianceNode>(),
+        grant::<LensNode>(),
+        grant::<ErrandNode>(),
+        grant::<ChatWall>(),
+        grant::<HostMic>(),
+    ]
+}
+
+/// The topics as a table cell.
+fn cell(topics: &[&str], peek: &[&str]) -> String {
+    let shown = topics.iter().map(|t| format!("`{t}`")).chain(peek.iter().map(|t| format!("`{t}` (peek)")));
+    Some(shown.collect::<Vec<_>>().join(", ")).filter(|c| !c.is_empty()).unwrap_or_else(|| "none".into())
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -86,6 +123,19 @@ fn problems(doc: &str) -> Vec<String> {
             found.push(format!("node {name} is tagged built but has no code"));
         }
     }
+    for (who, may) in grants() {
+        let Some(row) = nodes.iter().find(|row| row[0].trim_matches('`') == who) else {
+            found.push(format!("node {who} is not in the table"));
+            continue;
+        };
+        for (does, code, doc) in
+            [("publishes", cell(may.say, &[]), row[2]), ("subscribes to", cell(may.hear, may.peek), row[3])]
+        {
+            if code != doc {
+                found.push(format!("node {who} {does} {code}, the table says {doc}"));
+            }
+        }
+    }
     let declared = wire_topics();
     let mut documented = vec![];
     for row in &topics {
@@ -121,6 +171,8 @@ fn a_wrong_tag_is_caught() {
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
     let early = design().replace("one errand at a time | (later) |", "one errand at a time | (built) |");
     assert!(problems(&early).iter().any(|p| p.contains("doorman is tagged built")));
+    let more = design().replace("| `host-mic` | Sense | `host.heard` |", "| `host-mic` | Sense | `host.cmd` |");
+    assert!(problems(&more).iter().any(|p| p.contains("host-mic publishes `host.heard`")));
     let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
     assert!(problems(&gone).iter().any(|p| p.contains("omits")));
 }

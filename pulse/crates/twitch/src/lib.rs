@@ -23,6 +23,10 @@ const BACKLOG: usize = 256;
 /// Message ids remembered, so a redelivery is not said twice.
 const REMEMBERED: usize = 1024;
 
+/// Its name on the bus, and all it may say. It hears nothing.
+pub const WHO: &str = "twitch";
+pub const SAYS: [&str; 1] = ["twitch.**"];
+
 pub struct Config {
     pub hub_url: String,
     pub hub_key: Option<String>,
@@ -185,7 +189,7 @@ async fn hub_session(
     pending: &mut Option<serde_json::Value>,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
-    let join = Join { who: "twitch".into(), key: cfg.hub_key.clone(), ..Default::default() };
+    let join = Join { who: WHO.into(), key: cfg.hub_key.clone(), ..Default::default() };
     let mut hub = Link::join(&cfg.hub_url, join).await?;
     match hub.recv().await? {
         Some(Down::Ready { .. }) => backoff.reset(),

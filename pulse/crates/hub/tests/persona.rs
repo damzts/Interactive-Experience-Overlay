@@ -1,7 +1,6 @@
-//! `!say`, `!shush`, `!read` and idle lines through the real hub, with the passes the example file ships.
+//! `!say`, `!shush`, `!read` and idle lines through the real hub, with the passes the nodes bring.
 
-use pulse_core::config::Config;
-use pulse_hub::{Hub, host};
+use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Join, Link};
 use pulse_persona::{
     ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode,
@@ -13,21 +12,18 @@ use pulse_world::{AmbianceNode, LensNode};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
-const EXAMPLE: &str = include_str!("../../../pulse.example.toml");
-
 async fn start() -> (Arc<Hub>, Link) {
     start_hearing("'stage.**', 'persona.**'").await
 }
 
 async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
-    // The example's passes, plus one for this test to watch the bus with.
-    let config = format!("{EXAMPLE}\n[[pass]]\nwho = 'tester'\nhear = [{topics}]\n");
-    let hub = Hub::new(Config::parse(&config).unwrap().passes());
+    let hub = Hub::new(Passes::default());
     host(hub.clone(), HostGate::new(Some("7".into()))).await.unwrap();
     host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
     host(hub.clone(), Presenter::default()).await.unwrap();
     // A second look at the bus from inside, with the face's eyes plus the persona's.
-    let hear = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
+    let hear: Vec<String> = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
+    hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
     let join = Join { who: "tester".into(), hear, ..Default::default() };
     let (mut link, end) = Link::local(join).await.unwrap();
     tokio::spawn(pulse_hub::session::serve(end, hub.clone(), pulse_core::Trust::InProcess));
