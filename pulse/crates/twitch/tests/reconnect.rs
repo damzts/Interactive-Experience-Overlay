@@ -21,15 +21,18 @@ enum Irc {
     Line(String),
     Drop,
     Restarting,
+    /// Stops answering, and keeps the connection open.
+    Hang,
 }
 
-/// A Twitch that confirms joins. Reports each join on `joins`.
+/// A Twitch that confirms joins and answers a `PING`. Reports each join on `joins`.
 async fn fake_twitch() -> (String, mpsc::Sender<Irc>, mpsc::Receiver<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
     let (orders, mut taken) = mpsc::channel(16);
     let (joined, joins) = mpsc::channel(16);
     tokio::spawn(async move {
+        let mut hanging = vec![];
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let mut ws = accept_async(stream).await.unwrap();
@@ -45,7 +48,18 @@ async fn fake_twitch() -> (String, mpsc::Sender<Irc>, mpsc::Receiver<()>) {
                     break;
                 }
             }
-            while let Some(order) = taken.recv().await {
+            loop {
+                let order = tokio::select! {
+                    order = taken.recv() => match order { Some(order) => order, None => return },
+                    heard = ws.next() => match heard {
+                        Some(Ok(Message::Text(line))) if line.starts_with("PING ") => {
+                            ws.send(Message::text(":tmi.twitch.tv PONG tmi.twitch.tv :pulse\r\n")).await.unwrap();
+                            continue;
+                        }
+                        Some(Ok(_)) => continue,
+                        _ => break,
+                    },
+                };
                 match order {
                     Irc::Say(id) => {
                         let line = format!("@id={id};user-id=1 :v!v@x PRIVMSG #chan :{id}\r\n");
@@ -57,6 +71,10 @@ async fn fake_twitch() -> (String, mpsc::Sender<Irc>, mpsc::Receiver<()>) {
                         break;
                     }
                     Irc::Drop => break,
+                    Irc::Hang => {
+                        hanging.push(ws);
+                        break;
+                    }
                 }
             }
         }
@@ -144,6 +162,25 @@ async fn chat_survives_either_side_going_away() {
     let mut watching = tail(&url).await;
     irc.send(Irc::Say("four")).await.ok().unwrap();
     assert_eq!(chat_id(&mut watching).await, "four");
+}
+
+#[tokio::test]
+async fn a_connection_that_stops_answering_is_replaced_and_a_quiet_one_is_kept() {
+    let (irc_url, irc, mut joins) = fake_twitch().await;
+    let timing = Timing {
+        retry: Duration::from_millis(20),
+        silence: Duration::from_millis(100),
+        answer: Duration::from_millis(500),
+        ..Timing::default()
+    };
+    // Its hub is not there, which does not matter to the Twitch side.
+    let node = Config { hub_url: "ws://127.0.0.1:9/ws".into(), hub_key: None, channel: "chan".into(), irc_url, timing };
+    tokio::spawn(run(node));
+    joined(&mut joins).await;
+    let again = timeout(Duration::from_millis(1_500), joins.recv()).await;
+    assert!(again.is_err(), "nobody wrote, and the connection was fine");
+    irc.send(Irc::Hang).await.ok().unwrap();
+    joined(&mut joins).await;
 }
 
 #[tokio::test]

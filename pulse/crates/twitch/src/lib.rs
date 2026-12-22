@@ -59,8 +59,10 @@ pub struct Timing {
     pub max: Duration,
     /// How long Twitch may take to confirm the `JOIN`.
     pub join: Duration,
-    /// Twitch pings about every five minutes; longer silence means the link is dead.
+    /// After this long without a word, Twitch is asked whether it is still there.
     pub silence: Duration,
+    /// How long it may take to answer that. After it the link is dead.
+    pub answer: Duration,
 }
 
 impl Default for Timing {
@@ -69,7 +71,8 @@ impl Default for Timing {
             retry: Duration::from_secs(1),
             max: Duration::from_secs(30),
             join: Duration::from_secs(10),
-            silence: Duration::from_secs(360),
+            silence: Duration::from_secs(45),
+            answer: Duration::from_secs(10),
         }
     }
 }
@@ -143,12 +146,25 @@ async fn chat_session(
     }
 
     let mut joined = false;
+    // Whether Twitch was asked if it is still there, and has said nothing since.
+    let mut asked = false;
     loop {
-        let patience = if joined { cfg.timing.silence } else { cfg.timing.join };
-        let next = timeout(patience, tw.next()).await.map_err(|_| match joined {
-            true => "twitch went silent",
-            false => "twitch did not confirm the join",
-        })?;
+        let patience = match (joined, asked) {
+            (false, _) => cfg.timing.join,
+            (true, false) => cfg.timing.silence,
+            (true, true) => cfg.timing.answer,
+        };
+        let next = match timeout(patience, tw.next()).await {
+            Ok(next) => next,
+            Err(_) if !joined => return Err("twitch did not confirm the join".into()),
+            Err(_) if asked => return Err("twitch stopped answering".into()),
+            Err(_) => {
+                tw.send(Message::text("PING :pulse")).await?;
+                asked = true;
+                continue;
+            }
+        };
+        asked = false;
         let Some(message) = next else { return Ok(()) };
         let Message::Text(frame) = message? else { continue };
         for line in frame.lines() {

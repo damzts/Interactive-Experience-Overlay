@@ -160,6 +160,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   and never rewrites it. `!shush` is the only thing that cuts one.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
+- `twitch` asks Twitch for an answer after 45 seconds without a word, and connects again if none comes in 10.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
   then speaks or types. It learns that the host spoke, not what was said.
