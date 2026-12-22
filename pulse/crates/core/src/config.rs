@@ -561,6 +561,9 @@ impl Config {
         if self.persona.as_ref().is_some_and(|p| !p.name.contains(char::is_alphanumeric)) {
             return Err("[persona] `name` needs a letter or a number, so that she can be called".into());
         }
+        if self.persona.as_ref().is_some_and(|p| p.character.trim().is_empty()) {
+            return Err("[persona] `character` is empty: say who she is, or delete it for the built-in one".into());
+        }
         if self.responder.as_ref().is_some_and(|r| r.name.is_some()) {
             return Err("[responder] `name` has moved: delete it, and set `name` under [persona]".into());
         }
@@ -731,6 +734,7 @@ mod tests {
             ("[persona]\n[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
             ("[persona]\navatar = { neutral = 'x.png' }", "media"),
             ("[persona]\nname = ' !'", "[persona] `name`"),
+            ("[persona]\ncharacter = ' '", "[persona] `character` is empty"),
             ("[persona]\n[responder]\nname = 'ene'\n[claude]\napi_key = 'k'", "`name` under [persona]"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),

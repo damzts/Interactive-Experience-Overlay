@@ -106,6 +106,7 @@ One line each: question, choice, why.
 - Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
   words as before. The recap now has her character too.
 - Persona, may a built-in rule ask for a tone? No. The recap asked for "friendly" sentences, against a character who is not.
+- Persona, what does an empty `character` do? It stops the hub, as for a guest. Before, she was told "You are Ene, ."
 - Persona, does `languages` set the recognizer's language? No. `-Language` belongs to the program in `[mic] server`.
 - Now, why a node of its own? So that one place cleans the text, keeps it to 100 characters and confirms it, whichever
   agents are on.
