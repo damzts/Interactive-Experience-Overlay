@@ -222,6 +222,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
 - A theme is one file in `face/themes/` that sets the properties under `:root` in `face.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
+- A picture is there only while its persona talks. The hub takes the prop away, and the face fades it out for 1.5 seconds.
 - Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
 
 ## Add a feature

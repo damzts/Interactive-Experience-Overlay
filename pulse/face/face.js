@@ -21,6 +21,10 @@ if (only) {
 const shown = new Map();
 /** @type {Map<string, ((el: HTMLElement, props: any) => void) | null>} */
 const kinds = new Map();
+/** Avatars that fade out, and the timer that ends it. The time is also in face.css.
+ * @type {Map<string, ReturnType<typeof setTimeout>>} */
+const fading = new Map();
+const FADE_MS = 1500;
 let state = empty();
 let online = false;
 let retry = 500;
@@ -66,6 +70,8 @@ function render() {
     const paint = area && painter(prop.kind);
     if (!paint) return;
     let el = shown.get(prop.id);
+    // Back before it was gone.
+    if (el && fading.has(prop.id)) stay(prop.id, el);
     if (el?.dataset.kind !== prop.kind) {
       el?.remove();
       el = document.createElement("div");
@@ -89,11 +95,30 @@ function render() {
     seen.add(prop.id);
   });
   for (const [id, el] of shown) {
-    if (!seen.has(id)) {
-      el.remove();
-      shown.delete(id);
-    }
+    if (seen.has(id) || fading.has(id)) continue;
+    if (el.dataset.kind === "avatar") leave(id, el);
+    else drop(id, el);
   }
+}
+
+/** @param {string} id @param {HTMLElement} el */
+function drop(id, el) {
+  fading.delete(id);
+  el.remove();
+  shown.delete(id);
+}
+
+/** @param {string} id @param {HTMLElement} el */
+function leave(id, el) {
+  el.toggleAttribute("data-leaving", true);
+  fading.set(id, setTimeout(() => drop(id, el), FADE_MS));
+}
+
+/** @param {string} id @param {HTMLElement} el */
+function stay(id, el) {
+  clearTimeout(fading.get(id));
+  fading.delete(id);
+  el.removeAttribute("data-leaving");
 }
 
 async function credentials() {

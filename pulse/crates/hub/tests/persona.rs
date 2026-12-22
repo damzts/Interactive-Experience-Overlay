@@ -206,11 +206,18 @@ async fn a_guest_the_host_calls_speaks_with_its_own_voice_and_picture() {
     assert_eq!(of(&first, stage::PUT)[0]["props"]["src"], "/media/ene.png");
     assert_eq!(of(&first, cue::AUDIO)[0]["url"], her_clip.as_str());
 
-    // The same words again, because the host asked for them. The lead's picture may still be up.
+    // The same words again, because the host asked for them.
     say("Kaz, say hello");
     let second = heard(&mut bus).await;
     assert_eq!(of(&second, persona::SPEAK)[0]["persona"], "kaz");
+    // A picture of its own, so that the lead's can fade behind it.
+    assert_eq!(
+        (&of(&first, stage::PUT)[0]["id"], &of(&second, stage::PUT)[0]["id"]),
+        (&json!("avatar"), &json!("avatar-kaz"))
+    );
     assert_eq!(of(&second, stage::PUT)[0]["props"].get("src").filter(|src| !src.is_null()), None);
+    let longer: Vec<_> = of(&second, stage::PUT)[2..].iter().map(|b| b["id"].clone()).collect();
+    assert_eq!(longer, ["avatar-kaz", "caption"], "both last as long as the clip");
     assert_eq!(of(&second, cue::AUDIO)[0]["url"], format!("/cue/{clip}"));
 
     chat(&hub, "7", "!talk kaz, how are you");
