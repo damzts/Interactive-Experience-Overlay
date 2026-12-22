@@ -109,3 +109,9 @@ One line each: question, choice, why.
 - Removed chat, does a recap that is made or being made change? No. It holds no message. Its questions do go.
 - The log, does it keep chat? No, and nothing the host said. A viewer's message has only its number on the bus.
 - The log, how many are kept? This run and the one before.
+- Cast, a set of nodes for each persona, or one set for all? One set. Two mouths would need a third part to decide who
+  talks, and each responder would bring its own spend cap.
+- Cast, who answers a message with two names? The first one named. Two answers would cost twice and hold the mouth for longer.
+- Cast, do guests get the gaps of `[responder]` each? No, they share them. A viewer who asked Ene waits for Shintaro as well.
+- Cast, is there an "everybody" to call? Not yet. A line without a name is the lead's, as before.
+- Cast, may a viewer make a guest say something? Only through the model, as with the lead. `say` is the host's.

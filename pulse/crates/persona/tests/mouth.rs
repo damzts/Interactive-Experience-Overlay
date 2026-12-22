@@ -6,7 +6,15 @@ use pulse_wire::persona::{Kind, Mood, Outcome};
 use std::collections::{HashMap, HashSet};
 
 fn line(id: &str, kind: Kind, source: &str, text: &str) -> Line {
-    Line { id: id.into(), text: text.into(), kind, mood: Mood::Neutral, source: source.into(), about: None }
+    Line {
+        id: id.into(),
+        text: text.into(),
+        kind,
+        mood: Mood::Neutral,
+        source: source.into(),
+        persona: None,
+        about: None,
+    }
 }
 
 /// `+a` for a speak of line `a`, `a` for spoken, `a:why` for dropped.
@@ -29,6 +37,25 @@ fn one_line_at_a_time_highest_kind_next() {
     assert_eq!(log(m.offer(line("b", Kind::Reply, "s", "two"), 10)), [""; 0]);
     assert_eq!(log(m.offer(line("c", Kind::Attention, HOST, "three"), 20)), [""; 0], "never cut mid-line");
     assert_eq!(log(m.tick(est_ms("one"))), ["a", "+c"]);
+}
+
+#[test]
+fn everybody_shares_one_mouth_and_each_line_says_whose_it_is() {
+    let mut m = Mouth::new("main", &[]);
+    let kaz = Line { persona: Some("kaz".into()), ..line("b", Kind::Reply, "s", "two") };
+    let mut acts = m.offer(line("a", Kind::Read, "r", "one"), 0);
+    acts.extend(m.offer(kaz, 10));
+    acts.extend(m.tick(est_ms("one")));
+    acts.extend(m.shush());
+    let who: Vec<_> = acts
+        .into_iter()
+        .map(|act| match act {
+            Act::Speak(s) => (s.line_id, s.persona),
+            Act::Done { done, .. } => (done.line_id, done.persona),
+        })
+        .collect();
+    let said = |id: &str, by: &str| (id.to_string(), by.to_string());
+    assert_eq!(who, [said("a", "main"), said("a", "main"), said("b", "kaz"), said("b", "kaz")]);
 }
 
 #[test]

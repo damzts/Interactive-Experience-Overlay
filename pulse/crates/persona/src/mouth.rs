@@ -52,6 +52,8 @@ pub struct Line {
     pub kind: Kind,
     pub mood: Mood,
     pub source: String,
+    /// Who says it, or nobody for the lead.
+    pub persona: Option<String>,
     /// The chat message it is about.
     pub about: Option<Origin>,
 }
@@ -80,6 +82,7 @@ struct Playing {
 
 #[derive(Default)]
 pub struct Mouth {
+    /// The lead, who says what names nobody.
     persona: String,
     deny: Vec<String>,
     queue: Vec<Queued>,
@@ -100,9 +103,13 @@ impl Mouth {
         Self { persona: persona.into(), deny, ..Default::default() }
     }
 
+    fn speaker(&self, line: &Line) -> String {
+        line.persona.as_ref().unwrap_or(&self.persona).clone()
+    }
+
     fn done(&self, line: &Line, why: Option<&str>, spoke: Option<u64>) -> Act {
         let outcome = if why.is_some() { Outcome::Dropped } else { Outcome::Spoken };
-        let done = Done { persona: self.persona.clone(), line_id: line.id.clone(), outcome, why: why.map(Into::into) };
+        let done = Done { persona: self.speaker(line), line_id: line.id.clone(), outcome, why: why.map(Into::into) };
         Act::Done { done, spoke }
     }
 
@@ -182,7 +189,7 @@ impl Mouth {
                 let line = self.queue.remove(i).line;
                 let est_ms = est_ms(&line.text);
                 acts.push(Act::Speak(Speak {
-                    persona: self.persona.clone(),
+                    persona: self.speaker(&line),
                     line_id: line.id.clone(),
                     text: line.text.clone(),
                     kind: line.kind,

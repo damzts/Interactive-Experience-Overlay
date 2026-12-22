@@ -38,6 +38,9 @@ impl Node for NowNode {
             out.say(host::NOW, json!(Now { text }));
         }
         let line_id = format!("now-{}", sig.n);
-        out.say(persona::OFFER_ATTENTION, json!(Offer { line_id, text, mood: Default::default(), about: None }));
+        out.say(
+            persona::OFFER_ATTENTION,
+            json!(Offer { line_id, text, mood: Default::default(), about: None, persona: None }),
+        );
     }
 }

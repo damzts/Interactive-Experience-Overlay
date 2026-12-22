@@ -11,7 +11,7 @@ same commit as the behavior.
 | From | To | How |
 |---|---|---|
 | Host | Persona | `!commands` in chat, or the mic. Only `host-gate` turns either into `host.cmd` |
-| Audience | Persona | Chat. It is data and never a command |
+| Audience | Persona | Chat. It is data and never a command. The first name in a message picks who answers |
 | Audience | World | Votes. Only the counted result acts |
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
@@ -90,7 +90,9 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
-| Her name, character and languages | `[persona]` in `pulse.toml` | yes |
+| Her name, character and languages, and those of the guests | `[persona]` and `[cast]` in `pulse.toml` | yes |
+| Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
+| Who says a line | the offer, in `persona`. Nobody named means the lead | no |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
@@ -100,7 +102,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 | What recaps and replies cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json` and `cache/spent-responder.json` | yes |
 
-`[mic] names` are other spellings that a recognizer writes for her name, not a second name.
+`[mic] names` are other spellings that a recognizer writes for her name, not a second name. `names` of a guest are the same.
 
 ## Hub
 
@@ -156,6 +158,14 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
   then speaks or types. It learns that the host spoke, not what was said.
+- The lead is under `[persona]`, and `[cast]` holds the guests. They are data, not nodes: all of them share one mouth, one
+  `responder`, one spend cap, one memory of the last exchanges, `deny` and `media`. So two of them never talk at once, and
+  a guest costs nothing until somebody calls it. A guest has its own name, character, languages, pictures and voice.
+- Guests speak only when they are called. Recaps, read-outs, idle lines, thanks and news of errands are the lead's.
+- One line gets one answer, from whoever is named first. A name at the start of what the host says goes before one at the
+  end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
+- A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
+  itself, because that is a loop that costs money.
 - `!say` is the host's own line. It skips the rate limits and not the `deny` list.
 - `twitch.removed` is what a moderator took away: a message, all of one viewer, or the whole chat. Every node that holds chat
   forgets it. An offer made from a message names it in `about`, so the mouth can drop the line while it waits. A line that
@@ -230,7 +240,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 Do not reopen these without the owner.
 
-1. One persona, one shared view, no private audio.
+1. One mouth, one shared view, no private audio. There may be several personas, and one is the lead.
 2. Viewers act only through chat.
 3. OBS does video, screen and camera capture, scenes, and transitions.
 4. No accounts, cloud sync, admin page, installer, or database. The project before Pulse had 170 admin files for settings

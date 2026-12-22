@@ -6,7 +6,10 @@ use pulse_agents::{
     ResponderNode,
     budget::{self, Budget},
 };
-use pulse_core::config::{Model, Persona, Responder};
+use pulse_core::{
+    cast::{Cast, Member},
+    config::{Model, Persona, Responder},
+};
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
@@ -41,8 +44,16 @@ fn budget(max_usd: f64) -> Budget {
     Budget::open(max_usd, &home, "test")
 }
 
-fn persona() -> Persona {
-    Persona { deny: vec!["secretword".into()], ..Default::default() }
+fn member(id: &str, who: Persona) -> Member {
+    Member { id: id.into(), names: vec![], who }
+}
+
+fn alone(who: Persona) -> Cast {
+    Cast::new(member("main", who), vec![])
+}
+
+fn persona() -> Cast {
+    alone(Persona { deny: vec!["secretword".into()], ..Default::default() })
 }
 
 fn node(api: &MockHttpClient, config: Responder) -> ResponderNode {
@@ -166,12 +177,12 @@ async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what
 async fn she_is_who_the_owner_says_and_the_rules_stay() {
     let api = MockHttpClient::new();
     api.push_json(200, reply("Hola.")).push_json(200, reply("Hi."));
-    let kaz = Persona {
+    let kaz = alone(Persona {
         name: "Kaz".into(),
         character: "a tired old robot. You hate Mondays".into(),
         languages: vec!["Spanish".into(), "English".into()],
         ..Default::default()
-    };
+    });
     let mut other = ResponderNode::new(Responder::default(), &kaz, Some(api.client()), budget(0.5));
     assert!(hear(&mut other, "ene hi").await.is_empty(), "that is not her name");
     assert_eq!(hear(&mut other, "KAZ, hi").await.len(), 1);
@@ -319,4 +330,41 @@ async fn a_removed_message_gets_no_answer_and_is_not_remembered() {
     node.on_signal(&removed, &mut out);
     hear(&mut node, "ene hello").await;
     assert!(!api.last_request().json().to_string().contains("zebra"));
+}
+
+#[tokio::test]
+async fn whoever_is_named_answers_and_knows_what_the_others_said() {
+    let api = MockHttpClient::new();
+    let kaz = Persona { name: "Kaz".into(), character: "a tired old robot".into(), ..Default::default() };
+    let cast = Cast::new(member("main", Persona::default()), vec![member("kaz", kaz)]);
+    let config = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
+    let mut node = ResponderNode::new(config, &cast, Some(api.client()), budget(0.5));
+    let system = |api: &MockHttpClient| api.last_request().json()["system"].to_string();
+
+    api.push_json(200, reply("The red one."));
+    let said = hear_nth(&mut node, 1, "Ene, does Kaz like cars?").await;
+    assert_eq!(said[0].1["persona"], "main", "the first name counts");
+    assert!(system(&api).contains("You are Ene") && system(&api).contains("on stream with you: Kaz."));
+    speaks(&mut node, 1);
+
+    api.push_json(200, reply("I do not."));
+    let said = hear_nth(&mut node, 2, "kaz is that true?").await;
+    assert_eq!((said[0].1["persona"].as_str(), said[0].1["text"].as_str()), (Some("kaz"), Some("Vee, I do not.")));
+    assert!(system(&api).contains("You are Kaz, a tired old robot."), "{}", system(&api));
+    let sent = sent(&api).replace('\\', "");
+    assert!(sent.contains(r#""by":"Ene","answer":"The red one.""#), "{sent}");
+
+    // The gate has already found out who the host means, so a name in the words changes nothing.
+    for (to, who) in [(json!("kaz"), "Kaz"), (Value::Null, "Ene")] {
+        api.push_json(200, reply("Yes."));
+        let body = json!({"cmd":"talk","args":"do you like Kaz?","to":to});
+        let mut out = Out::new(None);
+        node.on_signal(&Signal { topic: "host.cmd".into(), body, ..chat(9, "") }, &mut out);
+        for _ in 0..40 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            node.on_tick(0, &mut out);
+        }
+        assert_eq!(out.drain()[0].1.get("persona").cloned().unwrap_or_default(), to);
+        assert!(system(&api).contains(&format!("You are {who}")));
+    }
 }
