@@ -1,4 +1,4 @@
-//! Answers the host, and a viewer who speaks to the persona by name. One message goes to
+//! Answers the host, and a viewer who speaks to a persona by name, as the one who was named. One message goes to
 //! the model, with the last few and without any name, and what comes back is offered as a reply.
 
 use crate::{
@@ -7,7 +7,10 @@ use crate::{
     memory::{Exchange, Memory},
 };
 use anthropic::Client;
-use pulse_core::config::{Persona, Responder};
+use pulse_core::{
+    cast::{Cast, Member},
+    config::Responder,
+};
 use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::shortened;
 use pulse_wire::{
@@ -65,14 +68,17 @@ fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
     Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS }
 }
 
-/// Whether the message names the persona, as whole words.
-fn speaks_to(text: &str, name: &str) -> bool {
-    let words = |text: &str| -> Vec<String> {
-        let split = text.split(|c: char| !c.is_alphanumeric());
-        split.filter(|word| !word.is_empty()).map(str::to_lowercase).collect()
-    };
-    let name = words(name);
-    !name.is_empty() && words(text).windows(name.len()).any(|said| said == name)
+/// Who else is on stream, ahead of the rules. Nothing for somebody who is alone.
+fn beside(cast: &Cast, me: &Member) -> String {
+    let others: Vec<&str> = cast.members().filter(|m| m.id != me.id).map(|m| m.who.name.trim()).collect();
+    if others.is_empty() {
+        return String::new();
+    }
+    format!(
+        "These characters are on stream with you: {}. Each speaks for itself, so never answer as one of them or write \
+         its lines. In <memory>, `answer` is what the character in `by` said, and not you. ",
+        others.join(", ")
+    )
 }
 
 /// Who may be answered now.
@@ -103,8 +109,10 @@ struct Viewer {
     display: String,
 }
 
-/// Words that she should answer.
+/// Words that a persona should answer.
 struct Said {
+    /// The one they are for, or nobody for the lead.
+    to: Option<String>,
     text: String,
     /// The signal they came in.
     re: u64,
@@ -121,7 +129,9 @@ struct Calling {
 
 pub struct ResponderNode {
     config: Responder,
-    persona: Persona,
+    cast: Cast,
+    /// The lead's, and everybody's.
+    deny: Vec<String>,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
     budget: Budget,
@@ -135,7 +145,7 @@ pub struct ResponderNode {
 }
 
 impl ResponderNode {
-    pub fn new(config: Responder, persona: &Persona, client: Option<Client>, budget: Budget) -> Self {
+    pub fn new(config: Responder, cast: &Cast, client: Option<Client>, budget: Budget) -> Self {
         let rest = Rest {
             gap_ms: config.gap_seconds.saturating_mul(1_000),
             viewer_gap_ms: config.viewer_gap_seconds.saturating_mul(1_000),
@@ -144,7 +154,8 @@ impl ResponderNode {
         };
         Self {
             config,
-            persona: persona.clone(),
+            cast: cast.clone(),
+            deny: cast.get(None).who.deny.clone(),
             client,
             budget,
             rest,
@@ -166,13 +177,14 @@ impl ResponderNode {
     }
 
     fn consider(&mut self, chat: &Chat, re: u64, now: u64, out: &mut Out) {
-        if self.client.is_none() || chat.text.starts_with('!') || !speaks_to(&chat.text, &self.persona.name) {
+        if self.client.is_none() || chat.text.starts_with('!') {
             return;
         }
+        let Some(to) = self.cast.named_in(&chat.text).map(|member| member.id.clone()) else { return };
         if self.calling.is_some() {
             return Self::ignored("she was thinking about another answer", re);
         }
-        let text = match shortened(&chat.text, &self.persona.deny, MESSAGE_CHARS) {
+        let text = match shortened(&chat.text, &self.deny, MESSAGE_CHARS) {
             Ok(text) => text,
             Err(why) => return Self::ignored(why, re),
         };
@@ -180,20 +192,20 @@ impl ResponderNode {
             Self::ignored("it came too soon after another answer", re);
         } else {
             let viewer = Some(Viewer { from: chat.origin(), display: chat.display.clone() });
-            self.call(Said { text, re, viewer }, out);
+            self.call(Said { to: Some(to), text, re, viewer }, out);
         }
     }
 
     /// The host is never made to wait out the gap between calls, only the cap.
-    fn hear_host(&mut self, said: &str, re: u64, out: &mut Out) {
-        let text = match shortened(said, &self.persona.deny, HOST_CHARS) {
+    fn hear_host(&mut self, said: &str, to: Option<String>, re: u64, out: &mut Out) {
+        let text = match shortened(said, &self.deny, HOST_CHARS) {
             Ok(text) => text,
             Err(why) => return Self::unavailable(why.into(), re, out),
         };
         if self.client.is_none() {
             return Self::unavailable("no API key under [claude]".into(), re, out);
         }
-        let said = Said { text, re, viewer: None };
+        let said = Said { to, text, re, viewer: None };
         match self.calling {
             Some(_) => self.waiting = Some(said),
             None => self.call(said, out),
@@ -202,8 +214,10 @@ impl ResponderNode {
 
     fn call(&mut self, to: Said, out: &mut Out) {
         let Some(client) = self.client.clone() else { return };
-        let system = speaking_as(&self.persona, if to.viewer.is_some() { VIEWER } else { HOST });
-        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), now_ms());
+        let me = self.cast.get(to.to.as_deref());
+        let rules = if to.viewer.is_some() { VIEWER } else { HOST };
+        let system = speaking_as(&me.who, &format!("{}{rules}", beside(&self.cast, me)));
+        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.who.name, now_ms());
         let data = format!("{}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let worst = request(&self.config, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
@@ -222,11 +236,9 @@ impl ResponderNode {
 
     /// Offers what came back, if it is fit to say.
     fn offer(&mut self, answer: &Answer, to: Said, out: &mut Out) {
-        let fit = shortened(&answer.reply, &self.persona.deny, REPLY_CHARS).and_then(|reply| {
+        let fit = shortened(&answer.reply, &self.deny, REPLY_CHARS).and_then(|reply| {
             let line = match &to.viewer {
-                Some(Viewer { display, .. }) => {
-                    shortened(&format!("{display}, {reply}"), &self.persona.deny, LINE_CHARS)?
-                }
+                Some(Viewer { display, .. }) => shortened(&format!("{display}, {reply}"), &self.deny, LINE_CHARS)?,
                 None => reply.clone(),
             };
             Ok((reply, line))
@@ -237,8 +249,9 @@ impl ResponderNode {
         };
         let line_id = format!("reply-{}", to.re);
         let about = to.viewer.map(|v| v.from);
-        self.memory.offered(&line_id, Exchange { viewer: about.clone(), said: to.text, answer: reply });
-        let offer = Offer { line_id, text, mood: answer.mood, about };
+        let by = self.cast.get(to.to.as_deref()).who.name.clone();
+        self.memory.offered(&line_id, Exchange { viewer: about.clone(), said: to.text, by, answer: reply });
+        let offer = Offer { line_id, text, persona: to.to, mood: answer.mood, about };
         out.answer(to.re, persona::OFFER_REPLY, json!(offer));
     }
 }
@@ -261,7 +274,7 @@ impl Node for ResponderNode {
             if let Ok(cmd) = serde_json::from_value::<Cmd>(body)
                 && cmd.cmd == "talk"
             {
-                self.hear_host(&cmd.args, sig.n, out);
+                self.hear_host(&cmd.args, cmd.to, sig.n, out);
             }
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(body) {
@@ -309,17 +322,6 @@ impl Node for ResponderNode {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn she_is_spoken_to_only_by_name() {
-        for text in ["ene how are you", "@Ene hi", "what about you, ENE?"] {
-            assert!(speaks_to(text, "ene"), "{text}");
-        }
-        for text in ["generic question", "energy drink", "scene"] {
-            assert!(!speaks_to(text, "ene"), "{text}");
-        }
-        assert!(speaks_to("hola ana-MARÍA!", "Ana María") && !speaks_to("hola ana", "Ana María"));
-    }
 
     #[test]
     fn calls_are_spaced_and_one_viewer_cannot_hold_the_floor() {

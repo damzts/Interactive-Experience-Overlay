@@ -43,14 +43,18 @@ fn everything() -> String {
     let me = std::env::current_exe().unwrap();
     let me = me.display();
     format!(
-        "[persona]\nmedia = 'pics'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n[idle]\n[events]\n[reader]\n\
+        "[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\navatar = {{ sad = 'kaz.png' }}\n\
+         voice = {{ command = ['{me}', 'kaz.py', '{{out}}'] }}\n\
+         [persona]\nmedia = 'pics'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n[idle]\n[events]\n[reader]\n\
          [voice]\ncommand = ['{me}', 'say.py', '{{out}}']\nserver = ['{me}', 'neural-voice.ps1']\n\
          [mic]\nrecord = ['{me}']\ntranscribe = ['{me}', '-H', 'FAKE-ARG']\n\
          [claude]\napi_key = 'FAKE-KEY'\n[responder]\n"
     )
 }
 
-const FILES: [(&str, &str); 6] = [
+const FILES: [(&str, &str); 8] = [
+    ("pics/kaz.png", ""),
+    ("kaz.py", ""),
     ("pics/a.png", ""),
     ("pics/ene/b.webp", ""),
     ("phrasebook.toml", "[[line]]\ntext = 'hm'\n"),
@@ -80,8 +84,10 @@ fn a_check_names_each_thing_that_is_missing() {
     let want = [
         ("address", "bind"),
         ("happy picture", "b.webp"),
+        ("[cast.kaz] sad picture", "kaz.png"),
         ("[voice] command", "say.py"),
         ("[voice] server", "setup-voice.ps1"),
+        ("[cast.kaz.voice] command", "kaz.py"),
         ("[mic] record", "no-such-program"),
         ("[idle]", "no lines"),
         ("[events]", "may only use {name}"),

@@ -8,30 +8,61 @@ const MAX_SPOKEN: usize = 300;
 /// Words that may come before her name, in English and Spanish, as recognizers spell them.
 const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye", "ey", "oy", "y", "e", "and"];
 
-/// What an open mic heard, if it was meant for her: a line that starts with one of the
-/// `names`, without it, or one that ends with it. Greetings may come first. With no names
-/// every line is hers, which is right for a mic that is only on while a key is held.
-pub fn addressed(text: &str, names: &[String]) -> Option<String> {
-    if names.is_empty() {
-        return Some(text.into());
+/// Everybody that the host can call by name, each with every spelling of it.
+#[derive(Debug, Clone, Default)]
+pub struct Names {
+    pub lead: Vec<String>,
+    /// Whether a line from an open mic must name somebody. If not, it is the lead's.
+    pub needed: bool,
+    /// The id of each guest, and what it is called.
+    pub guests: Vec<(String, Vec<String>)>,
+}
+
+/// Who a line is for, and what is left of it.
+#[derive(Debug, PartialEq)]
+pub struct Meant {
+    /// A guest's id, or nobody for the lead.
+    pub to: Option<String>,
+    pub text: String,
+}
+
+/// Who the host spoke to: the one whose name starts the line, or else ends it. Greetings may come
+/// first, and a name at the start is left out. A line that names nobody is the lead's if it needs
+/// no name, as when a key is `held`.
+pub fn meant_for(text: &str, held: bool, names: &Names) -> Option<Meant> {
+    let free = held || !names.needed;
+    let whole = || Meant { to: None, text: text.into() };
+    match called(text, names) {
+        // Nothing is left out for the lead when she needed no name.
+        Some(Meant { to: None, .. }) if free => Some(whole()),
+        None => free.then(whole),
+        meant => meant,
     }
+}
+
+fn called(text: &str, names: &Names) -> Option<Meant> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let fold = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
     let hello = heard.iter().take_while(|w| GREETINGS.contains(&w.as_str())).count();
-    let names = names.iter().map(|n| n.split_whitespace().map(fold).collect::<Vec<_>>()).filter(|n| !n.is_empty());
-    for name in names {
-        // From each greeting on, because a name can start like one: "e and e".
-        if let Some(at) = (0..=hello).find(|at| heard[*at..].starts_with(&name)) {
-            let rest = words[at + name.len()..].join(" ");
-            // Only her name is still something to answer.
-            return Some(if rest.is_empty() { text.into() } else { rest });
-        }
-        if heard.ends_with(&name) {
-            return Some(text.into());
-        }
+    let guests = names.guests.iter().map(|(id, names)| (Some(id), names));
+    let mut names: Vec<(Option<&String>, Vec<String>)> = std::iter::once((None, &names.lead))
+        .chain(guests)
+        .flat_map(|(id, names)| names.iter().map(move |n| (id, n.split_whitespace().map(fold).collect())))
+        .filter(|(_, name): &(_, Vec<String>)| !name.is_empty())
+        .collect();
+    // The longest first, so that "Ana María" is not taken for "Ana".
+    names.sort_by_key(|(_, name)| std::cmp::Reverse(name.len()));
+    // From each greeting on, because a name can start like one: "e and e".
+    let starts = |name: &Vec<String>| (0..=hello).find(|at| heard[*at..].starts_with(name));
+    // Everybody's name at the start comes before anybody's at the end: "Ene, do you like Kaz?"
+    if let Some((to, name, at)) = names.iter().find_map(|(to, name)| Some((to, name, starts(name)?))) {
+        let rest = words[at + name.len()..].join(" ");
+        // Only a name is still something to answer.
+        return Some(Meant { to: to.cloned(), text: if rest.is_empty() { text.into() } else { rest } });
     }
-    None
+    let (to, _) = names.iter().find(|(_, name)| heard.ends_with(name))?;
+    Some(Meant { to: to.cloned(), text: text.into() })
 }
 
 /// What the host said into the mic. A known phrase is that command, `say ...` makes her
@@ -43,12 +74,13 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         return None;
     }
     let words = text.trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
-    let cmd = |cmd: &str, args: &str| Some(Cmd { cmd: cmd.into(), args: args.into() });
+    let cmd = |cmd: &str, args: &str| Some(Cmd { cmd: cmd.into(), args: args.into(), to: None });
     match words.as_str() {
         "shush" | "be quiet" | "stop talking" => cmd("shush", ""),
         "clear chat" | "clear the screen" => cmd("clear", ""),
         "read chat" => cmd("read", ""),
         "chat recap" => cmd("digest", ""),
+        "talk to each other" => cmd("banter", ""),
         "start a vote" => cmd("vote", ""),
         "vote on the weather" => cmd("vote", "weather"),
         "vote on the theme" => cmd("vote", "theme"),
@@ -60,7 +92,7 @@ pub fn spoken(text: &str) -> Option<Cmd> {
 
 /// A spoken command with words after it, or else talk.
 fn phrase(text: &str) -> Cmd {
-    let cmd = |cmd: &str, args: &str| Cmd { cmd: cmd.into(), args: args.trim().into() };
+    let cmd = |cmd: &str, args: &str| Cmd { cmd: cmd.into(), args: args.trim().into(), to: None };
     let after = |start: &str| {
         let head = text.get(..start.len())?;
         let rest = &text[start.len()..];
@@ -74,6 +106,8 @@ fn phrase(text: &str) -> Cmd {
         cmd("say", rest)
     } else if let Some(goal) = after("errand") {
         cmd("errand", goal)
+    } else if let Some(topic) = after("talk to each other about") {
+        cmd("banter", topic)
     } else if let Some(on) = after("now playing") {
         cmd("now", on)
     } else if let Some(rest) = after("tell the agent") {
@@ -96,7 +130,8 @@ pub fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
     let line = chat.text.strip_prefix('!')?;
     let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     let named = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    (named && is_host(chat, host_id)).then(|| Cmd { cmd: name.to_ascii_lowercase(), args: args.trim().into() })
+    let cmd = Cmd { cmd: name.to_ascii_lowercase(), args: args.trim().into(), to: None };
+    (named && is_host(chat, host_id)).then_some(cmd)
 }
 
 #[cfg(test)]
@@ -115,7 +150,7 @@ mod tests {
 
     #[test]
     fn the_host_is_known_by_id_or_broadcaster_badge() {
-        let say = Some(Cmd { cmd: "say".into(), args: "hello there".into() });
+        let say = Some(Cmd { cmd: "say".into(), args: "hello there".into(), to: None });
         assert_eq!(command(&chat("7", "x", "", "!Say  hello there "), Some("7")), say);
         assert_eq!(command(&chat("9", "x", "broadcaster", "!say hello there"), None), say);
     }
@@ -136,6 +171,8 @@ mod tests {
         assert_eq!(heard("Cancel the errand."), is("cancel", ""));
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
+        assert_eq!(heard("Talk to each other."), is("banter", ""));
+        assert_eq!(heard("Talk to each other about the boss."), is("banter", "the boss."));
         assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
         assert_eq!(heard("Now playing Elden Ring."), is("now", "Elden Ring."));
         assert_eq!(heard("Now playing nothing."), is("now", ""));
@@ -147,8 +184,8 @@ mod tests {
 
     #[test]
     fn an_open_mic_is_hers_only_when_she_is_named() {
-        let names = ["ene".to_string(), "e and e".to_string()];
-        let to_her = |text| addressed(text, &names);
+        let names = Names { lead: vec!["ene".into(), "e and e".into()], needed: true, guests: vec![] };
+        let to_her = |text| meant_for(text, false, &names).map(|meant| meant.text);
         for text in [
             "Ene, clear chat.",
             "Hey Ene, clear chat.",
@@ -172,7 +209,32 @@ mod tests {
         ] {
             assert_eq!(to_her(text), None, "{text:?}");
         }
-        assert_eq!(addressed("clear chat", &[]).as_deref(), Some("clear chat"), "a held key needs no name");
+        let free = |text| meant_for(text, true, &names).map(|meant| meant.text);
+        assert_eq!(free("clear chat").as_deref(), Some("clear chat"), "a held key needs no name");
+        assert_eq!(free("Ene, clear chat").as_deref(), Some("Ene, clear chat"));
+    }
+
+    #[test]
+    fn the_host_calls_each_of_them_by_name() {
+        let kaz = ("kaz".to_string(), vec!["Kaz".to_string(), "cass".into()]);
+        let ana = ("ana".to_string(), vec!["Ene Maria".to_string()]);
+        let names = |needed| Names { lead: vec!["Ene".into()], needed, guests: vec![kaz.clone(), ana.clone()] };
+        for (text, to, rest) in [
+            ("Hey Kaz, say hello.", Some("kaz"), "say hello."),
+            ("Cass, are you there?", Some("kaz"), "are you there?"),
+            ("What do you think, Kaz?", Some("kaz"), "What do you think, Kaz?"),
+            ("Ene, do you like Kaz?", None, "do you like Kaz?"),
+            ("Kaz, wake up Ene", Some("kaz"), "wake up Ene"),
+            ("Ene Maria, hi", Some("ana"), "hi"),
+        ] {
+            let meant = meant_for(text, false, &names(true)).unwrap();
+            assert_eq!((meant.to.as_deref(), meant.text.as_str()), (to, rest), "{text:?}");
+            for held in [true, false] {
+                assert_eq!(meant_for(text, held, &names(false)).unwrap().to.as_deref(), to, "{text:?}");
+            }
+        }
+        assert_eq!(meant_for("hello there", false, &names(true)), None);
+        assert_eq!(meant_for("hello there", true, &names(true)).unwrap().to, None);
     }
 
     #[test]

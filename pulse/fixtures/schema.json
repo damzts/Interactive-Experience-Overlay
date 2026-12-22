@@ -49,6 +49,11 @@
               "type": "string"
             },
             {
+              "const": "banter",
+              "description": "The personas among themselves. Plays only in silence.",
+              "type": "string"
+            },
+            {
               "const": "thought",
               "description": "Filler. Plays only in silence.",
               "type": "string"
@@ -436,6 +441,13 @@
         "cmd": {
           "description": "Lowercase, without the `!`.",
           "type": "string"
+        },
+        "to": {
+          "description": "The persona the host called by name, unless it is the lead.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -575,6 +587,13 @@
           "$ref": "#/$defs/Mood",
           "default": "neutral"
         },
+        "persona": {
+          "description": "Who says it. Nobody named means the lead.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "text": {
           "type": "string"
         }
@@ -597,6 +616,11 @@
                 "reply",
                 "attention"
               ],
+              "type": "string"
+            },
+            {
+              "const": "banter",
+              "description": "The personas among themselves. Plays only in silence.",
               "type": "string"
             },
             {

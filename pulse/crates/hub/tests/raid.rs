@@ -12,7 +12,7 @@ use pulse_hub::{
     minds::{chat_wall::ChatWall, recorder::Recorder},
 };
 use pulse_link::{Join, Link};
-use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
+use pulse_persona::{ChatReaderNode, HostGate, MouthNode, Names};
 use pulse_wire::{Down, Signal, stage, twitch};
 use pulse_world::{AmbianceNode, LensNode};
 use std::{collections::BTreeMap, time::Duration};
@@ -83,13 +83,12 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     host(hub.clone(), move || Ok(ChatReaderNode::new(1, &[], None))).await.unwrap();
     let budget = Budget::open(0.0, &recordings, "raid");
     let spent = budget.clone();
+    let cast = Config::parse("[persona]").unwrap().cast().unwrap();
     host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &Persona::default(), None, spent.clone())))
         .await
         .unwrap();
-    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &Persona::default(), None, budget.clone())))
-        .await
-        .unwrap();
-    host(hub.clone(), move || Ok(HostGate::new(None, vec![]))).await.unwrap();
+    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &cast, None, budget.clone()))).await.unwrap();
+    host(hub.clone(), move || Ok(HostGate::new(None, Names::default()))).await.unwrap();
     (hub, url)
 }
 
