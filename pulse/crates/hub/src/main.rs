@@ -12,7 +12,7 @@ use pulse_persona::{
     ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode,
     host_mic::HostMic,
     phrasebook::{self, Phrasebook},
-    voice::Synth,
+    voice::{self, Synth},
 };
 use pulse_wire::vote::Subject;
 use pulse_world::{AmbianceNode, LensNode, ThemeNode, VoteNode};
@@ -149,6 +149,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let here = if setup.home.as_os_str().is_empty() { Path::new(".") } else { &setup.home };
             let home = std::path::absolute(here)?;
             let cache = home.join("cache").join("voice");
+            let deleted = voice::prune(&cache, voice::CACHE_BYTES);
+            if deleted > 0 {
+                tracing::info!(deleted, "old clips made room in {}", cache.display());
+            }
             hub().serve_cues(cache.clone());
             let synth = Synth { command: voice.command.clone(), server: voice.server.clone(), home, cache };
             host(hub(), move || Ok(VoiceNode::start(synth.clone())?)).await?;
