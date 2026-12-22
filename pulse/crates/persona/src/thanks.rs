@@ -324,7 +324,7 @@ mod tests {
     #[test]
     fn a_name_she_may_not_say_is_never_said() {
         let bad = || user("xBADWORDx");
-        let deny = &["badword"];
+        let deny = &["*badword*"];
         for what in [
             sub("xBADWORDx"),
             Happening::Raid { from: bad(), viewers: 9 },

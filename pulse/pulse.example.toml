@@ -38,8 +38,18 @@ a cheerful, slightly teasing companion on screen during a livestream.
 # A folder next to this file, and one picture in it for each mood.
 media = "persona"
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
-# Lines containing any of these are never said.
-deny = []
+# A line with any of these is never said, and she does not answer or remember it. This list is yours
+# to change. It has slurs and threats, not swearing. An entry is a whole word, so "spic" leaves
+# "spicy" alone. "*word*" also finds it inside longer words and names. Capitals do not matter, accents do.
+# "kike" is left out on purpose, because it is a common nickname in Spanish.
+deny = [
+  # English
+  "*nigger*", "*nigga*", "*faggot*", "fag", "fags", "*tranny*", "trannies", "retard", "retards", "retarded",
+  "chink", "chinks", "spic", "spics", "wetback*", "kill yourself", "kys", "heil hitler", "white power",
+  # Spanish
+  "*maricon*", "*maricón*", "marica", "maricas", "joto", "jotos", "travelo", "travelos", "sudaca*",
+  "mongolic*", "mongólic*", "matate", "mátate", "suicidate", "suicídate",
+]
 
 # More characters, who answer when you or a viewer call them by name. See README.md.
 # [cast.shintaro]

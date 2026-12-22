@@ -194,7 +194,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
 - Names of Twitch emotes are shown on the wall, and never read, answered or sent to a model.
 - `denied` in `chat_reader.rs` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
-  no difference to it.
+  no difference to it. It matches whole words, and a `*` at an end of an
+  entry lets the word go on there. A name has no spaces, so only `*word*` finds a word inside one.
 - `twitch` asks Twitch for an answer after 45 seconds without a word, and connects again if none comes in 10.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
