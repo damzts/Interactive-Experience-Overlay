@@ -72,6 +72,7 @@ fn money(usd: f64) -> Option<String> {
 fn thinker(work: Work) -> Option<(&'static str, &'static str, &'static str)> {
     match work {
         Work::Reply => Some(("thinking-reply", "reply", "Claude is answering")),
+        Work::Answer => Some(("thinking-answer", "reply", "Claude is answering")),
         Work::Digest => Some(("thinking-digest", "recap", "Claude sums up chat")),
         // An errand has a card of its own, and a scene comes as a surprise.
         Work::Errand | Work::Banter => None,

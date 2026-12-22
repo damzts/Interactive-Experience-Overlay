@@ -3,7 +3,7 @@
 
 use crate::{
     budget::Budget,
-    claude::{Ask, ask, mood, moods, on_now, quoted},
+    claude::{Ask, UNHURRIED, ask, mood, moods, on_now, quoted},
     watch::Watch,
 };
 use anthropic::Client;
@@ -232,7 +232,7 @@ fn request<'a>(config: &Banter, cast: &Cast, system: &'a str, data: &'a str) -> 
         "required": ["lines"],
         "additionalProperties": false,
     });
-    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS }
+    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED }
 }
 
 /// The lines up to the first one that is not fit to say or is nobody's, with ids for names. The

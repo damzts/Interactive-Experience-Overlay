@@ -17,7 +17,7 @@ enum News {
 
 /// The call's end. Without a sender nobody follows it.
 pub struct Teller {
-    work: Work,
+    pub work: Work,
     titles: bool,
     to: Option<Sender<News>>,
 }

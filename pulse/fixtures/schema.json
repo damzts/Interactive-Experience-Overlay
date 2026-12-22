@@ -304,13 +304,26 @@
       "$defs": {
         "Work": {
           "description": "What a call is for.",
-          "enum": [
-            "reply",
-            "digest",
-            "banter",
-            "errand"
-          ],
-          "type": "string"
+          "oneOf": [
+            {
+              "enum": [
+                "digest",
+                "banter",
+                "errand"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "reply",
+              "description": "An answer to a viewer.",
+              "type": "string"
+            },
+            {
+              "const": "answer",
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -361,13 +374,26 @@
       "$defs": {
         "Work": {
           "description": "What a call is for.",
-          "enum": [
-            "reply",
-            "digest",
-            "banter",
-            "errand"
-          ],
-          "type": "string"
+          "oneOf": [
+            {
+              "enum": [
+                "digest",
+                "banter",
+                "errand"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "reply",
+              "description": "An answer to a viewer.",
+              "type": "string"
+            },
+            {
+              "const": "answer",
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -387,13 +413,26 @@
       "$defs": {
         "Work": {
           "description": "What a call is for.",
-          "enum": [
-            "reply",
-            "digest",
-            "banter",
-            "errand"
-          ],
-          "type": "string"
+          "oneOf": [
+            {
+              "enum": [
+                "digest",
+                "banter",
+                "errand"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "reply",
+              "description": "An answer to a viewer.",
+              "type": "string"
+            },
+            {
+              "const": "answer",
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",

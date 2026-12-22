@@ -1,7 +1,7 @@
 //! The request and how its reply is read.
 
 use crate::{
-    claude::{Ask, ask, mood, moods, speaking_as},
+    claude::{Ask, UNHURRIED, ask, mood, moods, speaking_as},
     watch::Teller,
 };
 use anthropic::Client;
@@ -75,7 +75,7 @@ pub(crate) fn request<'a>(model: Model, system: &'a str, block: &'a str) -> Ask<
         "required": ["summary", "questions", "mood"],
         "additionalProperties": false,
     });
-    Ask { model, system, data: block, schema, max_tokens: MAX_TOKENS }
+    Ask { model, system, data: block, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED }
 }
 
 /// Source-side filter on the way out: what the model wrote is held to the same rules
