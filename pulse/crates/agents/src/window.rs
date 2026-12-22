@@ -53,7 +53,7 @@ impl Window {
     /// The newest lines that fit, oldest first, as JSON inside `<chat>` tags, and who wrote
     /// each: message `n` is by the `n`th name, counted from 1. Empties the window. Quoting and
     /// `\u003c` keep a message from looking like anything but a string in that block.
-    pub fn take(&mut self) -> (String, Vec<String>) {
+    pub fn take(&mut self) -> (String, Vec<(Origin, String)>) {
         let numbered = |(at, line): (usize, &Line)| quoted(json!({"n": at + 1, "text": line.text}));
         let mut bytes = 0;
         // Counted with the highest number a line could get.
@@ -64,7 +64,7 @@ impl Window {
         let kept = self.lines.iter().rev().take_while(fits).count();
         self.lines.drain(..self.lines.len() - kept);
         let block = self.lines.iter().enumerate().map(numbered).collect::<Vec<_>>().join(",");
-        let viewers = self.lines.drain(..).map(|line| line.display).collect();
+        let viewers = self.lines.drain(..).map(|line| (line.from, line.display)).collect();
         self.fresh = 0;
         (format!("<chat>[{block}]</chat>"), viewers)
     }

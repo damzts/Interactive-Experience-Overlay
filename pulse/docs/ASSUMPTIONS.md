@@ -106,4 +106,4 @@ One line each: question, choice, why.
 - Questions, which kind? `thought` for the question, which never waits in line, and `attention` for the credit, which is
   worth nothing if it comes late.
 - Removed chat, is a line cut that she is already saying? No. Only `!shush` cuts a line, and the caption would flash.
-- Removed chat, does a recap that was already made change? No. It holds no message, and it is said within a minute.
+- Removed chat, does a recap that is made or being made change? No. It holds no message. Its questions do go.

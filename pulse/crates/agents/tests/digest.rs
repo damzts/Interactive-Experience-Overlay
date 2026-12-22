@@ -94,7 +94,7 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     assert_eq!(topics, ["digest.ready", "persona.offer.digest"]);
     assert_eq!(
         said[0].1["questions"],
-        json!([{"text": "When is the next boss?", "viewer": "Viewer 1"}, {"text": "see", "viewer": "Viewer 3"}])
+        json!([{"text": "When is the next boss?", "viewer": "Viewer 1", "about": {"id": "m", "user_id": "1"}}, {"text": "see", "viewer": "Viewer 3", "about": {"id": "m", "user_id": "3"}}])
     );
     assert_eq!(said[0].1["covers"], 2);
     assert_eq!(said[1].1["text"], "Chat recap: Chat loved that jump.");
@@ -169,4 +169,21 @@ async fn a_question_with_a_wrong_number_has_no_viewer_and_is_kept() {
     let kept = said[0].1["questions"].as_array().unwrap();
     assert_eq!(kept.len(), 3);
     assert!(kept.iter().all(|q| q["viewer"].is_null()), "{kept:?}");
+}
+
+#[tokio::test]
+async fn a_question_removed_while_the_recap_is_made_goes_no_further() {
+    let api = MockHttpClient::new();
+    let questions = json!([{"text": "One?", "n": 1}, {"text": "Two?", "n": 2}, {"text": "Whose?", "n": 9}]);
+    let answer = json!({"summary": "Hi.", "questions": questions}).to_string();
+    api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer));
+    let mut node = node(&api, Digest::default());
+    let mut out = Out::new(Some(50));
+    node.on_signal(&signal(50, "host.cmd", json!({"cmd":"digest","args":""})), &mut out);
+    node.on_signal(&signal(51, "twitch.removed", json!({"kind":"viewer","user_id":"1"})), &mut out);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    node.on_tick(0, &mut out);
+    let said = out.drain();
+    let texts: Vec<_> = said[0].1["questions"].as_array().unwrap().iter().map(|q| &q["text"]).collect();
+    assert_eq!(texts, ["Two?"]);
 }

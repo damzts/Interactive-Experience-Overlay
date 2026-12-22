@@ -336,8 +336,37 @@
     },
     "digest.ready": {
       "$defs": {
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "user_id"
+          ],
+          "type": "object"
+        },
         "Question": {
           "properties": {
+            "about": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Origin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The message that asked it, if that is known."
+            },
             "text": {
               "type": "string"
             },
