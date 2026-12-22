@@ -61,7 +61,8 @@ function cue(topic, body) {
 function render() {
   const seen = new Set();
   layers(state).forEach((prop, order) => {
-    const area = areas.get(prop.area);
+    // The look belongs to the whole page, also to one that shows a single area.
+    const area = prop.kind === "theme" ? document.body : areas.get(prop.area);
     const paint = area && painter(prop.kind);
     if (!paint) return;
     let el = shown.get(prop.id);

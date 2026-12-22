@@ -266,6 +266,32 @@
       ],
       "title": "TextProps",
       "type": "object"
+    },
+    "theme": {
+      "$defs": {
+        "Theme": {
+          "description": "How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
+          "enum": [
+            "plain",
+            "signal-ghost",
+            "amber-terminal",
+            "frutiger-aero"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The look of every page, whichever area it shows.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Theme"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ThemeProps",
+      "type": "object"
     }
   },
   "topics": {

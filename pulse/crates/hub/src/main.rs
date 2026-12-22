@@ -9,7 +9,7 @@ use pulse_persona::{
     ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic,
     phrasebook::Phrasebook, voice::Synth,
 };
-use pulse_world::{AmbianceNode, LensNode};
+use pulse_world::{AmbianceNode, LensNode, ThemeNode};
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
@@ -109,6 +109,10 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
     }
     if config.chat.is_some() {
         host(hub(), ChatWall::default()).await?;
+    }
+    // A replay brings the look it was recorded with.
+    if setup.recording.is_none() {
+        host(hub(), ThemeNode::new(config.theme)).await?;
     }
     if config.ambiance.is_some() {
         tracing::info!(seed = now, "the ambient world is seeded");

@@ -21,7 +21,8 @@ const PER_TICK: usize = 3;
 
 struct Line {
     text: String,
-    color: String,
+    /// None is the colour of the theme.
+    color: Option<String>,
 }
 
 /// One new line in the column, and the one that makes room for it.
@@ -89,7 +90,7 @@ impl Node for ChatWall {
             text.truncate(cut);
             text.push('…');
         }
-        self.column.hear(Line { text, color: chat.color.unwrap_or_else(|| "#ffffff".into()) });
+        self.column.hear(Line { text, color: chat.color });
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
@@ -122,7 +123,7 @@ mod tests {
     }
 
     fn line(i: u64) -> Line {
-        Line { text: i.to_string(), color: String::new() }
+        Line { text: i.to_string(), color: None }
     }
 
     /// Feeds one message every `gap_ms` for `ms`, then lets the column finish. Returns what

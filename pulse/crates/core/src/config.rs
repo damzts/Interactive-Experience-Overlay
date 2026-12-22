@@ -6,7 +6,7 @@ use crate::{
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::persona::Mood;
+use pulse_wire::{persona::Mood, stage::Theme};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -21,6 +21,9 @@ pub struct Config {
     /// Extra browser origins that may open a socket, needed only for LAN access.
     #[serde(default)]
     pub origins: Vec<String>,
+    /// How the overlay looks. `!theme` changes it until the hub restarts.
+    #[serde(default)]
+    pub theme: Theme,
     #[serde(default)]
     pub host: Host,
     #[serde(default)]
@@ -488,6 +491,14 @@ mod tests {
             let why = Config::parse(text).unwrap_err();
             assert!(why.contains(says), "{text:?}: {why}");
         }
+    }
+
+    #[test]
+    fn a_theme_is_one_line_and_only_a_known_name() {
+        assert_eq!(Config::parse("[chat]").unwrap().theme, Theme::Plain);
+        assert_eq!(Config::parse("theme = 'signal-ghost'\n[chat]").unwrap().theme, Theme::SignalGhost);
+        let why = Config::parse("theme = '../x'\n[chat]").unwrap_err();
+        assert!(why.contains("amber-terminal"), "{why}");
     }
 
     #[test]

@@ -46,6 +46,22 @@ restart the hub. `pulse.example.toml` shows every setting.
 
 If something is missing or misspelled, the hub does not start and says what to fix.
 
+## How it looks
+
+Put this line at the top of `pulse.toml`, above the first `[table]`, and restart the hub:
+
+`theme = "signal-ghost"`
+
+| Theme | Looks like |
+|---|---|
+| `plain` | white text and dark cards, the default |
+| `signal-ghost` | neon on near-black, like Serial Experiments Lain |
+| `amber-terminal` | an old amber monitor |
+| `frutiger-aero` | glass, sky and water |
+
+`!theme amber-terminal` changes it while you are live, until the hub restarts. It changes every Browser Source at once.
+Chat keeps the colours that viewers chose for themselves.
+
 ## What you can tell her
 
 Type these in your chat, or say them without the `!`. With an open mic, start with her name: "Ene, clear chat".
@@ -56,6 +72,7 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!shush` | "shush" | She stops |
 | `!clear` | "clear chat" | Wipes the chat lines |
 | `!read` | "read chat" | Reads a recent message |
+| `!theme <name>` | "theme amber terminal" | Changes how the overlay looks |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
 | `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |

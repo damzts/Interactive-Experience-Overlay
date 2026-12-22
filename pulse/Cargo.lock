@@ -1323,6 +1323,7 @@ dependencies = [
  "pulse-link",
  "pulse-wire",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
