@@ -13,6 +13,7 @@ fn current() -> Value {
             "twitch.chat": schema_for!(twitch::Chat),
             "host.cmd": schema_for!(host::Cmd),
             "host.heard": schema_for!(host::Heard),
+            "host.hearing": schema_for!(host::Hearing),
             "persona.offer": schema_for!(persona::Offer),
             "persona.speak": schema_for!(persona::Speak),
             "persona.done": schema_for!(persona::Done),

@@ -84,8 +84,17 @@ impl Default for Digest {
 pub struct Mic {
     /// Prints the path of a WAV file for each thing said.
     pub record: Vec<String>,
-    /// Gets that path as its last argument and prints what was said.
+    /// A program to keep running for `transcribe` to ask. Its input closes when the hub ends.
+    pub server: Option<Vec<String>>,
+    /// Gets that path as its last argument, or in place of `{wav}`, and prints what was said.
     pub transcribe: Vec<String>,
+    /// What to call her when the mic is always open, spelled as the transcriber hears it.
+    /// Other lines are not for her. Empty means every line is, for a mic behind a key.
+    #[serde(default)]
+    pub names: Vec<String>,
+    /// Whether viewers see what the host says.
+    #[serde(default = "yes")]
+    pub captions: bool,
 }
 
 /// Jobs the host hands to cloud agents, which work on one GitHub repository.
@@ -426,6 +435,18 @@ mod tests {
         let idle = c.idle.unwrap();
         assert_eq!((idle.phrasebook.as_str(), idle.seconds), ("phrasebook.toml", 5));
         assert!(c.voice.is_none() && c.chat.is_none());
+    }
+
+    #[test]
+    fn a_mic_shows_captions_and_needs_no_name_unless_told() {
+        let mic = |more: &str| {
+            Config::parse(&format!("[persona]\n[mic]\nrecord = ['r']\ntranscribe = ['t']\n{more}"))
+                .unwrap()
+                .mic
+                .unwrap()
+        };
+        assert_eq!((mic("").names.len(), mic("").captions), (0, true));
+        assert!(!mic("captions = false").captions);
     }
 
     #[test]

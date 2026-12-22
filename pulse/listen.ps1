@@ -1,0 +1,289 @@
+# Listens to the default microphone and prints the path of one WAV file for each thing said.
+# It only records. [mic] transcribe turns the file into text.
+# While the mic is open it cuts at pauses. While the hold key is down it records everything,
+# and prints "held " before the path, which means it was said to her. During speech it also
+# prints what there is so far, with "part " before the path, for live captions.
+# Keys are named as in F9, M, 5, Ctrl+Shift+M, Mouse4 or Mouse5. "" is no key.
+param(
+    # Hold to talk to her, without her name.
+    [string]$HoldKey = "F9",
+    # Press to open or close the mic. Other programs do not get this key.
+    [string]$OpenKey = "F10",
+    # Start with the mic closed.
+    [switch]$Closed,
+    # Quieter than this is never speech (0 to 32767). Raise it if noise is taken for words.
+    [ValidateRange(1, 32767)][int]$MinLevel = 250,
+    # Speech is this many times louder than the room.
+    [ValidateRange(1.1, 20)][double]$OverRoom = 3,
+    # Cuts up a 16 kHz mono 16-bit WAV file instead of the microphone, at the speed it was spoken, to try the settings.
+    [string]$File
+)
+$ErrorActionPreference = "Stop"
+Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace Pulse {
+    // Cuts a stream of sound into one clip for each thing said.
+    public class Cutter {
+        public const int Rate = 16000, FrameMs = 30, FrameBytes = Rate * 2 * FrameMs / 1000;
+        const int LeadMs = 300, StartMs = 90, LeastVoiceMs = 240;
+        // A pause ends a clip. After LongMs a short one is enough, so captions keep up.
+        const int PauseMs = 700, LongMs = 4000, ShortPauseMs = 210, MostMs = 8000, RoomMs = 3000;
+        // New speech worth another look at an unfinished clip.
+        public const int PartMs = 300;
+        readonly double minLevel, overRoom;
+        readonly Action<byte[]> clip, part;
+        readonly Queue<byte[]> lead = new Queue<byte[]>();
+        readonly Queue<double> room = new Queue<double>();
+        readonly List<byte[]> kept = new List<byte[]>();
+        bool talking;
+        int loudMs, voiceMs, quietMs, newMs;
+
+        public Cutter(double minLevel, double overRoom, Action<byte[]> clip, Action<byte[]> part) {
+            this.minLevel = minLevel; this.overRoom = overRoom; this.clip = clip; this.part = part;
+        }
+
+        static double Level(byte[] frame) {
+            double sum = 0;
+            for (int i = 0; i < frame.Length; i += 2) { double s = BitConverter.ToInt16(frame, i); sum += s * s; }
+            return Math.Sqrt(sum / (frame.Length / 2));
+        }
+
+        // The quietest moment of the last seconds is the room. Speech always has gaps.
+        double Room(double level) {
+            room.Enqueue(level);
+            if (room.Count > RoomMs / FrameMs) room.Dequeue();
+            double least = double.MaxValue;
+            foreach (double l in room) least = Math.Min(least, l);
+            return least;
+        }
+
+        public void Hear(byte[] frame) {
+            double level = Level(frame);
+            bool loud = level >= Math.Max(minLevel, Room(level) * overRoom);
+            if (!talking) {
+                lead.Enqueue(frame);
+                if (lead.Count > (LeadMs + StartMs) / FrameMs) lead.Dequeue();
+                loudMs = loud ? loudMs + FrameMs : 0;
+                if (loudMs < StartMs) return;
+                talking = true;
+                kept.AddRange(lead);
+                lead.Clear();
+                voiceMs = loudMs;
+                // The first look waits for twice as much. A single syllable is heard as anything.
+                newMs = loudMs - PartMs;
+                quietMs = 0;
+                return;
+            }
+            kept.Add(frame);
+            if (loud) { voiceMs += FrameMs; newMs += FrameMs; quietMs = 0; } else quietMs += FrameMs;
+            int length = kept.Count * FrameMs;
+            if (quietMs >= (length >= LongMs ? ShortPauseMs : PauseMs) || length >= MostMs) End();
+            else if (newMs >= PartMs) { newMs = 0; part(Join(kept)); }
+        }
+
+        public void Drop() {
+            kept.Clear();
+            lead.Clear();
+            talking = false;
+            loudMs = 0;
+        }
+
+        public void End() {
+            // A click or a cough is not speech.
+            if (talking && voiceMs >= LeastVoiceMs) {
+                clip(Join(kept));
+            }
+            Drop();
+        }
+
+        public static byte[] Join(List<byte[]> frames) {
+            byte[] all = new byte[frames.Count * FrameBytes];
+            for (int i = 0; i < frames.Count; i++) Buffer.BlockCopy(frames[i], 0, all, i * FrameBytes, FrameBytes);
+            return all;
+        }
+    }
+
+    // A key with the modifiers that go with it.
+    public class Shortcut {
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, int modifiers, int key);
+        [DllImport("user32.dll")] static extern bool PeekMessage(out Msg message, IntPtr window, int first, int last, int remove);
+        [StructLayout(LayoutKind.Sequential)]
+        struct Msg { public IntPtr Window; public int Id; public IntPtr W, L; public int Time, X, Y, Private; }
+        const int HotKey = 0x312, NoRepeat = 0x4000;
+        readonly string name;
+        readonly int key, modifiers;
+        readonly List<int> with = new List<int>();
+        bool registered, wasDown;
+
+        public Shortcut(string name) {
+            this.name = name;
+            string[] parts = name.Split('+');
+            for (int i = 0; i < parts.Length; i++) {
+                string part = parts[i].Trim().ToLowerInvariant();
+                if (i < parts.Length - 1) {
+                    if (part == "alt") { modifiers |= 1; with.Add((int)Keys.Menu); }
+                    else if (part == "ctrl") { modifiers |= 2; with.Add((int)Keys.ControlKey); }
+                    else if (part == "shift") { modifiers |= 4; with.Add((int)Keys.ShiftKey); }
+                    else throw Unknown();
+                    continue;
+                }
+                if (part == "mouse4") part = "xbutton1";
+                if (part == "mouse5") part = "xbutton2";
+                // A bare number would be read as a key code.
+                if (part.Length == 1 && char.IsDigit(part[0])) part = "d" + part;
+                Keys found;
+                if (part == "" || char.IsDigit(part[0]) || !Enum.TryParse(part, true, out found) || (int)found < 1 || (int)found > 254) throw Unknown();
+                key = (int)found;
+            }
+        }
+
+        Exception Unknown() { return new Exception("unknown key '" + name + "', use one like F9, M, Ctrl+Shift+M or Mouse4"); }
+
+        public bool Same(Shortcut other) { return key == other.key && modifiers == other.modifiers; }
+
+        public bool Down() {
+            foreach (int k in with) if ((GetAsyncKeyState(k) & 0x8000) == 0) return false;
+            return (GetAsyncKeyState(key) & 0x8000) != 0;
+        }
+
+        // Windows reports a registered key whichever window has the focus. It has none for
+        // mouse buttons, and refuses a key another program registered.
+        public void Register() {
+            registered = key > 6 && RegisterHotKey(IntPtr.Zero, 1, modifiers | NoRepeat, key);
+            if (!registered && key > 6) Console.Error.WriteLine(name + " is also used by another program, which may react to it too");
+        }
+
+        public bool Pressed() {
+            Msg message;
+            if (registered) return PeekMessage(out message, IntPtr.Zero, HotKey, HotKey, 1);
+            bool down = Down(), pressed = down && !wasDown;
+            wasDown = down;
+            return pressed;
+        }
+    }
+
+    public static class Ears {
+        [StructLayout(LayoutKind.Sequential, Pack = 2)]
+        struct Format { public short Tag, Channels; public int Rate, BytesPerSec; public short Align, Bits, Extra; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Header { public IntPtr Data; public int Length, Recorded; public IntPtr User; public int Flags, Loops; public IntPtr Next, Reserved; }
+        [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr wave, int device, ref Format format, IntPtr callback, IntPtr instance, int flags);
+        [DllImport("winmm.dll")] static extern int waveInPrepareHeader(IntPtr wave, IntPtr header, int size);
+        [DllImport("winmm.dll")] static extern int waveInAddBuffer(IntPtr wave, IntPtr header, int size);
+        [DllImport("winmm.dll")] static extern int waveInStart(IntPtr wave);
+        [DllImport("winmm.dll")] static extern int waveInReset(IntPtr wave);
+        [DllImport("winmm.dll")] static extern int waveInClose(IntPtr wave);
+        const int Done = 1, Buffers = 16;
+        static int saved;
+
+        static void Check(int code, string what) {
+            if (code != 0) throw new Exception("the microphone refused to " + what + " (error " + code + ")");
+        }
+
+        static void Save(string dir, byte[] sound, string mark) {
+            // Numbered, because two clips can end within one tick of the clock.
+            string path = Path.Combine(dir, DateTime.Now.Ticks + "-" + saved++ + ".wav");
+            using (var w = new BinaryWriter(File.Create(path))) {
+                w.Write("RIFF".ToCharArray()); w.Write(36 + sound.Length); w.Write("WAVEfmt ".ToCharArray());
+                w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(Cutter.Rate); w.Write(Cutter.Rate * 2);
+                w.Write((short)2); w.Write((short)16); w.Write("data".ToCharArray()); w.Write(sound.Length); w.Write(sound);
+            }
+            Console.Out.WriteLine(mark + path);
+            Console.Out.Flush();
+        }
+
+        public static void FromFile(string file, string dir, double minLevel, double overRoom) {
+            var cutter = new Cutter(minLevel, overRoom, s => Save(dir, s, ""), s => Save(dir, s, "part "));
+            byte[] all = File.ReadAllBytes(file);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int at = 44; at + Cutter.FrameBytes <= all.Length; at += Cutter.FrameBytes) {
+                byte[] frame = new byte[Cutter.FrameBytes];
+                Buffer.BlockCopy(all, at, frame, 0, frame.Length);
+                cutter.Hear(frame);
+                int ahead = (at - 44) / Cutter.FrameBytes * Cutter.FrameMs - (int)clock.ElapsedMilliseconds;
+                if (ahead > 0) Thread.Sleep(ahead);
+            }
+            cutter.End();
+        }
+
+        // The hub holds our input open. When it closes, the hub is gone and so are we.
+        public static void FromMic(string dir, double minLevel, double overRoom, string holdKey, string openKey, bool open) {
+            Shortcut hold = holdKey == "" ? null : new Shortcut(holdKey), toggle = openKey == "" ? null : new Shortcut(openKey);
+            if (hold != null && toggle != null && hold.Same(toggle)) throw new Exception("the hold key and the open key are both " + holdKey);
+            if (toggle != null) toggle.Register();
+            if (hold != null) Console.Error.WriteLine("hold " + holdKey + " to talk to her");
+            Console.Error.WriteLine("the mic is " + (open ? "open" : "closed") + (toggle == null ? "" : ", " + openKey + " changes that"));
+            List<byte[]> held = null;
+            var closed = Console.OpenStandardInput().ReadAsync(new byte[1], 0, 1);
+            var cutter = new Cutter(minLevel, overRoom, s => Save(dir, s, ""), s => Save(dir, s, "part "));
+            var format = new Format { Tag = 1, Channels = 1, Rate = Cutter.Rate, BytesPerSec = Cutter.Rate * 2, Align = 2, Bits = 16 };
+            int size = Marshal.SizeOf(typeof(Header));
+            int flags = Marshal.OffsetOf(typeof(Header), "Flags").ToInt32(), recorded = Marshal.OffsetOf(typeof(Header), "Recorded").ToInt32();
+            IntPtr wave;
+            Check(waveInOpen(out wave, -1, ref format, IntPtr.Zero, IntPtr.Zero, 0), "open");
+            try {
+                var headers = new IntPtr[Buffers];
+                for (int i = 0; i < Buffers; i++) {
+                    headers[i] = Marshal.AllocHGlobal(size);
+                    Marshal.StructureToPtr(new Header { Data = Marshal.AllocHGlobal(Cutter.FrameBytes), Length = Cutter.FrameBytes }, headers[i], false);
+                    Check(waveInPrepareHeader(wave, headers[i], size), "prepare");
+                    Check(waveInAddBuffer(wave, headers[i], size), "record");
+                }
+                Check(waveInStart(wave), "start");
+                var silent = System.Diagnostics.Stopwatch.StartNew();
+                for (int next = 0; !closed.IsCompleted; ) {
+                    if (toggle != null && toggle.Pressed()) {
+                        open = !open;
+                        // What was being said when the mic was closed is not kept.
+                        if (!open) cutter.Drop();
+                        Console.Error.WriteLine("the mic is " + (open ? "open" : "closed"));
+                        Console.Beep(open ? 880 : 440, 80);
+                    }
+                    bool down = hold != null && hold.Down();
+                    if (down && held == null) { cutter.End(); held = new List<byte[]>(); }
+                    if (!down && held != null) {
+                        // A tap is not speech.
+                        if (held.Count * Cutter.FrameMs >= 300) Save(dir, Cutter.Join(held), "held ");
+                        held = null;
+                    }
+                    if ((Marshal.ReadInt32(headers[next], flags) & Done) == 0) {
+                        // An unplugged microphone just stops filling buffers.
+                        if (silent.ElapsedMilliseconds > 5000) throw new Exception("the microphone stopped sending sound");
+                        Thread.Sleep(10);
+                        continue;
+                    }
+                    silent.Restart();
+                    if (Marshal.ReadInt32(headers[next], recorded) == Cutter.FrameBytes) {
+                        byte[] frame = new byte[Cutter.FrameBytes];
+                        Marshal.Copy(Marshal.ReadIntPtr(headers[next]), frame, 0, frame.Length);
+                        if (held != null) {
+                            held.Add(frame);
+                            if (held.Count * Cutter.FrameMs % Cutter.PartMs == 0) Save(dir, Cutter.Join(held), "part ");
+                        }
+                        else if (open) cutter.Hear(frame);
+                    }
+                    Check(waveInAddBuffer(wave, headers[next], size), "record");
+                    next = (next + 1) % Buffers;
+                }
+            } finally {
+                waveInReset(wave);
+                waveInClose(wave);
+            }
+        }
+    }
+}
+'@
+
+$dir = (New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot "cache\mic")).FullName
+if ($File) {
+    [Pulse.Ears]::FromFile((Resolve-Path $File).Path, $dir, $MinLevel, $OverRoom)
+} else {
+    [Pulse.Ears]::FromMic($dir, $MinLevel, $OverRoom, $HoldKey, $OpenKey, -not $Closed)
+}

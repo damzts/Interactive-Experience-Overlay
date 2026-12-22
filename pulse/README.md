@@ -38,7 +38,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[reader]` | She reads chat when she is free | nothing |
 | `[idle]` | She says something when it is quiet | `phrasebook.toml` |
 | `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
-| `[mic]` | Hold F9 to talk to her | run `setup-whisper.ps1` for good recognition |
+| `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
 | `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
@@ -48,7 +48,7 @@ If something is missing or misspelled, the hub does not start and says what to f
 
 ## What you can tell her
 
-Type these in your chat, or say them while holding F9 without the `!`.
+Type these in your chat, or say them without the `!`. With an open mic, start with her name: "Ene, clear chat".
 
 | Type | Say | Effect |
 |---|---|---|
@@ -63,6 +63,35 @@ Type these in your chat, or say them while holding F9 without the `!`.
 | `!confirm <code>` | "confirm 1 2 3 4" | Starts it |
 | `!answer <text>` | "tell the agent ..." | Answers its question |
 | `!cancel` | "cancel errand" | Stops it |
+
+## Your mic
+
+`[mic] record` picks how she listens:
+
+- `listen.ps1` keeps the mic open, whichever window has the focus. Your words appear above hers on the
+  overlay while you speak, and a word can still change until you pause. She only acts on a line that starts or ends with one of `names`.
+- `record.ps1` has no open mic, only a key to hold (`-Key`). Leave out `names`.
+
+`listen.ps1` has two keys. Change them in the `record` line, then restart the hub:
+
+| Setting | At first | Does |
+|---|---|---|
+| `"-HoldKey", "F9"` | F9 | Hold it to talk to her without saying her name, also while the mic is closed |
+| `"-OpenKey", "F10"` | F10 | Opens or closes the mic, with a high or a low beep |
+
+A key is a name like `F9`, `M`, `5`, `Ctrl+Shift+M`, `Mouse4` or `Mouse5`, and `""` is no key. The open key no longer
+reaches other programs, so do not pick a letter you type. Add `"-Closed"` to start with the mic closed.
+Windows hides the hold key while a program run as administrator has the focus, OBS included.
+
+The mic is open even while you are muted in OBS. Close it with its key to stop the captions. Wear
+headphones, or her voice is captioned as yours. `captions = false` turns your captions off.
+
+`whisper-server.ps1` in `server` keeps the recognizer loaded, which is what makes the captions live. It uses 4 threads
+of the processor while you speak. Add `"-Threads", "8"` for speed or `"2"` if a game suffers. `"-Language"`
+set to the one you speak most, like `"es"` or `"en"`, is faster than `"auto"`. With `"es"`, English was still
+written in English when tried.
+
+If she does not react to her name, look for `mic heard` in the hub's window and add that spelling to `names`.
 
 ## Errands
 

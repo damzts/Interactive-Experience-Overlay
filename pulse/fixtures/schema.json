@@ -372,6 +372,11 @@
     "host.heard": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "held": {
+          "default": false,
+          "description": "Said while holding the key to talk to her, so it needs no name.",
+          "type": "boolean"
+        },
         "text": {
           "type": "string"
         }
@@ -380,6 +385,19 @@
         "text"
       ],
       "title": "Heard",
+      "type": "object"
+    },
+    "host.hearing": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Hearing",
       "type": "object"
     },
     "persona.done": {

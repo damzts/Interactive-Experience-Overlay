@@ -32,6 +32,11 @@ One line each: question, choice, why.
 - Does it remember the conversation? No, each reply sees one message.
 - Is the mic muted while she speaks, as the plan says? No. You talk to her whenever you hold the key, and
   muting would drop what you said while she was reading chat. Use headphones so she is not heard back.
+- With an open mic, what is meant for her? Only lines that start or end with her name. Each answer costs money,
+  and "say" or "errand" are ordinary words.
+- Which key opens and closes the mic? F10, next to F9. It beeps, because the overlay does not show the state.
+- Are captions word by word? Nearly. The phrase so far is transcribed again and again, so a word can change
+  until the pause. The model stays loaded in a server, on the processor, to leave the graphics card to the game.
 - Why "clear chat" and not "clear"? Longer phrases are harder to hear by mistake.
 - Can free talk be typed? Yes, `!talk how are you` in chat does the same as saying it.
 - Which key? F9. Change it in `[mic] record`.

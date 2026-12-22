@@ -7,9 +7,20 @@ pub const CMD: &str = "host.cmd";
 /// What the host's mic picked up. Only the host gate acts on it.
 pub const HEARD: &str = "host.heard";
 
+/// What the host has said so far, while still speaking. It may change, so it is only shown.
+pub const HEARING: &str = "host.hearing";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Hearing {
+    pub text: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Heard {
     pub text: String,
+    /// Said while holding the key to talk to her, so it needs no name.
+    #[serde(default)]
+    pub held: bool,
 }
 
 /// `!say hello there` is `cmd: "say"`, `args: "hello there"`.

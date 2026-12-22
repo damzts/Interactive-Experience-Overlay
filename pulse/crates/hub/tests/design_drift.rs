@@ -3,7 +3,9 @@
 use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_hub::minds::{chat_wall::ChatWall, recorder::Recorder};
 use pulse_link::{Grant, Node};
-use pulse_persona::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic};
+use pulse_persona::{
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic,
+};
 use pulse_world::{AmbianceNode, LensNode};
 use std::{fs, path::Path, path::PathBuf};
 
@@ -30,6 +32,7 @@ fn grants() -> Vec<(&'static str, Grant)> {
         grant::<ErrandNode>(),
         grant::<ChatWall>(),
         grant::<HostMic>(),
+        grant::<HostCaption>(),
     ]
 }
 
@@ -171,7 +174,8 @@ fn a_wrong_tag_is_caught() {
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
     let early = design().replace("one errand at a time | (later) |", "one errand at a time | (built) |");
     assert!(problems(&early).iter().any(|p| p.contains("doorman is tagged built")));
-    let more = design().replace("| `host-mic` | Sense | `host.heard` |", "| `host-mic` | Sense | `host.cmd` |");
+    let more = design()
+        .replace("| `host-mic` | Sense | `host.heard`, `host.hearing` |", "| `host-mic` | Sense | `host.cmd` |");
     assert!(problems(&more).iter().any(|p| p.contains("host-mic publishes `host.heard`")));
     let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
     assert!(problems(&gone).iter().any(|p| p.contains("omits")));

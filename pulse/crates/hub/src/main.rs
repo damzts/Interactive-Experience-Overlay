@@ -6,8 +6,8 @@ use pulse_hub::{
     replay::replay,
 };
 use pulse_persona::{
-    ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic, phrasebook::Phrasebook,
-    voice::Synth,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic,
+    phrasebook::Phrasebook, voice::Synth,
 };
 use pulse_world::{AmbianceNode, LensNode};
 use std::{
@@ -149,9 +149,13 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
         if let Some(errand) = &config.errand {
             host(hub(), ErrandNode::new(errand.clone(), deny, claude(setup)?, &setup.home)?).await?;
         }
-        host(hub(), HostGate::new(host_id)).await?;
+        let names = config.mic.as_ref().map(|mic| mic.names.clone()).unwrap_or_default();
+        host(hub(), HostGate::new(host_id, names)).await?;
         if let Some(mic) = &config.mic {
-            host(hub(), HostMic::start(&mic.record, &mic.transcribe, &setup.home)?).await?;
+            if mic.captions {
+                host(hub(), HostCaption::new(deny)).await?;
+            }
+            host(hub(), HostMic::start(&mic.record, mic.server.as_deref(), &mic.transcribe, &setup.home)?).await?;
         }
     }
     if let Some(twitch) = &config.twitch {

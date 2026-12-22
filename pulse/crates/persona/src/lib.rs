@@ -2,6 +2,7 @@
 //! is a pure piece with a thin node around it (`nodes`).
 
 pub mod chat_reader;
+pub mod host_caption;
 pub mod host_gate;
 pub mod host_mic;
 pub mod idle;
@@ -11,4 +12,5 @@ pub mod phrasebook;
 pub mod presenter;
 pub mod voice;
 
+pub use host_caption::HostCaption;
 pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode};

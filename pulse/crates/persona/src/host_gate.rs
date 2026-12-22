@@ -5,6 +5,35 @@ use pulse_wire::{host::Cmd, twitch::Chat};
 /// Spoken lines longer than this are a mic left open, not somebody talking to her.
 const MAX_SPOKEN: usize = 300;
 
+/// Words that may come before her name, in English and Spanish, as recognizers spell them.
+const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye", "ey", "oy", "y", "e", "and"];
+
+/// What an open mic heard, if it was meant for her: a line that starts with one of the
+/// `names`, without it, or one that ends with it. Greetings may come first. With no names
+/// every line is hers, which is right for a mic that is only on while a key is held.
+pub fn addressed(text: &str, names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return Some(text.into());
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let fold = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
+    let hello = heard.iter().take_while(|w| GREETINGS.contains(&w.as_str())).count();
+    let names = names.iter().map(|n| n.split_whitespace().map(fold).collect::<Vec<_>>()).filter(|n| !n.is_empty());
+    for name in names {
+        // From each greeting on, because a name can start like one: "e and e".
+        if let Some(at) = (0..=hello).find(|at| heard[*at..].starts_with(&name)) {
+            let rest = words[at + name.len()..].join(" ");
+            // Only her name is still something to answer.
+            return Some(if rest.is_empty() { text.into() } else { rest });
+        }
+        if heard.ends_with(&name) {
+            return Some(text.into());
+        }
+    }
+    None
+}
+
 /// What the host said into the mic. A known phrase is that command, `say ...` makes her
 /// say the rest, and anything else is talk for her to answer. Nothing here does more than
 /// a typed command could, and the worst a misheard word does is one of these.
@@ -100,6 +129,36 @@ mod tests {
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(spoken(&"a ".repeat(200)), None);
+    }
+
+    #[test]
+    fn an_open_mic_is_hers_only_when_she_is_named() {
+        let names = ["ene".to_string(), "e and e".to_string()];
+        let to_her = |text| addressed(text, &names);
+        for text in [
+            "Ene, clear chat.",
+            "Hey Ene, clear chat.",
+            "E.N.E., clear chat.",
+            "E and E, clear chat.",
+            "Oye y Ene, clear chat.",
+        ] {
+            assert_eq!(to_her(text).as_deref(), Some("clear chat."), "{text:?}");
+        }
+        assert_eq!(to_her("What do you think, Ene?").as_deref(), Some("What do you think, Ene?"));
+        assert_eq!(to_her("Hey Ene.").as_deref(), Some("Hey Ene."));
+        for text in [
+            "clear chat",
+            "say what you want",
+            "I asked Ene about it",
+            "the scene",
+            "Hey",
+            "Oye, mira",
+            "y en enero",
+            "",
+        ] {
+            assert_eq!(to_her(text), None, "{text:?}");
+        }
+        assert_eq!(addressed("clear chat", &[]).as_deref(), Some("clear chat"), "a held key needs no name");
     }
 
     #[test]

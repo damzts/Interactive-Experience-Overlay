@@ -33,13 +33,19 @@ deny = []
 command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
   "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
 
-# Your mic: hold F9 and talk to her. For whisper.cpp, which hears far better than Windows,
-# run setup-whisper.ps1 and use the other `transcribe`.
+# Your mic, always open: viewers see what you say, and she acts on lines that start or end with
+# her name. Hold F9 to talk to her without it, and press F10 to close or open the mic. Any key
+# will do, like "M", "Ctrl+Shift+M" or "Mouse4", see README.md. For whisper.cpp, which hears far better than Windows, run setup-whisper.ps1 and use
+# the other `transcribe` with `server`. Add "-Closed" to `record`
+# to start with the mic closed.
 # [mic]
-# record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "record.ps1", "-Key", "F9"]
+# captions = true       # false hides your words from viewers
+# names = ["ene", "eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # as the transcriber spells it
+# record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1",
+#   "-HoldKey", "F9", "-OpenKey", "F10"]
 # transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
-# transcribe = ["whisper/Release/whisper-cli.exe", "-m", "whisper/ggml-base.bin", "-l", "auto", "-nt", "-np", "-sns",
-#   "--vad", "-vm", "whisper/ggml-silero-v6.2.0.bin", "-f"]
+# transcribe = ["curl.exe", "-sSf", "-m", "20", "-F", "response_format=text", "-F", "file=@{wav}", "http://127.0.0.1:7790/inference"]
+# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Language", "auto", "-Threads", "4"]
 
 # [recorder]    # keeps every signal in recordings/, chat included
 

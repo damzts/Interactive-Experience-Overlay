@@ -85,6 +85,15 @@ Write the answers into `DESIGN.md` section 9.
 - [ ] Talk without holding F9. Nothing happens.
 - [ ] F9 works while your game has the focus.
 
+## Open mic and your captions
+
+- [ ] With `listen.ps1` in `[mic] record`, click on your game and talk. Your words appear on the overlay while you speak.
+- [ ] Ask "Ene, how are you?". Your line stays above her answer, and you can tell the two apart.
+- [ ] Your game runs as smoothly while you talk. If not, lower `-Threads` in `server`.
+- [ ] Hold F9 and ask something without her name. She answers, also with the mic closed.
+- [ ] Press F10 while your game, and then OBS, has the focus. You hear a beep, and your captions stop or start.
+- [ ] Talk for a minute without her name. She does not answer, and game noise makes no captions.
+
 ## Errands and their agents
 
 - [ ] Say or type `!errand coder, add a line to pulse/README.md saying errands work`. Ene says it is ready for the

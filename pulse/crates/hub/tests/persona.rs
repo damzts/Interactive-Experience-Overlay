@@ -3,7 +3,7 @@
 use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Join, Link};
 use pulse_persona::{
-    ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
@@ -17,8 +17,12 @@ async fn start() -> (Arc<Hub>, Link) {
 }
 
 async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
+    start_named(topics, &[]).await
+}
+
+async fn start_named(topics: &str, names: &[&str]) -> (Arc<Hub>, Link) {
     let hub = Hub::new(Passes::default());
-    host(hub.clone(), HostGate::new(Some("7".into()))).await.unwrap();
+    host(hub.clone(), HostGate::new(Some("7".into()), names.iter().map(|n| n.to_string()).collect())).await.unwrap();
     host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
     host(hub.clone(), Presenter::default()).await.unwrap();
     // A second look at the bus from inside, with the face's eyes plus the persona's.
@@ -186,4 +190,41 @@ async fn what_the_host_says_becomes_a_command_or_talk() {
     let seen = heard(&mut bus).await;
     let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
     assert_eq!(cmds, [&json!("talk"), &json!("shush")]);
+}
+
+#[tokio::test]
+async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
+    let (hub, mut bus) = start_named("'host.cmd', 'stage.**'", &["ene"]).await;
+    host(hub.clone(), HostCaption::new(&["bad word".into()])).await.unwrap();
+    for text in ["this boss is hard", "a Bad Word", "Ene, clear chat."] {
+        hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
+    }
+    let seen = heard(&mut bus).await;
+    let put = |b: &Value| (b["id"].as_str().unwrap().to_string(), b["props"]["text"].as_str().unwrap().to_string());
+    let shown = |id: &str, text: &str| (id.to_string(), text.to_string());
+    let now = "host-caption";
+    assert_eq!(
+        of(&seen, stage::PUT).into_iter().map(put).collect::<Vec<_>>(),
+        [
+            shown(now, "this boss is hard"),
+            shown("host-caption-before", "this boss is hard"),
+            shown(now, "Ene, clear chat."),
+        ]
+    );
+    let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
+    assert_eq!(cmds, [&json!("clear")]);
+
+    hub.say("host-mic", "host.heard", json!({ "text": "clear chat", "held": true }), None).unwrap();
+    assert_eq!(of(&heard(&mut bus).await, "host.cmd")[0]["cmd"], "clear", "a held key needs no name");
+
+    // Half a sentence is shown as it grows, and is never acted on.
+    for text in ["Ene", "Ene, clear chat"] {
+        hub.say("host-mic", "host.hearing", json!({ "text": text }), None).unwrap();
+    }
+    let seen = heard(&mut bus).await;
+    assert!(of(&seen, "host.cmd").is_empty());
+    assert_eq!(
+        of(&seen, stage::PUT).into_iter().map(put).collect::<Vec<_>>(),
+        [shown("host-caption-before", "clear chat"), shown(now, "Ene"), shown(now, "Ene, clear chat")]
+    );
 }

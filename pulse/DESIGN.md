@@ -72,7 +72,7 @@ pulse/
     link/      client SDK: join, say, hear, the `Node` trait and its `Grant`
     hub/       binary `pulse`: sockets, sessions, the face, start-up
     twitch/    sense: IRC parser and loop. Also runs as its own program
-    persona/   host-gate, mouth, presenter, chat-reader, idle, voice, host-mic
+    persona/   host-gate, mouth, presenter, chat-reader, idle, voice, host-mic, host-caption
     world/     ambiance, lens
     agents/    chat-digest, responder, errand-runner. The only code that calls a model
 ```
@@ -103,7 +103,8 @@ Every node is optional. Saying something nobody hears is valid.
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
-| `host-mic` | Sense | `host.heard` | none | host types instead | (built) |
+| `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
+| `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
 
 ### Topics
 
@@ -112,7 +113,8 @@ Every node is optional. Saying something nobody hears is valid.
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (built) |
-| `host.heard` | host-mic | host-gate | (built) |
+| `host.heard` | host-mic | host-gate, host-caption | (built) |
+| `host.hearing` | host-mic | host-caption | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
@@ -181,7 +183,7 @@ Timer-driven emits start a fresh root.
 - The hub binds `127.0.0.1` by default. LAN access is an explicit setting.
 - `/ws` upgrade rejects an `Origin` that is not the hub's own origin: a loopback `Host` whose `http://` form equals `Origin`, or an entry of `origins` in `pulse.toml`. Native nodes send no `Origin` and are allowed (they still need a key).
 - Keys are compared in constant time (`subtle`). The face page fetches a `face` pass from `/face/pass` before each join: single use, 60 s, able to hear `stage.**` and `cue.**` and to say nothing. No key sits in the OBS URL, and a restarted hub needs no page reload, which a key injected into the page could not offer. Page and pass are refused to a `Host` that is not this hub.
-- Lint over all passes at start-up: reserved topics (`twitch.chat`, `host.heard`, `host.cmd`, `persona.speak`, `persona.done`, `cue.audio`) may have at most one sayer, otherwise the hub refuses to start.
+- Lint over all passes at start-up: reserved topics (`twitch.chat`, `host.heard`, `host.hearing`, `host.cmd`, `persona.speak`, `persona.done`, `cue.audio`) may have at most one sayer, otherwise the hub refuses to start.
 - Keys never reach the hub's window, which may be on stream. They are of type `Secret`, which prints as `***`, and an error in `pulse.toml` gives the line number and the reason, not the text.
 - Content-Security-Policy on the face page: `default-src 'self'; connect-src 'self' ws:`.
 
@@ -234,14 +236,20 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 - Policy, all in one pure struct: one line at a time, never cut mid-line, per-kind max age, per-kind and per-source rate limits, de-duplication, a drop filter (deny-list and max length: it drops, never rewrites), `thought` plays only in silence.
 - `!say <text>` (host only) is an `attention` line from the source `host`, which skips rate limits. The avatar shows only while a line is up.
 - `!shush` (host only) flushes the queue and clears the caption. `!clear` wipes the chat wall.
-- The mic is `host-mic` running two programs from `[mic]`. `record` (by default `record.ps1`) records
-  while a key is held and prints the path of a WAV file. `transcribe` (by default `transcribe.ps1`,
+- The mic is `host-mic` running two programs from `[mic]`. `record` prints the path of a WAV file for each
+  thing said: `listen.ps1` cuts an open mic at pauses, and has a key that closes the mic and one to hold. `record.ps1` has
+  only a key to hold. `held ` before the path means a key was held to say it to her, which needs no name. `part ` means it is not finished: it becomes `host.hearing {text}`, which is only
+  ever shown, and one is skipped when a newer recording waits. `server` is a program kept running for
+  `transcribe` to ask: `whisper-server.ps1` keeps the model loaded, which makes captions live. `transcribe` (by default `transcribe.ps1`,
   Windows speech recognition) gets that path as its last argument and prints what was said, so another
   recognizer is a config change. `setup-whisper.ps1` installs whisper.cpp for that, pinned by hash. The
-  recording is deleted once read. It publishes `host.heard {text}`, and `host-gate` alone reads
-  it. A known phrase (`shush`, `clear chat`, `read chat`, `chat recap`, `say ...`) becomes that
+  recording is deleted once read. It publishes `host.heard {text, held}`. `host-caption` shows it to viewers above
+  her caption, unless `captions = false` or it has a phrase from `deny`. `host-gate` alone acts on it.
+- An open mic hears everything, so `names` lists what the host calls her, spelled as the recognizer hears it.
+  Only a line that starts or ends with a name is hers, and only that reaches a model. Without `names` every
+  line is hers, for a mic behind a key. A known phrase (`shush`, `clear chat`, `read chat`, `chat recap`, `say ...`) becomes that
   command; anything else becomes `host.cmd {cmd: "talk"}`, which `responder` answers without the
-  name, the gap or the per-viewer wait. The key is the only guard against her own voice.
+  name, the gap or the per-viewer wait. Her own voice in the mic is captioned as the host's, so an open mic needs headphones.
 - The mouth restarts empty. It never reads state back from the stage.
 
 ### 7.2 Public-line safety

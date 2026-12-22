@@ -1,4 +1,4 @@
-//! The three nodes: each parses what it hears, asks its pure half, and says the result.
+//! The nodes: each parses what it hears, asks its pure half, and says the result.
 
 use crate::{
     chat_reader::ChatReader,
@@ -22,17 +22,19 @@ use std::{
     time::Duration,
 };
 
-fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
+pub(crate) fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
     serde_json::from_value::<T>(Value::clone(&sig.body)).ok()
 }
 
 pub struct HostGate {
     host_id: Option<String>,
+    /// What a line from the mic must call her. Empty when every line is hers.
+    names: Vec<String>,
 }
 
 impl HostGate {
-    pub fn new(host_id: Option<String>) -> Self {
-        Self { host_id }
+    pub fn new(host_id: Option<String>, names: Vec<String>) -> Self {
+        Self { host_id, names }
     }
 }
 
@@ -42,7 +44,9 @@ impl Node for HostGate {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
-            body::<host::Heard>(sig).and_then(|heard| host_gate::spoken(&heard.text))
+            body::<host::Heard>(sig)
+                .and_then(|h| if h.held { Some(h.text) } else { host_gate::addressed(&h.text, &self.names) })
+                .and_then(|text| host_gate::spoken(&text))
         } else {
             body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()))
         };
