@@ -1,6 +1,9 @@
 //! Twitch IRC line parsing. Pure functions, no I/O. Everything here is untrusted.
 
-use pulse_wire::twitch::{Chat, Event, Happening, Removed, User};
+use pulse_wire::{
+    text::invisible,
+    twitch::{Chat, Event, Happening, Removed, User},
+};
 
 /// Longer messages are cut. Twitch's own limit is 500 characters.
 pub const MAX_TEXT: usize = 500;
@@ -125,12 +128,20 @@ fn happening(tag: impl Fn(&str) -> Option<String>) -> Option<Happening> {
     })
 }
 
-/// Drops control characters and the invisible ones that reorder text on screen.
+/// Drops what nobody sees, except the parts of an emoji.
 fn clean(text: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
-    text.chars().filter(|c| !hidden(*c)).collect()
+    let mut shown = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(c) = rest.next() {
+        let symbol = shown.chars().next_back().is_some_and(|c| !c.is_ascii() && !c.is_alphanumeric());
+        // A joiner, a style, or a letter of a flag. The keycap follows a plain digit.
+        let part = matches!(c, '\u{200d}' | '\u{fe0e}' | '\u{fe0f}' | '\u{e0020}'..='\u{e007f}')
+            && (symbol || rest.peek() == Some(&'\u{20e3}'));
+        if part || !invisible(c) {
+            shown.push(c);
+        }
+    }
+    shown
 }
 
 fn is_hex_color(c: &str) -> bool {
@@ -206,6 +217,27 @@ mod tests {
         assert_eq!(c.color, None);
         assert_eq!(c.text.chars().count(), MAX_TEXT);
         assert!(c.text.starts_with("xyé"));
+    }
+
+    #[test]
+    fn invisible_characters_go_and_joined_emoji_stay_whole() {
+        let kept = [
+            "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308} pride",
+            "\u{1f469}\u{1f3fd}\u{200d}\u{1f4bb}",
+            "\u{2764}\u{fe0f}",
+            "1\u{fe0f}\u{20e3}",
+            // The flag of Scotland.
+            "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+        ];
+        for text in kept {
+            assert_eq!(chat(&format!(":a!a PRIVMSG #r :{text}")).text, text);
+        }
+        for hidden in ["\u{ad}", "\u{200d}", "\u{2060}", "\u{fe0f}", "\u{34f}", "\u{e0067}", "\u{feff}"] {
+            let c = chat(&format!("@display-name=B{hidden}o :a!a PRIVMSG #r :ba{hidden}d wo{hidden}rd"));
+            assert_eq!((c.display.as_str(), c.text.as_str()), ("Bo", "bad word"), "{hidden:?}");
+        }
+        // Some chat programs add this, so that Twitch takes the same message twice.
+        assert_eq!(chat(":a!a PRIVMSG #r :!1 \u{e0000}").text.trim(), "!1");
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! waits in a queue or is dropped, and every line ends in exactly one `done`. It reads
 //! no clock: the time comes in with each call.
 
+use crate::chat_reader::{denied, fold};
 use pulse_wire::{
     persona::{Done, Kind, Mood, Outcome, Speak},
     twitch::{Origin, Removed},
@@ -98,14 +99,9 @@ pub struct Mouth {
     last_source: HashMap<String, u64>,
 }
 
-fn fold(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
-}
-
 impl Mouth {
     pub fn new(persona: &str, deny: &[String]) -> Self {
-        let deny = deny.iter().map(|d| fold(d)).filter(|d| !d.is_empty()).collect();
-        Self { persona: persona.into(), deny, ..Default::default() }
+        Self { persona: persona.into(), deny: deny.to_vec(), ..Default::default() }
     }
 
     fn speaker(&self, line: &Line) -> String {
@@ -127,7 +123,7 @@ impl Mouth {
             Some("empty")
         } else if line.text.chars().count() > MAX_CHARS {
             Some("too_long")
-        } else if self.deny.iter().any(|d| text.contains(d)) {
+        } else if denied(&text, &self.deny) {
             Some("denied")
         } else if open.into_iter().any(|l| fold(&l.text) == text)
             || (!line.asked && self.recent.iter().any(|(t, at)| *t == text && now.saturating_sub(*at) < REPEAT_MS))

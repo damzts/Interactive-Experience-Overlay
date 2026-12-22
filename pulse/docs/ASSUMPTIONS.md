@@ -133,3 +133,5 @@ One line each: question, choice, why.
 - Banter, does chat's text go into it? No. It only learns that somebody wrote. The topic comes from the host.
 - Banter, do the replies remember a scene? Not yet. Its lines would push the talk with viewers out of the short memory.
 - Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.
+- Deny, is a letter that only looks like another one the same? No. Only what nobody can see is ignored. A list of lookalikes
+  would never be complete, and the host can add a spelling.

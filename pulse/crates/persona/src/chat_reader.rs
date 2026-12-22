@@ -3,6 +3,7 @@
 
 use pulse_wire::{
     persona::{Done, Offer},
+    text::invisible,
     twitch::{Chat, Origin, Removed},
 };
 use std::collections::HashMap;
@@ -29,10 +30,16 @@ fn is_url(word: &str) -> bool {
     word.contains("://") || word.starts_with("www.") || domain
 }
 
-/// Whether the text has a phrase the host never wants said.
+/// Text as it is compared: small letters, single spaces, and nothing that cannot be seen.
+pub(crate) fn fold(text: &str) -> String {
+    let shown: String = text.chars().filter(|c| c.is_whitespace() || !invisible(*c)).collect();
+    shown.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// Whether the text has a phrase the host never wants said. Nothing else compares with `deny`.
 pub fn denied(text: &str, deny: &[String]) -> bool {
-    let folded = text.to_lowercase();
-    deny.iter().any(|d| !d.is_empty() && folded.contains(&d.to_lowercase()))
+    let folded = fold(text);
+    deny.iter().map(|d| fold(d)).any(|d| !d.is_empty() && folded.contains(&d))
 }
 
 /// Text fit to pass on: mentions and links removed. Nothing for a command, for text
@@ -228,6 +235,15 @@ mod tests {
             assert_eq!(got, want.map(|w| format!("U1 says: {w}")), "{text:?}");
         }
         assert_eq!(public_line(&chat("badword", "hi"), &deny), None, "the name is said too");
+    }
+
+    #[test]
+    fn a_denied_phrase_is_found_however_it_is_written() {
+        let deny = ["Bad  Word".to_string(), "\u{200b}".into()];
+        for text in ["a bad word", "BAD\nWORD", "a b\u{ad}ad w\u{200d}ord", "ba\u{e0067}d \u{fe0f}word"] {
+            assert!(denied(text, &deny), "{text:?}");
+        }
+        assert!(!denied("a bad sword is no match, and an empty phrase matches nothing", &deny));
     }
 
     #[test]
