@@ -35,6 +35,7 @@ pub struct Config {
     pub voice: Option<Voice>,
     pub reader: Option<Reader>,
     pub idle: Option<Idle>,
+    pub events: Option<Events>,
     pub ambiance: Option<Plain>,
     pub lens: Option<Plain>,
     pub vote: Option<Vote>,
@@ -347,6 +348,20 @@ impl Default for Idle {
     }
 }
 
+/// She reacts to subs, gifts and raids.
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Events {
+    /// The file whose `[events]` table has the lines, relative to this one.
+    pub phrasebook: String,
+}
+
+impl Default for Events {
+    fn default() -> Self {
+        Self { phrasebook: "phrasebook.toml".into() }
+    }
+}
+
 fn default_bind() -> String {
     DEFAULT_BIND.into()
 }
@@ -379,6 +394,7 @@ impl Config {
             ("voice", self.voice.is_some(), she, true),
             ("reader", self.reader.is_some(), she, true),
             ("idle", self.idle.is_some(), she, true),
+            ("events", self.events.is_some(), she, true),
             ("ambiance", self.ambiance.is_some(), true, true),
             ("lens", self.lens.is_some(), true, true),
             ("vote", self.vote.is_some(), true, true),
@@ -502,6 +518,7 @@ mod tests {
             ("[chta]", "chta"),
             ("[chat]\nlines = 3", "lines"),
             ("[reader]", "[reader] needs [persona]"),
+            ("[events]", "[events] needs [persona]"),
             ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs [persona]"),
             ("[persona]\n[responder]", "[responder] needs `api_key`"),
             ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),

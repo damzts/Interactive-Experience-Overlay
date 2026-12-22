@@ -67,3 +67,7 @@ One line each: question, choice, why.
 - Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
 - Votes, which kind of line announces one? `reply`. A `read` would nearly always lose to the chat reader's own lines.
 - Votes, are names or votes kept? Only in memory until the vote closes. `recorder` keeps the chat they came from.
+- Events, which ones? Subs, resubs, gift subs and raids. Follows and channel points need a Twitch login, which Pulse does not have.
+- Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
+- Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.
+- Events, which language? English, like the phrasebook. Lines in another language go in its `[events]` table.

@@ -630,6 +630,176 @@
       "title": "Chat",
       "type": "object"
     },
+    "twitch.event": {
+      "$defs": {
+        "User": {
+          "properties": {
+            "display": {
+              "type": "string"
+            },
+            "login": {
+              "description": "Lowercase, and can be renamed.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "Permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "user_id",
+            "login",
+            "display"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Something Twitch announced in the channel.",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "sub",
+              "type": "string"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "resub",
+              "type": "string"
+            },
+            "months": {
+              "description": "All the months they have subscribed, not only the ones in a row.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who",
+            "months"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "One sub for one viewer. The gifts of a `gift_bomb` are not told one by one.",
+          "properties": {
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/User"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Absent when the giver chose to be anonymous."
+            },
+            "kind": {
+              "const": "gift",
+              "type": "string"
+            },
+            "to": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Subs for viewers that Twitch picks.",
+          "properties": {
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/User"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "gift_bomb",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/User"
+            },
+            "kind": {
+              "const": "raid",
+              "type": "string"
+            },
+            "viewers": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "viewers"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "at": {
+          "default": 0,
+          "description": "When Twitch announced it, in unix millis. 0 if unknown.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login it happened in.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "room"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
     "vote.result": {
       "$defs": {
         "Theme": {

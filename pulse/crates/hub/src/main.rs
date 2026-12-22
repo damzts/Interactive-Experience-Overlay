@@ -6,8 +6,10 @@ use pulse_hub::{
     replay::replay,
 };
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic,
-    phrasebook::Phrasebook, voice::Synth,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode,
+    host_mic::HostMic,
+    phrasebook::{self, Phrasebook},
+    voice::Synth,
 };
 use pulse_wire::vote::Subject;
 use pulse_world::{AmbianceNode, LensNode, ThemeNode, VoteNode};
@@ -83,12 +85,11 @@ fn local_ws(mut bind: SocketAddr) -> String {
     format!("ws://{bind}/ws")
 }
 
-fn phrasebook(setup: &Setup, file: &str) -> Result<Phrasebook, String> {
+/// Reads the host's lines from `file`.
+fn phrasebook<T>(setup: &Setup, file: &str, parse: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
     let path = setup.home.join(file);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let seed = pulse_hub::hub::now().unix_ms;
-    tracing::info!(seed, "phrasebook picks are seeded");
-    Phrasebook::parse(&text, seed).map_err(|e| format!("{}: {e}", path.display()))
+    parse(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The model account, if a key was given.
@@ -150,8 +151,14 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
             host(hub(), ChatReaderNode::new(reader.every, deny, host_id.clone())).await?;
         }
         if let Some(idle) = &config.idle {
-            let book = phrasebook(setup, &idle.phrasebook)?;
+            tracing::info!(seed = now, "phrasebook picks are seeded");
+            let book = phrasebook(setup, &idle.phrasebook, |text| Phrasebook::parse(text, now))?;
             host(hub(), IdleNode::new(idle.seconds.saturating_mul(1_000), book)).await?;
+        }
+        if let Some(events) = &config.events {
+            tracing::info!(seed = now, "lines for events are seeded");
+            let lines = phrasebook(setup, &events.phrasebook, phrasebook::events)?;
+            host(hub(), ThanksNode::new(lines, deny, now)).await?;
         }
         if let Some(digest) = &config.digest {
             host(hub(), DigestNode::new(digest.clone(), deny, claude(setup)?)).await?;

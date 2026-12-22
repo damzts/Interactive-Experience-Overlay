@@ -8,6 +8,7 @@ use crate::{
     phrasebook::Phrasebook,
     presenter,
     program::keep,
+    thanks::{Lines, Thanks},
     voice::Synth,
 };
 use pulse_link::{Grant, Node, Out, now_ms};
@@ -264,6 +265,43 @@ impl Node for IdleNode {
             self.said += 1;
             let id = format!("idle-{}", self.said);
             offer(persona::OFFER_THOUGHT, id, phrase.text, phrase.mood, out);
+        }
+    }
+}
+
+/// Thanks people for subs, gifts and raids. As `attention`, because the gaps of the other
+/// kinds are shared with chat, and a line that meets one is lost.
+pub struct ThanksNode {
+    thanks: Thanks,
+}
+
+impl ThanksNode {
+    pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
+        Self { thanks: Thanks::new(lines, deny, seed) }
+    }
+}
+
+impl Node for ThanksNode {
+    const WHO: &str = "thanks";
+    const MAY: Grant = Grant { say: &[persona::OFFER_ATTENTION], hear: &[twitch::EVENT, persona::DONE], ..Grant::NONE };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+        if sig.topic == twitch::EVENT {
+            if let Some(event) = body(sig) {
+                self.thanks.hear(&event, now_ms());
+            }
+        } else if let Some(done) = body::<Done>(sig) {
+            self.thanks.finished(&done.line_id);
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some(offer) = self.thanks.due(now) {
+            out.say(persona::OFFER_ATTENTION, json!(offer));
         }
     }
 }

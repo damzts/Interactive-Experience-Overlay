@@ -32,3 +32,16 @@ fn vote_results_round_trip() {
         {"about":"theme","pick":"signal-ghost","votes":2,"voters":3},
     ]));
 }
+
+#[test]
+fn event_bodies_round_trip() {
+    let user = serde_json::json!({"user_id":"7","login":"l","display":"L"});
+    round_trips::<twitch::Event>(&serde_json::json!([
+        {"id":"i","room":"r","at":1,"kind":"sub","who":user},
+        {"id":"i","room":"r","at":1,"kind":"resub","who":user,"months":6},
+        {"id":"i","room":"r","at":1,"kind":"gift","from":user,"to":user},
+        {"id":"i","room":"r","at":1,"kind":"gift","to":user},
+        {"id":"i","room":"r","at":1,"kind":"gift_bomb","from":user,"count":5},
+        {"id":"i","room":"r","at":1,"kind":"raid","from":user,"viewers":15},
+    ]));
+}

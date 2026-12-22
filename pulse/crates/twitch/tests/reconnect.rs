@@ -1,9 +1,10 @@
-//! Kill either side and chat resumes without restarting the node.
+//! Kill either side and chat resumes without restarting the node. Events reach her mouth.
 
 use futures_util::{SinkExt, StreamExt};
 use pulse_core::config::Config as HubConfig;
-use pulse_hub::{Hub, gate};
+use pulse_hub::{Hub, Pass, gate, host};
 use pulse_link::{Join, Link};
+use pulse_persona::{MouthNode, ThanksNode, phrasebook};
 use pulse_twitch::{Config, Timing, run};
 use pulse_wire::Down;
 use std::time::Duration;
@@ -16,6 +17,8 @@ const PASSES: &str =
 /// What the test tells the fake Twitch to do on its current connection.
 enum Irc {
     Say(&'static str),
+    /// A whole line, as it is.
+    Line(String),
     Drop,
     Restarting,
 }
@@ -48,6 +51,7 @@ async fn fake_twitch() -> (String, mpsc::Sender<Irc>, mpsc::Receiver<()>) {
                         let line = format!("@id={id};user-id=1 :v!v@x PRIVMSG #chan :{id}\r\n");
                         ws.send(Message::text(line)).await.unwrap();
                     }
+                    Irc::Line(line) => ws.send(Message::text(line + "\r\n")).await.unwrap(),
                     Irc::Restarting => {
                         ws.send(Message::text(":tmi.twitch.tv RECONNECT\r\n")).await.unwrap();
                         break;
@@ -140,4 +144,53 @@ async fn chat_survives_either_side_going_away() {
     let mut watching = tail(&url).await;
     irc.send(Irc::Say("four")).await.ok().unwrap();
     assert_eq!(chat_id(&mut watching).await, "four");
+}
+
+#[tokio::test]
+async fn a_gift_bomb_ends_in_one_line_from_her() {
+    let hub = Hub::new(HubConfig::parse(PASSES).unwrap().passes());
+    let lines = phrasebook::events("[events]\ngifts = ['{name} gave {count}!']\nalso = ['Hi {names}!']").unwrap();
+    host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
+    host(hub.clone(), ThanksNode::new(lines, &[], 1)).await.unwrap();
+    let hear = vec!["twitch.event".to_string(), "persona.speak".into()];
+    let pass = Pass { who: "ears".into(), key: Some("e".to_string().into()), hear: hear.clone(), ..Default::default() };
+    hub.bus().admit(pass).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/ws", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, gate::router(hub)).await.unwrap() });
+    let join = Join { who: "ears".into(), key: Some("e".into()), hear, ..Default::default() };
+    let mut ears = Link::join(&url, join).await.unwrap();
+    assert!(matches!(ears.recv().await.unwrap(), Some(Down::Ready { .. })));
+
+    let (irc_url, irc, mut joins) = fake_twitch().await;
+    let node =
+        Config { hub_url: url, hub_key: Some("t".into()), channel: "chan".into(), irc_url, timing: Timing::default() };
+    tokio::spawn(run(node));
+    joined(&mut joins).await;
+    let notice = |tags: String| Irc::Line(format!("@{tags} :tmi.twitch.tv USERNOTICE #chan"));
+    let bomb = "msg-id=submysterygift;id=b;login=cy;display-name=Cy;user-id=9;msg-param-mass-gift-count=60";
+    irc.send(notice(bomb.into())).await.ok().unwrap();
+    // More than the hub takes from one node in a second.
+    for i in 0..60 {
+        let gift = "msg-id=subgift;login=cy;display-name=Cy;user-id=9;msg-param-community-gift-id=1";
+        let to = format!("msg-param-recipient-id={i};msg-param-recipient-display-name=V{i}");
+        irc.send(notice(format!("{gift};id=g{i};{to}"))).await.ok().unwrap();
+    }
+    irc.send(notice(bomb.into())).await.ok().unwrap();
+    irc.send(notice("msg-id=sub;id=s;login=ana;display-name=Ana;user-id=7".into())).await.ok().unwrap();
+
+    let mut kinds = vec![];
+    let speak = loop {
+        let frame = timeout(Duration::from_secs(10), ears.recv()).await.expect("she said nothing").unwrap();
+        let Some(Down::Signal(s)) = frame else { panic!("expected a signal, got {frame:?}") };
+        if s.topic == "persona.speak" {
+            break s;
+        }
+        kinds.push(s.body["kind"].as_str().unwrap().to_string());
+    };
+    assert_eq!(kinds, ["gift_bomb", "sub"], "a redelivered bomb is told once");
+    assert_eq!(
+        (speak.body["text"].as_str(), speak.body["mood"].as_str()),
+        (Some("Cy gave 60! Hi Ana!"), Some("excited"))
+    );
 }
