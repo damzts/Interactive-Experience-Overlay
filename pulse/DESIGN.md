@@ -83,7 +83,7 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 |---|---|---|---|---|---|
 | `twitch` | Sense | `twitch.chat` | Twitch | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
-| `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries | (later) |
+| `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries | (built) |
 | `responder` | Agent | offer (`reply`) | `twitch.chat` | persona doesn't answer chat | (later) |
 | `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat | (built) |
 | `idle` | Mind | offer (`thought`) | `persona.speak`, `persona.done` | silent when quiet | (built) |
@@ -219,8 +219,8 @@ own business.
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (built) |
 | `host.heard` | host-mic | host-gate | (later) |
-| `digest.ready/unavailable` | chat-digest | anyone | (later) |
-| `persona.offer.attention/reply/read/thought` | sources | mouth | (built) |
+| `digest.ready/unavailable` | chat-digest | anyone | (built) |
+| `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) | (later) |

@@ -19,7 +19,7 @@ const MAX_CLIP_MS: u64 = 30_000;
 /// A queued line older than this is no longer worth saying.
 fn max_age_ms(kind: Kind) -> u64 {
     match kind {
-        Kind::Attention => 60_000,
+        Kind::Attention | Kind::Digest => 60_000,
         Kind::Reply => 30_000,
         Kind::Read => 20_000,
         Kind::Thought => 0,
@@ -30,6 +30,7 @@ fn max_age_ms(kind: Kind) -> u64 {
 fn kind_gap_ms(kind: Kind) -> u64 {
     match kind {
         Kind::Attention => 0,
+        Kind::Digest => 30_000,
         Kind::Reply => 3_000,
         Kind::Read => 10_000,
         Kind::Thought => 20_000,

@@ -4,6 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const OFFER_ATTENTION: &str = "persona.offer.attention";
+pub const OFFER_DIGEST: &str = "persona.offer.digest";
 pub const OFFER_REPLY: &str = "persona.offer.reply";
 pub const OFFER_READ: &str = "persona.offer.read";
 pub const OFFER_THOUGHT: &str = "persona.offer.thought";
@@ -19,6 +20,8 @@ pub enum Kind {
     Thought,
     Read,
     Reply,
+    /// The recap of chat. Rare, so it goes ahead of single replies.
+    Digest,
     Attention,
 }
 
@@ -27,6 +30,7 @@ impl Kind {
         match topic {
             OFFER_ATTENTION => Some(Self::Attention),
             OFFER_REPLY => Some(Self::Reply),
+            OFFER_DIGEST => Some(Self::Digest),
             OFFER_READ => Some(Self::Read),
             OFFER_THOUGHT => Some(Self::Thought),
             _ => None,

@@ -177,6 +177,12 @@ source-side filters), `ambiance`, `lens` (metadata-only subscription, first cons
 `ambiance` and `lens` are built in `crates/world`. Both only `peek` at `twitch.chat`. `ambiance` draws
 motes at a seeded pace set by a calm, busy or glitch weather, and `lens` pulses once per message.
 
+`chat-digest` is built in `crates/digest`, the only code that calls a model. It uses the official
+`anthropic` crate with a key from `[digest]`, with no key meaning nothing is sent. Chat is filtered on
+the way in, sent without names as a JSON array inside `<chat>` tags, and the answer passes the same
+filter before it is published or offered. A call is made only if its worst case fits under
+`max_usd`, counted from the start of the hub, and there are no retries.
+
 ## 7. Twitch node (built)
 
 - Sense only. Publishes `twitch.chat {id, login, user_id, display, badges[], text, at}`. Never publishes a command.
@@ -202,7 +208,7 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 ### 8.1 Mouth contract
 
 - `persona.offer.<kind> {line_id, text, mood?}`. Sources choose a kind, never a priority. Kind is part of the topic (`persona.offer.<kind>`) so a pass can allow `attention` to one node only.
-- Kinds, highest priority first: `attention`, `reply`, `read`, `thought`. (`digest` joins when that feature exists.)
+- Kinds, highest priority first: `attention`, `digest`, `reply`, `read`, `thought`.
 - `persona.speak {line_id, text, kind, mood, est_ms}` is the commit. `persona.done {line_id, outcome: spoken|dropped, why?}` follows, with `re` set to the speak.
 - Without `voice`, speech is captions. `done` fires after `est_ms`, computed from text length. `voice` (built) answers `speak` with `cue.audio {line_id, url, duration_ms}` read from the WAV header; the mouth paces on that real duration and the presenter keeps the caption up as long. The program is `[voice] command`, fed on stdin, with clips cached by (command, text). A dropped line sends `cue.stop`. Only the face inside OBS, or one opened with `?audio`, hears `cue.**`. The face still publishes nothing and no render-ack is needed.
 - Policy, all in one pure struct: one line at a time, never cut mid-line, per-kind max age, per-kind and per-source rate limits, de-duplication, a drop filter (deny-list and max length: it drops, never rewrites), `thought` plays only in silence.

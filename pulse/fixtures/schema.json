@@ -52,6 +52,11 @@
               "const": "thought",
               "description": "Filler. Plays only in silence.",
               "type": "string"
+            },
+            {
+              "const": "digest",
+              "description": "The recap of chat. Rare, so it goes ahead of single replies.",
+              "type": "string"
             }
           ]
         }
@@ -258,6 +263,47 @@
       "title": "Stop",
       "type": "object"
     },
+    "digest.ready": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "covers": {
+          "description": "How many messages went into it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "questions": {
+          "description": "Questions chat asked that nobody has answered.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "questions",
+        "covers"
+      ],
+      "title": "Ready",
+      "type": "object"
+    },
+    "digest.unavailable": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "why"
+      ],
+      "title": "Unavailable",
+      "type": "object"
+    },
     "host.cmd": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "`!say hello there` is `cmd: \"say\"`, `args: \"hello there\"`.",
@@ -362,6 +408,11 @@
             {
               "const": "thought",
               "description": "Filler. Plays only in silence.",
+              "type": "string"
+            },
+            {
+              "const": "digest",
+              "description": "The recap of chat. Rare, so it goes ahead of single replies.",
               "type": "string"
             }
           ]

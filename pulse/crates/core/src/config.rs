@@ -29,9 +29,41 @@ pub struct Config {
     #[serde(default)]
     pub persona: Persona,
     #[serde(default)]
+    pub digest: Digest,
+    #[serde(default)]
     pub voice: Option<Voice>,
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
+}
+
+/// The models the digest may use. A closed list, because the spend cap needs a price.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Model {
+    #[default]
+    Opus,
+    Sonnet,
+    Haiku,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Digest {
+    /// Without one, nothing is ever sent.
+    pub api_key: Option<String>,
+    pub model: Model,
+    /// A recap this often when chat has moved. Zero is only on `!digest`.
+    pub every_minutes: u64,
+    /// The least new messages worth a recap on the timer.
+    pub min_messages: usize,
+    /// The most to spend between one start of the hub and the next.
+    pub max_usd: f64,
+}
+
+impl Default for Digest {
+    fn default() -> Self {
+        Self { api_key: None, model: Model::default(), every_minutes: 10, min_messages: 8, max_usd: 0.5 }
+    }
 }
 
 /// The one person allowed to command the persona.

@@ -1,4 +1,5 @@
 use pulse_core::{Limits, config::Config, rate::Rate};
+use pulse_digest::DigestNode;
 use pulse_hub::{
     Hub, Passes, gate, host,
     minds::{chat_wall::ChatWall, recorder::Recorder},
@@ -120,6 +121,24 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
             host(hub, AmbianceNode::new(seed)).await?
         }
         "lens" => host(hub, LensNode::default()).await?,
+        "chat-digest" => {
+            let digest = setup.config.digest.clone();
+            let client = match digest.api_key.as_deref().filter(|key| !key.is_empty()) {
+                // No retries, so that one digest is never billed twice.
+                Some(key) => Some(
+                    anthropic::Client::builder()
+                        .api_key(key)
+                        .max_retries(0)
+                        .timeout(std::time::Duration::from_secs(60))
+                        .build()?,
+                ),
+                None => {
+                    tracing::info!("chat digests are off: no api_key under [digest]");
+                    None
+                }
+            };
+            host(hub, DigestNode::new(digest, &persona.deny, client)).await?
+        }
         "twitch" => {
             let (channel, key) = setup
                 .config

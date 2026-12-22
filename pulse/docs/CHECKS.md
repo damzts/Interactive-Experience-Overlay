@@ -60,3 +60,9 @@ The plan says to stop here and use the foundation for several streams before M4.
 - [ ] Motes drift over the game without getting in the way, and more of them when chat is lively.
 - [ ] Each chat message gives a small pulse on the right edge.
 - [ ] Too much? Remove `ambiance` or `lens` from `nodes` and restart.
+
+## M6 check (chat digest, costs money)
+
+- [ ] Paste a key into `api_key` under `[digest]` in `pulse.toml`, remove the `#`, restart.
+- [ ] Type a few chat lines, then `!digest`. Ene says "Chat recap: ..." within a few seconds.
+- [ ] The hub log shows `digest spend` with the amount so far.

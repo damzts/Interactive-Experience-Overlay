@@ -26,19 +26,27 @@ fn is_url(word: &str) -> bool {
     word.contains("://") || word.starts_with("www.") || domain
 }
 
+fn denied(text: &str, deny: &[String]) -> bool {
+    let folded = text.to_lowercase();
+    deny.iter().any(|d| !d.is_empty() && folded.contains(&d.to_lowercase()))
+}
+
+/// Text fit to pass on: mentions and links removed. Nothing for a command, for text
+/// with no words or over `max_chars`, or for a denied phrase.
+pub fn clean(text: &str, deny: &[String], max_chars: usize) -> Option<String> {
+    if text.starts_with('!') {
+        return None;
+    }
+    let words: Vec<&str> = text.split_whitespace().filter(|w| !w.starts_with('@') && !is_url(w)).collect();
+    let said = words.join(" ");
+    let fit = said.chars().any(char::is_alphanumeric) && said.chars().count() <= max_chars && !denied(&said, deny);
+    fit.then_some(said)
+}
+
 /// The sentence to say for a message, or nothing if it is not fit to repeat.
 pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
-    if chat.text.starts_with('!') {
-        return None;
-    }
-    let words: Vec<&str> = chat.text.split_whitespace().filter(|w| !w.starts_with('@') && !is_url(w)).collect();
-    let said = words.join(" ");
-    if !said.chars().any(char::is_alphanumeric) || said.chars().count() > MAX_CHARS {
-        return None;
-    }
-    let line = format!("{} says: {said}", chat.display);
-    let folded = line.to_lowercase();
-    (!deny.iter().any(|d| !d.is_empty() && folded.contains(&d.to_lowercase()))).then_some(line)
+    let line = format!("{} says: {}", chat.display, clean(&chat.text, deny, MAX_CHARS)?);
+    (!denied(&line, deny)).then_some(line)
 }
 
 struct Candidate {

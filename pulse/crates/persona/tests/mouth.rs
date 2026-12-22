@@ -81,7 +81,7 @@ enum Op {
 }
 
 fn op() -> impl Strategy<Value = Op> {
-    let kind = prop::sample::select(&[Kind::Thought, Kind::Read, Kind::Reply, Kind::Attention][..]);
+    let kind = prop::sample::select(&[Kind::Thought, Kind::Read, Kind::Reply, Kind::Digest, Kind::Attention][..]);
     prop_oneof![
         6 => (kind, 0..3u8, 0..40u8).prop_map(|(k, s, t)| Op::Offer(k, s, t)),
         4 => (1..15_000u64).prop_map(Op::Wait),

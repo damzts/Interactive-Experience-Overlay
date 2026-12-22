@@ -3,7 +3,7 @@
 bind = "127.0.0.1:7777"
 # The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
 # here and run `cargo run -p pulse-twitch -- <channel>`.
-nodes = ["chat-wall", "host-gate", "mouth", "presenter", "voice", "chat-reader", "idle", "ambiance", "lens", "twitch"]
+nodes = ["chat-wall", "host-gate", "mouth", "presenter", "voice", "chat-reader", "idle", "ambiance", "lens", "chat-digest", "twitch"]
 
 [twitch]
 channel = "your_channel"
@@ -32,6 +32,14 @@ user_id = ""
 
 # A local password between the hub and the Twitch node, which both read it from this file.
 # Make one up. It is NOT your Twitch stream key: reading chat needs no Twitch key at all.
+# Chat digests. Paste a Claude API key to turn them on; this costs money.
+[digest]
+# api_key = ""
+# model = "opus"        # or "sonnet" or "haiku" (cheapest)
+# every_minutes = 10    # 0 is only on !digest
+# min_messages = 8
+# max_usd = 0.5         # per run of the hub
+
 [[pass]]
 who = "twitch"
 key = "replace-with-a-long-random-string"
@@ -91,3 +99,9 @@ peek = ["twitch.chat"]
 who = "lens"
 say = ["stage.put"]
 peek = ["twitch.chat"]
+
+# A recap of chat, made by a Claude model. It does nothing until [digest] has an api_key.
+[[pass]]
+who = "chat-digest"
+say = ["digest.ready", "digest.unavailable", "persona.offer.digest"]
+hear = ["twitch.chat", "host.cmd"]
