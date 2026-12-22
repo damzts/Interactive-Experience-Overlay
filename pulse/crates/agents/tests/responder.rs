@@ -4,6 +4,10 @@ use pulse_core::config::Responder;
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
+use std::{
+    path::Path,
+    sync::atomic::{AtomicU32, Ordering},
+};
 
 fn chat(n: u64, text: &str) -> Signal {
     let body =
@@ -18,8 +22,17 @@ fn reply(text: &str) -> String {
     .to_string()
 }
 
+/// Spending in a folder of its own, so that no test sees another's.
+fn budget(max_usd: f64) -> Budget {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let name = format!("responder-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&home);
+    Budget::open(max_usd, &home, "test")
+}
+
 fn node(api: &MockHttpClient, config: Responder) -> ResponderNode {
-    let budget = Budget::new(config.max_usd);
+    let budget = budget(config.max_usd);
     ResponderNode::new(config, &["secretword".into()], Some(api.client()), budget)
 }
 
@@ -53,7 +66,7 @@ async fn nothing_is_sent_unless_she_is_named_and_the_cap_allows() {
     for text in ["nice energy", "!say ene", "ene secretword", "@ene"] {
         assert!(hear(&mut node(&api, Responder::default()), text).await.is_empty(), "{text}");
     }
-    let mut keyless = ResponderNode::new(Responder::default(), &[], None, Budget::new(0.5));
+    let mut keyless = ResponderNode::new(Responder::default(), &[], None, budget(0.5));
     assert!(hear(&mut keyless, "ene hi").await.is_empty());
     let poor = Responder { max_usd: 0.01, ..Default::default() };
     assert_eq!(hear(&mut node(&api, poor), "ene hi").await[0].1["why"], "the spend cap is reached");
@@ -100,18 +113,17 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
 }
 
 #[tokio::test]
-async fn a_node_that_is_started_again_cannot_spend_past_the_cap() {
+async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what_it_did() {
     let api = MockHttpClient::new();
-    // Room for one call at its worst, and not for two.
-    let config = Responder { max_usd: 0.08, ..Default::default() };
-    let budget = Budget::new(config.max_usd);
-    let start = || ResponderNode::new(config.clone(), &[], Some(api.client()), budget.clone());
-    api.push_json(200, reply("Hi!"));
-    let mut out = Out::new(Some(7));
-    // It stops while its call is on the way, so nobody hears the answer.
-    start().on_signal(&chat(7, "ene hi"), &mut out);
-    assert_eq!(hear(&mut start(), "ene hi").await[0].1["why"], "the spend cap is reached");
-    assert_eq!(api.requests().len(), 1);
-    // 300 tokens in and 50 out, at the price of the model that answered.
-    assert_eq!(budget.spent_usd(), 0.0022);
+    api.push_json(200, reply("Lost.")).push_json(200, reply("Hi!"));
+    // Enough for one call at its worst, and not for two.
+    let budget = budget(0.08);
+    let build = || ResponderNode::new(Responder::default(), &[], Some(api.client()), budget.clone());
+    build().on_signal(&chat(7, "ene hi"), &mut Out::new(Some(7)));
+    let mut again = build();
+    let mut out = Out::new(Some(8));
+    again.on_signal(&chat(8, "ene hi"), &mut out);
+    assert_eq!(out.drain()[0].1["why"], "the spend cap is reached");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(hear(&mut build(), "ene hi").await[0].1["text"], "Vee, Hi!");
 }

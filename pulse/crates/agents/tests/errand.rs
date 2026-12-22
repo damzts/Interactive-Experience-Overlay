@@ -315,3 +315,22 @@ fn a_skill_that_is_not_there_is_found_at_start() {
     let Err(why) = ErrandNode::new(config("t"), &[], None, &home) else { panic!("started") };
     assert!(why.contains("[errand.agents.coder]") && why.contains("skills/dev"), "{why}");
 }
+
+#[tokio::test]
+async fn an_errand_cut_off_while_starting_counts_all_it_was_allowed() {
+    let (api, home) = (MockHttpClient::new(), home("cut"));
+    let mut out = Out::new(None);
+    // 5 of the day's 6 dollars, then the last one.
+    for _ in 0..2 {
+        let mut runner = node(&api, "ghp_x", &home);
+        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "confirm", "4711");
+    }
+    said(&mut out);
+    cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+
+    std::fs::write(home.join("cache/errand.json"), "{").unwrap();
+    cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."], "damaged");
+}

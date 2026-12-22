@@ -90,6 +90,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
 | Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
+| What recaps and replies cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json` and `cache/spent-responder.json` | yes |
 
 The name and character of the persona have no single owner yet. They are in `[responder] name`, `[mic] names`, and two
 prompts in `responder.rs`.
@@ -166,9 +167,10 @@ prompts in `responder.rs`.
 
 - Only `crates/agents` calls a model, with the key under `[claude]`.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
-- A call is made only if its worst case fits under the cap. There are no retries. The `[digest]` and `[responder]` caps
-  count from the start of the hub, so a restart of the hub resets them. The errand cap counts the last 24 hours and
-  survives one. Money is set aside before a call, so a node that stops and starts again never gets more of it.
+- A call is made only if its worst case fits under the cap. There are no retries.
+- `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
+  restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
+  counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
 
 ## Errands
 

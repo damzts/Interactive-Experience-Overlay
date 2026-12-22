@@ -78,8 +78,10 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     host(hub.clone(), move || Ok(LensNode::default())).await.unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
     host(hub.clone(), move || Ok(ChatReaderNode::new(1, &[], None))).await.unwrap();
-    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &[], None, Budget::new(0.0)))).await.unwrap();
-    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &[], None, Budget::new(0.0)))).await.unwrap();
+    let budget = Budget::open(0.0, &recordings, "raid");
+    let spent = budget.clone();
+    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &[], None, spent.clone()))).await.unwrap();
+    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &[], None, budget.clone()))).await.unwrap();
     host(hub.clone(), move || Ok(HostGate::new(None, vec![]))).await.unwrap();
     (hub, url)
 }

@@ -73,7 +73,7 @@ pub struct Digest {
     pub every_minutes: u64,
     /// The least new messages worth a recap on the timer.
     pub min_messages: usize,
-    /// The most to spend between one start of the hub and the next.
+    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -237,7 +237,7 @@ pub struct Responder {
     pub gap_seconds: u64,
     /// The same viewer is not answered again within this.
     pub viewer_gap_seconds: u64,
-    /// The most to spend between one start of the hub and the next.
+    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
