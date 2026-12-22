@@ -427,3 +427,46 @@ fn an_oversize_frame_ends_the_session() {
     assert_eq!(frames[0]["code"], "protocol");
     assert_eq!(bus.n(), 0);
 }
+
+const PEEKERS: &str = "pass = [
+  { who = 'twitch', key = 'k', say = ['twitch.**'] },
+  { who = 'lens', key = 'k', peek = ['twitch.chat'] },
+  { who = 'both', key = 'k', hear = ['twitch.ping'], peek = ['twitch.**'] },
+]";
+
+/// Every body delivered to `id`, keyed by topic.
+fn bodies(bus: &mut Bus, id: SessionId) -> Vec<(String, Value)> {
+    let (frames, _) = drain(bus, id);
+    let signals = frames.into_iter().filter(|f| f["t"] == "signal");
+    signals.map(|f| (f["topic"].as_str().unwrap().into(), f["body"].clone())).collect()
+}
+
+#[test]
+fn a_peeking_pass_learns_that_something_was_said_and_never_what() {
+    let mut bus = bus_with(PEEKERS, Limits::default());
+    let twitch = join(&mut bus, "twitch", json!({}));
+    let lens = join(&mut bus, "lens", json!({"hear": ["twitch.chat"]}));
+    say(&mut bus, twitch, "twitch.chat", json!({"text": "secret"}));
+    assert_eq!(bodies(&mut bus, lens), [("twitch.chat".to_string(), Value::Null)]);
+
+    // Catch-up after a resume is filtered the same way.
+    bus.leave(lens);
+    let lens = join(&mut bus, "lens", json!({"hear": ["twitch.chat"], "resume": {"epoch": "boot-1", "n": 0}}));
+    assert_eq!(bodies(&mut bus, lens), [("twitch.chat".to_string(), Value::Null)]);
+}
+
+#[test]
+fn peeking_grants_nothing_beyond_itself() {
+    let mut bus = bus_with(PEEKERS, Limits::default());
+    let twitch = join(&mut bus, "twitch", json!({}));
+    let lens = join(&mut bus, "lens", json!({"hear": ["twitch.**"]}));
+    let (frames, _) = drain(&mut bus, lens);
+    assert_eq!(frames[0]["denied"], json!(["twitch.**"]), "wider than the peek");
+
+    // One subscription, two depths: full where the pass hears, envelope where it only peeks.
+    let both = join(&mut bus, "both", json!({"hear": ["twitch.**"]}));
+    say(&mut bus, twitch, "twitch.ping", json!(1));
+    say(&mut bus, twitch, "twitch.chat", json!(2));
+    let got = bodies(&mut bus, both);
+    assert_eq!(got, [("twitch.ping".to_string(), json!(1)), ("twitch.chat".to_string(), Value::Null)]);
+}

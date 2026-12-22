@@ -103,6 +103,7 @@ Changes from the scaffold, each fixing a verified defect:
 |---|---|
 | `epoch` is a random id per hub boot. Resume with a different epoch or `n > hub.n` returns `reset` plus a stage snapshot, never silent empty replay | resume after hub restart was silently wrong |
 | Resume arithmetic uses `checked_add`; no `unwrap()` on a lock (`parking_lot`) | `u64::MAX` panicked while holding a poisoned mutex |
+| A pass may `peek` at topics: the node gets `from`, `topic`, `n` and `at`, and `body` is `null`, live and on resume. It grants no snapshot | a lens that could read chat could leak it |
 | `ready` reports effective `hear` and `denied` patterns | denied subscriptions were dropped silently |
 | `stage:true` requires the pass to hear `stage.**` | snapshot bypassed the pass |
 | Replay is filtered by pass and never includes `cue.*`; if a snapshot is sent, only `stage.*` replay is suppressed | replay over a snapshot resurrected props; `cue.*` live-only was prose only |

@@ -8,7 +8,7 @@ use crate::{
     pass::{Pass, Passes, Role},
     rate::{Bucket, Rate},
     refusal::Refusal,
-    session::Session,
+    session::{Session, View},
     stage::By,
 };
 use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage, topic};
@@ -122,6 +122,14 @@ fn frame(down: &Down) -> Frame {
     serde_json::to_string(down).expect("frames are plain data").into()
 }
 
+fn signal(sig: &Signal, view: View) -> Frame {
+    let mut sig = sig.clone();
+    if view == View::Envelope {
+        sig.body = Value::Null;
+    }
+    frame(&Down::Signal(sig))
+}
+
 fn plain(name: &str) -> bool {
     (1..=64).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
@@ -227,13 +235,12 @@ impl Bus {
         }
         if let Some(Some(r)) = from {
             let missed = self.log.since(r).filter(|s| {
-                session.hears(&s.topic)
-                    // Cues are one-shots: late is the same as never.
-                    && !topic::matches("cue.**", &s.topic)
+                // Cues are one-shots: late is the same as never.
+                !topic::matches("cue.**", &s.topic)
                     // A snapshot is already current; old stage signals over it would undo removals.
                     && !(snapshot && topic::matches("stage.**", &s.topic))
             });
-            queue.extend(missed.map(|s| frame(&Down::Signal(s.clone()))));
+            queue.extend(missed.filter_map(|s| Some(signal(s, session.view(&s.topic)?))));
         }
 
         self.next_id += 1;
@@ -294,14 +301,21 @@ impl Bus {
     }
 
     fn fan_out(&mut self, sig: &Signal, now: Now) {
-        let hearing: Vec<SessionId> =
-            self.peers.iter().filter(|(_, p)| !p.closing && p.session.hears(&sig.topic)).map(|(id, _)| *id).collect();
-        if hearing.is_empty() {
-            return;
-        }
-        let text = frame(&Down::Signal(sig.clone()));
-        for id in hearing {
-            self.enqueue(id, text.clone(), now);
+        let viewing: Vec<(SessionId, View)> = self
+            .peers
+            .iter()
+            .filter(|(_, p)| !p.closing)
+            .filter_map(|(id, p)| Some((*id, p.session.view(&sig.topic)?)))
+            .collect();
+        // Each depth is serialized once, and only if someone gets it.
+        let (mut full, mut envelope) = (None, None);
+        for (id, view) in viewing {
+            let text = match view {
+                View::Full => &mut full,
+                View::Envelope => &mut envelope,
+            };
+            let text = text.get_or_insert_with(|| signal(sig, view)).clone();
+            self.enqueue(id, text, now);
         }
     }
 
@@ -347,7 +361,7 @@ impl Bus {
             peer.queue.clear();
             peer.backlog = 0;
             match peer.session.pass.role {
-                Role::Face if peer.session.hears(stage::PUT) => {
+                Role::Face if peer.session.view(stage::PUT) == Some(View::Full) => {
                     let n = self.log.n();
                     let snapshot = self.stage_frame(now);
                     let peer = self.peers.get_mut(&id).expect("looked up above");

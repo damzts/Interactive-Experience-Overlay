@@ -4,6 +4,13 @@
 use crate::{pass::Pass, refusal::Refusal};
 use pulse_wire::{Code, topic};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Full,
+    /// Who, what topic and when. The body is `null`.
+    Envelope,
+}
+
 pub struct Session {
     pub who: String,
     pub pass: Pass,
@@ -15,7 +22,8 @@ pub struct Session {
 
 impl Session {
     pub fn new(who: String, pass: Pass, asked: Vec<String>) -> Self {
-        let (hear, denied) = asked.into_iter().partition(|p| pass.hear.iter().any(|g| topic::covers(g, p)));
+        let allowed = |p: &String| pass.hear.iter().chain(&pass.peek).any(|g| topic::covers(g, p));
+        let (hear, denied) = asked.into_iter().partition(allowed);
         Self { who, pass, hear, denied }
     }
 
@@ -26,7 +34,12 @@ impl Session {
         }
     }
 
-    pub fn hears(&self, topic: &str) -> bool {
-        topic::matches_any(&self.hear, topic)
+    /// How much of a signal on `topic` this node gets, if anything. The one place that
+    /// decides, for live delivery and catch-up alike.
+    pub fn view(&self, topic: &str) -> Option<View> {
+        if !topic::matches_any(&self.hear, topic) {
+            return None;
+        }
+        Some(if topic::matches_any(&self.pass.hear, topic) { View::Full } else { View::Envelope })
     }
 }

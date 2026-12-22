@@ -32,6 +32,9 @@ pub struct Pass {
     pub say: Vec<String>,
     #[serde(default)]
     pub hear: Vec<String>,
+    /// Topics it may know about without reading: the hub removes the body.
+    #[serde(default)]
+    pub peek: Vec<String>,
 }
 
 impl Pass {
@@ -45,6 +48,7 @@ impl Pass {
             stage_admin: false,
             say: vec![],
             hear: vec!["stage.**".into(), "cue.**".into()],
+            peek: vec![],
         }
     }
 }
@@ -83,6 +87,7 @@ impl Passes {
                 stage_admin: false,
                 say: vec!["**".into()],
                 hear: vec!["**".into()],
+                peek: vec![],
             });
         }
         let key = key?;
