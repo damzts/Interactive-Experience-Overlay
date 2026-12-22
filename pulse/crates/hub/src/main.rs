@@ -152,7 +152,7 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
             host(hub(), ResponderNode::new(responder.clone(), deny, claude(setup)?).watched(watched)).await?;
         }
         if let Some(errand) = &config.errand {
-            host(hub(), ErrandNode::new(errand.clone(), deny, claude(setup)?, &setup.home)?).await?;
+            host(hub(), ErrandNode::new(errand.clone(), deny, claude(setup)?, &setup.home)?.watched(watched)).await?;
         }
         let names = config.mic.as_ref().map(|mic| mic.names.clone()).unwrap_or_default();
         host(hub(), HostGate::new(host_id, names)).await?;
