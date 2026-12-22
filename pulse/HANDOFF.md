@@ -1,6 +1,6 @@
 # Pulse: agent handoff (read this first)
 
-`DESIGN.v2.md` is the contract, `PLAN.md` the ordered work and `README.md` how to run it.
+`REFACTOR.md` is the next work: a proposal that waits for the owner. `DESIGN.v2.md` is the contract, `PLAN.md` the ordered work and `README.md` how to run it.
 
 ## Where things stand (2026-12-21)
 
