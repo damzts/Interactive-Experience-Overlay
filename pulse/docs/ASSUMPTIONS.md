@@ -13,6 +13,7 @@ One line each: question, choice, why.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
 - What does a replay play? Only `stage.*`, which is what viewers saw, so no node has to run again.
+- Does `--check` try the voice or the mic? No, it only looks for the program, its script and what our own scripts load.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
   languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.

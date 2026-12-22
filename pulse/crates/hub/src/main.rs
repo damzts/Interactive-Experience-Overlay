@@ -1,3 +1,5 @@
+mod check;
+
 use pulse_agents::{DigestNode, ErrandNode, ResponderNode, budget::Budget};
 use pulse_core::{Limits, config::Config, rate::Rate};
 use pulse_hub::{
@@ -24,7 +26,7 @@ use std::{
 
 /// There is one persona; its id travels in the body until there is a second.
 const PERSONA: &str = "main";
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --replay RECORDING]";
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --replay RECORDING | --check]";
 /// Time to open the overlay before a replay starts.
 const REPLAY_LEAD: Duration = Duration::from_secs(5);
 
@@ -38,15 +40,18 @@ struct Setup {
     open: bool,
     /// The text of a recording to play instead of running any node.
     recording: Option<String>,
+    /// Only look whether everything is there.
+    check: bool,
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
-    let (mut path, mut bind, mut open, mut recording) = (None, None, false, None);
+    let (mut path, mut bind, mut open, mut recording, mut check) = (None, None, false, None, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
             "--bind" => bind = Some(args.next().ok_or(USAGE)?),
             "--dev-open" => open = true,
+            "--check" => check = true,
             "--replay" => {
                 let file = args.next().ok_or(USAGE)?;
                 recording = Some(std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?);
@@ -72,7 +77,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
         return Err("--dev-open and --replay only bind a loopback address".into());
     }
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
-    Ok(Setup { bind, passes, config, home, open, recording })
+    Ok(Setup { bind, passes, config, home, open, recording, check })
 }
 
 /// Where a node in this process reaches the hub. A wildcard bind is reached on loopback.
@@ -210,6 +215,9 @@ async fn main() {
         eprintln!("pulse: {e}");
         exit(2)
     });
+    if setup.check {
+        exit(if check::print(&check::check(&setup)) { 0 } else { 1 })
+    }
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
     }

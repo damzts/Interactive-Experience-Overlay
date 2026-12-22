@@ -48,6 +48,11 @@ restart the hub. `pulse.example.toml` shows every setting.
 
 If something is missing or misspelled, the hub does not start and says what to fix.
 
+Before a stream, `cargo run --release -p pulse-hub -- --check` looks for everything your tables need: pictures, phrasebook,
+programs, scripts, keys and the port. It prints a line for each, and what to do if one is broken. It starts nothing and
+spends nothing, so it cannot tell whether a key is accepted or a channel exists.
+Close the hub first, or it says that the port is taken.
+
 ## How it looks
 
 Put this line at the top of `pulse.toml`, above the first `[table]`, and restart the hub:

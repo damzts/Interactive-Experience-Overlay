@@ -4,7 +4,7 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -52,11 +52,10 @@ pub struct Synth {
 impl Synth {
     fn run(&self, text: &str, out: &Path) -> Result<(), String> {
         let out = out.to_string_lossy();
-        let mut parts = self.command.iter().map(|p| p.replace("{out}", &out));
-        let program = parts.next().ok_or("the voice command is empty")?;
-        let mut child = Command::new(&program)
-            .args(parts)
-            .current_dir(&self.home)
+        let command: Vec<String> = self.command.iter().map(|p| p.replace("{out}", &out)).collect();
+        let program = command.first().ok_or("the voice command is empty")?;
+        let mut child = crate::program::program(&command, &self.home)
+            .map_err(|e| e.to_string())?
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()

@@ -195,7 +195,8 @@ prompts in `responder.rs`.
 1. Add the topics and bodies to `wire`, with a schema and a golden frame.
 2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that. The hub makes a new one when it
    breaks, so what must outlive it goes in the closure that `main.rs` gives to `host`, or in a file.
-3. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`.
+3. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
+   or a key, add that to `check.rs`, which is `pulse --check`.
 4. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
 5. For a new prop kind, add one file in `face/kinds/`.
 6. To speak, send an offer to the mouth.
