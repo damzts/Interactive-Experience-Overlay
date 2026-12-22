@@ -56,6 +56,8 @@ pub struct Config {
     pub errand: Option<Errand>,
     /// Viewers see what the model features think about and use.
     pub backstage: Option<Plain>,
+    /// A viewer's question has a window while she works on it.
+    pub desk: Option<Plain>,
 
     /// Programs outside the hub that may join it, each with a key.
     #[serde(default, rename = "pass")]
@@ -537,6 +539,7 @@ impl Config {
             ("banter", self.banter.is_some(), she, key),
             ("errand", self.errand.is_some(), she, key),
             ("backstage", self.backstage.is_some(), true, true),
+            ("desk", self.desk.is_some(), she, true),
         ];
         for (name, on, persona, key) in features {
             if on && !persona {
@@ -545,6 +548,9 @@ impl Config {
             if on && !key {
                 return Err(format!("[{name}] needs `api_key` under [claude]"));
             }
+        }
+        if self.desk.is_some() && self.responder.is_none() {
+            return Err("[desk] needs [responder], which answers the questions that its window shows".into());
         }
         if self.passes.is_empty() && !features.iter().any(|(_, on, ..)| *on) {
             return Err("nothing is turned on: add [twitch] and [chat], see pulse.example.toml".into());
@@ -659,6 +665,14 @@ mod tests {
         assert!(Config::open().backstage.is_none());
         assert!(Config::parse("[backstage]").unwrap().backstage.is_some(), "it needs nothing else");
         assert!(Config::parse("[backstage]\nmoney = false").unwrap_err().contains("money"));
+    }
+
+    #[test]
+    fn a_desk_needs_somebody_who_answers_and_has_no_settings() {
+        let claude = "[persona]\n[claude]\napi_key = 'k'\n";
+        assert!(Config::parse(&format!("{claude}[responder]\n[desk]")).unwrap().desk.is_some());
+        assert!(Config::parse(&format!("{claude}[desk]")).unwrap_err().contains("[responder]"));
+        assert!(Config::parse(&format!("{claude}[responder]\n[desk]\nwindows = 3")).is_err());
     }
 
     #[test]

@@ -228,6 +228,13 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "Where a prop sits and how big it is, in percent of the `world` area.",
       "properties": {
+        "about": {
+          "description": "The chat message it shows, so that a window about it can point there.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "color": {
           "type": [
             "string",
@@ -296,6 +303,38 @@
         "name"
       ],
       "title": "ThemeProps",
+      "type": "object"
+    },
+    "window": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Something she has open, for as long as she works on it. It holds text and nothing else.",
+      "properties": {
+        "about": {
+          "description": "The chat message it is about. If a line with it is on screen, her cursor picks that first.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "What she is doing with it now.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "text"
+      ],
+      "title": "WindowProps",
       "type": "object"
     }
   },
@@ -858,6 +897,54 @@
         "est_ms"
       ],
       "title": "Speak",
+      "type": "object"
+    },
+    "responder.asked": {
+      "$defs": {
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "user_id"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A viewer's question that she is making an answer to, already fit to show. The line with that\n`line_id` answers it, or a `responder.unavailable` with the same cause says that nothing will.",
+      "properties": {
+        "about": {
+          "$ref": "#/$defs/Origin",
+          "description": "The message. If that is removed, the question must go too."
+        },
+        "line_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "viewer": {
+          "description": "The viewer's display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "viewer",
+        "text",
+        "about"
+      ],
+      "title": "Asked",
       "type": "object"
     },
     "twitch.chat": {

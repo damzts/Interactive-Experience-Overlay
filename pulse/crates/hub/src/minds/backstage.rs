@@ -82,10 +82,20 @@ fn thinker(work: Work) -> Option<(&'static str, &'static str, &'static str)> {
 #[derive(Default)]
 pub struct Backstage {
     used: Usage,
+    /// A viewer's question has a window, so it needs no card as well.
+    desk: bool,
 }
 
 impl Backstage {
-    fn think(work: Work, text: &str, out: &mut Out) {
+    pub fn beside_desk(mut self, on: bool) -> Self {
+        self.desk = on;
+        self
+    }
+
+    fn think(&self, work: Work, text: &str, out: &mut Out) {
+        if self.desk && work == Work::Reply {
+            return;
+        }
         let Some((id, title, note)) = thinker(work) else { return };
         let props = CardProps { title: title.into(), text: text.into(), note: note.into(), tone: CardTone::Working };
         out.say(stage::PUT, card(id, props, THINKING_Z, Some(THINKING_MS)));
@@ -123,11 +133,11 @@ impl Node for Backstage {
         match sig.topic.as_str() {
             claude::START => {
                 let Ok(Start { work }) = serde_json::from_value(body) else { return };
-                Self::think(work, "thinking", out);
+                self.think(work, "thinking", out);
             }
             claude::THINKING => {
                 let Ok(Thinking { work, title }) = serde_json::from_value(body) else { return };
-                Self::think(work, &title, out);
+                self.think(work, &title, out);
             }
             claude::DONE => {
                 let Ok(done) = serde_json::from_value(body) else { return };
@@ -190,6 +200,15 @@ mod tests {
         let end = hear(&mut node, claude::DONE, done("digest", [1, 1, 0], 0.0));
         let removed: Vec<_> = end.iter().filter(|(topic, _)| topic == stage::REMOVE).map(|(_, b)| &b["id"]).collect();
         assert_eq!(removed, ["thinking-digest"]);
+    }
+
+    #[test]
+    fn beside_a_desk_a_viewers_question_has_no_card_and_still_counts() {
+        let mut node = Backstage::default().beside_desk(true);
+        assert!(hear(&mut node, claude::START, json!({"work": "reply"})).is_empty());
+        assert!(hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "x"})).is_empty());
+        assert_eq!(hear(&mut node, claude::START, json!({"work": "answer"})).len(), 1, "the host's has no window");
+        assert_eq!(line(&mut node, done("reply", [1, 1, 0], 0.0)), "1 call · 2 tokens");
     }
 
     #[test]

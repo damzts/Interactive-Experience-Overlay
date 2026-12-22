@@ -14,13 +14,13 @@ use pulse_core::{
     config::{Model, Responder},
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
-use pulse_persona::chat_reader::shortened;
+use pulse_persona::chat_reader::{denied, shortened};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
     host::{self, Cmd, Now},
     persona::{self, Mood, Offer, Speak},
-    responder::{self, Unavailable},
+    responder::{self, Asked, Unavailable},
     twitch::{self, Chat, Origin, Removed},
 };
 use serde::Deserialize;
@@ -93,6 +93,11 @@ fn beside(cast: &Cast, me: &Member) -> String {
          its lines. In <memory>, `answer` is what the character in `by` said, and not you. ",
         others.join(", ")
     )
+}
+
+/// The line that answers the message `re`.
+fn line_id(re: u64) -> String {
+    format!("reply-{re}")
 }
 
 /// Who may be answered now.
@@ -171,6 +176,8 @@ pub struct ResponderNode {
     past: Option<Past>,
     /// What the host says is on.
     now: String,
+    /// Whether to say which viewer's question she is working on.
+    desk: bool,
 }
 
 impl ResponderNode {
@@ -195,6 +202,7 @@ impl ResponderNode {
             memory: Memory::default(),
             past: None,
             now: String::new(),
+            desk: false,
         }
     }
 
@@ -202,6 +210,13 @@ impl ResponderNode {
     pub fn watched(mut self, on: bool) -> Self {
         self.host.watch.on = on;
         self.viewers.watch.on = on;
+        self
+    }
+
+    /// Whether a viewer's question gets a window, which also shows what the model is thinking about.
+    pub fn at_desk(mut self, on: bool) -> Self {
+        self.desk = on;
+        self.viewers.watch.on |= on;
         self
     }
 
@@ -270,6 +285,12 @@ impl ResponderNode {
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
         }
+        if let Some(Viewer { from, display }) =
+            to.viewer.as_ref().filter(|v| self.desk && !denied(&v.display, &self.deny))
+        {
+            let (viewer, text, about) = (display.clone(), to.text.clone(), from.clone());
+            out.answer(to.re, responder::ASKED, json!(Asked { line_id: line_id(to.re), viewer, text, about }));
+        }
         let (send, reply) = channel();
         let lane = if to.viewer.is_some() { &mut self.viewers } else { &mut self.host };
         let (config, budget, teller) = (self.config.clone(), self.budget.clone(), lane.watch.start(out));
@@ -318,7 +339,7 @@ impl ResponderNode {
             Ok(fit) => fit,
             Err(why) => return Self::unavailable(format!("the answer was not said: {why}"), to.re, out),
         };
-        let line_id = format!("reply-{}", to.re);
+        let line_id = line_id(to.re);
         let about = to.viewer.map(|v| v.from);
         let by = self.cast.get(to.to.as_deref()).who.name.clone();
         self.memory.offered(&line_id, Exchange { viewer: about.clone(), said: to.text, by, answer: reply });
@@ -330,7 +351,14 @@ impl ResponderNode {
 impl Node for ResponderNode {
     const WHO: &str = "responder";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_REPLY, responder::UNAVAILABLE, claude::START, claude::THINKING, claude::DONE],
+        say: &[
+            persona::OFFER_REPLY,
+            responder::ASKED,
+            responder::UNAVAILABLE,
+            claude::START,
+            claude::THINKING,
+            claude::DONE,
+        ],
         hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW, persona::SPEAK],
         ..Grant::NONE
     };
@@ -350,10 +378,14 @@ impl Node for ResponderNode {
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(body) {
                 self.memory.forget(&removed);
-                if let Some(Calling { to: Said { viewer: Some(viewer), .. }, removed: gone, .. }) =
+                if let Some(Calling { to: Said { viewer: Some(viewer), re, .. }, removed: gone, .. }) =
                     &mut self.viewers.calling
                     && removed.covers(&viewer.from)
                 {
+                    // The desk may have heard of the removal before it heard of the question.
+                    if self.desk && !*gone {
+                        out.answer(*re, responder::UNAVAILABLE, json!(Unavailable { why: "it was removed".into() }));
+                    }
                     *gone = true;
                     self.viewers.watch.hush(out);
                 }

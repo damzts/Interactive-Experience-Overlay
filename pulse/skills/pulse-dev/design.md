@@ -36,7 +36,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `banter` | Agent | `persona.offer.banter`, `claude.done` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
@@ -52,6 +52,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
+| `desk` | Mind | `stage.put`, `stage.remove` | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | a viewer's question has no window | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
 | `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
@@ -62,17 +63,17 @@ Every node is optional. Saying something that nobody hears is valid.
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, ambiance and lens (metadata) | (built) |
 | `twitch.event` | twitch | thanks | (built) |
-| `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth | (built) |
+| `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner, doorman | (built) |
 | `host.now` | now | responder, chat-digest | (built) |
 | `host.heard` | host-mic | host-gate, host-caption, chat-asker (metadata) | (built) |
 | `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
 | `digest.ready/unavailable` | chat-digest | chat-asker, anyone | (built) |
-| `responder.unavailable` | responder | anyone | (built) |
-| `claude.start/thinking/done` | agents | backstage | (built) |
+| `responder.asked/unavailable` | responder | desk | (built) |
+| `claude.start/thinking/done` | agents | backstage, desk | (built) |
 | `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, sources | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, desk, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
@@ -106,6 +107,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
+| Which question has the window | `desk`, in memory | no |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 | What recaps, replies and scenes cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-banter.json` | yes |
 
@@ -144,13 +146,34 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 - Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
 - `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
-- A prop names an area: `world`, `chat`, `persona`, `caption`, or `board`. Only `world` props choose their place.
+- A prop names an area: `world`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `world` props choose their place.
 - `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest 8
   messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
 - A `theme` prop is the look of the whole page, whatever its area, so the snapshot carries it to a page opened later. The
   hub accepts only the names in `stage::Theme`, because the name becomes part of an address.
 - Prop kinds are a closed list, in `stage::KINDS`. Add one only when a stream needs it.
+
+## Windows
+
+The project before Pulse had a desktop of windows, and it is the part that went wrong. These rules are its lessons.
+
+- A window is open because of something in the loop, and for as long as that lasts. Nothing opens one by chance, by a timer
+  or to fill silence. The only cause today is a viewer's question that `responder` has taken.
+- `desk` alone opens and closes them. A window is an ordinary prop: no focus, no order, no minimising, and no state in the page.
+- The face reports nothing back, and no node waits for a movement. A page that is closed, slow or opened later changes
+  nothing for the others.
+- Every window has an end that does not depend on another part: the hub takes it down after 60 seconds of waiting, or 45 of
+  speaking, if its real end was missed.
+- There is one at a time. A question that comes meanwhile gets no window, and never waits for one. It is answered all the same.
+- There is one kind of window, a frame with text. It is not an app: no content of its own, no code for a type, and no
+  look apart from the theme. Before a second cause is added, it must fit in this frame.
+- The answer is in the caption and not in the window. With `[desk]`, a viewer's question has no card on the board either.
+- Her cursor is decoration that the face makes up from where things are on the page. It clicks nothing. If the message is not
+  on screen, it goes straight to the window.
+- What a moderator removes is blanked before the window closes, so that nobody reads it during the movement. `desk` may
+  hear of a removal before it hears of the question, so `responder` ends the question too, in the right order.
+- `[desk]` has no settings. Its place is in `face.css`, or in OBS with `?area=desk`.
 
 ## Security
 
@@ -244,7 +267,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `claude.*` says that a call runs, what the model is thinking about, and what it used. It never carries a prompt, an
   answer or a viewer's name. A title is a status line that the API writes, and it is cleaned like any other model text.
 - Usage on screen, money included, is the owner's choice. Only the `[backstage]` table shows it, and nothing does without it.
-- Titles need a streamed request and a beta, so they are asked for only when something will show them.
+- Titles need a streamed request and a beta, so they are asked for only when something will show them: `[backstage]`, or
+  `[desk]` for a viewer's question.
 - When a moderator removes what a call is about, its titles leave the screen and no more come.
 
 ## Errands
