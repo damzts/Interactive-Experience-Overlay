@@ -366,10 +366,12 @@ impl Node for VoiceNode {
                 std::thread::spawn(move || send.send(synth.clip(&speak.text)));
                 self.making.push(Making { line_id: speak.line_id, speak: sig.n, ready });
             }
-        } else if let Some(done) = body::<Done>(sig).filter(|d| d.outcome == Outcome::Dropped) {
-            // Cut before or during playback: never start it, and stop it if it did.
+        } else if let Some(done) = body::<Done>(sig) {
+            // A clip that is still being made is too late, and would play over the next line.
             self.making.retain(|m| m.line_id != done.line_id);
-            out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
+            if done.outcome == Outcome::Dropped {
+                out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
+            }
         }
     }
 

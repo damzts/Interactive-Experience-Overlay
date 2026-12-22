@@ -195,6 +195,35 @@ async fn shush_stops_the_sound() {
 }
 
 #[tokio::test]
+async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
+    let mut voice = VoiceNode::start(voiced("voice-late", "slow", 3_000).0).unwrap();
+    let mut out = Out::new(None);
+    let signal = |n, topic: &str, body| Signal {
+        n,
+        at: 0,
+        topic: topic.into(),
+        from: "mouth".into(),
+        re: None,
+        root: n,
+        depth: 0,
+        body,
+    };
+    let speak =
+        |id: &str| json!({"persona":"main","line_id":id,"text":"slow","kind":"reply","mood":"neutral","est_ms":1});
+    voice.on_signal(&signal(1, persona::SPEAK, speak("a")), &mut out);
+    let done = json!({"persona":"main","line_id":"a","outcome":"spoken"});
+    voice.on_signal(&signal(2, persona::DONE, done), &mut out);
+    voice.on_signal(&signal(3, persona::SPEAK, speak("b")), &mut out);
+    let mut cued = vec![];
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        voice.on_tick(0, &mut out);
+        cued.extend(out.drain().into_iter().map(|(_, body, _)| body["line_id"].clone()));
+    }
+    assert_eq!(cued, ["b"]);
+}
+
+#[tokio::test]
 async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let voice = voiced("voice-crash", "hi", 3_000).0;
