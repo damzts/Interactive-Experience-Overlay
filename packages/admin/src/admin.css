@@ -1,5 +1,0 @@
-/* IEOM Admin Panel — Main stylesheet entry point.
- * All styles are defined in the token-based styles/admin.css.
- * This file exists for backward compatibility with the existing import in main.tsx.
- */
-@import "./styles/admin.css";

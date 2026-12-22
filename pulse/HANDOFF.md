@@ -1,11 +1,10 @@
 # Pulse: agent handoff (read this first)
 
-`REFACTOR.md` is the next work: a proposal that waits for the owner. `DESIGN.v2.md` is the contract, `PLAN.md` the ordered work and `README.md` how to run it.
+`DESIGN.v2.md` is the contract, `PLAN.md` the ordered work and `README.md` how to run it.
 
 ## Where things stand (2026-12-21)
 
-- The plan is finished: M0 to M9 built. Branches `pulse/foundation` to `pulse/m9` are stacked,
-  `pulse/m9` holds everything, and none is merged into `develop`.
+- The plan is finished: M0 to M9 are built and on `develop`. The next work is in `REFACTOR.md`.
 - The owner runs it on Windows with a model key, `responder`, `host-mic` and whisper.cpp.
 - Not verified: Linux (CI cannot run, billing lock), and the live checks in `docs/CHECKS.md`.
 - Crates: `wire`, `core`, `hub`, `link`, `twitch`, `persona`, `world`, `agents`. `agents` is the only
@@ -27,8 +26,7 @@ hub (`DESIGN.v2.md` section 6).
 
 ## Repository facts
 
-- The repo root holds an old, unrelated Node/React project (`packages/*`, `ARCHITECTURE.md`, `docs/`).
-  Do not modify, port or import from it. All Pulse work is under `pulse/`.
+- The Node/React project that came before Pulse is at the tag `legacy-final`. Read it for lessons, do not port it.
 - `cargo` may need `~/.cargo/bin` on `PATH`. Node 24 runs the face tests.
 
 ## How to work
@@ -59,8 +57,7 @@ Errands run only in the cloud, never on the host's PC. Persistence is only the o
 
 Make the smallest reasonable assumption consistent with `DESIGN.v2.md`, record it in
 `pulse/docs/ASSUMPTIONS.md` (one line each: question, choice, why), and continue. Stop and
-report only if a step would require breaking a "do not reopen" decision or touching the old
-`packages/*`.
+report only if a step would require breaking a "do not reopen" decision.
 
 ## Final report format
 

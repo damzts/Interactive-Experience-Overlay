@@ -23,7 +23,7 @@ seam in section 6. None may require a hub or wire change except by adding a topi
 
 ## 2. Lessons that shape the design
 
-Evidence is from the old `packages/*` and from the review of the first Pulse scaffold.
+Evidence is from the project before Pulse (tag `legacy-final`) and from the review of the first Pulse scaffold.
 
 | Old mistake | Design rule |
 |---|---|

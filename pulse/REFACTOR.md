@@ -1,11 +1,11 @@
 # Pulse: refactor the overlay and the configuration, and retire the old project
 
-Status: proposal, 2026-12-21. Only `docs/retire-legacy.sh` exists. Work starts when the owner says so.
+Status, 2026-12-21: approved by the owner. A PR is done when its boxes are checked.
 
 **What changes for you.** `pulse.toml` shrinks to what you decide: one table for each feature, and no
 passes. A mistake in it stops the hub with a clear message that never shows a key. The overlay looks
 the same at every canvas size, and you can place Ene and the chat by dragging sources in OBS. The
-754 files of the old project leave the branch and stay readable at a tag.
+754 files of the old project are gone and stay readable at the tag `legacy-final`.
 
 ## 1. What we learned
 
@@ -161,8 +161,8 @@ run them locally. PRs 5, 7 and 8 change what the owner sees and wait for their r
 
 ### PR 1: land Pulse on `develop`
 
-- [ ] Owner approves.
-- [ ] Fast-forward `develop` to `pulse/m9`. It has every commit of `develop`, so there is no merge to resolve.
+- [x] Owner approves.
+- [x] Fast-forward `develop`. It has every commit of `develop`, so there is no merge to resolve.
 - [ ] Set `base = "develop"` under `[errand]` in the owner's `pulse.toml`.
 - [ ] Live: a fresh clone of `develop` builds and serves the overlay.
 
@@ -170,12 +170,12 @@ run them locally. PRs 5, 7 and 8 change what the owner sees and wait for their r
 
 Files: everything outside `pulse/`, plus `HANDOFF.md`, `DESIGN.v2.md`.
 
-- [ ] Owner approves the list in section 4.
-- [ ] Run `bash pulse/docs/retire-legacy.sh`, read the list, then run it with `--apply`.
-- [ ] Remove the lines about the old project from `HANDOFF.md`. Point `DESIGN.v2.md` section 2 at the tag.
-- [ ] Delete the script. Push the branch and the tag `legacy-final`.
+- [x] Owner approves the list in section 4.
+- [x] Run `bash pulse/docs/retire-legacy.sh`, read the list, then run it with `--apply`.
+- [x] Remove the lines about the old project from `HANDOFF.md`. Point `DESIGN.v2.md` section 2 at the tag.
+- [x] Delete the script. Push the branch and the tag `legacy-final`.
 - [ ] Live: the hub runs from the owner's folder with their `pulse.toml`, `cache/` and `whisper/` untouched.
-- [ ] Size: 754 files fewer.
+- [x] Size: 754 files fewer.
 
 ### PR 3: one design file
 
