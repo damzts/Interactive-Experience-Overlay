@@ -1,9 +1,22 @@
-//! Misbehaving sockets: the hub lets go of them and keeps serving everyone else.
+//! Misbehaving sockets and nodes: the hub lets go of them and keeps serving everyone else. A
+//! node of its own is started again.
 
 use futures_util::{SinkExt, StreamExt};
 use pulse_core::{Limits, config::Config};
-use pulse_hub::{Hub, gate};
-use std::time::Duration;
+use pulse_hub::{
+    Hub, Passes, gate,
+    host::{host, keep_up},
+};
+use pulse_link::{Error, Grant, Node, Out};
+use pulse_wire::Signal;
+use serde_json::{Value, json};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::SeqCst},
+    },
+    time::{Duration, Instant},
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
@@ -137,4 +150,146 @@ async fn health_lists_who_is_connected() {
     let mut response = String::new();
     http.read_to_string(&mut response).await.unwrap();
     assert!(response.contains(r#""nodes":[{"who":"node","queued":0}]"#), "{response}");
+}
+
+/// A node that does as it is told: it draws, breaks, or is slow.
+struct Puppet {
+    alive: Arc<AtomicUsize>,
+}
+
+impl Puppet {
+    fn start(alive: &Arc<AtomicUsize>) -> Self {
+        assert_eq!(alive.fetch_add(1, SeqCst), 0, "the one before it is gone");
+        Self { alive: alive.clone() }
+    }
+}
+
+impl Drop for Puppet {
+    fn drop(&mut self) {
+        // As if a program of its own took a moment to end.
+        std::thread::sleep(Duration::from_millis(100));
+        self.alive.fetch_sub(1, SeqCst);
+    }
+}
+
+impl Node for Puppet {
+    const WHO: &str = "puppet";
+    const MAY: Grant = Grant { say: &["stage.put"], hear: &["do.*"], ..Grant::NONE };
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        match sig.topic.as_str() {
+            "do.draw" => out.say("stage.put", json!({"id": sig.body, "kind": "text"})),
+            "do.sleep" => std::thread::sleep(Duration::from_millis(200)),
+            "do.panic" => panic!("told to"),
+            _ => {}
+        }
+    }
+}
+
+fn quick() -> Limits {
+    Limits { queue: 8, restart_ms: 20, restart_max_ms: 80, ..Limits::default() }
+}
+
+fn tell(hub: &Hub, what: &str, body: Value) {
+    hub.say("test", what, body, None).unwrap();
+}
+
+/// Waits until this holds.
+async fn until(what: &str, holds: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !holds() {
+        assert!(start.elapsed() < Duration::from_secs(5), "never: {what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+fn cleared(hub: &Hub, id: &str) -> bool {
+    hub.bus().recent().any(|s| s.topic == "stage.clear" && s.from == "puppet" && s.body == json!({"ids": [id]}))
+}
+
+fn seated(hub: &Hub) -> bool {
+    hub.bus().health().nodes.iter().any(|n| n.who == "puppet")
+}
+
+/// Tells the puppet to draw until it does, because it hears nothing while it is away.
+async fn draws(hub: &Hub, id: &str) {
+    let drawn = || hub.bus().recent().any(|s| s.topic == "stage.put" && s.body["id"] == id);
+    let start = Instant::now();
+    while !drawn() {
+        assert!(start.elapsed() < Duration::from_secs(5), "never drew {id}");
+        tell(hub, "do.draw", json!(id));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_panics_comes_back_to_a_clean_stage() {
+    let hub = Hub::with_limits(Passes::default(), quick());
+    let alive = Arc::new(AtomicUsize::new(0));
+    host(hub.clone(), move || Ok(Puppet::start(&alive))).await.unwrap();
+    for round in ["one", "two", "three"] {
+        draws(&hub, round).await;
+        tell(&hub, "do.panic", Value::Null);
+        until("its props are gone", || cleared(&hub, round)).await;
+        until("it is back", || seated(&hub)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_lags_comes_back() {
+    let hub = Hub::with_limits(Passes::default(), quick());
+    let (alive, starts) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let started = starts.clone();
+    let make = move || {
+        started.fetch_add(1, SeqCst);
+        Ok(Puppet::start(&alive))
+    };
+    host(hub.clone(), make).await.unwrap();
+    tell(&hub, "do.sleep", Value::Null);
+    // More than its link and its queue hold together.
+    (0..200).for_each(|_| tell(&hub, "do.nothing", Value::Null));
+    until("another one", || starts.load(SeqCst) == 2 && seated(&hub)).await;
+    draws(&hub, "after").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_keeps_failing_is_tried_less_often_and_never_given_up() {
+    let hub = Hub::with_limits(Passes::default(), quick());
+    let (alive, starts) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let started = starts.clone();
+    let make = move || match started.fetch_add(1, SeqCst) {
+        0 | 6.. => Ok(Puppet::start(&alive)),
+        n if n % 2 == 0 => panic!("no luck"),
+        _ => Err(Error::from("no luck")),
+    };
+    host(hub.clone(), make).await.unwrap();
+    // Long enough to count as well, which must not make every later wait a short one.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let broke = Instant::now();
+    tell(&hub, "do.panic", Value::Null);
+    until("the start that works", || starts.load(SeqCst) == 7).await;
+    // 20, 40, and then 80 each time.
+    assert!(broke.elapsed() >= Duration::from_millis(380), "{:?}", broke.elapsed());
+    draws(&hub, "after").await;
+}
+
+#[tokio::test]
+async fn the_first_start_fails_loudly() {
+    let hub = Hub::new(Passes::default());
+    let why = host(hub.clone(), || Err::<Puppet, _>("no such file".into())).await.unwrap_err();
+    assert_eq!(why.to_string(), "no such file");
+    let start = || Ok(Puppet::start(&Arc::default()));
+    host(hub.clone(), start).await.unwrap();
+    assert!(host(hub, start).await.unwrap_err().to_string().contains("puppet"), "a name is taken once");
+}
+
+#[tokio::test]
+async fn a_node_with_a_link_of_its_own_is_kept_up_too() {
+    let runs = Arc::new(AtomicUsize::new(0));
+    let ran = runs.clone();
+    keep_up("adapter", quick(), move || {
+        let n = ran.fetch_add(1, SeqCst);
+        async move { assert!(n % 2 == 1, "a bug") }
+    });
+    until("a third run", || runs.load(SeqCst) >= 3).await;
 }

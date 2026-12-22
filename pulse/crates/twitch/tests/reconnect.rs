@@ -150,8 +150,8 @@ async fn chat_survives_either_side_going_away() {
 async fn a_gift_bomb_ends_in_one_line_from_her() {
     let hub = Hub::new(HubConfig::parse(PASSES).unwrap().passes());
     let lines = phrasebook::events("[events]\ngifts = ['{name} gave {count}!']\nalso = ['Hi {names}!']").unwrap();
-    host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
-    host(hub.clone(), ThanksNode::new(lines, &[], 1)).await.unwrap();
+    host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
+    host(hub.clone(), move || Ok(ThanksNode::new(lines.clone(), &[], 1))).await.unwrap();
     let hear = vec!["twitch.event".to_string(), "persona.speak".into()];
     let pass = Pass { who: "ears".into(), key: Some("e".to_string().into()), hear: hear.clone(), ..Default::default() };
     hub.bus().admit(pass).unwrap();

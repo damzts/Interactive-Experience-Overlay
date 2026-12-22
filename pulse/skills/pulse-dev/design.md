@@ -105,7 +105,9 @@ prompts in `responder.rs`.
 6. A pass may `peek`. The node learns that a signal happened, and `body` is `null`.
 7. Each connection has its own bounded queue, filtered before it fills. A face that falls behind gets a fresh snapshot. Any
    other node gets `nope lagged` and is closed.
-8. Nothing starts a built-in node again after it lags or panics. It is gone until the hub restarts.
+8. A built-in node that lags, panics or fails is replaced by a new one, once its name, its programs and its props are
+   gone. The wait before that is 1 second and doubles to 30, and a node that ran for 30 seconds starts at 1 again. It is
+   never given up. The new node hears only what is said from then on. Only the first start stops the hub when it fails.
 9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
    that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
 10. `re` must be in the log. A chain deeper than 8, or more than 64 descendants of one cause in 10 seconds, is refused. A
@@ -141,7 +143,8 @@ prompts in `responder.rs`.
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `!say` is the host's own line. It skips the rate limits and not the `deny` list.
-- Every `persona.speak` ends in one `persona.done`.
+- Every `persona.speak` ends in one `persona.done`. A mouth that was started again ends the line that the one before it
+  left open, as `dropped` because of `restart`. Lines that were waiting are lost.
 - The mouth paces on the length of the clip that `voice` reports. Without a clip it uses an estimate from the text.
 - Text from chat or from a model is cleaned in the node that offers it: links and mentions out, length capped, and `deny`
   applied. Phrasebook lines are the host's and need no cleaning.
@@ -160,7 +163,8 @@ prompts in `responder.rs`.
 - Only `crates/agents` calls a model, with the key under `[claude]`.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
 - A call is made only if its worst case fits under the cap. There are no retries. The `[digest]` and `[responder]` caps
-  count from the start of the hub, so a restart resets them. The errand cap counts the last 24 hours and survives one.
+  count from the start of the hub, so a restart of the hub resets them. The errand cap counts the last 24 hours and
+  survives one. Money is set aside before a call, so a node that stops and starts again never gets more of it.
 
 ## Errands
 
@@ -183,7 +187,8 @@ prompts in `responder.rs`.
 ## Add a feature
 
 1. Add the topics and bodies to `wire`, with a schema and a golden frame.
-2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that.
+2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that. The hub makes a new one when it
+   breaks, so what must outlive it goes in the closure that `main.rs` gives to `host`, or in a file.
 3. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`.
 4. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
 5. For a new prop kind, add one file in `face/kinds/`.

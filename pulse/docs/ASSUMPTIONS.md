@@ -71,3 +71,9 @@ One line each: question, choice, why.
 - Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
 - Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.
 - Events, which language? English, like the phrasebook. Lines in another language go in its `[events]` table.
+- Restart, is a node that keeps failing given up? No. It is tried every 30 seconds, because a stream lasts for hours and the
+  cause may pass. The hub's window says why each time.
+- Restart, does the new node get the signals it missed? No. One of them may be what broke the old one, and a read-out of old
+  chat is worse than a gap. The recording goes on in the same file, with that gap.
+- Restart, what does an errand cost that was cut off while starting? Its whole limit, because its session may be running.
+- Restart, is a node that hangs replaced? Only if it hears enough to lag. Rust cannot stop code that does not return.

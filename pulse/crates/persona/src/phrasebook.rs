@@ -40,6 +40,7 @@ fn half_hour() -> u64 {
     30
 }
 
+#[derive(Clone)]
 pub struct Phrasebook {
     lines: Vec<(Phrase, u32)>,
     said: Vec<Option<u64>>,

@@ -2,6 +2,10 @@
 //! dollar, so a price per million tokens in dollars is a whole number per token.
 
 use pulse_core::config::Model;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering::Relaxed},
+};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Price {
@@ -31,28 +35,34 @@ pub fn worst_case(model: Model, prompt_bytes: u64, max_tokens: u64) -> u64 {
     cost(model, model == Model::Haiku, prompt_bytes + 1_000, max_tokens)
 }
 
-/// Spending since the hub started.
-#[derive(Debug)]
+/// Spending since the hub started. Clones share one count, so a node that is started again
+/// goes on from what the one before it spent.
+#[derive(Debug, Clone)]
 pub struct Budget {
     cap: u64,
-    spent: u64,
+    spent: Arc<AtomicU64>,
 }
 
 impl Budget {
     pub fn new(max_usd: f64) -> Self {
-        Self { cap: (max_usd.max(0.0) * 1e9) as u64, spent: 0 }
+        Self { cap: (max_usd.max(0.0) * 1e9) as u64, spent: Arc::default() }
     }
 
-    pub fn affords(&self, worst: u64) -> bool {
-        self.spent.saturating_add(worst) <= self.cap
+    /// Sets the worst case of a call aside, if it fits under the cap. It stays spent until
+    /// [`Self::settle`], so a call that nobody hears back from counts in full.
+    #[must_use]
+    pub fn reserve(&self, worst: u64) -> bool {
+        let fits = |spent: u64| spent.checked_add(worst).filter(|sum| *sum <= self.cap);
+        self.spent.try_update(Relaxed, Relaxed, fits).is_ok()
     }
 
-    pub fn charge(&mut self, amount: u64) {
-        self.spent = self.spent.saturating_add(amount);
+    /// Replaces the `worst` that was set aside with what the call cost.
+    pub fn settle(&self, worst: u64, cost: u64) {
+        let _ = self.spent.try_update(Relaxed, Relaxed, |s| Some(s.saturating_sub(worst).saturating_add(cost)));
     }
 
     pub fn spent_usd(&self) -> f64 {
-        self.spent as f64 / 1e9
+        self.spent.load(Relaxed) as f64 / 1e9
     }
 }
 
@@ -62,15 +72,17 @@ mod tests {
 
     #[test]
     fn nothing_is_started_that_could_pass_the_cap() {
-        let mut budget = Budget::new(0.5);
+        let budget = Budget::new(0.5);
         let worst = worst_case(Model::Opus, 5_000, 4_000);
         assert_eq!(worst, 6_000 * 5_000 + 4_000 * 25_000);
         let mut calls = 0;
-        while budget.affords(worst) {
-            budget.charge(worst);
+        // Each time by a new node, as after a crash.
+        while budget.clone().reserve(worst) {
             calls += 1;
         }
         assert!(calls > 0 && budget.spent_usd() <= 0.5, "{calls} calls, {}", budget.spent_usd());
-        assert!(!Budget::new(0.0).affords(1));
+        budget.settle(worst, 0);
+        assert!(budget.reserve(worst), "a call that cost less makes room");
+        assert!(!Budget::new(0.0).reserve(1));
     }
 }
