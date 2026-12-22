@@ -1,9 +1,10 @@
 //! The request and how its reply is read.
 
-use crate::claude::{Ask, ask, speaking_as};
+use crate::claude::{Ask, ask, mood, moods, speaking_as};
 use anthropic::Client;
 use pulse_core::config::{Model, Persona};
 use pulse_persona::chat_reader::clean;
+use pulse_wire::persona::Mood;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -24,12 +25,15 @@ struct Answer {
     summary: String,
     #[serde(default)]
     questions: Vec<String>,
+    #[serde(default, deserialize_with = "mood")]
+    mood: Mood,
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Summary {
     pub summary: String,
     pub questions: Vec<String>,
+    pub mood: Mood,
 }
 
 /// A call's result and what it cost. A failed call may still have been billed.
@@ -48,8 +52,9 @@ pub(crate) fn request<'a>(model: Model, system: &'a str, block: &'a str) -> Ask<
         "properties": {
             "summary": {"type": "string"},
             "questions": {"type": "array", "items": {"type": "string"}},
+            "mood": moods(),
         },
-        "required": ["summary", "questions"],
+        "required": ["summary", "questions", "mood"],
         "additionalProperties": false,
     });
     Ask { model, system, data: block, schema, max_tokens: MAX_TOKENS }
@@ -60,7 +65,7 @@ pub(crate) fn request<'a>(model: Model, system: &'a str, block: &'a str) -> Ask<
 fn filtered(answer: Answer, deny: &[String]) -> Result<Summary, String> {
     let summary = clean(&answer.summary, deny, SUMMARY_CHARS).ok_or("the summary was not fit to say")?;
     let questions = answer.questions.iter().filter_map(|q| clean(q, deny, QUESTION_CHARS)).take(MAX_QUESTIONS);
-    Ok(Summary { summary, questions: questions.collect() })
+    Ok(Summary { summary, questions: questions.collect(), mood: answer.mood })
 }
 
 pub async fn summarize(client: &Client, model: Model, persona: &Persona, block: &str) -> Reply {

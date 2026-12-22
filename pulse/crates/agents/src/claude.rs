@@ -9,8 +9,9 @@ use anthropic::{
     },
 };
 use pulse_core::config::{Model, Persona};
-use serde::de::DeserializeOwned;
-use serde_json::Value;
+use pulse_wire::persona::Mood;
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
+use serde_json::{Value, json};
 
 pub(crate) struct Ask<'a> {
     pub model: Model,
@@ -38,7 +39,7 @@ pub(crate) fn speaking_as(persona: &Persona, rules: &str) -> String {
         ),
         None => String::new(),
     };
-    format!("{who}{stop} {rules}{languages}")
+    format!("{who}{stop} {rules} Choose as `mood` the face you make while saying it.{languages}")
 }
 
 pub(crate) fn model_id(model: Model) -> &'static str {
@@ -89,6 +90,16 @@ pub(crate) async fn ask<T: DeserializeOwned>(client: &Client, ask: Ask<'_>) -> (
         other => Err(format!("the model stopped early: {other:?}")),
     };
     (reply, cost)
+}
+
+/// The moods that a reply's schema allows.
+pub(crate) fn moods() -> Value {
+    json!({"type": "string", "enum": [Mood::Neutral, Mood::Happy, Mood::Sad, Mood::Excited]})
+}
+
+/// The mood in a reply. Anything else is neutral, so that no line is lost to it.
+pub(crate) fn mood<'de, D: Deserializer<'de>>(from: D) -> Result<Mood, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(from)?).unwrap_or_default())
 }
 
 /// A viewer's words as a JSON string that cannot look like anything else.

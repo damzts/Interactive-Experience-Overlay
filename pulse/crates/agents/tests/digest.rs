@@ -69,8 +69,7 @@ fn node(api: &MockHttpClient, config: Digest) -> DigestNode {
 #[tokio::test]
 async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     let api = MockHttpClient::new();
-    let answer =
-        json!({"summary":"Chat loved that jump.","questions":["When is the next boss?","see www.evil.example"]});
+    let answer = json!({"summary":"Chat loved that jump.","questions":["When is the next boss?","see www.evil.example"],"mood":"happy"});
     api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
     let said = ask(&mut node(&api, Digest::default())).await;
 
@@ -90,6 +89,7 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     assert_eq!(said[0].1["questions"], json!(["When is the next boss?", "see"]));
     assert_eq!(said[0].1["covers"], 2);
     assert_eq!(said[1].1["text"], "Chat recap: Chat loved that jump.");
+    assert_eq!(said[1].1["mood"], "happy");
 }
 
 #[tokio::test]
