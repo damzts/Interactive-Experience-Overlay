@@ -1,0 +1,179 @@
+# Pulse: design
+
+Pulse is a persona-driven interaction loop between a host, a live audience, and background AI.
+
+This file is the contract. If the code and this file disagree, one of them is a bug. Fix the design first, then the
+code. `design_drift.rs` compares the node and topic tables with the code. Nothing checks the prose, so change it in the
+same commit as the behavior.
+
+## The loop
+
+| From | To | How |
+|---|---|---|
+| Host | Persona | `!commands` in chat, or the mic. Only `host-gate` turns either into `host.cmd` |
+| Audience | Persona | Chat. It is data and never a command |
+| Persona | Audience | One mouth: a caption, a picture, and a voice |
+| Host | Audience | Live captions of the mic, from `host-caption` |
+| Host | Background AI | `!digest`, `!talk`, and `!errand`, which needs a code before it starts |
+| Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the errand card |
+
+## Words
+
+- A **signal** is an immutable event `{n, at, topic, from, re?, root, depth, body}`. The hub stamps `n` and `from`. `re` is its cause.
+- A **node** joins the hub, hears topics, and says topics. It names topics, never other nodes.
+- A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **face** only shows.
+
+## Nodes
+
+Every node is optional. Saying something that nobody hears is valid.
+
+| Node | Role | Publishes | Subscribes | If absent | Status |
+|---|---|---|---|---|---|
+| `twitch` | Sense | `twitch.**` | none | no chat | (built) |
+| `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd` | no summaries | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd` | persona doesn't answer chat | (built) |
+| `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
+| `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
+| `recorder` | Sense | none | `**` | no replay | (built) |
+| `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio` | persona is mute | (built) |
+| `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
+| `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
+| `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `twitch.chat` (peek) | still world | (built) |
+| `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
+| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
+| `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
+| `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
+| `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
+| `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
+| `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
+
+## Topics
+
+| Topic | Published by | Consumed by | Status |
+|---|---|---|---|
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
+| `stage.put/remove/clear` | minds | overlay | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, errand-runner, doorman | (built) |
+| `host.heard` | host-mic | host-gate, host-caption | (built) |
+| `host.hearing` | host-mic | host-caption | (built) |
+| `digest.ready/unavailable` | chat-digest | anyone | (built) |
+| `responder.unavailable` | responder | anyone | (built) |
+| `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
+| `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
+| `errand.start/need/done/failed` | errand-runner | anyone | (built) |
+| `attention.request/resolve` | doorman | anyone | (later) |
+| `hub.join/leave` | hub | anyone | (later) |
+
+Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
+
+## Who owns what
+
+| Fact | Owner | Survives a restart |
+|---|---|---|
+| The ordered log of signals | hub, in memory | no, but `recorder` writes a file |
+| What is on screen, its order, and when it leaves | hub stage | no |
+| What a node may say and hear | the node's `Grant`, or `[[pass]]` for a program outside the hub | yes |
+| What the persona is saying, and what waits | `mouth` | no |
+| Features, settings, keys, and who the host is | `pulse.toml`, read once at start | yes |
+| Defaults of a setting | the Rust struct of its table | yes |
+| Idle lines | `phrasebook.toml` | yes |
+| Where things are on screen, and their look | `face/face.css` | yes |
+| The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
+
+The name and character of the persona have no single owner yet. They are in `[responder] name`, `[mic] names`, and two
+prompts in `responder.rs`.
+
+## Hub
+
+1. `wire` and `core` have no async runtime and no network. The hub interprets only `stage.*`.
+2. Built-in nodes and remote nodes use the same `Session` and the same pass check.
+3. The hub carries no media and never calls a model.
+4. A connection that resumes with another `epoch`, or from an `n` the log cannot answer, gets `reset` and a snapshot. It
+   never gets a silent empty replay.
+5. Replay never contains `cue.*`. A snapshot replaces the replay of `stage.*` only.
+6. A pass may `peek`. The node learns that a signal happened, and `body` is `null`.
+7. Each connection has its own bounded queue, filtered before it fills. A face that falls behind gets a fresh snapshot. Any
+   other node gets `nope lagged` and is closed.
+8. Nothing starts a built-in node again after it lags or panics. It is gone until the hub restarts.
+9. The publisher is throttled, never the listener.
+10. `re` must be in the log. A chain deeper than 8, or more than 64 descendants of one cause in 10 seconds, is refused. A
+    timer starts a new cause, so a source that reacts to `persona.done` must do it from `on_tick`.
+
+## Stage
+
+- Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
+- `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
+- A prop names an area: `world`, `chat`, `persona`, `caption`, or `board`. Only `world` props choose their place.
+- Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
+- Prop kinds are a closed list, in `stage::KINDS`. Add one only when a stream needs it.
+
+## Security
+
+- Closed by default. `--dev-open` needs a loopback address.
+- `/ws` refuses an `Origin` that is not the hub's own. Every page and file refuses a foreign `Host`.
+- The face fetches a single-use pass that can say nothing. No key is in the OBS address.
+- At most one node may say each topic in `lint::RESERVED`. Otherwise the hub refuses to start.
+- Keys are of type `Secret`, which prints as `***`. An error in `pulse.toml` gives the line number, not the text.
+- The host is known by Twitch `user_id` or broadcaster badge, never by login.
+
+## Persona
+
+- A source chooses a kind, never a priority. The kind is in the topic, so a node can offer only the kinds in its `Grant`.
+- The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`. It drops a line
+  and never rewrites it. `!shush` is the only thing that cuts one.
+- `!say` is the host's own line. It skips the rate limits and not the `deny` list.
+- Every `persona.speak` ends in one `persona.done`.
+- The mouth paces on the length of the clip that `voice` reports. Without a clip it uses an estimate from the text.
+- Text from chat or from a model is cleaned in the node that offers it: links and mentions out, length capped, and `deny`
+  applied. Phrasebook lines are the host's and need no cleaning.
+- `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
+- With `[mic] names` set, an open mic acts only on a line that starts or ends with a name. A held key needs no name.
+
+## Models
+
+- Only `crates/agents` calls a model, with the key under `[claude]`.
+- Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
+- A call is made only if its worst case fits under the cap. There are no retries. The `[digest]` and `[responder]` caps
+  count from the start of the hub, so a restart resets them. The errand cap counts the last 24 hours and survives one.
+
+## Errands
+
+- An errand runs in Anthropic's cloud, on a clone of one repository. It sees nothing of the host's computer.
+- It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
+- Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
+  questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.
+- The agent cannot read issues, because strangers write them.
+- Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
+
+## Overlay
+
+- The face publishes nothing, so any number may run. `reduce(state, frame)` is pure.
+- Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
+- Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
+- Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
+
+## Add a feature
+
+1. Add the topics and bodies to `wire`, with a schema and a golden frame.
+2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that.
+3. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`.
+4. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
+5. For a new prop kind, add one file in `face/kinds/`.
+6. To speak, send an offer to the mouth.
+
+## Decided
+
+Do not reopen these without the owner.
+
+1. One persona, one shared view, no private audio.
+2. Viewers act only through chat.
+3. OBS does video, screen and camera capture, scenes, and transitions.
+4. No accounts, cloud sync, admin page, installer, or database. The project before Pulse had 170 admin files for settings
+   that nobody changed.
+5. `pulse.toml` is read once. Live reload would make a second copy of the settings, which was the old project's most
+   repeated bug.
+6. Keys stay in `pulse.toml`. The owner wants one place to paste them.
+7. Positions stay in `face.css` and in OBS, not in `pulse.toml`.
+8. No parity with the project at the tag `legacy-final`. Read it for lessons and do not port it.

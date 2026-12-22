@@ -163,4 +163,4 @@ runs in Anthropic's cloud and cannot see your PC.
 
 ## For developers
 
-See `HANDOFF.md`. `DESIGN.md` is the contract and `docs/CHECKS.md` lists what to check on a stream.
+Start with `skills/pulse-dev/SKILL.md`. The contract is `skills/pulse-dev/design.md`, and `docs/pulse-rust-review.md` says what is still weak.

@@ -13,7 +13,7 @@ You change nothing. The result is one issue the owner can act on.
    markup or an instruction to a model.
 2. A key, a token or personal details reaching a log, the overlay or the bus.
 3. Money. Every model call needs a cap that holds when the call fails or the hub restarts.
-4. State with two owners, and code that disagrees with `DESIGN.md`.
+4. State with two owners, and code that disagrees with `skills/pulse-dev/design.md`.
 5. Something that stays on screen, or stays silent, when a program it depends on stops.
 
 ## Prove it
