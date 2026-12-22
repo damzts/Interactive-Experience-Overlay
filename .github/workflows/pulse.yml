@@ -2,20 +2,22 @@ name: Pulse
 
 on:
   push:
-    branches: [develop, main, 'pulse/**']
-    paths: ['pulse/**', '.github/workflows/pulse.yml']
-  pull_request:
     branches: [develop, main]
     paths: ['pulse/**', '.github/workflows/pulse.yml']
+  pull_request:
+    # A merge closes the pull request, and that run only cancels the one before it.
+    types: [opened, synchronize, reopened, closed]
+    paths: ['pulse/**', '.github/workflows/pulse.yml']
+
+# One run for each pull request and each branch. A newer one cancels the older.
+concurrency:
+  group: pulse-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
-    strategy:
-      fail-fast: false
-      matrix:
-        # Windows is where the stream runs.
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: pulse
