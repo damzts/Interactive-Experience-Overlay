@@ -66,7 +66,8 @@ pub(crate) fn load<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String
     };
     match std::fs::read(file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| unknown(e.to_string())),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        // Linux says "not a directory" where Windows says "not found". There is no file either way.
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(unknown(e.to_string())),
     }
 }
