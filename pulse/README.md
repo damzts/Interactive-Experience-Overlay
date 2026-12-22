@@ -85,6 +85,9 @@ the next vote or your `!theme`. If chat must not change your look, set `about = 
 `cache/pulse.log` has the reasons and warnings of this run, and `cache/pulse.old.log` those of the one before. They say why
 a message got no answer or a line was dropped. No chat, no names and nothing you said is in them.
 
+If something seems dead during a stream, open `http://127.0.0.1:7777/healthz` on the same PC. Under `parts`, `down` says
+what is wrong with Twitch, her voice, the mic or any other part, and `stops` how often it happened. Viewers never see it.
+
 ## What you can tell her
 
 Type these in your chat, or say them without the `!`. With an open mic, start with her name: "Ene, clear chat".

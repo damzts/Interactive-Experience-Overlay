@@ -433,3 +433,24 @@ async fn a_question_from_chat_is_put_to_the_host_when_it_is_quiet() {
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
     assert_eq!(of(&said, persona::SPEAK)[0]["text"], "Chat wants to know: When is the boss?");
 }
+
+#[tokio::test]
+async fn a_voice_that_fails_says_so_once_and_says_when_it_works_again() {
+    let mut voice = VoiceNode::new(voiced("voice-fails", "good", 100).0, HashMap::new());
+    let mut statuses = vec![];
+    for (n, text) in [(1, "bad"), (2, "bad"), (3, "good"), (4, "good")] {
+        let body =
+            json!({"persona":"main","line_id":n.to_string(),"text":text,"kind":"reply","mood":"neutral","est_ms":1});
+        let (topic, from) = (persona::SPEAK.into(), "mouth".into());
+        let mut out = Out::new(None);
+        voice.on_signal(&Signal { n, at: 0, topic, from, re: None, root: n, depth: 0, body }, &mut out);
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            voice.on_tick(0, &mut out);
+        }
+        statuses.extend(out.drain().into_iter().filter(|(topic, ..)| topic == "part.status").map(|s| s.1));
+    }
+    assert_eq!(statuses.len(), 2, "{statuses:?}");
+    assert!(statuses[0]["down"].as_str().unwrap().contains("no-such-program"));
+    assert_eq!(statuses[1], json!({"down": null}));
+}

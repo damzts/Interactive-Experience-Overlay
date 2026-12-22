@@ -9,12 +9,16 @@ use futures_util::{SinkExt, StreamExt};
 use irc::Line;
 use pulse_core::{Pass, rate::Rate};
 use pulse_link::{Backoff, Error, Join, Link};
-use pulse_wire::{Down, twitch};
+use pulse_wire::{Down, part, twitch};
+use serde_json::json;
 use std::{
     collections::{HashSet, VecDeque},
     time::Duration,
 };
-use tokio::{sync::broadcast, time::timeout};
+use tokio::{
+    sync::{broadcast, watch},
+    time::timeout,
+};
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 pub const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
@@ -26,7 +30,7 @@ const REMEMBERED: usize = 1024;
 
 /// Its name on the bus, and all it may say. It hears nothing.
 pub const WHO: &str = "twitch";
-pub const SAYS: [&str; 1] = ["twitch.**"];
+pub const SAYS: [&str; 2] = ["twitch.**", part::STATUS];
 
 /// Three times a raid of 100 messages a second. One second's worth is also more than
 /// [`BACKLOG`], so chat held while the hub was away is not refused when it comes back.
@@ -112,28 +116,45 @@ pub async fn run(cfg: Config) {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let (chat, queued) = broadcast::channel(BACKLOG);
-    tokio::join!(listen(&cfg, chat), publish(&cfg, queued));
+    // Not in the queue of chat, where a flood could push it out.
+    let (tell, status) = watch::channel(part::Status { down: Some("not in the chat yet".into()) });
+    tokio::join!(listen(&cfg, chat, tell), publish(&cfg, queued, status));
 }
 
 /// Twitch side: keeps a chat session open.
-async fn listen(cfg: &Config, chat: broadcast::Sender<Said>) {
+async fn listen(cfg: &Config, chat: broadcast::Sender<Said>, tell: watch::Sender<part::Status>) {
     let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
     let mut seen = Seen::default();
     loop {
-        if let Err(e) = chat_session(cfg, &chat, &mut seen, &mut backoff).await {
+        if let Err(e) = chat_session(cfg, &chat, &tell, &mut seen, &mut backoff).await {
+            report(&tell, Some(e.to_string()));
             tracing::warn!(error = %e, "twitch session ended");
         }
         backoff.wait().await;
     }
 }
 
+/// Says it only if it is news.
+fn report(tell: &watch::Sender<part::Status>, down: Option<String>) {
+    tell.send_if_modified(|status| {
+        let news = status.down != down;
+        status.down = down;
+        news
+    });
+}
+
 async fn chat_session(
     cfg: &Config,
     chat: &broadcast::Sender<Said>,
+    tell: &watch::Sender<part::Status>,
     seen: &mut Seen,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
-    let (mut tw, _) = timeout(cfg.timing.join, connect_async(cfg.irc_url.as_str())).await??;
+    let (mut tw, _) = match timeout(cfg.timing.join, connect_async(cfg.irc_url.as_str())).await {
+        Ok(Ok(open)) => open,
+        Ok(Err(e)) => return Err(format!("cannot reach Twitch: {e}").into()),
+        Err(_) => return Err("cannot reach Twitch: it does not answer".into()),
+    };
     let nick = format!("justinfan{}", std::process::id() % 90_000 + 10_000);
     let channel = cfg.channel.to_lowercase();
     for line in [
@@ -156,7 +177,9 @@ async fn chat_session(
         };
         let next = match timeout(patience, tw.next()).await {
             Ok(next) => next,
-            Err(_) if !joined => return Err("twitch did not confirm the join".into()),
+            Err(_) if !joined => {
+                return Err(format!("twitch did not let it into #{channel}. Is that the channel's name?").into());
+            }
             Err(_) if asked => return Err("twitch stopped answering".into()),
             Err(_) => {
                 tw.send(Message::text("PING :pulse")).await?;
@@ -172,6 +195,7 @@ async fn chat_session(
                 Line::Joined { nick: who, room } if who == nick && room == channel => {
                     joined = true;
                     backoff.reset();
+                    report(tell, None);
                     tracing::info!(%channel, "joined twitch chat");
                 }
                 Line::Chat(message) if seen.first_time(&message.id) => {
@@ -193,11 +217,11 @@ async fn chat_session(
 }
 
 /// Hub side: keeps a link open and drains queued chat into it.
-async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>) {
+async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>, mut status: watch::Receiver<part::Status>) {
     let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
     let mut pending = None;
     loop {
-        if let Err(e) = hub_session(cfg, &mut queued, &mut pending, &mut backoff).await {
+        if let Err(e) = hub_session(cfg, &mut queued, &mut status, &mut pending, &mut backoff).await {
             tracing::warn!(error = %e, "hub link ended");
         }
         backoff.wait().await;
@@ -207,6 +231,7 @@ async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>) {
 async fn hub_session(
     cfg: &Config,
     queued: &mut broadcast::Receiver<Said>,
+    status: &mut watch::Receiver<part::Status>,
     pending: &mut Option<Said>,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
@@ -216,6 +241,8 @@ async fn hub_session(
         Some(Down::Ready { .. }) => backoff.reset(),
         other => return Err(format!("hub refused join: {other:?}").into()),
     }
+    // This hub may not know it.
+    status.mark_changed();
     loop {
         if let Some((topic, body)) = pending.as_ref() {
             hub.say(topic, body.clone()).await?;
@@ -228,6 +255,11 @@ async fn hub_session(
                 Some(_) => {}
                 None => return Ok(()),
             },
+            // Fails only when the other side is gone, and `run` holds both.
+            Ok(()) = status.changed() => {
+                let now = json!(*status.borrow_and_update());
+                hub.say(part::STATUS, now).await?;
+            }
             said = queued.recv() => match said {
                 Ok(said) => *pending = Some(said),
                 Err(broadcast::error::RecvError::Lagged(n)) => tracing::warn!(dropped = n, "chat backlog overflowed"),

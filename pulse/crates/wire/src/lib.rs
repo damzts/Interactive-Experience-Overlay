@@ -6,6 +6,7 @@ pub mod digest;
 pub mod errand;
 pub mod frame;
 pub mod host;
+pub mod part;
 pub mod persona;
 pub mod responder;
 pub mod signal;

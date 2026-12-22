@@ -231,3 +231,66 @@ async fn a_gift_bomb_ends_in_one_line_from_her() {
         (Some("Cy gave 60! Hi Ana!"), Some("excited"))
     );
 }
+
+#[tokio::test]
+async fn the_host_can_see_that_twitch_is_away_and_that_it_is_back() {
+    let hub = Hub::new(Default::default());
+    hub.bus().admit(pulse_twitch::pass("t")).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/ws", listener.local_addr().unwrap());
+    let app = gate::router(hub.clone());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    // It takes the connection and never confirms the channel, as for a name that does not exist.
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = silent.local_addr().unwrap();
+    let mute = tokio::spawn(async move {
+        let mut open = vec![];
+        while let Ok((stream, _)) = silent.accept().await {
+            open.push(accept_async(stream).await);
+        }
+    });
+    let timing = Timing {
+        retry: Duration::from_millis(20),
+        max: Duration::from_millis(50),
+        join: Duration::from_millis(200),
+        ..Timing::default()
+    };
+    let irc_url = format!("ws://{addr}");
+    let node = Config { hub_url: url, hub_key: Some("t".into()), channel: "Typo".into(), irc_url, timing };
+    tokio::spawn(run(node));
+    let down = || hub.bus().health().parts.into_iter().find(|p| p.who == "twitch").and_then(|p| p.down);
+    let until = async |what: &str, holds: &dyn Fn() -> bool| {
+        for _ in 0..250 {
+            if holds() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{what}: {:?}", down());
+    };
+    until("the channel is named", &|| down().is_some_and(|why| why.contains("#typo"))).await;
+
+    mute.abort();
+    until("unreachable", &|| down().is_some_and(|why| why.contains("cannot reach Twitch"))).await;
+
+    let back = TcpListener::bind(addr).await.unwrap();
+    tokio::spawn(async move {
+        let mut open = vec![];
+        while let Ok((stream, _)) = back.accept().await {
+            let mut ws = accept_async(stream).await.unwrap();
+            let mut nick = String::new();
+            while let Some(Ok(Message::Text(line))) = ws.next().await {
+                if let Some(n) = line.strip_prefix("NICK ") {
+                    nick = n.into();
+                }
+                if let Some(room) = line.strip_prefix("JOIN ") {
+                    ws.send(Message::text(format!(":{nick}!{nick}@x JOIN {room}\r\n"))).await.unwrap();
+                    break;
+                }
+            }
+            open.push(ws);
+        }
+    });
+    until("back", &|| down().is_none()).await;
+}

@@ -665,6 +665,21 @@
       "title": "Now",
       "type": "object"
     },
+    "part.status": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Said when it changes. The hub keeps the latest of each part.",
+      "properties": {
+        "down": {
+          "description": "What is wrong, for the host. Nothing when it works. It never quotes what anybody said.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "Status",
+      "type": "object"
+    },
     "persona.done": {
       "$defs": {
         "Outcome": {

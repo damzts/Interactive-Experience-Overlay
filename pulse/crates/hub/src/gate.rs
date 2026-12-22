@@ -162,7 +162,10 @@ async fn face_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response 
     ([(header::CACHE_CONTROL, "no-store")], Json(FacePass { who, key, face: face_build() })).into_response()
 }
 
-async fn healthz(State(hub): State<Arc<Hub>>) -> Response {
+async fn healthz(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    if !own_host(&headers, hub.origins()) {
+        return (StatusCode::FORBIDDEN, "unknown host").into_response();
+    }
     let health = hub.bus().health();
     Json(health).into_response()
 }
