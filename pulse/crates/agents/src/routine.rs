@@ -45,7 +45,8 @@ struct Opened {
 impl Routine {
     /// `None` if the config names no routine.
     pub fn of(config: &Errand) -> Result<Option<Self>, String> {
-        let (Some(id), Some(token)) = (&config.routine, config.routine_token.reveal()) else { return Ok(None) };
+        let id = config.routine.as_ref().filter(|id| !id.is_empty());
+        let (Some(id), Some(token)) = (id, config.routine_token.reveal()) else { return Ok(None) };
         let repo = config.on_github().ok_or("[errand] `repo` is not on github.com")?;
         // It follows no redirect, so that a token goes only where it belongs.
         let http = reqwest::Client::builder()

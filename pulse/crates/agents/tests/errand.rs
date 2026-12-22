@@ -775,7 +775,7 @@ async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelle
     ] {
         let home = home(&format!("plan-{name}"));
         std::fs::create_dir_all(home.join("cache")).unwrap();
-        let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "subscription": true, "began": began});
+        let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "runs_on": "subscription", "began": began});
         std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
         let (url, _) = served(vec![(200, "[]".into())]);
         let mut runner = on_a_plan(&home, &url);
@@ -788,11 +788,43 @@ async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelle
 }
 
 #[tokio::test]
-async fn an_errand_on_the_other_account_is_let_go_and_counted() {
+async fn an_errand_whose_account_is_gone_is_let_go_and_counted() {
     let home = home("switched");
     std::fs::create_dir_all(home.join("cache")).unwrap();
     let job = json!({"id": "1-4711", "session": "sesn_1", "agent": "coder", "goal": "g", "max_usd": 5.0});
     std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
     on_a_plan(&home, "http://127.0.0.1:1");
     assert_eq!((&kept(&home)["job"], &kept(&home)["spent"][0][1]), (&Value::Null, &json!(5.0)));
+}
+
+#[tokio::test]
+async fn with_both_accounts_each_agent_runs_on_its_own() {
+    let home = home("both");
+    let api = MockHttpClient::new();
+    let mut config =
+        serde_json::to_value(json!({"github_token": "ghp_x", "repo": "https://github.com/o/r", "base": "dev",
+        "routine": "trig_1", "routine_token": "FAKE"}))
+        .unwrap();
+    config["agents"] = json!({"coder": {"description": "x"}, "reviewer": {"description": "y", "runs_on": "key"}});
+    let config: Errand = serde_json::from_value(config).unwrap();
+    let (url, asked) = served(vec![fired()]);
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    let mut runner = ErrandNode::new(config, &[], Some(client), &home).unwrap().coded(|| "4711".into()).served_by(&url);
+    let mut out = Out::new(None);
+
+    // The key chooses the agent, whatever the agent runs on.
+    api.push_json(200, picks("coder"));
+    cmd(&mut runner, &mut out, "errand", "fix it");
+    let start = steady_ms();
+    until(&mut runner, &mut out, start, "Errand ready for the coder. The code is on your screen.").await;
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    until(&mut runner, &mut out, start, "The coder is on it.").await;
+    assert_eq!((asked.join().unwrap().len(), api.requests().len()), (1, 1));
+    cmd(&mut runner, &mut out, "cancel", "");
+    until(&mut runner, &mut out, start, "I stopped following the errand, but it may still be running.").await;
+
+    cmd(&mut runner, &mut out, "errand", "reviewer, look at it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, start).await;
+    assert!(api.requests().len() > 1, "the reviewer runs on the key");
 }

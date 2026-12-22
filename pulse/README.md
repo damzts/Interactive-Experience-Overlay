@@ -278,19 +278,22 @@ If she does not react to her name, look for `mic heard` in the hub's window and 
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
 agent something new, write a folder like `skills/pulse-dev` and add it to the list.
 
-**Key or subscription.** With `api_key` under `[claude]`, errands run on that key. Without one they run on your Claude
-subscription (Pro, Max, Ultra, Team or Enterprise), by a routine that you make once:
+**Key or subscription.** Errands run on `api_key` under `[claude]`, or on your Claude subscription (Pro, Max, Ultra, Team or
+Enterprise) by a routine. You can have both. If `routine` is set, every agent uses the subscription, except one with
+`runs_on = "key"`. So you choose by the agent you name. The hub's window says which it is before you confirm. If your plan's
+limit is reached the errand does not start, and it never moves to the key by itself. To make the routine, once:
 
-1. On [claude.ai/code/routines](https://claude.ai/code/routines), make a routine. Paste all of `errand-routine.md` as its
+1. Connect GitHub to Claude at [claude.ai/connect-github](https://claude.ai/connect-github), if you have not yet.
+2. On [claude.ai/code/routines](https://claude.ai/code/routines), make a routine. Paste all of `errand-routine.md` as its
    prompt, and choose your repository and a model.
-2. Add an API trigger to it and generate its token, which is shown once.
-3. Under `[errand]`, set `routine` to the id in the trigger's address, `trig_...`, and `routine_token` to the token.
+3. Add an API trigger to it and generate its token, which is shown once.
+4. Under `[errand]`, set `routine` to the id in the trigger's address, `trig_...`, and `routine_token` to the token.
    `github_token` is still needed, because Pulse looks on GitHub for the result.
 
 On a subscription some things differ:
 
 - It uses your plan's limits. `max_usd`, `max_usd_per_day`, `model` and `effort` do nothing. The routine has the model.
-- Say which agent you want, as in "errand coder, ...". Choosing by description needs a key.
+- Say which agent you want, as in "errand coder, ...". Choosing by description needs a key, which it uses for that one small call.
 - An agent does not ask you things. If it is stuck, it says so in the pull request or issue that it opens.
 - `!cancel` only stops following it. Stop it on its page. The hub's window prints the link.
 - An errand that opens nothing in two hours counts as failed.

@@ -1,4 +1,4 @@
-//! Whose account an errand runs on: the API key's, or the owner's Claude subscription without one.
+//! Who an errand runs on: the API key, or the owner's Claude subscription. There may be both.
 //! Only this file knows that the two are followed in different ways.
 
 use crate::{
@@ -6,8 +6,23 @@ use crate::{
     routine::Routine,
 };
 use anthropic::Client;
-use pulse_core::config::Errand;
+use pulse_core::config::{Errand, RunsOn};
 use std::{collections::HashSet, path::Path};
+
+/// What the owner has set up. With neither, nothing is ever sent.
+pub struct Accounts {
+    pub key: Option<Client>,
+    pub routine: Option<Routine>,
+}
+
+impl Accounts {
+    pub fn get(&self, on: RunsOn) -> Option<Account> {
+        match on {
+            RunsOn::Key => self.key.clone().map(Account::Key),
+            RunsOn::Subscription => self.routine.clone().map(Account::Subscription),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub enum Account {
@@ -16,18 +31,6 @@ pub enum Account {
 }
 
 impl Account {
-    /// A key comes first. `None` if there is neither, and then nothing is ever sent.
-    pub fn of(client: Option<Client>, config: &Errand) -> Result<Option<Self>, String> {
-        match client {
-            Some(client) => Ok(Some(Self::Key(client))),
-            None => Ok(Routine::of(config)?.map(Self::Subscription)),
-        }
-    }
-
-    pub fn is_subscription(&self) -> bool {
-        matches!(self, Self::Subscription(_))
-    }
-
     /// Where the owner sees the session.
     pub fn link(&self, session: &str) -> String {
         match self {
