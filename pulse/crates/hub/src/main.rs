@@ -11,7 +11,7 @@ use pulse_core::{
 use pulse_hub::{
     Hub, Passes, gate,
     host::{host, keep_up},
-    minds::{chat_wall::ChatWall, recorder::Recorder},
+    minds::{backstage::Backstage, chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
 use pulse_persona::{
@@ -144,6 +144,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         tracing::info!(seed = now, "ties in a vote are seeded");
         host(hub(), move || Ok(VoteNode::new(vote.clone(), now))).await?;
     }
+    let watched = config.backstage.is_some();
+    if watched {
+        host(hub(), || Ok(Backstage::default())).await?;
+    }
     // Everything here speaks through the persona, so `Config` refuses it without one.
     if let (Some(persona), Some(cast)) = (&config.persona, config.cast()) {
         let deny = &persona.deny;
@@ -192,22 +196,33 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 host(hub(), || Ok(ChatAskerNode::new(deny, config.host.user_id.clone()))).await?;
             }
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
-            host(hub(), move || Ok(DigestNode::new(digest.clone(), persona, client.clone(), budget.clone()))).await?;
+            host(hub(), move || {
+                Ok(DigestNode::new(digest.clone(), persona, client.clone(), budget.clone()).watched(watched))
+            })
+            .await?;
         }
         if let Some(responder) = &config.responder {
             let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
             let cast = cast.clone();
-            host(hub(), move || Ok(ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone())))
-                .await?;
+            host(hub(), move || {
+                Ok(ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone()).watched(watched))
+            })
+            .await?;
         }
         if let Some(banter) = &config.banter {
             let (client, budget) = (claude(setup)?, Budget::open(banter.max_usd, &setup.home, "banter"));
             let cast = cast.clone();
-            host(hub(), move || Ok(BanterNode::new(banter.clone(), &cast, client.clone(), budget.clone()))).await?;
+            host(hub(), move || {
+                Ok(BanterNode::new(banter.clone(), &cast, client.clone(), budget.clone()).watched(watched))
+            })
+            .await?;
         }
         if let Some(errand) = &config.errand {
             let client = claude(setup)?;
-            host(hub(), move || Ok(ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?)).await?;
+            host(hub(), move || {
+                Ok(ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?.watched(watched))
+            })
+            .await?;
         }
         host(hub(), || Ok(NowNode::new(deny))).await?;
         let called = |member: &Member| member.called().map(String::from).collect();

@@ -77,6 +77,7 @@ function render() {
       el = document.createElement("div");
       el.className = `prop ${prop.kind}`;
       el.dataset.kind = prop.kind;
+      el.dataset.id = prop.id;
       shown.set(prop.id, el);
     }
     if (el.parentElement !== area) area.append(el);

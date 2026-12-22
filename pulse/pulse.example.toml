@@ -106,6 +106,10 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # every_minutes = 15    # when chat is active; 0 is only on !banter
 # max_usd = 0.5         # in any 24 hours
 
+# Shows viewers what Claude is thinking about, and how many calls, tokens and dollars the features
+# here have used since the hub started. Without this table none of it is on stream.
+# [backstage]
+
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
 # [errand]
 # github_token = ""         # for this repository only

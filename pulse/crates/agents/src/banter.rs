@@ -4,6 +4,7 @@
 use crate::{
     budget::Budget,
     claude::{Ask, ask, mood, moods, on_now, quoted},
+    watch::Watch,
 };
 use anthropic::Client;
 use pulse_core::{cast::Cast, config::Banter};
@@ -11,6 +12,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::shortened;
 use pulse_wire::{
     Signal,
+    claude::{self, Work},
     host::{self, Cmd, Now},
     persona::{self, Done, Mood, Offer, Outcome, Speak},
     twitch,
@@ -200,6 +202,7 @@ pub struct BanterNode {
     earlier: VecDeque<String>,
     /// What the host says is on.
     now: String,
+    watch: Watch,
 }
 
 fn system(cast: &Cast) -> String {
@@ -246,6 +249,8 @@ fn fit(script: Script, cast: &Cast, deny: &[String]) -> Result<Vec<Line>, &'stat
 impl BanterNode {
     pub fn new(config: Banter, cast: &Cast, client: Option<Client>, budget: Budget) -> Self {
         let scene = Scene::new(config.every_minutes.saturating_mul(60_000));
+        // A scene is a surprise, so its titles are not shown.
+        let watch = Watch::new(Work::Banter, &cast.get(None).who.deny, false);
         Self {
             config,
             cast: cast.clone(),
@@ -256,7 +261,14 @@ impl BanterNode {
             offered: String::new(),
             earlier: VecDeque::new(),
             now: String::new(),
+            watch,
         }
+    }
+
+    /// Whether viewers may see what the calls used.
+    pub fn watched(mut self, on: bool) -> Self {
+        self.watch.on = on;
+        self
     }
 
     fn deny(&self) -> &[String] {
@@ -264,7 +276,7 @@ impl BanterNode {
     }
 
     /// Has a scene written, or says why not in the log.
-    fn write(&mut self, topic: &str, now: u64) -> Result<(), &'static str> {
+    fn write(&mut self, topic: &str, now: u64, out: &mut Out) -> Result<(), &'static str> {
         self.scene.asked(now);
         let client = self.client.clone().ok_or("no API key under [claude]")?;
         if self.calling.is_some() || self.scene.busy() {
@@ -286,8 +298,9 @@ impl BanterNode {
         }
         let (send, script) = channel();
         let (config, cast, budget) = (self.config.clone(), self.cast.clone(), self.budget.clone());
+        let teller = self.watch.start(out);
         tokio::spawn(async move {
-            let (script, cost) = ask(&client, request(&config, &cast, &system, &data)).await;
+            let (script, cost) = ask(&client, request(&config, &cast, &system, &data), &teller).await;
             budget.settle(worst, cost);
             // The node may be gone by now, and then nobody wants the scene.
             let _ = send.send(script);
@@ -312,7 +325,7 @@ impl BanterNode {
         Ok(())
     }
 
-    fn ordered(&mut self, cmd: &Cmd, now: u64) {
+    fn ordered(&mut self, cmd: &Cmd, now: u64, out: &mut Out) {
         self.scene.host_spoke(now);
         if cmd.cmd == "shush" {
             self.scene.end();
@@ -320,7 +333,7 @@ impl BanterNode {
                 calling.unwanted = true;
             }
         } else if cmd.cmd == "banter"
-            && let Err(why) = self.write(&cmd.args, now)
+            && let Err(why) = self.write(&cmd.args, now, out)
         {
             tracing::warn!(%why, "no scene");
         }
@@ -334,7 +347,7 @@ fn body<T: DeserializeOwned>(sig: &Signal) -> Option<T> {
 impl Node for BanterNode {
     const WHO: &str = "banter";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_BANTER],
+        say: &[persona::OFFER_BANTER, claude::DONE],
         hear: &[host::CMD, host::NOW, persona::SPEAK, persona::DONE],
         // That somebody writes or talks is enough. What it was is for others.
         peek: &[twitch::CHAT, host::HEARD, host::HEARING],
@@ -344,14 +357,14 @@ impl Node for BanterNode {
         Some(Duration::from_millis(100))
     }
 
-    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let now = now_ms();
         match sig.topic.as_str() {
             twitch::CHAT => self.scene.chat_at = Some(now),
             host::HEARD | host::HEARING => self.scene.host_spoke(now),
             host::CMD => {
                 if let Some(cmd) = body::<Cmd>(sig) {
-                    self.ordered(&cmd, now);
+                    self.ordered(&cmd, now, out);
                 }
             }
             host::NOW => {
@@ -378,13 +391,14 @@ impl Node for BanterNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        self.watch.pass_on(out);
         if let Err(why) = self.receive(now) {
             tracing::warn!(%why, "no scene");
         }
         if self.client.is_some()
             && self.calling.is_none()
             && self.scene.due(now)
-            && let Err(why) = self.write("", now)
+            && let Err(why) = self.write("", now, out)
         {
             tracing::warn!(%why, "no scene");
         }
