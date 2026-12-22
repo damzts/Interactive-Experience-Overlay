@@ -47,7 +47,8 @@ pub struct Config {
     pub ambiance: Option<Plain>,
     pub lens: Option<Plain>,
     pub vote: Option<Vote>,
-    pub recorder: Option<Plain>,
+    /// Removed, and kept here only to say so.
+    recorder: Option<serde::de::IgnoredAny>,
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
@@ -446,12 +447,8 @@ fn default_bind() -> String {
 impl Config {
     /// What an open hub runs without a file.
     pub fn open() -> Self {
-        Self { chat: Some(Plain {}), persona: Some(Persona::default()), ..Self::closed() }
-    }
-
-    /// Nothing turned on, for a replay.
-    pub fn closed() -> Self {
-        Self { bind: DEFAULT_BIND.into(), ..Self::default() }
+        let bind = DEFAULT_BIND.into();
+        Self { bind, chat: Some(Plain {}), persona: Some(Persona::default()), ..Self::default() }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -516,6 +513,9 @@ impl Config {
     /// Each feature with what it cannot work without, so a missing piece stops the hub
     /// instead of leaving the feature silent.
     fn check(&self) -> Result<(), String> {
+        if self.recorder.is_some() {
+            return Err("[recorder] was removed, because Pulse does not record chat: delete the table".into());
+        }
         let (she, key) = (self.persona.is_some(), self.claude.api_key.reveal().is_some());
         let features = [
             ("twitch", self.twitch.is_some(), true, true),
@@ -529,7 +529,6 @@ impl Config {
             ("ambiance", self.ambiance.is_some(), true, true),
             ("lens", self.lens.is_some(), true, true),
             ("vote", self.vote.is_some(), true, true),
-            ("recorder", self.recorder.is_some(), true, true),
             ("mic", self.mic.is_some(), she, true),
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
@@ -623,6 +622,14 @@ mod tests {
         for (what, text, says) in broken {
             let why = Config::parse(text).unwrap_err();
             assert!(!why.contains("FAKE") && why.contains(says), "{what}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_table_for_the_recorder_is_refused_with_what_to_do() {
+        for table in ["[recorder]\n", "[chat]\n[recorder]\n"] {
+            let why = Config::parse(table).unwrap_err();
+            assert!(why.contains("[recorder]") && why.contains("delete the table"), "{why}");
         }
     }
 

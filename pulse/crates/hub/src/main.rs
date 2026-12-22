@@ -3,16 +3,13 @@ mod keep_log;
 
 use pulse_agents::{BanterNode, DigestNode, ErrandNode, ResponderNode, budget::Budget};
 use pulse_core::{
-    Limits,
     cast::Member,
     config::{Config, Mic, Voice},
-    rate::Rate,
 };
 use pulse_hub::{
     Hub, Passes, gate,
     host::{host, keep_program, keep_up},
-    minds::{backstage::Backstage, chat_wall::ChatWall, recorder::Recorder},
-    replay::replay,
+    minds::{backstage::Backstage, chat_wall::ChatWall},
     unheard,
 };
 use pulse_persona::{
@@ -35,9 +32,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --replay RECORDING | --check]";
-/// Time to open the overlay before a replay starts.
-const REPLAY_LEAD: Duration = Duration::from_secs(5);
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --check]";
 
 struct Setup {
     bind: SocketAddr,
@@ -47,31 +42,24 @@ struct Setup {
     home: PathBuf,
     /// Anyone on this machine may say anything.
     open: bool,
-    /// The text of a recording to play instead of running any node.
-    recording: Option<String>,
     /// Only look whether everything is there.
     check: bool,
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
-    let (mut path, mut bind, mut open, mut recording, mut check) = (None, None, false, None, false);
+    let (mut path, mut bind, mut open, mut check) = (None, None, false, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
             "--bind" => bind = Some(args.next().ok_or(USAGE)?),
             "--dev-open" => open = true,
             "--check" => check = true,
-            "--replay" => {
-                let file = args.next().ok_or(USAGE)?;
-                recording = Some(std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?);
-                open = true;
-            }
             _ => return Err(USAGE.into()),
         }
     }
     let path = path.unwrap_or_else(|| "pulse.toml".into());
     let (config, passes) = if open {
-        (if recording.is_some() { Config::closed() } else { Config::open() }, Passes::open())
+        (Config::open(), Passes::open())
     } else {
         let text = std::fs::read_to_string(&path).map_err(|e| {
             format!("cannot read {path}: {e}\nwrite a config, or pass --dev-open for local development")
@@ -83,10 +71,10 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     let bind: SocketAddr =
         bind.unwrap_or_else(|| config.bind.clone()).parse().map_err(|e| format!("bad bind address: {e}"))?;
     if open && !bind.ip().is_loopback() {
-        return Err("--dev-open and --replay only bind a loopback address".into());
+        return Err("--dev-open only binds a loopback address".into());
     }
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
-    Ok(Setup { bind, passes, config, home, open, recording, check })
+    Ok(Setup { bind, passes, config, home, open, check })
 }
 
 /// Where a node in this process reaches the hub. A wildcard bind is reached on loopback.
@@ -121,17 +109,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     let config = &setup.config;
     let hub = || hub.clone();
     let now = pulse_hub::hub::now().unix_ms;
-    if config.recorder.is_some() {
-        let first = Recorder::create(&setup.home.join("recordings"), now)?;
-        host(hub(), move || Ok(first.another()?)).await?;
-    }
     if config.chat.is_some() {
         host(hub(), || Ok(ChatWall::default())).await?;
     }
-    // A replay brings the look it was recorded with.
-    if setup.recording.is_none() {
-        host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
-    }
+    host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
     if config.ambiance.is_some() {
         tracing::info!(seed = now, "the ambient world is seeded");
         host(hub(), move || Ok(AmbianceNode::new(now))).await?;
@@ -278,12 +259,7 @@ async fn main() {
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
     }
-    // A replay says what a whole stream said, so it must not be throttled.
-    let limits = match setup.recording {
-        Some(_) => Limits { rate: Rate(10_000), ..Default::default() },
-        None => Limits::default(),
-    };
-    let hub = Hub::with_limits(std::mem::take(&mut setup.passes), limits);
+    let hub = Hub::new(std::mem::take(&mut setup.passes));
     hub.allow_origins(setup.config.origins.clone());
     // Twitch joins over the socket, so it starts once the port is known to be ours.
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
@@ -298,17 +274,6 @@ async fn main() {
     if let Err(e) = start(&hub, setup).await {
         eprintln!("pulse: {e}");
         exit(2)
-    }
-    if let Some(recording) = &setup.recording {
-        let hub = hub.clone();
-        tokio::spawn(async move {
-            tracing::info!("open the overlay now; the replay starts in {} s", REPLAY_LEAD.as_secs());
-            tokio::time::sleep(REPLAY_LEAD).await;
-            match replay(&hub, recording, true).await {
-                Ok(n) => tracing::info!(signals = n, "replay finished"),
-                Err(e) => tracing::error!("replay stopped: {e}"),
-            }
-        });
     }
     tracing::info!("hub up on http://{}", setup.bind);
     axum::serve(listener, gate::router(hub)).await.expect("serve");

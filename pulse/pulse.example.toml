@@ -82,8 +82,6 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # transcribe = ["curl.exe", "-sSf", "-m", "20", "-F", "response_format=text", "-F", "file=@{wav}", "http://127.0.0.1:7790/inference"]
 # server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Language", "auto", "-Threads", "4"]
 
-# [recorder]    # keeps every signal in recordings/, chat included
-
 # The features below use a Claude model and COST MONEY. They need this key.
 # [claude]
 # api_key = ""
