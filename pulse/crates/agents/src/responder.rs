@@ -31,6 +31,8 @@ use std::{
 };
 
 const MAX_TOKENS: u64 = 2_000;
+/// How long a reply may take. A later one would answer something that the stream has moved on from.
+const LIMIT: Duration = Duration::from_secs(20);
 const MESSAGE_CHARS: usize = 150;
 const HOST_CHARS: usize = 300;
 const REPLY_CHARS: usize = 150;
@@ -67,7 +69,7 @@ fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
         "required": ["reply", "mood"],
         "additionalProperties": false,
     });
-    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS }
+    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: LIMIT }
 }
 
 /// Who else is on stream, ahead of the rules. Nothing for somebody who is alone.
@@ -104,6 +106,11 @@ impl Rest {
         self.viewers.insert(viewer.into(), now);
         true
     }
+
+    /// The viewer got no answer, and it was not their fault.
+    fn give_back(&mut self, viewer: &str) {
+        self.viewers.remove(viewer);
+    }
 }
 
 struct Viewer {
@@ -129,6 +136,12 @@ struct Calling {
     removed: bool,
 }
 
+/// One answer at a time, and what viewers may follow of it.
+struct Lane {
+    calling: Option<Calling>,
+    watch: Watch,
+}
+
 pub struct ResponderNode {
     config: Responder,
     cast: Cast,
@@ -138,13 +151,14 @@ pub struct ResponderNode {
     client: Option<Client>,
     budget: Budget,
     rest: Rest,
-    calling: Option<Calling>,
-    /// What the host said while another answer was being made.
+    /// The host never waits for a viewer's answer, so the two are made side by side.
+    host: Lane,
+    viewers: Lane,
+    /// What the host said while the host's last answer was being made.
     waiting: Option<Said>,
     memory: Memory,
     /// What the host says is on.
     now: String,
-    watch: Watch,
 }
 
 impl ResponderNode {
@@ -155,7 +169,7 @@ impl ResponderNode {
             last: None,
             viewers: HashMap::new(),
         };
-        let watch = Watch::new(Work::Reply, &cast.get(None).who.deny, true);
+        let lane = |work| Lane { calling: None, watch: Watch::new(work, &cast.get(None).who.deny, true) };
         Self {
             config,
             cast: cast.clone(),
@@ -163,17 +177,18 @@ impl ResponderNode {
             client,
             budget,
             rest,
-            calling: None,
+            host: lane(Work::Answer),
+            viewers: lane(Work::Reply),
             waiting: None,
             memory: Memory::default(),
             now: String::new(),
-            watch,
         }
     }
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
-        self.watch.on = on;
+        self.host.watch.on = on;
+        self.viewers.watch.on = on;
         self
     }
 
@@ -193,8 +208,8 @@ impl ResponderNode {
         }
         let words = chat.words();
         let Some(to) = self.cast.named_in(&words).map(|member| member.id.clone()) else { return };
-        if self.calling.is_some() {
-            return Self::ignored("she was thinking about another answer", re);
+        if self.viewers.calling.is_some() {
+            return Self::ignored("she was thinking about another viewer's answer", re);
         }
         let text = match shortened(&words, &self.deny, MESSAGE_CHARS) {
             Ok(text) => text,
@@ -218,7 +233,7 @@ impl ResponderNode {
             return Self::unavailable("no API key under [claude]".into(), re, out);
         }
         let said = Said { to, text, re, viewer: None };
-        match self.calling {
+        match self.host.calling {
             Some(_) => self.waiting = Some(said),
             None => self.call(said, out),
         }
@@ -236,14 +251,38 @@ impl ResponderNode {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
         }
         let (send, reply) = channel();
-        let (config, budget, teller) = (self.config.clone(), self.budget.clone(), self.watch.start(out));
+        let lane = if to.viewer.is_some() { &mut self.viewers } else { &mut self.host };
+        let (config, budget, teller) = (self.config.clone(), self.budget.clone(), lane.watch.start(out));
         tokio::spawn(async move {
             let (answer, cost) = ask(&client, request(&config, &system, &data), &teller).await;
             budget.settle(worst, cost);
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(answer);
         });
-        self.calling = Some(Calling { reply, to, removed: false });
+        lane.calling = Some(Calling { reply, to, removed: false });
+    }
+
+    /// Takes in an answer that is ready.
+    fn collect(&mut self, viewers: bool, out: &mut Out) {
+        let lane = if viewers { &mut self.viewers } else { &mut self.host };
+        lane.watch.pass_on(out);
+        let answer = match lane.calling.as_ref().map(|calling| calling.reply.try_recv()) {
+            None | Some(Err(TryRecvError::Empty)) => return,
+            Some(Err(TryRecvError::Disconnected)) => Err("the call broke off".into()),
+            Some(Ok(reply)) => reply,
+        };
+        let Some(Calling { to, removed, .. }) = lane.calling.take() else { return };
+        tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
+        match answer {
+            _ if removed => Self::ignored("the message was removed", to.re),
+            Ok(answer) => self.offer(&answer, to, out),
+            Err(why) => {
+                if let Some(viewer) = &to.viewer {
+                    self.rest.give_back(&viewer.from.user_id);
+                }
+                Self::unavailable(why, to.re, out);
+            }
+        }
     }
 
     /// Offers what came back, if it is fit to say.
@@ -291,11 +330,12 @@ impl Node for ResponderNode {
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(body) {
                 self.memory.forget(&removed);
-                if let Some(Calling { to: Said { viewer: Some(viewer), .. }, removed: gone, .. }) = &mut self.calling
+                if let Some(Calling { to: Said { viewer: Some(viewer), .. }, removed: gone, .. }) =
+                    &mut self.viewers.calling
                     && removed.covers(&viewer.from)
                 {
                     *gone = true;
-                    self.watch.hush(out);
+                    self.viewers.watch.hush(out);
                 }
             }
         } else if sig.topic == host::NOW {
@@ -312,24 +352,11 @@ impl Node for ResponderNode {
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
-        self.watch.pass_on(out);
-        let Some(calling) = &self.calling else { return };
-        let answer = match calling.reply.try_recv() {
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => {
-                self.calling = None;
-                return;
-            }
-            Ok(reply) => reply,
-        };
-        let Some(Calling { to, removed, .. }) = self.calling.take() else { return };
-        tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
-        match answer {
-            _ if removed => Self::ignored("the message was removed", to.re),
-            Ok(answer) => self.offer(&answer, to, out),
-            Err(why) => Self::unavailable(why, to.re, out),
-        }
-        if let Some(said) = self.waiting.take() {
+        self.collect(false, out);
+        self.collect(true, out);
+        if self.host.calling.is_none()
+            && let Some(said) = self.waiting.take()
+        {
             self.call(said, out);
         }
     }

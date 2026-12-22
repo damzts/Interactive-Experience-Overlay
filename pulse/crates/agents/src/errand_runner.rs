@@ -5,7 +5,7 @@
 
 use crate::{
     budget::{Spent, load, save, worst_case},
-    claude::{Ask, ask, quoted},
+    claude::{Ask, UNHURRIED, ask, quoted},
     cloud::{self, Made, Progress, Step, Task, Unstarted, Usage},
     watch::Watch,
 };
@@ -362,7 +362,14 @@ impl ErrandNode {
             self.picks.push(pick);
         }
         self.spawn(async move {
-            let request = Ask { model: Model::Haiku, system: PICK, data: &data, schema, max_tokens: PICK_TOKENS };
+            let request = Ask {
+                model: Model::Haiku,
+                system: PICK,
+                data: &data,
+                schema,
+                max_tokens: PICK_TOKENS,
+                limit: UNHURRIED,
+            };
             let (pick, cost) = ask(&client, request, &teller).await;
             Reply::Picked(pick, cost as f64 / 1e9 - worst)
         });

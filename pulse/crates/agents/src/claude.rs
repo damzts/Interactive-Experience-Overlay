@@ -13,6 +13,8 @@ use pulse_core::config::{Model, Persona};
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+use tokio::time::timeout;
 
 pub(crate) struct Ask<'a> {
     pub model: Model,
@@ -21,7 +23,12 @@ pub(crate) struct Ask<'a> {
     /// The JSON the reply must be.
     pub schema: Value,
     pub max_tokens: u64,
+    /// How long it may take. A call that is given up on counts at its worst case.
+    pub limit: Duration,
 }
+
+/// The limit of a call that nobody waits for.
+pub(crate) const UNHURRIED: Duration = Duration::from_secs(60);
 
 impl Ask<'_> {
     pub fn worst_case(&self) -> u64 {
@@ -103,11 +110,16 @@ pub(crate) async fn ask<T: DeserializeOwned>(
         Model::Haiku => params,
         _ => params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default),
     };
-    let sent = if teller.wants_titles() {
-        follow(client, params, teller).await
-    } else {
-        client.beta().messages().create(params).await.map_err(|e| (e.to_string(), billed(&e)))
+    let began = Instant::now();
+    let call = async {
+        if teller.wants_titles() {
+            follow(client, params, teller).await
+        } else {
+            client.beta().messages().create(params).await.map_err(|e| (e.to_string(), billed(&e)))
+        }
     };
+    let sent = timeout(ask.limit, call).await.unwrap_or_else(|_| Err(("it took too long".into(), true)));
+    tracing::info!(work = ?teller.work, ok = sent.is_ok(), took_ms = began.elapsed().as_millis() as u64, "model call");
     let message = match sent {
         Ok(message) => message,
         Err((why, billed)) => {

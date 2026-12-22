@@ -138,3 +138,5 @@ One line each: question, choice, why.
 - Programs, does a server start again with the recorder? No. Without a mic the recorder is tried every 30 seconds for as long
   as it takes, and loading a model each time would take the processor from the game.
 - Programs, is a server that hangs replaced? Not yet. Only one that ends. Each line or recording gives up on it in time.
+- Replies, how long may one take? 20 seconds. This is reasoned and not measured: a line waits up to 30 seconds more to be
+  said, and chat has moved on by then. The log now has the time of each call, so the owner can set a better one.

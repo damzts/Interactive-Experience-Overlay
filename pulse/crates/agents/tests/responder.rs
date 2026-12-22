@@ -1,6 +1,6 @@
 use anthropic::{
-    RequestOptions,
-    transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
+    Client, RequestOptions,
+    transport::{TokioSleep, TransportError, TransportErrorKind, mock::MockHttpClient},
 };
 use pulse_agents::{
     ResponderNode,
@@ -495,5 +495,71 @@ async fn every_model_that_worked_on_a_reply_is_paid_for() {
             assert_eq!((&done["input_tokens"], &done["output_tokens"]), (&json!(2_000), &json!(2_200)));
             assert!((done["usd"].as_f64().unwrap() - usd).abs() < 1e-9, "{done}");
         }
+    }
+}
+
+fn talk(n: u64, text: &str) -> Signal {
+    Signal { topic: "host.cmd".into(), body: json!({"cmd":"talk","args":text}), ..chat(n, "") }
+}
+
+/// A node whose client keeps real time and does not retry, as the hub builds it.
+fn patient(api: &MockHttpClient, config: Responder) -> ResponderNode {
+    let client = Client::builder().api_key("k").max_retries(0).timeout(std::time::Duration::from_secs(60));
+    let client = client.http_client(api.clone()).async_sleep(TokioSleep::new()).build().unwrap();
+    let budget = budget(config.max_usd);
+    ResponderNode::new(config, &persona(), Some(client), budget)
+}
+
+async fn ticks(node: &mut ResponderNode, out: &mut Out) {
+    for _ in 0..40 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        node.on_tick(0, out);
+    }
+}
+
+#[tokio::test]
+async fn the_host_is_answered_while_a_viewers_reply_hangs() {
+    let api = MockHttpClient::new();
+    api.push_stall().push_json(200, reply("Hi boss!"));
+    let (mut node, mut out) = (patient(&api, Responder::default()), Out::new(None));
+    node.on_signal(&chat(1, "ene hi"), &mut out);
+    ticks(&mut node, &mut out).await;
+    node.on_signal(&talk(2, "hello"), &mut out);
+    ticks(&mut node, &mut out).await;
+    let said: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["text"].clone()).collect();
+    assert_eq!(said, [json!("Hi boss!")]);
+}
+
+#[tokio::test]
+async fn both_answers_at_their_worst_must_fit_under_the_cap() {
+    let api = MockHttpClient::new();
+    api.push_stall();
+    // Enough for one call at its worst, and not for two.
+    let (mut node, mut out) = (patient(&api, Responder { max_usd: 0.15, ..Default::default() }), Out::new(None));
+    node.on_signal(&chat(1, "ene hi"), &mut out);
+    node.on_signal(&talk(2, "hello"), &mut out);
+    assert_eq!(out.drain()[0].1["why"], "the spend cap is reached");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reply_that_hangs_is_given_up_and_the_viewer_may_ask_again() {
+    for watched in [false, true] {
+        let api = MockHttpClient::new();
+        api.push_stall().push_json(200, reply("Hi!"));
+        let config = Responder { gap_seconds: 0, viewer_gap_seconds: 120, ..Default::default() };
+        let (mut node, mut out) = (patient(&api, config).watched(watched), Out::new(None));
+        node.on_signal(&chat(1, "ene hi"), &mut out);
+        ticks(&mut node, &mut out).await;
+        assert!(!out.drain().iter().any(|(topic, ..)| topic == "responder.unavailable"));
+        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        ticks(&mut node, &mut out).await;
+        let said = out.drain();
+        let gave_up = said.iter().find(|(topic, ..)| topic == "responder.unavailable").unwrap();
+        assert!(gave_up.1["why"].as_str().unwrap().contains("too long"), "{said:?}");
+
+        let mut node = node.watched(false);
+        node.on_signal(&Signal { n: 2, ..chat(1, "ene hi") }, &mut out);
+        ticks(&mut node, &mut out).await;
+        assert_eq!(out.drain()[0].1["text"], "Vee, Hi!", "watched: {watched}");
     }
 }

@@ -12,7 +12,10 @@ pub const DONE: &str = "claude.done";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Work {
+    /// An answer to a viewer.
     Reply,
+    /// An answer to the host, which can be made beside a viewer's.
+    Answer,
     Digest,
     Banter,
     Errand,
