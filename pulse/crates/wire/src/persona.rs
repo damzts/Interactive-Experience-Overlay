@@ -1,5 +1,6 @@
 //! Bodies of `persona.*` signals. Sources offer lines, the mouth alone commits to them.
 
+use crate::twitch::Origin;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +55,9 @@ pub struct Offer {
     pub text: String,
     #[serde(default)]
     pub mood: Mood,
+    /// The chat message it repeats or answers. If that is removed, a line that waits is dropped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<Origin>,
 }
 
 /// The commit: this line is being said now.

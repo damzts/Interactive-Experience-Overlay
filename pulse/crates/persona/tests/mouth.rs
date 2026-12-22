@@ -6,7 +6,7 @@ use pulse_wire::persona::{Kind, Mood, Outcome};
 use std::collections::{HashMap, HashSet};
 
 fn line(id: &str, kind: Kind, source: &str, text: &str) -> Line {
-    Line { id: id.into(), text: text.into(), kind, mood: Mood::Neutral, source: source.into() }
+    Line { id: id.into(), text: text.into(), kind, mood: Mood::Neutral, source: source.into(), about: None }
 }
 
 /// `+a` for a speak of line `a`, `a` for spoken, `a:why` for dropped.

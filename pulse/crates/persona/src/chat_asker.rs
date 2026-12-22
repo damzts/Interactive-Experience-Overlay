@@ -164,7 +164,7 @@ impl Asker {
 
     fn line(&mut self, text: String) -> Offer {
         self.made += 1;
-        Offer { line_id: format!("ask-{}", self.made), text, mood: Default::default() }
+        Offer { line_id: format!("ask-{}", self.made), text, mood: Default::default(), about: None }
     }
 }
 

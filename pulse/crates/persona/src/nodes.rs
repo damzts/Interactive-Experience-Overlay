@@ -100,7 +100,7 @@ impl Node for MouthNode {
     const WHO: &str = "mouth";
     const MAY: Grant = Grant {
         say: &[persona::SPEAK, persona::DONE],
-        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO],
+        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO, twitch::REMOVED],
         ..Grant::NONE
     };
 
@@ -110,8 +110,8 @@ impl Node for MouthNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(kind) = Kind::from_offer_topic(&sig.topic) {
-            if let Some(Offer { line_id, text, mood }) = body(sig) {
-                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone() };
+            if let Some(Offer { line_id, text, mood, about }) = body(sig) {
+                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), about };
                 say(self.mouth.offer(line, now_ms()), out);
             }
         } else if sig.topic == persona::SPEAK {
@@ -122,12 +122,22 @@ impl Node for MouthNode {
             if let Some(audio) = body::<cue::Audio>(sig) {
                 self.mouth.voiced(&audio.line_id, now_ms(), audio.duration_ms);
             }
+        } else if sig.topic == twitch::REMOVED {
+            if let Some(removed) = body(sig) {
+                say(self.mouth.forget(&removed), out);
+            }
         } else if let Some(cmd) = body::<host::Cmd>(sig) {
             match cmd.cmd.as_str() {
                 "say" => {
                     let id = format!("say-{}", sig.n);
-                    let line =
-                        Line { id, text: cmd.args, kind: Kind::Attention, mood: Mood::Neutral, source: HOST.into() };
+                    let line = Line {
+                        id,
+                        text: cmd.args,
+                        kind: Kind::Attention,
+                        mood: Mood::Neutral,
+                        source: HOST.into(),
+                        about: None,
+                    };
                     say(self.mouth.offer(line, now_ms()), out);
                 }
                 "shush" => say(self.mouth.shush(), out),
@@ -203,15 +213,15 @@ impl ChatReaderNode {
     }
 }
 
-fn offer(topic: &str, id: String, text: String, mood: Mood, out: &mut Out) {
-    out.say(topic, json!(Offer { line_id: id, text, mood }));
+fn read_out(line_id: String, (text, from): (String, twitch::Origin), out: &mut Out) {
+    out.say(persona::OFFER_READ, json!(Offer { line_id, text, mood: Mood::Neutral, about: Some(from) }));
 }
 
 impl Node for ChatReaderNode {
     const WHO: &str = "chat-reader";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_READ],
-        hear: &[twitch::CHAT, host::CMD, persona::SPEAK, persona::DONE],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, persona::SPEAK, persona::DONE],
         ..Grant::NONE
     };
 
@@ -226,6 +236,10 @@ impl Node for ChatReaderNode {
             if let Some(chat) = body::<twitch::Chat>(sig).filter(|c| !host_gate::is_host(c, self.host_id.as_deref())) {
                 self.reader.hear(&chat, now);
             }
+        } else if sig.topic == twitch::REMOVED {
+            if let Some(removed) = body(sig) {
+                self.reader.forget(&removed);
+            }
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
                 self.reader.speaking(&speak.line_id, now, speak.est_ms);
@@ -235,16 +249,16 @@ impl Node for ChatReaderNode {
                 self.reader.finished(&done.line_id, now);
             }
         } else if body::<host::Cmd>(sig).is_some_and(|c| c.cmd == "read")
-            && let Some(text) = self.reader.read(now)
+            && let Some(read) = self.reader.read(now)
         {
-            offer(persona::OFFER_READ, format!("read-{}", sig.n), text, Mood::Neutral, out);
+            read_out(format!("read-{}", sig.n), read, out);
         }
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        if let Some(text) = self.reader.due(now) {
+        if let Some(read) = self.reader.due(now) {
             self.unasked += 1;
-            offer(persona::OFFER_READ, format!("read-auto-{}", self.unasked), text, Mood::Neutral, out);
+            read_out(format!("read-auto-{}", self.unasked), read, out);
         }
     }
 }
@@ -283,8 +297,9 @@ impl Node for IdleNode {
             && let Some(phrase) = self.book.pick(now)
         {
             self.said += 1;
-            let id = format!("idle-{}", self.said);
-            offer(persona::OFFER_THOUGHT, id, phrase.text, phrase.mood, out);
+            let line_id = format!("idle-{}", self.said);
+            let offer = Offer { line_id, text: phrase.text, mood: phrase.mood, about: None };
+            out.say(persona::OFFER_THOUGHT, json!(offer));
         }
     }
 }

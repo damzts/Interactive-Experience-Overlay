@@ -130,6 +130,7 @@ impl DigestNode {
             line_id: format!("digest-{}", self.made),
             text: format!("Chat recap: {}", summary.summary),
             mood: summary.mood,
+            about: None,
         });
         match re {
             Some(n) => {
@@ -148,7 +149,7 @@ impl Node for DigestNode {
     const WHO: &str = "chat-digest";
     const MAY: Grant = Grant {
         say: &[digest::READY, digest::UNAVAILABLE, persona::OFFER_DIGEST],
-        hear: &[twitch::CHAT, host::CMD, host::NOW],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW],
         ..Grant::NONE
     };
 
@@ -160,6 +161,10 @@ impl Node for DigestNode {
         if sig.topic == twitch::CHAT {
             if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
                 self.window.hear(&chat, &self.persona.deny);
+            }
+        } else if sig.topic == twitch::REMOVED {
+            if let Ok(removed) = serde_json::from_value(Value::clone(&sig.body)) {
+                self.window.forget(&removed);
             }
         } else if sig.topic == host::NOW {
             if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {

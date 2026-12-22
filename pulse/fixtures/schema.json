@@ -506,10 +506,39 @@
             "excited"
           ],
           "type": "string"
+        },
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "user_id"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The chat message it repeats or answers. If that is removed, a line that waits is dropped."
+        },
         "line_id": {
           "type": "string"
         },
@@ -833,6 +862,60 @@
       ],
       "title": "Event",
       "type": "object"
+    },
+    "twitch.removed": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Chat that a moderator took away. Whoever still holds it must forget it.",
+      "oneOf": [
+        {
+          "description": "One message.",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "All that one viewer wrote so far, after a timeout or a ban.",
+          "properties": {
+            "kind": {
+              "const": "viewer",
+              "type": "string"
+            },
+            "user_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "user_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The whole chat.",
+          "properties": {
+            "kind": {
+              "const": "all",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Removed"
     },
     "vote.result": {
       "$defs": {

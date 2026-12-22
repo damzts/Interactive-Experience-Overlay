@@ -184,7 +184,7 @@ impl VoteNode {
 
     fn offer(&self, part: &str, text: String, out: &mut Out) {
         let line_id = format!("vote-{}-{part}", self.votes.asked);
-        out.say(persona::OFFER_REPLY, json!(Offer { line_id, text, mood: Mood::Excited }));
+        out.say(persona::OFFER_REPLY, json!(Offer { line_id, text, mood: Mood::Excited, about: None }));
     }
 
     fn announce(&self, out: &mut Out) {

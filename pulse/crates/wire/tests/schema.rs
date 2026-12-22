@@ -12,6 +12,7 @@ fn current() -> Value {
         "topics": {
             "twitch.chat": schema_for!(twitch::Chat),
             "twitch.event": schema_for!(twitch::Event),
+            "twitch.removed": schema_for!(twitch::Removed),
             "host.cmd": schema_for!(host::Cmd),
             "host.heard": schema_for!(host::Heard),
             "host.hearing": schema_for!(host::Hearing),

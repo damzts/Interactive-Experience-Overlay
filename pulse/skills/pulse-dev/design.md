@@ -33,14 +33,14 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch` | Sense | `twitch.**` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
-| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd`, `host.now` | no summaries | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
-| `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
+| `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
 | `recorder` | Sense | none | `**` | no replay | (built) |
-| `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio` | persona is mute | (built) |
+| `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
 | `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `vote.result`, `twitch.chat` (peek) | still world | (built) |
@@ -49,7 +49,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
-| `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
+| `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
 | `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
@@ -60,6 +60,7 @@ Every node is optional. Saying something that nobody hears is valid.
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, ambiance and lens (metadata) | (built) |
 | `twitch.event` | twitch | thanks | (built) |
+| `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-wall, mouth | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner, doorman | (built) |
 | `host.now` | now | responder, chat-digest | (built) |
@@ -155,6 +156,9 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
   then speaks or types. It learns that the host spoke, not what was said.
 - `!say` is the host's own line. It skips the rate limits and not the `deny` list.
+- `twitch.removed` is what a moderator took away: a message, all of one viewer, or the whole chat. Every node that holds chat
+  forgets it. An offer made from a message names it in `about`, so the mouth can drop the line while it waits. A line that
+  is being said goes on.
 - Every `persona.speak` ends in one `persona.done`. A mouth that was started again ends the line that the one before it
   left open, as `dropped` because of `restart`. Lines that were waiting are lost.
 - The mouth paces on the length of the clip that `voice` reports. Without a clip it uses an estimate from the text.

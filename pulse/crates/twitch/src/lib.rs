@@ -1,5 +1,5 @@
 //! Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub, and
-//! `twitch.event` for subs, gifts and raids. Read-only (no OAuth), so there are no follows or redemptions.
+//! `twitch.event` for subs, gifts and raids, and `twitch.removed` for what a moderator took away. Read-only (no OAuth), so there are no follows or redemptions.
 //!
 //! The Twitch side and the hub side run separately, so losing one never drops the other.
 
@@ -164,6 +164,9 @@ async fn chat_session(
                 }
                 Line::Event(event) if seen.first_time(&event.id) => {
                     let _ = chat.send((twitch::EVENT, serde_json::to_value(event)?));
+                }
+                Line::Removed(removed) => {
+                    let _ = chat.send((twitch::REMOVED, serde_json::to_value(removed)?));
                 }
                 Line::Ping(p) => tw.send(Message::text(format!("PONG :{p}"))).await?,
                 Line::Reconnect => return Ok(()),

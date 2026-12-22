@@ -2,6 +2,7 @@
 //! never written down, and it is bounded because it goes with every request.
 
 use crate::claude::quoted;
+use pulse_wire::twitch::{Origin, Removed};
 use serde_json::json;
 use std::collections::VecDeque;
 
@@ -10,8 +11,8 @@ const MAX_BYTES: usize = 2_000;
 const MAX_AGE_MS: u64 = 10 * 60_000;
 
 pub struct Exchange {
-    /// The `user_id`, or nobody for the host. It never leaves this file.
-    pub viewer: Option<String>,
+    /// The message it began with, or nothing for the host. It never leaves this file.
+    pub viewer: Option<Origin>,
     pub said: String,
     pub answer: String,
 }
@@ -21,7 +22,7 @@ impl Exchange {
     /// are never told what the host said, only what she answered aloud.
     fn told(&self, to: Option<&str>) -> String {
         let (said, answer) = (&self.said, &self.answer);
-        quoted(match (self.viewer.as_deref(), to) {
+        quoted(match (self.viewer.as_ref().map(|v| v.user_id.as_str()), to) {
             (None, None) => json!({"from": "your host", "said": said, "you": answer}),
             (None, Some(_)) => json!({"from": "your host", "you": answer}),
             (Some(from), Some(to)) if from == to => json!({"from": "the same viewer", "said": said, "you": answer}),
@@ -55,6 +56,12 @@ impl Memory {
         }
     }
 
+    pub fn forget(&mut self, removed: &Removed) {
+        let kept = |e: &Exchange| !e.viewer.as_ref().is_some_and(|from| removed.covers(from));
+        self.offered.retain(|(_, e)| kept(e));
+        self.said.retain(|(_, e)| kept(e));
+    }
+
     /// The newest exchanges that fit, oldest first, for an answer to `to`: a viewer's
     /// `user_id`, or nobody for the host. Empty when there are none.
     pub fn block(&self, to: Option<&str>, now: u64) -> String {
@@ -80,7 +87,11 @@ mod tests {
     use super::*;
 
     fn talk(memory: &mut Memory, viewer: Option<&str>, said: &str, now: u64) {
-        let exchange = Exchange { viewer: viewer.map(Into::into), said: said.into(), answer: format!("re {said}") };
+        let exchange = Exchange {
+            viewer: viewer.map(|id| Origin { id: String::new(), user_id: id.into() }),
+            said: said.into(),
+            answer: format!("re {said}"),
+        };
         memory.offered("x", exchange);
         memory.spoken("x", now);
     }

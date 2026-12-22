@@ -4,7 +4,7 @@ use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal, host,
     stage::{self, Area},
-    twitch,
+    twitch::{self, Origin, Removed},
 };
 use serde_json::json;
 use std::{collections::VecDeque, time::Duration};
@@ -20,6 +20,7 @@ const TICK_MS: u64 = 200;
 const PER_TICK: usize = 3;
 
 struct Line {
+    from: Origin,
     text: String,
     /// None is the colour of the theme.
     color: Option<String>,
@@ -37,6 +38,8 @@ struct Step {
 struct Column {
     waiting: VecDeque<Line>,
     drawn: u64,
+    /// The newest lines drawn, as many as fit, so that one can be taken down.
+    shown: VecDeque<(u64, Origin)>,
 }
 
 impl Column {
@@ -51,12 +54,20 @@ impl Column {
         self.waiting.clear();
     }
 
+    /// Forgets what was removed from chat, and names the drawn lines that must go.
+    fn forget(&mut self, removed: &Removed) -> Vec<u64> {
+        self.waiting.retain(|line| !removed.covers(&line.from));
+        self.shown.iter().filter(|(_, from)| removed.covers(from)).map(|(n, _)| *n).collect()
+    }
+
     /// The next few lines, oldest first.
     fn turn(&mut self) -> Vec<Step> {
         let ready = self.waiting.len().min(PER_TICK);
         let steps = self.waiting.drain(..ready).zip(self.drawn..);
-        let steps = steps.map(|(line, up)| Step { down: up.checked_sub(LINES as u64), up, line }).collect();
+        let steps: Vec<_> = steps.map(|(line, up)| Step { down: up.checked_sub(LINES as u64), up, line }).collect();
         self.drawn += ready as u64;
+        self.shown.extend(steps.iter().map(|s| (s.up, s.line.from.clone())));
+        self.shown.drain(..self.shown.len().saturating_sub(LINES));
         steps
     }
 }
@@ -68,8 +79,11 @@ pub struct ChatWall {
 
 impl Node for ChatWall {
     const WHO: &str = "chat-wall";
-    const MAY: Grant =
-        Grant { say: &[stage::PUT, stage::REMOVE, stage::CLEAR], hear: &[twitch::CHAT, host::CMD], ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[stage::PUT, stage::REMOVE, stage::CLEAR],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(TICK_MS))
@@ -84,13 +98,22 @@ impl Node for ChatWall {
             }
             return;
         }
+        if sig.topic == twitch::REMOVED {
+            if let Ok(removed) = serde_json::from_value(sig.body.clone()) {
+                for n in self.column.forget(&removed) {
+                    out.say(stage::REMOVE, json!({"id": format!("chat-{n}")}));
+                }
+            }
+            return;
+        }
         let Ok(chat) = serde_json::from_value::<twitch::Chat>(sig.body.clone()) else { return };
+        let from = chat.origin();
         let mut text = format!("{}: {}", chat.display, chat.text);
         if let Some((cut, _)) = text.char_indices().nth(MAX_SHOWN) {
             text.truncate(cut);
             text.push('…');
         }
-        self.column.hear(Line { text, color: chat.color });
+        self.column.hear(Line { from, text, color: chat.color });
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
@@ -123,7 +146,7 @@ mod tests {
     }
 
     fn line(i: u64) -> Line {
-        Line { text: i.to_string(), color: None }
+        Line { from: Origin::default(), text: i.to_string(), color: None }
     }
 
     /// Feeds one message every `gap_ms` for `ms`, then lets the column finish. Returns what
@@ -189,6 +212,29 @@ mod tests {
         wall.on_signal(&signal(twitch::CHAT, chat), &mut out);
         wall.on_tick(0, &mut out);
         assert_eq!(out.drain()[0].0, stage::PUT, "chat goes on after it");
+    }
+
+    #[test]
+    fn a_removed_message_leaves_the_wall_at_once_and_a_waiting_one_never_gets_there() {
+        let (mut wall, mut out) = (ChatWall::default(), Out::new(Some(1)));
+        let chat =
+            |id: &str, user: &str| json!({"id":id,"room":"r","login":"v","user_id":user,"display":"V","text":id});
+        for (id, user) in [("a", "1"), ("b", "2"), ("c", "1")] {
+            wall.on_signal(&signal(twitch::CHAT, chat(id, user)), &mut out);
+        }
+        wall.on_tick(0, &mut out);
+        wall.on_signal(&signal(twitch::CHAT, chat("d", "2")), &mut out);
+        out.drain();
+        let mut taken = |wall: &mut ChatWall, removed| {
+            wall.on_signal(&signal(twitch::REMOVED, removed), &mut out);
+            out.drain().into_iter().map(|(topic, body, _)| (topic, body["id"].clone())).collect::<Vec<_>>()
+        };
+        let gone = |n: u64| (stage::REMOVE.to_string(), json!(format!("chat-{n}")));
+        assert_eq!(taken(&mut wall, json!({"kind":"message","id":"b"})), [gone(1)]);
+        assert_eq!(taken(&mut wall, json!({"kind":"viewer","user_id":"1"})), [gone(0), gone(2)]);
+        assert_eq!(taken(&mut wall, json!({"kind":"message","id":"d"})), []);
+        wall.on_tick(0, &mut out);
+        assert_eq!(out.drain().len(), 0, "it waited, and is forgotten");
     }
 
     #[test]

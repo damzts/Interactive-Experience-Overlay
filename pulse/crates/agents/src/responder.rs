@@ -15,7 +15,7 @@ use pulse_wire::{
     host::{self, Cmd, Now},
     persona::{self, Mood, Offer, Speak},
     responder::{self, Unavailable},
-    twitch::{self, Chat},
+    twitch::{self, Chat, Origin, Removed},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -99,7 +99,7 @@ impl Rest {
 }
 
 struct Viewer {
-    id: String,
+    from: Origin,
     display: String,
 }
 
@@ -115,6 +115,8 @@ struct Said {
 struct Calling {
     reply: Receiver<Result<Answer, String>>,
     to: Said,
+    /// The message was removed, so the answer is not said.
+    removed: bool,
 }
 
 pub struct ResponderNode {
@@ -165,7 +167,7 @@ impl ResponderNode {
         }
         let Some(text) = clean(&chat.text, &self.persona.deny, MESSAGE_CHARS) else { return };
         if self.rest.admit(&chat.user_id, now) {
-            let viewer = Some(Viewer { id: chat.user_id.clone(), display: chat.display.clone() });
+            let viewer = Some(Viewer { from: chat.origin(), display: chat.display.clone() });
             self.call(Said { text, re, viewer }, out);
         }
     }
@@ -186,7 +188,7 @@ impl ResponderNode {
     fn call(&mut self, to: Said, out: &mut Out) {
         let Some(client) = self.client.clone() else { return };
         let system = speaking_as(&self.persona, if to.viewer.is_some() { VIEWER } else { HOST });
-        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.id.as_str()), now_ms());
+        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), now_ms());
         let data = format!("{}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let worst = request(&self.config, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
@@ -200,7 +202,7 @@ impl ResponderNode {
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(answer);
         });
-        self.calling = Some(Calling { reply, to });
+        self.calling = Some(Calling { reply, to, removed: false });
     }
 
     /// Offers what came back, if it is fit to say.
@@ -213,8 +215,9 @@ impl ResponderNode {
         };
         let Some(text) = line else { return };
         let line_id = format!("reply-{}", to.re);
-        self.memory.offered(&line_id, Exchange { viewer: to.viewer.map(|v| v.id), said: to.text, answer: reply });
-        let offer = Offer { line_id, text, mood: answer.mood };
+        let about = to.viewer.map(|v| v.from);
+        self.memory.offered(&line_id, Exchange { viewer: about.clone(), said: to.text, answer: reply });
+        let offer = Offer { line_id, text, mood: answer.mood, about };
         out.answer(to.re, persona::OFFER_REPLY, json!(offer));
     }
 }
@@ -223,7 +226,7 @@ impl Node for ResponderNode {
     const WHO: &str = "responder";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_REPLY, responder::UNAVAILABLE],
-        hear: &[twitch::CHAT, host::CMD, host::NOW, persona::SPEAK],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW, persona::SPEAK],
         ..Grant::NONE
     };
 
@@ -238,6 +241,13 @@ impl Node for ResponderNode {
                 && cmd.cmd == "talk"
             {
                 self.hear_host(&cmd.args, sig.n, out);
+            }
+        } else if sig.topic == twitch::REMOVED {
+            if let Ok(removed) = serde_json::from_value::<Removed>(body) {
+                self.memory.forget(&removed);
+                if let Some(Calling { to: Said { viewer: Some(viewer), .. }, removed: gone, .. }) = &mut self.calling {
+                    *gone |= removed.covers(&viewer.from);
+                }
             }
         } else if sig.topic == host::NOW {
             if let Ok(now) = serde_json::from_value::<Now>(body) {
@@ -262,9 +272,10 @@ impl Node for ResponderNode {
             }
             Ok(reply) => reply,
         };
-        let Some(Calling { to, .. }) = self.calling.take() else { return };
+        let Some(Calling { to, removed, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
         match answer {
+            _ if removed => {}
             Ok(answer) => self.offer(&answer, to, out),
             Err(why) => Self::unavailable(why, to.re, out),
         }
