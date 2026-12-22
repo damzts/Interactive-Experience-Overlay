@@ -148,6 +148,12 @@ One line each: question, choice, why.
 - Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
 - Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
 - Memory, does the banter use it? Not yet.
+- Memory, what of an errand is in it? The goal and the line she said at its end, as one more recap. The full report stays in
+  the hub's window, because she may repeat what she remembers. A recap later folds it into the lasting text.
+- Memory, does she know of an errand that is still running? No, only of its end. The card shows the rest.
+- Memory, does she reflect on it unasked? No, only when somebody asks her. A line of her own would be a paid call that nobody
+  asked for.
+- Memory, does `!forget` cover an errand under way? No. It ends later, and viewers hear of it then.
 - Desk, is it on by default? No, `[desk]` turns it on, because it puts viewers' words over the game in a new place.
 - Desk, does what the host says get a window? No. Captions already show it, and the scene is about viewers.
 - Desk, what does it show with Haiku? Mostly "thinking", because an answer takes about a second. The window stays while she speaks.

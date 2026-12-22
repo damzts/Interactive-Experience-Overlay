@@ -96,7 +96,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
-| What she remembers of earlier streams | `chat-digest`, in `cache/memory.json`. The responder only reads it, through a shared handle | yes |
+| What she remembers of earlier streams and errands | `chat-digest`, in `cache/memory.json`. `errand-runner` adds how each errand ended, and the responder only reads, both through a shared handle | yes |
 | Her name, character and languages, and those of the guests | `[persona]` and `[cast]` in `pulse.toml` | yes |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Who says a line | the offer, in `persona`. Nobody named means the lead | no |
@@ -250,9 +250,9 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
 - What the host says is on goes with each request as data, not in the system prompt.
-- Long memory is made of recaps, never of chat messages, and holds no names. It has at most 8 recaps of 300 characters and
-  one text of 1,500, so a request does not grow with the streams. With 8, a call folds the oldest 4 into the text. If that
-  fails they stay, and at most 64 wait in the file. It is made from strangers' words, so it goes as data in the user
+- Long memory is made of recaps, never of chat messages, and holds no names from chat. How an errand ended counts as a
+  recap. A request has at most 8 recaps of 300 characters and one text of 1,500, so it does not grow with the streams. With
+  8, the call after a recap of chat folds the oldest into the text. If that fails they stay, and at most 64 wait in the file. It is made from strangers' words, so it goes as data in the user
   message, and passes `deny` when it is written and again when it is used.
 - A recap covers what the host said to her only if captions show it to viewers, because she may repeat it. One made while
   a message in it was removed is not remembered.
@@ -285,6 +285,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
   used, and each errand ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
   commands and files are never said. This holds with `on_stream = false` too.
+- How an errand ended is kept in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
+  line that viewers got, and nothing of an errand whose goal they may not see. It needs `remember` under `[digest]`.
 - The agent cannot read issues, because strangers write them.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 

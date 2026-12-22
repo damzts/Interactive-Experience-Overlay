@@ -7,6 +7,7 @@ use crate::{
     budget::{Spent, load, save, worst_case},
     claude::{Ask, UNHURRIED, ask, quoted},
     cloud::{self, Made, Progress, Step, Task, Unstarted, Usage},
+    past::Past,
     watch::Watch,
 };
 use anthropic::Client;
@@ -134,6 +135,8 @@ pub struct ErrandNode {
     watched: bool,
     /// One for each choice of an agent under way. A cancelled one may still run beside the next.
     picks: Vec<Watch>,
+    /// Where she remembers how errands ended. Nothing if she is not to remember.
+    past: Option<Past>,
 }
 
 /// Four digits from the system's randomness.
@@ -217,6 +220,7 @@ impl ErrandNode {
             new_code: code,
             watched: false,
             picks: vec![],
+            past: None,
         };
         if found {
             node.keep();
@@ -234,6 +238,11 @@ impl ErrandNode {
     /// Whether viewers may follow the errand: the kind of step it is on, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
         self.watched = on;
+        self
+    }
+
+    pub fn remembering(mut self, past: Option<Past>) -> Self {
+        self.past = past;
         self
     }
 
@@ -479,6 +488,10 @@ impl ErrandNode {
             // The API does not count a session's thinking apart.
             let done = Done { work: Work::Errand, model, input_tokens, output_tokens, thinking_tokens: 0, usd };
             out.say(claude::DONE, json!(done));
+        }
+        // Only what viewers got, because she may repeat it. What came of it goes first, as a long text is cut.
+        if let (Some(past), Some(goal)) = (&self.past, self.public(&job.goal)) {
+            past.add(&format!("{} The errand for the {} was: {goal}", end.line, job.agent));
         }
         self.announce(&end.line, end.mood, None, out);
         self.keep();

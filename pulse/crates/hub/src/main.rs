@@ -203,7 +203,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
         if let Some(responder) = &config.responder {
             let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
-            let cast = cast.clone();
+            let (cast, past) = (cast.clone(), past.clone());
             host(hub(), move || {
                 let node = ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone());
                 Ok(node.watched(watched).at_desk(desk).remembering(past.clone()))
@@ -221,7 +221,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         if let Some(errand) = &config.errand {
             let client = claude(setup)?;
             host(hub(), move || {
-                Ok(ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?.watched(watched))
+                let node = ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?;
+                Ok(node.watched(watched).remembering(past.clone()))
             })
             .await?;
         }

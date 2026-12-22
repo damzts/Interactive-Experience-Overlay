@@ -2,7 +2,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use pulse_agents::ErrandNode;
+use pulse_agents::{ErrandNode, Past};
 use pulse_core::config::Errand;
 use pulse_link::{Node, Out, steady_ms};
 use pulse_wire::Signal;
@@ -506,6 +506,52 @@ async fn an_errand_kept_off_the_stream_still_shows_its_step_and_cost() {
     let all = out.drain();
     assert_eq!(note(&all), "editing files · $0.42 of $5.00");
     assert!(!format!("{all:?}").contains("readme"), "{all:?}");
+}
+
+#[tokio::test]
+async fn she_remembers_how_an_errand_ended_as_viewers_heard_it() {
+    let report = "Secret detail in main.rs.\nON STREAM: The readme is fixed.";
+    let done = json!([
+        idle(json!({"type": "end_turn"})),
+        {"id": "m1", "type": "agent.message", "content": [{"type": "text", "text": report}]},
+    ]);
+    let failed = json!([{"id": "s1", "type": "session.status_terminated"}]);
+    let endings = [
+        (
+            "done",
+            "fix the readme",
+            true,
+            &done,
+            "Coder is done. The readme is fixed. The errand for the coder was: fix the readme",
+        ),
+        (
+            "failed",
+            "fix the readme",
+            true,
+            &failed,
+            "The errand failed. Check the console. The errand for the coder was: fix the readme",
+        ),
+        ("denied", "fix the forbidden readme", true, &done, ""),
+        ("private", "fix the readme", false, &done, ""),
+    ];
+    for (name, goal, on_stream, list, want) in endings {
+        let api = MockHttpClient::new();
+        made(&api);
+        api.push_json(200, events(list.clone())).push_json(200, session("sesn_1", "1"));
+        let home = home(&format!("remember-{name}"));
+        let config = Errand { on_stream, ..config("ghp_x") };
+        let runner = ErrandNode::new(config, &["forbidden".into()], Some(api.client()), &home).unwrap();
+        let mut runner = runner.coded(|| "4711".into()).remembering(Some(Past::open(&home, &[])));
+        let mut out = Out::new(None);
+        cmd(&mut runner, &mut out, "errand", &format!("coder, {goal}"));
+        cmd(&mut runner, &mut out, "confirm", "4711");
+        run(&mut runner, &mut out, steady_ms()).await;
+        assert_eq!(api.remaining(), 0, "{name}");
+        // As after a restart.
+        let block = Past::open(&home, &[]).block();
+        assert_eq!((block.contains(want), block.is_empty()), (true, want.is_empty()), "{name}: {block}");
+        assert!(!block.contains("Secret detail"), "{name}: {block}");
+    }
 }
 
 #[tokio::test]

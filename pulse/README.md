@@ -132,6 +132,9 @@ chat messages. It is one small file that you can read, `cache/memory.json`, and 
 told her is in it only while `[mic] captions` are on. `remember = false` under `[digest]` turns it off, and `!forget` empties
 it.
 
+She also remembers how each errand ended, so you can ask "what did the coder do?" or "what do you think of it?". She knows
+only what viewers saw and heard of it, so an errand with `on_stream = false` leaves nothing.
+
 Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
 name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
 line, so that it is written correctly.
