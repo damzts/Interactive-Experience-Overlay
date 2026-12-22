@@ -45,9 +45,7 @@ impl Node for HostGate {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
-            body::<host::Heard>(sig)
-                .and_then(|h| meant_for(&h.text, h.held, &self.names))
-                .and_then(|Meant { to, text }| host_gate::spoken(&text).map(|cmd| host::Cmd { to, ..cmd }))
+            body::<host::Heard>(sig).and_then(|h| host_gate::asked(&h.text, h.held, &self.names))
         } else {
             let typed = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.

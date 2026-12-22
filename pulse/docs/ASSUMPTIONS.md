@@ -48,6 +48,7 @@ One line each: question, choice, why.
 - Which key opens and closes the mic? F10, next to F9. It beeps, because the overlay does not show the state.
 - Are captions word by word? Nearly. The phrase so far is transcribed again and again, so a word can change
   until the pause. The model stays loaded in a server, on the processor, to leave the graphics card to the game.
+- Spanish commands, is "cállate" inside a longer sentence one? No. As in English, only the whole line is.
 - Why "clear chat" and not "clear"? Longer phrases are harder to hear by mistake.
 - Can free talk be typed? Yes, `!talk how are you` in chat does the same as saying it.
 - Which key? F9. Change it in `[mic] record`.

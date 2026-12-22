@@ -89,23 +89,23 @@ a message got no answer or a line was dropped. No chat, no names and nothing you
 
 Type these in your chat, or say them without the `!`. With an open mic, start with her name: "Ene, clear chat".
 
-| Type | Say | Effect |
-|---|---|---|
-| `!say <text>` | "say ..." | She says it |
-| `!shush` | "shush" | She stops |
-| `!clear` | "clear chat" | Wipes the chat lines |
-| `!read` | "read chat" | Reads a recent message |
-| `!theme <name>` | "theme amber terminal" | Changes how the overlay looks |
-| `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | Lets chat decide |
-| `!digest` | "chat recap" | Recaps chat |
-| `!talk <text>` | anything else | She answers |
-| `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | They play a short scene |
-| `!now <text>` | "now playing ..." | She knows what is on, and uses it in replies and recaps. `!now` alone, or "now playing nothing", clears it |
-| `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |
-| `!errand <agent> <goal>` | "errand coder, ..." | The same, with the agent you name |
-| `!confirm <code>` | "confirm 1 2 3 4" | Starts it |
-| `!answer <text>` | "tell the agent ..." | Answers its question |
-| `!cancel` | "cancel errand" | Stops it |
+| Type | Say | In Spanish | Effect |
+|---|---|---|---|
+| `!say <text>` | "say ..." | "di ..." | She says it |
+| `!shush` | "shush" | "cállate", "silencio", "deja de hablar" | She stops |
+| `!clear` | "clear chat" | "limpia el chat" | Wipes the chat lines |
+| `!read` | "read chat" | "lee el chat" | Reads a recent message |
+| `!theme <name>` | "theme amber terminal" | "tema amber terminal" | Changes how the overlay looks |
+| `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | "empieza una votación", "voten el tema" | Lets chat decide |
+| `!digest` | "chat recap" | "resumen del chat" | Recaps chat |
+| `!talk <text>` | anything else | anything else | She answers |
+| `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene |
+| `!now <text>` | "now playing ..." | "ahora jugando a ..." | She knows what is on, and uses it in replies and recaps. `!now` alone, or "now playing nothing", clears it |
+| `!errand <goal>` | "errand ..." | "encargo ..." | Picks an agent, prepares the job and prints a code |
+| `!errand <agent> <goal>` | "errand coder, ..." | "encargo coder, ..." | The same, with the agent you name |
+| `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts it |
+| `!answer <text>` | "tell the agent ..." | "dile al agente ..." | Answers its question |
+| `!cancel` | "cancel errand" | "cancela el encargo" | Stops it |
 
 ## Who she is
 
