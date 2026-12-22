@@ -111,6 +111,22 @@ async fn media(Path(path): Path<String>, headers: HeaderMap, State(hub): State<A
 struct FacePass {
     who: String,
     key: String,
+    face: String,
+}
+
+/// Changes whenever any face file does. A page loads each module once, so without this
+/// it would keep drawing with the old code after the hub is upgraded.
+fn face_build() -> String {
+    let mut names: Vec<_> = <Face as rust_embed::RustEmbed>::iter().collect();
+    names.sort();
+    let mut build = 0xcbf2_9ce4_8422_2325_u64;
+    for name in names {
+        let Some(file) = <Face as rust_embed::RustEmbed>::get(&name) else { continue };
+        for byte in name.bytes().chain(file.metadata.sha256_hash()) {
+            build = (build ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    format!("{build:016x}")
 }
 
 async fn face_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
@@ -120,7 +136,7 @@ async fn face_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response 
     let key = random_hex();
     let who = format!("face#{}", &random_hex()[..8]);
     hub.bus().issue_face_key(key.clone(), now());
-    ([(header::CACHE_CONTROL, "no-store")], Json(FacePass { who, key })).into_response()
+    ([(header::CACHE_CONTROL, "no-store")], Json(FacePass { who, key, face: face_build() })).into_response()
 }
 
 async fn healthz(State(hub): State<Arc<Hub>>) -> Response {

@@ -13,6 +13,8 @@ const kinds = new Map();
 let state = empty();
 let online = false;
 let retry = 500;
+/** The hub's face code when this page first asked. */
+let build = "";
 
 /** One file per kind in `kinds/`, loaded the first time it is needed. @param {string} kind */
 function painter(kind) {
@@ -67,7 +69,11 @@ async function credentials() {
 async function connect() {
   let pass;
   try {
-    pass = await credentials();
+    const { face, ...rest } = await credentials();
+    // A different hub build: this page's modules are stale, so start over.
+    if (build && face && face !== build) return location.reload();
+    build ||= face ?? "";
+    pass = rest;
   } catch {
     return later();
   }

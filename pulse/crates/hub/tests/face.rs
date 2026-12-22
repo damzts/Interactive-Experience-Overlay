@@ -94,3 +94,15 @@ async fn a_foreign_host_name_gets_nothing() {
     assert!(get(&addr, "/face/pass", "evil.example").await.contains("403"));
     assert!(get(&addr, "/", "evil.example").await.contains("403"));
 }
+
+#[tokio::test]
+async fn a_pass_names_the_face_build_so_a_stale_page_can_reload() {
+    let addr = serve(Limits::default()).await;
+    let build = |response: String| {
+        let body = response.split("\r\n\r\n").nth(1).unwrap().to_string();
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["face"].as_str().unwrap().to_string()
+    };
+    let first = build(get(&addr, "/face/pass", &addr).await);
+    assert_eq!(first.len(), 16);
+    assert_eq!(first, build(get(&addr, "/face/pass", &addr).await), "the same files, the same build");
+}
