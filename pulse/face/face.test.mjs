@@ -48,7 +48,7 @@ test("with no hub, props still leave when their time is up", () => {
 
 test("frames the face has no use for change nothing", () => {
   const before = play([ready, stage]);
-  for (const frame of golden.down.slice(7)) assert.equal(reduce(before, frame, 0), before);
+  for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
 test("the face stays within 1,000 lines", () => {
@@ -58,4 +58,10 @@ test("the face stays within 1,000 lines", () => {
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile())
     .reduce((sum, name) => sum + readFileSync(root + name, "utf8").split("\n").length, 0);
   assert.ok(lines <= 1000, `${lines} lines`);
+});
+
+test("the persona's caption and avatar layer above the wall", () => {
+  const state = play([ready, stage, ...golden.down.slice(9)]);
+  assert.deepEqual(ids(state), ["back", "front", "avatar", "caption"]);
+  assert.deepEqual(prop(state, "caption").props, { text: "hello", tone: "attention" });
 });

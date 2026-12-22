@@ -1,6 +1,8 @@
 //! The wire: everything two nodes must agree on, and nothing else.
 
 pub mod frame;
+pub mod host;
+pub mod persona;
 pub mod signal;
 pub mod stage;
 pub mod topic;

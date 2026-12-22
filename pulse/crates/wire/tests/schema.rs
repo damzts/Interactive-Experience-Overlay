@@ -1,0 +1,35 @@
+//! `fixtures/schema.json` is what non-Rust nodes and the face code against.
+//! Regenerate it with `BLESS=1 cargo test -p pulse-wire --test schema`.
+
+use pulse_wire::{host, persona, stage, twitch};
+use schemars::schema_for;
+use serde_json::{Value, json};
+
+const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/schema.json");
+
+fn current() -> Value {
+    json!({
+        "topics": {
+            "twitch.chat": schema_for!(twitch::Chat),
+            "host.cmd": schema_for!(host::Cmd),
+            "persona.offer": schema_for!(persona::Offer),
+            "persona.speak": schema_for!(persona::Speak),
+            "persona.done": schema_for!(persona::Done),
+        },
+        "props": {
+            "text": schema_for!(stage::TextProps),
+            "caption": schema_for!(stage::CaptionProps),
+            "image": schema_for!(stage::ImageProps),
+            "avatar": schema_for!(stage::AvatarProps),
+        },
+    })
+}
+
+#[test]
+fn the_committed_schema_is_current() {
+    if std::env::var_os("BLESS").is_some() {
+        std::fs::write(PATH, serde_json::to_string_pretty(&current()).unwrap() + "\n").unwrap();
+    }
+    let committed: Value = serde_json::from_str(&std::fs::read_to_string(PATH).expect("run with BLESS=1")).unwrap();
+    assert_eq!(committed, current(), "schema changed: rerun with BLESS=1 and review the diff");
+}

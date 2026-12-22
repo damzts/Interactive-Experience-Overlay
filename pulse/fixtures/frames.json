@@ -18,6 +18,10 @@
     { "t": "signal", "n": 5, "at": 1002, "topic": "stage.remove", "from": "hub", "root": 5, "depth": 0, "body": { "id": "new" } },
     { "t": "signal", "n": 6, "at": 1003, "topic": "stage.clear", "from": "presenter", "root": 6, "depth": 0, "body": { "ids": ["front"] } },
     { "t": "ack", "ref": "r1", "n": 6 },
-    { "t": "nope", "ref": "r2", "code": "throttled", "why": "more than 50/s" }
+    { "t": "nope", "ref": "r2", "code": "throttled", "why": "more than 50/s" },
+    { "t": "signal", "n": 7, "at": 1004, "topic": "stage.put", "from": "presenter", "re": 6, "root": 6, "depth": 1,
+      "body": { "id": "caption", "kind": "caption", "props": { "text": "hello", "tone": "attention" }, "z": 10, "ttl_ms": 2000 } },
+    { "t": "signal", "n": 8, "at": 1005, "topic": "stage.put", "from": "presenter", "re": 6, "root": 6, "depth": 1,
+      "body": { "id": "avatar", "kind": "avatar", "props": { "mood": "neutral", "talking": true }, "z": 9, "ttl_ms": 2000 } }
   ]
 }

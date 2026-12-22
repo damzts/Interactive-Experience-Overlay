@@ -1,0 +1,21 @@
+//! The bodies a non-Rust node must produce, spelled out.
+
+use pulse_wire::{host, persona};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+fn round_trips<T: Serialize + DeserializeOwned>(body: Value) {
+    let parsed: T = serde_json::from_value(body.clone()).unwrap_or_else(|e| panic!("{e}: {body}"));
+    assert_eq!(serde_json::to_value(parsed).unwrap(), body);
+}
+
+#[test]
+fn persona_and_host_bodies_round_trip() {
+    round_trips::<host::Cmd>(json!({"cmd":"say","args":"hello there"}));
+    round_trips::<persona::Offer>(json!({"line_id":"a","text":"hi","mood":"happy"}));
+    round_trips::<persona::Speak>(
+        json!({"persona":"main","line_id":"a","text":"hi","kind":"attention","mood":"neutral","est_ms":2000}),
+    );
+    round_trips::<persona::Done>(json!({"persona":"main","line_id":"a","outcome":"spoken"}));
+    round_trips::<persona::Done>(json!({"persona":"main","line_id":"a","outcome":"dropped","why":"shush"}));
+}

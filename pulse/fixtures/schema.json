@@ -1,0 +1,383 @@
+{
+  "props": {
+    "avatar": {
+      "$defs": {
+        "Mood": {
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "mood": {
+          "$ref": "#/$defs/Mood"
+        },
+        "talking": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mood",
+        "talking"
+      ],
+      "title": "AvatarProps",
+      "type": "object"
+    },
+    "caption": {
+      "$defs": {
+        "Kind": {
+          "description": "How urgent a line is, lowest first. The topic of an offer carries it, so a pass can\nreserve a kind for one node.",
+          "oneOf": [
+            {
+              "enum": [
+                "read",
+                "reply",
+                "attention"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "thought",
+              "description": "Filler. Plays only in silence.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What the persona is saying.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/Kind",
+          "description": "The kind of line, so a face can style a thought apart from a reply."
+        }
+      },
+      "required": [
+        "text",
+        "tone"
+      ],
+      "title": "CaptionProps",
+      "type": "object"
+    },
+    "image": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Where a prop sits and how big it is, in percent of the stage. Unset leaves it to the face.",
+      "properties": {
+        "h": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "src": {
+          "description": "A path under `/media/` or `/cue/` on the hub.",
+          "type": "string"
+        },
+        "w": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "x": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "y": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "src"
+      ],
+      "title": "ImageProps",
+      "type": "object"
+    },
+    "text": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Where a prop sits and how big it is, in percent of the stage. Unset leaves it to the face.",
+      "properties": {
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "h": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "w": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "x": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "y": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TextProps",
+      "type": "object"
+    }
+  },
+  "topics": {
+    "host.cmd": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "`!say hello there` is `cmd: \"say\"`, `args: \"hello there\"`.",
+      "properties": {
+        "args": {
+          "default": "",
+          "description": "The rest of the line, trimmed. Empty if there was none.",
+          "type": "string"
+        },
+        "cmd": {
+          "description": "Lowercase, without the `!`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cmd"
+      ],
+      "title": "Cmd",
+      "type": "object"
+    },
+    "persona.done": {
+      "$defs": {
+        "Outcome": {
+          "enum": [
+            "spoken",
+            "dropped"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "persona": {
+          "type": "string"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "persona",
+        "line_id",
+        "outcome"
+      ],
+      "title": "Done",
+      "type": "object"
+    },
+    "persona.offer": {
+      "$defs": {
+        "Mood": {
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "mood": {
+          "$ref": "#/$defs/Mood",
+          "default": "neutral"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "text"
+      ],
+      "title": "Offer",
+      "type": "object"
+    },
+    "persona.speak": {
+      "$defs": {
+        "Kind": {
+          "description": "How urgent a line is, lowest first. The topic of an offer carries it, so a pass can\nreserve a kind for one node.",
+          "oneOf": [
+            {
+              "enum": [
+                "read",
+                "reply",
+                "attention"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "thought",
+              "description": "Filler. Plays only in silence.",
+              "type": "string"
+            }
+          ]
+        },
+        "Mood": {
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The commit: this line is being said now.",
+      "properties": {
+        "est_ms": {
+          "description": "How long the line stays up.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "line_id": {
+          "type": "string"
+        },
+        "mood": {
+          "$ref": "#/$defs/Mood"
+        },
+        "persona": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "persona",
+        "line_id",
+        "text",
+        "kind",
+        "mood",
+        "est_ms"
+      ],
+      "title": "Speak",
+      "type": "object"
+    },
+    "twitch.chat": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "action": {
+          "default": false,
+          "description": "`/me` message.",
+          "type": "boolean"
+        },
+        "at": {
+          "default": 0,
+          "description": "When Twitch received it, in unix millis. 0 if unknown.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "badges": {
+          "default": [],
+          "description": "Badge names such as `moderator`, `subscriber`, `broadcaster`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "color": {
+          "description": "`#rrggbb`, if the sender picked one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display": {
+          "description": "Sender display name.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "login": {
+          "description": "Sender login (lowercase). Can be renamed: never identify someone by it alone.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login the message was sent in.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "user_id": {
+          "description": "Sender's permanent Twitch id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "room",
+        "login",
+        "user_id",
+        "display",
+        "text"
+      ],
+      "title": "Chat",
+      "type": "object"
+    }
+  }
+}

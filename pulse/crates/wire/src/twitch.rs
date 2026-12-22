@@ -1,10 +1,11 @@
 //! Bodies of `twitch.*` signals.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const CHAT: &str = "twitch.chat";
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Chat {
     /// Twitch message id.
     pub id: String,

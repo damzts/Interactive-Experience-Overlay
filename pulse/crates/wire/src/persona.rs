@@ -1,0 +1,81 @@
+//! Bodies of `persona.*` signals. Sources offer lines, the mouth alone commits to them.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+pub const OFFER_ATTENTION: &str = "persona.offer.attention";
+pub const OFFER_REPLY: &str = "persona.offer.reply";
+pub const OFFER_READ: &str = "persona.offer.read";
+pub const OFFER_THOUGHT: &str = "persona.offer.thought";
+pub const SPEAK: &str = "persona.speak";
+pub const DONE: &str = "persona.done";
+
+/// How urgent a line is, lowest first. The topic of an offer carries it, so a pass can
+/// reserve a kind for one node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// Filler. Plays only in silence.
+    Thought,
+    Read,
+    Reply,
+    Attention,
+}
+
+impl Kind {
+    pub fn from_offer_topic(topic: &str) -> Option<Self> {
+        match topic {
+            OFFER_ATTENTION => Some(Self::Attention),
+            OFFER_REPLY => Some(Self::Reply),
+            OFFER_READ => Some(Self::Read),
+            OFFER_THOUGHT => Some(Self::Thought),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Mood {
+    #[default]
+    Neutral,
+    Happy,
+    Sad,
+    Excited,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Offer {
+    pub line_id: String,
+    pub text: String,
+    #[serde(default)]
+    pub mood: Mood,
+}
+
+/// The commit: this line is being said now.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Speak {
+    pub persona: String,
+    pub line_id: String,
+    pub text: String,
+    pub kind: Kind,
+    pub mood: Mood,
+    /// How long the line stays up.
+    pub est_ms: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Spoken,
+    Dropped,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Done {
+    pub persona: String,
+    pub line_id: String,
+    pub outcome: Outcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}

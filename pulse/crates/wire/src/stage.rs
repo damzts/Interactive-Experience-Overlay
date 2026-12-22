@@ -2,6 +2,8 @@
 //! bodies of the reserved `stage.*` topics, the only topics the hub interprets.
 //! `x`, `y`, `w`, `h` in props are percent of the stage.
 
+use crate::persona::{Kind, Mood};
+use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
@@ -11,6 +13,50 @@ pub const CLEAR: &str = "stage.clear";
 
 /// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
 pub const KINDS: [&str; 4] = ["text", "caption", "image", "avatar"];
+
+/// Where a prop sits and how big it is, in percent of the stage. Unset leaves it to the face.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Place {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub w: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub h: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct TextProps {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(flatten)]
+    pub place: Place,
+}
+
+/// What the persona is saying.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CaptionProps {
+    pub text: String,
+    /// The kind of line, so a face can style a thought apart from a reply.
+    pub tone: Kind,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ImageProps {
+    /// A path under `/media/` or `/cue/` on the hub.
+    pub src: String,
+    #[serde(flatten)]
+    pub place: Place,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct AvatarProps {
+    pub mood: Mood,
+    pub talking: bool,
+}
 
 /// Create or update a prop. Props merge: send only what changed, and `null` unsets a key.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

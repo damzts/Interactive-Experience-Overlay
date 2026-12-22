@@ -218,8 +218,8 @@ own business.
 | `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (planned M2) |
 | `host.heard` | host-mic | host-gate | (later) |
 | `digest.ready/unavailable` | chat-digest | anyone | (later) |
-| `persona.<id>.offer` | sources | mouth | (planned M2) |
-| `persona.<id>.speak/done` | mouth only | presenter, voice, ambiance, sources | (planned M2) |
+| `persona.offer.attention/reply/read/thought` | sources | mouth | (planned M2) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (planned M2) |
 | `cue.audio` | voice | overlay | (planned M4) |
 | `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) | (later) |
 | `attention.request/resolve` | doorman | errand-runner | (later) |
