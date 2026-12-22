@@ -107,3 +107,5 @@ One line each: question, choice, why.
   worth nothing if it comes late.
 - Removed chat, is a line cut that she is already saying? No. Only `!shush` cuts a line, and the caption would flash.
 - Removed chat, does a recap that is made or being made change? No. It holds no message. Its questions do go.
+- The log, does it keep chat? No, and nothing the host said. A viewer's message has only its number on the bus.
+- The log, how many are kept? This run and the one before.

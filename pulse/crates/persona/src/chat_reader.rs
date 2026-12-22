@@ -44,6 +44,30 @@ pub fn clean(text: &str, deny: &[String], max_chars: usize) -> Option<String> {
     fit.then_some(said)
 }
 
+/// As [`clean`], but a long text is cut and not refused. An error is safe to log: it says what
+/// was wrong and never quotes the text.
+pub fn shortened(text: &str, deny: &[String], max_chars: usize) -> Result<String, &'static str> {
+    if denied(text, deny) {
+        return Err("it has a phrase from `deny`");
+    }
+    clean(text, deny, usize::MAX).map(|said| cut(&said, max_chars)).ok_or("there is nothing in it to say")
+}
+
+/// At the end of a sentence if that keeps at least half, or else after a word.
+fn cut(text: &str, max_chars: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(max_chars) else { return text.into() };
+    let mut sentences = text[..end].match_indices(['.', '!', '?']).filter(|(i, _)| text[i + 1..].starts_with(' '));
+    if let Some((i, _)) = sentences.next_back().filter(|(i, _)| i * 2 >= end) {
+        return text[..=i].into();
+    }
+    // One character less, for the ellipsis.
+    let end = text.char_indices().nth(max_chars.saturating_sub(1)).map_or(0, |(i, _)| i);
+    let whole = text[end..].starts_with(' ');
+    let space = text[..end].rfind(' ').filter(|_| !whole);
+    let words = &text[..space.unwrap_or(end)];
+    format!("{}…", words.trim_end_matches(|c: char| !c.is_alphanumeric()))
+}
+
 /// The sentence to say for a message, or nothing if it is not fit to repeat.
 pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
     let line = format!("{} says: {}", chat.display, clean(&chat.text, deny, MAX_CHARS)?);
@@ -157,6 +181,20 @@ mod tests {
             assert_eq!(got, want.map(|w| format!("U1 says: {w}")), "{text:?}");
         }
         assert_eq!(public_line(&chat("badword", "hi"), &deny), None, "the name is said too");
+    }
+
+    #[test]
+    fn a_long_text_is_cut_and_checked_whole_first() {
+        let deny = ["BadWord".to_string()];
+        let fit = |text: &str| shortened(text, &deny, 20);
+        assert_eq!(fit("short enough").as_deref(), Ok("short enough"));
+        assert_eq!(fit("One is done. Two is not done yet").as_deref(), Ok("One is done."));
+        assert_eq!(fit("Hi. This one goes on and on").as_deref(), Ok("Hi. This one goes…"));
+        assert_eq!(fit("version 2.5, of the game").as_deref(), Ok("version 2.5, of the…"));
+        assert_eq!(fit(&"é".repeat(30)).unwrap(), "é".repeat(19) + "…");
+        assert_eq!(fit("this is fine but then a badword"), Err("it has a phrase from `deny`"));
+        assert_eq!(fit("https://evil.example/badword"), Err("it has a phrase from `deny`"));
+        assert_eq!(fit("..."), Err("there is nothing in it to say"));
     }
 
     #[test]

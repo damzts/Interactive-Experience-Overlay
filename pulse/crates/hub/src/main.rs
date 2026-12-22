@@ -1,4 +1,5 @@
 mod check;
+mod keep_log;
 
 use pulse_agents::{DigestNode, ErrandNode, ResponderNode, budget::Budget};
 use pulse_core::{Limits, config::Config, rate::Rate};
@@ -219,7 +220,6 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt::init();
     let mut setup = setup(std::env::args().skip(1)).unwrap_or_else(|e| {
         eprintln!("pulse: {e}");
         exit(2)
@@ -242,6 +242,9 @@ async fn main() {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)
     });
+    // After the bind, so that a second hub that cannot start leaves the log of the first alone.
+    let logs = setup.home.join("cache");
+    keep_log::start((!setup.open).then_some(logs.as_path()));
     // Read once and kept for as long as the hub runs, so every node can be made from it again.
     let setup: &'static Setup = Box::leak(Box::new(setup));
     if let Err(e) = start(&hub, setup).await {

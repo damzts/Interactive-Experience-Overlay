@@ -9,7 +9,7 @@ use crate::{
 use anthropic::Client;
 use pulse_core::config::{Persona, Responder};
 use pulse_link::{Grant, Node, Out, now_ms};
-use pulse_persona::chat_reader::clean;
+use pulse_persona::chat_reader::shortened;
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Now},
@@ -160,13 +160,25 @@ impl ResponderNode {
         out.answer(re, responder::UNAVAILABLE, json!(Unavailable { why }));
     }
 
+    /// A viewer who gets no answer. Only the log says so, because a raid could bring hundreds.
+    fn ignored(why: &str, re: u64) {
+        tracing::info!(message = re, why, "a viewer got no answer");
+    }
+
     fn consider(&mut self, chat: &Chat, re: u64, now: u64, out: &mut Out) {
-        let busy = self.calling.is_some() || self.client.is_none();
-        if busy || chat.text.starts_with('!') || !speaks_to(&chat.text, &self.persona.name) {
+        if self.client.is_none() || chat.text.starts_with('!') || !speaks_to(&chat.text, &self.persona.name) {
             return;
         }
-        let Some(text) = clean(&chat.text, &self.persona.deny, MESSAGE_CHARS) else { return };
-        if self.rest.admit(&chat.user_id, now) {
+        if self.calling.is_some() {
+            return Self::ignored("she was thinking about another answer", re);
+        }
+        let text = match shortened(&chat.text, &self.persona.deny, MESSAGE_CHARS) {
+            Ok(text) => text,
+            Err(why) => return Self::ignored(why, re),
+        };
+        if !self.rest.admit(&chat.user_id, now) {
+            Self::ignored("it came too soon after another answer", re);
+        } else {
             let viewer = Some(Viewer { from: chat.origin(), display: chat.display.clone() });
             self.call(Said { text, re, viewer }, out);
         }
@@ -174,7 +186,10 @@ impl ResponderNode {
 
     /// The host is never made to wait out the gap between calls, only the cap.
     fn hear_host(&mut self, said: &str, re: u64, out: &mut Out) {
-        let Some(text) = clean(said, &self.persona.deny, HOST_CHARS) else { return };
+        let text = match shortened(said, &self.persona.deny, HOST_CHARS) {
+            Ok(text) => text,
+            Err(why) => return Self::unavailable(why.into(), re, out),
+        };
         if self.client.is_none() {
             return Self::unavailable("no API key under [claude]".into(), re, out);
         }
@@ -207,13 +222,19 @@ impl ResponderNode {
 
     /// Offers what came back, if it is fit to say.
     fn offer(&mut self, answer: &Answer, to: Said, out: &mut Out) {
-        // Empty, or not fit to say: nobody is answered.
-        let Some(reply) = clean(&answer.reply, &self.persona.deny, REPLY_CHARS) else { return };
-        let line = match &to.viewer {
-            Some(Viewer { display, .. }) => clean(&format!("{display}, {reply}"), &self.persona.deny, LINE_CHARS),
-            None => Some(reply.clone()),
+        let fit = shortened(&answer.reply, &self.persona.deny, REPLY_CHARS).and_then(|reply| {
+            let line = match &to.viewer {
+                Some(Viewer { display, .. }) => {
+                    shortened(&format!("{display}, {reply}"), &self.persona.deny, LINE_CHARS)?
+                }
+                None => reply.clone(),
+            };
+            Ok((reply, line))
+        });
+        let (reply, text) = match fit {
+            Ok(fit) => fit,
+            Err(why) => return Self::unavailable(format!("the answer was not said: {why}"), to.re, out),
         };
-        let Some(text) = line else { return };
         let line_id = format!("reply-{}", to.re);
         let about = to.viewer.map(|v| v.from);
         self.memory.offered(&line_id, Exchange { viewer: about.clone(), said: to.text, answer: reply });
@@ -275,7 +296,7 @@ impl Node for ResponderNode {
         let Some(Calling { to, removed, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
         match answer {
-            _ if removed => {}
+            _ if removed => Self::ignored("the message was removed", to.re),
             Ok(answer) => self.offer(&answer, to, out),
             Err(why) => Self::unavailable(why, to.re, out),
         }

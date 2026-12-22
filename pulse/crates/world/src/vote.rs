@@ -3,7 +3,7 @@
 //! counted result acts.
 
 use pulse_core::config::Vote;
-use pulse_link::{Grant, Node, Out, now_ms, rng::Rng};
+use pulse_link::{Grant, Node, Out, PRIVATE, now_ms, rng::Rng};
 use pulse_wire::{
     Signal, host,
     persona::{self, Mood, Offer},
@@ -232,7 +232,9 @@ impl Node for VoteNode {
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
             match subject {
                 Ok(subject) if self.votes.open(subject, now_ms()) => self.announce(out),
-                _ => tracing::warn!("no vote started: one is open, or {args:?} is not in `about` under [vote]"),
+                _ => {
+                    tracing::warn!(target: PRIVATE, "no vote started: one is open, or {args:?} is not in `about` under [vote]")
+                }
             }
         }
     }

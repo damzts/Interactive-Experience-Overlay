@@ -18,6 +18,10 @@ use std::{
 use tokio::{net::TcpStream, sync::mpsc};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 
+/// The `target` of a log line with somebody's words in it. The hub shows such a line in its window
+/// and leaves it out of the file.
+pub const PRIVATE: &str = "private";
+
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 
 /// Unix millis.

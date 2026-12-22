@@ -6,7 +6,7 @@
 //! line means.
 
 use crate::program::{Running, keep, program};
-use pulse_link::{Grant, Node, Out};
+use pulse_link::{Grant, Node, Out, PRIVATE};
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
 use std::{
@@ -112,8 +112,8 @@ fn run_transcriber(transcribe: &[String], home: &Path, wav: &str, take: Take) ->
             let notes = String::from_utf8_lossy(&out.stderr);
             match out.status.success() {
                 true if take == Take::Part => {}
-                true => tracing::info!(%said, notes = %notes.trim(), "mic heard"),
-                false => tracing::warn!(notes = %notes.trim(), "the transcriber failed"),
+                true => tracing::info!(target: PRIVATE, %said, notes = %notes.trim(), "mic heard"),
+                false => tracing::warn!(target: PRIVATE, notes = %notes.trim(), "the transcriber failed"),
             }
             said
         }

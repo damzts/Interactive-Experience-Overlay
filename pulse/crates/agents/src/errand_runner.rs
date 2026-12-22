@@ -10,7 +10,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, Model};
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, PRIVATE, now_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
@@ -349,6 +349,7 @@ impl ErrandNode {
         }
         let code = (self.new_code)();
         tracing::info!(
+            target: PRIVATE,
             "errand asked: {goal:?} for the {agent}, on {} from {}, up to ${max_usd:.2} (${left:.2} left today). \
              To start it: !confirm {code}",
             self.config.repo,
@@ -489,7 +490,7 @@ impl ErrandNode {
             }
             Reply::Seen(Ok(Progress::Asks { calls, question, on_stream }), _) => {
                 if job.open != calls {
-                    tracing::info!("errand {id} asks: {question}  (reply with !answer ...)");
+                    tracing::info!(target: PRIVATE, "errand {id} asks: {question}  (reply with !answer ...)");
                     job.open = calls;
                     out.say(topic::NEED, json!(Body { id }));
                     let line = match self.public(&on_stream) {
@@ -502,7 +503,7 @@ impl ErrandNode {
                 self.show_card(CARD_MS, out);
             }
             Reply::Seen(Ok(Progress::Finished { report, on_stream }), usd) => {
-                tracing::info!("errand {id} is done:\n{report}\n{on_stream}");
+                tracing::info!(target: PRIVATE, "errand {id} is done:\n{report}\n{on_stream}");
                 let opened = opened(&self.config.repo, &report);
                 let line = match (self.public(&on_stream), &opened) {
                     (Some(result), _) => format!("{who} is done. {result}"),

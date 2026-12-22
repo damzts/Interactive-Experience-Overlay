@@ -96,7 +96,10 @@ pub(crate) async fn ask<T: DeserializeOwned>(client: &Client, ask: Ask<'_>) -> (
                     _ => None,
                 })
                 .collect();
-            serde_json::from_str(&text).map_err(|e| format!("the reply was not the expected JSON: {e}"))
+            serde_json::from_str(&text).map_err(|e| {
+                // The error itself may quote the reply.
+                format!("the reply was not the expected JSON: {:?} at {}:{}", e.classify(), e.line(), e.column())
+            })
         }
         other => Err(format!("the model stopped early: {other:?}")),
     };

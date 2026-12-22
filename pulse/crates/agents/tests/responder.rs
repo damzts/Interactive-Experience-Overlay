@@ -98,9 +98,25 @@ async fn an_empty_or_unfit_reply_is_not_said() {
         api.push_json(200, reply(text));
         let said = hear(&mut node(&api, Responder::default()), "ene hi").await;
         // A link is cut from a reply and the words around it are kept.
-        let want = if text.starts_with("see") { vec!["Vee, see"] } else { vec![] };
-        assert_eq!(said.iter().map(|s| s.1["text"].as_str().unwrap()).collect::<Vec<_>>(), want, "{text}");
+        let want = match text {
+            "" => ("why", "the answer was not said: there is nothing in it to say"),
+            "the secretword" => ("why", "the answer was not said: it has a phrase from `deny`"),
+            _ => ("text", "Vee, see"),
+        };
+        assert_eq!((said.len(), said[0].1[want.0].as_str()), (1, Some(want.1)), "{text}");
     }
+}
+
+#[tokio::test]
+async fn a_long_question_is_asked_and_a_long_answer_is_said_both_cut() {
+    let api = MockHttpClient::new();
+    let long = "It is a very long story. ".repeat(20);
+    api.push_json(200, reply(&long));
+    let said = hear(&mut node(&api, Responder::default()), &format!("ene {long}")).await;
+    let text = said[0].1["text"].as_str().unwrap();
+    assert!(text.ends_with("story.") && text.len() > 100 && text.len() <= 155, "{text}");
+    let asked = api.last_request().json()["messages"].to_string();
+    assert!(asked.contains("ene It is") && asked.len() < 300, "{asked}");
 }
 
 #[tokio::test]
