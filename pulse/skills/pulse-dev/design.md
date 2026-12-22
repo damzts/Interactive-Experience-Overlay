@@ -186,6 +186,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
+  A request that never connected costs nothing.
 
 ## Errands
 
