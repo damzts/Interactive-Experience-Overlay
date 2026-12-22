@@ -21,6 +21,7 @@ To place Ene and the chat yourself, add one Browser Source for each part instead
 | `http://127.0.0.1:7777/?area=chat` | chat | 1075 x 713 |
 | `http://127.0.0.1:7777/?area=persona` | Ene, and her voice | 461 x 626 |
 | `http://127.0.0.1:7777/?area=caption` | what she says | 1267 x 194 |
+| `http://127.0.0.1:7777/?area=board` | errands | 614 x 389 |
 | `http://127.0.0.1:7777/?area=world` | motes and pulses | the whole canvas |
 
 ## What you can turn on
@@ -40,7 +41,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[mic]` | Hold F9 to talk to her | run `setup-whisper.ps1` for good recognition |
 | `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
-| `[errand]` | Hands a job on your GitHub repository to a Claude agent | a key and a GitHub token, **costs money** |
+| `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
 If something is missing or misspelled, the hub does not start and says what to fix.
@@ -57,7 +58,8 @@ Type these in your chat, or say them while holding F9 without the `!`.
 | `!read` | "read chat" | Reads a recent message |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
-| `!errand <goal>` | "errand ..." | Prepares a job and prints a code |
+| `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |
+| `!errand <agent> <goal>` | "errand coder, ..." | The same, with the agent you name |
 | `!confirm <code>` | "confirm 1 2 3 4" | Starts it |
 | `!answer <text>` | "tell the agent ..." | Answers its question |
 | `!cancel` | "cancel errand" | Stops it |
@@ -68,10 +70,23 @@ Type these in your chat, or say them while holding F9 without the `!`.
    **Issues** set to read and write. Put it in `pulse.toml` under `[errand]` with `repo` and `base`.
 2. Protect your main branches on GitHub. The token can push, and only the agent's instructions keep it
    on its own `errand/...` branch.
-3. Restart the hub and say what you want done.
+3. Give it at least one agent, `[errand.agents.<name>]`. `pulse.example.toml` has a coder, a reviewer and a writer.
+4. Restart the hub and say what you want done. Ene tells you who takes it, asks you what they ask, and says the
+   result. A card at the top right shows where it stands.
 
-The job's text and the code are printed in the hub's window, so keep that window off stream. The agent
-runs in Anthropic's cloud and cannot see your PC. Each errand stops at `max_usd`.
+**Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
+`instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
+agent something new, write a folder like `skills/pulse-dev` and add it to the list.
+
+**Cost.** Each errand stops at `max_usd`, and all of them together at `max_usd_per_day` in any 24 hours. Both can
+end a little over, by one request. The hub's window prints what each one cost. A cheaper `model`, a lower `effort`
+and a lower `max_usd` can be set for each agent.
+
+**What viewers get.** The job, one sentence for each question, and one for the result. Links are left out, and
+nothing with a phrase from `deny` is shown or said. Set `on_stream = false` to keep all of it in the hub's window.
+
+The code and the full reports are printed in the hub's window, so keep that window off stream. The agent
+runs in Anthropic's cloud and cannot see your PC.
 
 ## For developers
 

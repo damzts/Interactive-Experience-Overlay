@@ -85,11 +85,12 @@ Write the answers into `DESIGN.md` section 9.
 - [ ] Talk without holding F9. Nothing happens.
 - [ ] F9 works while your game has the focus.
 
-## M9: errands (not run against the real service)
+## Errands and their agents
 
-1. Set `[errand]` in `pulse.toml`, protect the main branches, restart the hub.
-2. Type `!errand add a line to pulse/README.md saying errands work`. Ene says it is ready, and the
-   hub's window shows the goal and a code. Nothing has started.
-3. Type `!confirm <code>`. The window shows a link to the session.
-4. A pull request from `errand/...` appears, and Ene says the errand is done.
-5. Start another and `!cancel` it.
+- [ ] Say or type `!errand coder, add a line to pulse/README.md saying errands work`. Ene says it is ready for the
+      coder, and the hub's window shows the goal, the limit and a code. Nothing has started.
+- [ ] `!confirm <code>`. A card appears at the top right, and the window shows a link to the session.
+- [ ] When it ends, Ene says the result aloud. The card shows it for a minute with the pull request's number, and the
+      window shows what it cost.
+- [ ] `!errand look for ways chat could break the overlay`, with no name. It goes to the reviewer. `!cancel` it.
+- [ ] An agent that needs a decision: Ene asks it aloud, and "tell the agent ..." while holding F9 answers it.

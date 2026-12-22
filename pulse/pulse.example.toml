@@ -60,9 +60,34 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # viewer_gap_seconds = 120
 # max_usd = 0.5         # for each run of the hub
 
-# [errand]              # hands a job on a GitHub repository to a cloud agent, see README.md
-# github_token = ""     # for this repository only
+# Jobs on a GitHub repository, done by your own cloud agents. See README.md.
+# [errand]
+# github_token = ""         # for this repository only
 # repo = "https://github.com/you/your_repo"
-# base = "main"         # the branch it starts from and opens pull requests into
-# model = "opus"
-# max_usd = 5.0         # for each errand
+# base = "main"             # the branch they start from and open pull requests into
+# model = "opus"            # for agents that do not set their own
+# effort = "medium"         # low, medium, high, xhigh or max. More costs more
+# max_usd = 5.0             # the most for one errand
+# max_usd_per_day = 10.0    # the most for all of them in 24 hours
+# on_stream = true          # viewers see and hear the job, the questions and the result
+# show_seconds = 60         # how long the result stays on screen
+
+# An agent for each kind of work. Say the name ("errand coder, ...") or let the descriptions decide.
+# [errand.agents.coder]
+# description = "Builds features and fixes bugs. Changes code and opens a pull request."
+# instructions = "Make the smallest change that does the job, with tests."
+# skills = ["skills/pulse-dev"]        # folders with a SKILL.md, or pdf, docx, xlsx, pptx
+# effort = "high"
+
+# [errand.agents.reviewer]
+# description = "Looks for bugs, risks and causes. Changes nothing and reports in an issue."
+# instructions = "Only report. Prove each problem before you write it down."
+# skills = ["skills/pulse-dev", "skills/pulse-review"]
+# opens = ["issue"]                    # default: ["pull_request", "issue"]
+# max_usd = 3.0
+
+# [errand.agents.writer]
+# description = "Writes and corrects documentation, the README and other text. Does not change code."
+# instructions = "Write short, plain sentences. Check every claim against the code."
+# model = "sonnet"
+# max_usd = 1.0

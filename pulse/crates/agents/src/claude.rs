@@ -27,7 +27,7 @@ impl Ask<'_> {
     }
 }
 
-fn model_id(model: Model) -> &'static str {
+pub(crate) fn model_id(model: Model) -> &'static str {
     match model {
         Model::Opus => "claude-opus-5-6",
         Model::Sonnet => "claude-sonnet-5-6",

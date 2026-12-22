@@ -4,20 +4,28 @@ use pulse_core::config::Errand;
 use pulse_link::{Node, Out, now_ms};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn config(token: &str) -> Errand {
-    serde_json::from_value(json!({"github_token": token, "repo": "https://github.com/o/r", "base": "dev"})).unwrap()
+    let agents = json!({
+        "coder": {"description": "Changes code.", "instructions": "Be brief.", "skills": ["skills/dev", "pdf"], "effort": "high"},
+        "reviewer": {"description": "Reports defects.", "opens": ["issue"], "model": "haiku", "max_usd": 2.0},
+    });
+    let errand = json!({"github_token": token, "repo": "https://github.com/o/r", "base": "dev", "max_usd_per_day": 6.0, "agents": agents});
+    serde_json::from_value(errand).unwrap()
 }
 
-fn state_file(name: &str) -> PathBuf {
-    let file = std::env::temp_dir().join(format!("pulse-errand-{name}-{}.json", std::process::id()));
-    let _ = std::fs::remove_file(&file);
-    file
+/// A folder like the one `pulse.toml` is in, with one skill.
+fn home(name: &str) -> PathBuf {
+    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("errand-{name}"));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("skills/dev")).unwrap();
+    std::fs::write(home.join("skills/dev/SKILL.md"), "---\nname: dev\ndescription: d\n---\n").unwrap();
+    home
 }
 
-fn node(api: &MockHttpClient, token: &str, file: PathBuf) -> ErrandNode {
-    ErrandNode::new(config(token), Some(api.client()), file).coded(|| "4711".into())
+fn node(api: &MockHttpClient, token: &str, home: &Path) -> ErrandNode {
+    ErrandNode::new(config(token), &["forbidden".into()], Some(api.client()), home).unwrap().coded(|| "4711".into())
 }
 
 fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
@@ -35,40 +43,68 @@ async fn run(node: &mut ErrandNode, out: &mut Out, now: u64) {
     }
 }
 
-/// Topics said, with a line's text in place of the offer topic.
+/// Topics said, with a line's text in place of the offer topic and a card's tone, text and note
+/// in place of the stage's. A card that is only renewed is left out.
 fn said(out: &mut Out) -> Vec<String> {
     out.drain()
         .into_iter()
         .map(|(topic, body, _)| match body["text"].as_str() {
             Some(text) => text.to_string(),
+            None if topic == "stage.put" => {
+                let card = &body["props"];
+                format!("[{}] {} / {}", card["tone"], card["text"], card["note"]).replace('"', "")
+            }
             None => topic,
         })
-        .collect()
+        .fold(vec![], |mut all, line| {
+            if !line.starts_with('[') || !all.contains(&line) {
+                all.push(line);
+            }
+            all
+        })
 }
 
 const AT: &str = "2026-01-01T00:00:00Z";
 
-fn session(id: &str) -> String {
+fn session(id: &str, cents: &str) -> String {
     let agent = json!({"id": "agent_1", "type": "agent", "name": "n", "model": {"id": "claude-opus-5-6"}, "mcp_servers": [],
         "skills": [], "tools": [], "version": 1, "description": null, "system": null, "multiagent": null});
     json!({"id": id, "type": "session", "status": "running", "agent": agent, "environment_id": "env_1", "metadata": {},
-        "outcome_evaluations": [], "resources": [], "stats": {}, "usage": {}, "vault_ids": [], "title": null,
+        "outcome_evaluations": [], "resources": [], "stats": {}, "usage": {"list_cost": {"amount": cents, "currency": "USD"}}, "vault_ids": [], "title": null,
         "archived_at": null, "deployment_id": null, "created_at": AT, "updated_at": AT})
     .to_string()
 }
 
-fn made(api: &MockHttpClient) {
+fn agent(id: &str) -> String {
+    json!({"id": id, "type": "agent", "name": "n", "model": {"id": "claude-opus-5-6"}, "mcp_servers": [],
+        "metadata": {}, "skills": [], "tools": [], "version": 1, "created_at": AT, "updated_at": AT})
+    .to_string()
+}
+
+fn environment() -> String {
     let packages = json!({"apt": [], "cargo": [], "gem": [], "go": [], "npm": [], "pip": []});
     let network =
         json!({"type": "limited", "allow_mcp_servers": true, "allow_package_managers": true, "allowed_hosts": []});
     let config = json!({"type": "cloud", "networking": network, "packages": packages});
-    let environment = json!({"id": "env_1", "type": "environment", "name": "n", "config": config, "metadata": {}, "created_at": AT, "updated_at": AT});
-    api.push_json(200, environment.to_string())
-        .push_json(200, json!({"id": "agent_1", "type": "agent", "name": "n", "model": {"id": "claude-opus-5-6"}, "mcp_servers": [],
-            "metadata": {}, "skills": [], "tools": [], "version": 1, "created_at": AT, "updated_at": AT}).to_string())
+    json!({"id": "env_1", "type": "environment", "name": "n", "config": config, "metadata": {}, "created_at": AT, "updated_at": AT}).to_string()
+}
+
+/// Everything the first errand for the coder makes, in order.
+fn made(api: &MockHttpClient) {
+    api.push_json(200, environment())
         .push_json(200, json!({"id": "vlt_1", "type": "vault", "display_name": "n", "metadata": {}, "created_at": AT, "updated_at": AT}).to_string())
         .push_json(200, json!({"id": "vcrd_1", "type": "vault_credential", "vault_id": "vlt_1", "metadata": {}, "auth": {"type": "static_bearer", "mcp_server_url": "u"}, "created_at": AT, "updated_at": AT}).to_string())
-        .push_json(200, session("sesn_1"));
+        .push_json(200, json!({"id": "skill_1", "type": "skill", "display_name": "dev", "latest_version_id": "1", "source": {"type": "custom"}, "created_at": AT, "updated_at": AT}).to_string())
+        .push_json(200, agent("agent_1"))
+        .push_json(200, session("sesn_1", "0"));
+}
+
+/// A model's choice of agent.
+fn picks(name: &str) -> String {
+    json!({"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "stop_reason": "end_turn",
+        "stop_sequence": null, "usage": {"input_tokens": 100, "output_tokens": 10},
+        "content": [{"type": "text", "text": json!({"agent": name}).to_string()}]})
+    .to_string()
 }
 
 fn events(list: Value) -> String {
@@ -82,10 +118,10 @@ fn idle(reason: Value) -> Value {
 #[tokio::test]
 async fn nothing_is_sent_until_the_code_is_repeated() {
     let api = MockHttpClient::new();
-    let mut runner = node(&api, "ghp_x", state_file("code"));
+    let mut runner = node(&api, "ghp_x", &home("code"));
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "confirm", "4711");
-    cmd(&mut runner, &mut out, "errand", "fix the readme");
+    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "0000");
     cmd(&mut runner, &mut out, "confirm", "0001");
     cmd(&mut runner, &mut out, "confirm", "0002");
@@ -95,7 +131,7 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
     assert_eq!(lines.last().map(String::as_str), Some("I dropped that errand."), "{lines:?}");
     assert!(api.requests().is_empty());
 
-    let mut tokenless = node(&api, "", state_file("tokenless"));
+    let mut tokenless = node(&api, "", &home("tokenless"));
     cmd(&mut tokenless, &mut out, "errand", "fix it");
     cmd(&mut tokenless, &mut out, "confirm", "4711");
     run(&mut tokenless, &mut out, now_ms()).await;
@@ -107,16 +143,17 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
 async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
     let api = MockHttpClient::new();
     made(&api);
-    let file = state_file("flow");
-    let mut runner = node(&api, "ghp_secret", file.clone());
+    let home = home("flow");
+    let mut runner = node(&api, "ghp_secret", &home);
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "fix the readme");
+    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4 7 1 1");
+    let question = json!({"question": "Tabs or spaces in main.rs?", "on_stream": "Tabs or spaces?"});
     api.push_json(
         200,
         events(json!([
             idle(json!({"type": "requires_action", "event_ids": ["call_1"]})),
-            {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": {"question": "Which?"}},
+            {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": question},
         ])),
     );
     let start = now_ms();
@@ -124,53 +161,103 @@ async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
     assert_eq!(
         said(&mut out),
         [
-            "Errand ready. The code is on your screen.",
+            "Errand ready for the coder. The code is on your screen.",
+            "[working] fix the readme / starting",
             "errand.start",
-            "The errand is running.",
+            "[working] fix the readme / working",
+            "The coder is on it.",
             "errand.need",
-            "The coding agent needs you."
+            "The coder asks: Tabs or spaces?",
+            "[asks] Tabs or spaces? / waiting for an answer",
         ]
     );
 
-    let sent: Vec<Value> = api.requests().iter().take(5).map(|r| r.json()).collect();
-    assert_eq!(sent[0]["config"]["networking"]["type"], "limited");
-    let tools = sent[1]["tools"].to_string();
+    let requests = api.requests();
+    assert!(!requests[3].body.is_empty(), "the skill's files are uploaded");
+    let (sent, hired) = (requests[0].json(), requests[4].json());
+    assert_eq!(sent["config"]["networking"]["type"], "limited");
+    let tools = hired["tools"].to_string();
     assert!(tools.contains("create_pull_request") && !tools.contains("merge") && !tools.contains("issue_read"));
-    assert!(!sent[1].to_string().contains("ghp_secret"), "the agent never holds the token");
-    assert_eq!(sent[4]["budget"]["max_list_cost"]["amount"], "500");
-    assert_eq!(sent[4]["resources"][0]["checkout"]["name"], "dev");
-    assert!(sent[4]["initial_events"].to_string().contains("fix the readme"));
+    assert!(!hired.to_string().contains("ghp_secret"), "the agent never holds the token");
+    assert_eq!(hired["description"], "Changes code.");
+    assert!(hired["system"].as_str().unwrap().starts_with("You are the coder. Changes code. Be brief. "));
+    assert_eq!(hired["model"]["effort"], "high");
+    assert_eq!(
+        (&hired["skills"][0]["skill_id"], &hired["skills"][1]["type"]),
+        (&json!("skill_1"), &json!("anthropic"))
+    );
+    let begun = requests[5].json();
+    assert_eq!(begun["budget"]["max_list_cost"]["amount"], "500");
+    assert_eq!(begun["resources"][0]["checkout"]["name"], "dev");
+    assert!(begun["initial_events"].to_string().contains("fix the readme"));
 
     api.push_json(200, json!({"data": []}).to_string());
     cmd(&mut runner, &mut out, "answer", "the second");
     run(&mut runner, &mut out, start).await;
-    assert_eq!(said(&mut out), ["I passed that on."]);
+    assert_eq!(said(&mut out), ["[working] fix the readme / working", "I passed that on."]);
     let reply = api.last_request().json();
     assert_eq!(reply["events"][0]["custom_tool_use_id"], "call_1");
 
+    let report = "It is at https://github.com/o/r/pull/12\nON STREAM: The readme is fixed.";
     api.push_json(
         200,
         events(json!([
             idle(json!({"type": "end_turn"})),
-            {"id": "m1", "type": "agent.message", "content": [{"type": "text", "text": "Opened a pull request."}]},
+            {"id": "m1", "type": "agent.message", "content": [{"type": "text", "text": report}]},
         ])),
-    );
+    )
+    .push_json(200, session("sesn_1", "480"));
     run(&mut runner, &mut out, start + 20_000).await;
-    assert_eq!(said(&mut out), ["errand.done", "The errand is done. Check the console."]);
+    assert_eq!(
+        said(&mut out),
+        ["[done] The readme is fixed. / pull request 12", "errand.done", "Coder is done. The readme is fixed."]
+    );
 
-    // The next one reuses the sandbox, agent and vault.
+    // The next one reuses everything, and may spend only what is left of the day's 6 dollars.
     let before = api.requests().len();
-    api.push_json(200, session("sesn_2")).push_json(200, events(json!([])));
-    cmd(&mut runner, &mut out, "errand", "again");
+    api.push_json(200, session("sesn_2", "0")).push_json(200, events(json!([])));
+    cmd(&mut runner, &mut out, "errand", "coder again");
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, start + 40_000).await;
-    assert!(api.requests()[before].json()["agent"].is_string());
+    let begun = api.requests()[before].json();
+    assert_eq!((&begun["agent"], &begun["budget"]["max_list_cost"]["amount"]), (&json!("agent_1"), &json!("120")));
 
-    // A restart follows the session that was running.
+    // A restart follows the session that was running, and remembers what was spent.
     drop(runner);
-    let mut runner = node(&api, "ghp_secret", file);
-    api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))])));
+    let mut runner = node(&api, "ghp_secret", &home);
+    api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))])))
+        .push_json(200, session("sesn_2", "121"));
     let mut out = Out::new(None);
     run(&mut runner, &mut out, start + 60_000).await;
-    assert_eq!(said(&mut out), ["errand.failed", "The errand ran out of budget."]);
+    assert_eq!(said(&mut out), ["[failed] again / out of budget", "errand.failed", "The errand ran out of budget."]);
+    cmd(&mut runner, &mut out, "errand", "coder once more");
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+}
+
+#[tokio::test]
+async fn an_errand_that_names_nobody_goes_to_the_agent_that_fits() {
+    let api = MockHttpClient::new();
+    let mut runner = node(&api, "ghp_x", &home("pick"));
+    let mut out = Out::new(None);
+    api.push_json(200, picks("reviewer"));
+    cmd(&mut runner, &mut out, "errand", "look for <bugs>");
+    run(&mut runner, &mut out, now_ms()).await;
+    assert_eq!(said(&mut out), ["Errand ready for the reviewer. The code is on your screen."]);
+    let asked = api.last_request().json().to_string();
+    assert!(asked.contains("reviewer: Reports defects.") && !asked.contains("<bugs>"), "{asked}");
+
+    api.push_json(200, picks(""));
+    cmd(&mut runner, &mut out, "errand", "make coffee");
+    run(&mut runner, &mut out, now_ms()).await;
+    cmd(&mut runner, &mut out, "errand", "");
+    let who = "Say who should do it, and what: coder, reviewer.";
+    assert_eq!(said(&mut out), [who, who]);
+}
+
+#[test]
+fn a_skill_that_is_not_there_is_found_at_start() {
+    let home = home("skill");
+    std::fs::remove_file(home.join("skills/dev/SKILL.md")).unwrap();
+    let Err(why) = ErrandNode::new(config("t"), &[], None, &home) else { panic!("started") };
+    assert!(why.contains("[errand.agents.coder]") && why.contains("skills/dev"), "{why}");
 }

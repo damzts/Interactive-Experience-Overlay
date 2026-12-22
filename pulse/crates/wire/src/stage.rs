@@ -12,7 +12,7 @@ pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
 /// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
-pub const KINDS: [&str; 5] = ["text", "caption", "image", "avatar", "mote"];
+pub const KINDS: [&str; 6] = ["text", "caption", "image", "avatar", "mote", "card"];
 
 /// The parts of the picture, back to front.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,8 @@ pub enum Area {
     Chat,
     Persona,
     Caption,
+    /// News that stays up for a while, such as an errand and its result.
+    Board,
 }
 
 /// Where a prop sits and how big it is, in percent of the `world` area.
@@ -73,6 +75,26 @@ pub struct AvatarProps {
     /// A picture under `/media/`. Without one the face draws its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CardTone {
+    #[default]
+    Working,
+    /// The host is needed.
+    Asks,
+    Done,
+    Failed,
+}
+
+/// A piece of news: who, what, and where it stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CardProps {
+    pub title: String,
+    pub text: String,
+    pub note: String,
+    pub tone: CardTone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

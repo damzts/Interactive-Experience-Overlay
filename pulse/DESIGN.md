@@ -99,7 +99,7 @@ Every node is optional. Saying something nobody hears is valid.
 | `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
 | `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `twitch.chat` (peek) | still world | (built) |
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
-| `errand-runner` | Agent | `persona.offer.attention`, `errand.*` | `host.cmd` | no errands | (built) |
+| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
@@ -172,8 +172,8 @@ Timer-driven emits start a fresh root.
 - The snapshot is an array ordered by `z`, then first-put `n`, so z-order after reconnect equals live order. A JSON object could not carry that order.
 - The hub publishes `stage.clear` with `{ids}`, the props it actually removed, so a face need not know who owns what.
 - Caps: 256 props, 16 KiB per prop body. Over the cap is `nope bad_body`.
-- `area` is `world` (the default), `chat`, `persona` or `caption`; any other is `nope bad_body`. Only `world` props choose their place: `x`, `y`, `w`, `h` in percent. `image.src` must be a hub-relative path (`/media/...`, `/cue/...`).
-- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (built), `mote` (built, ambient decoration), with JSON Schemas in `fixtures/schema.json` (built). Unknown `kind` is stored, shown by no face, and logged once.
+- `area` is `world` (the default), `chat`, `persona`, `caption` or `board`; any other is `nope bad_body`. Only `world` props choose their place: `x`, `y`, `w`, `h` in percent. `image.src` must be a hub-relative path (`/media/...`, `/cue/...`).
+- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (built), `mote` (built, ambient decoration), `card` (built, news such as an errand), with JSON Schemas in `fixtures/schema.json` (built). Unknown `kind` is stored, shown by no face, and logged once.
 
 ### 4.4 Security
 
@@ -267,24 +267,40 @@ call fails or the cap is reached, and is off in the example file.
 
 ### 7.4 Errands
 
-An errand is a job the persona hands to a Claude agent in Anthropic's cloud
-(Managed Agents), which works on a clone of one GitHub repository and opens a pull request
-or an issue. It sees nothing of the streamer's computer.
+An errand is a job for one of the host's own agents, which run in Anthropic's cloud (Managed Agents). It
+works on a clone of one GitHub repository and opens a pull request or an issue. It sees nothing of the
+host's computer. **Ene is not an agent here.** She is the go-between: she passes on the job, the agent's
+questions and the result.
 
-1. `!errand <goal>` or saying "errand ..." produces `host.cmd`; only the host can.
-2. `errand-runner` prints the goal and a four-digit code in its log, which is not on stream.
-   Nothing is sent until the host repeats the code (`!confirm`), within five minutes and
-   three tries.
-3. It publishes `errand.start {id}`. When the agent needs a decision it publishes
-   `errand.need {id}` and Ene says "The coding agent needs you". The question is in the log,
-   because anything she says is public. `!answer <text>` replies.
-4. It ends with `errand.done {id}` or `errand.failed {id}`. `!cancel` stops it.
+**Agents** are tables, `[errand.agents.<name>]`. The name is what the host says. `description` decides which
+errands it gets, `instructions` say how it works, and `skills` are folders with a `SKILL.md`, uploaded when
+they are first needed and again when they change, or Anthropic's own `pdf`, `docx`, `xlsx` and `pptx`. `opens`
+is what it may open on GitHub. `model`, `effort` and `max_usd` override those of `[errand]`.
 
-One errand runs at a time, so no doorman is needed to queue requests. Limits: a spend cap
-for each errand, no web access, only package registries and GitHub, and on GitHub only
-pushing, opening pull requests and writing issues. It is not given the tools that read
-issues, which strangers can write. Keeping it off the main branches is the job of branch
-protection on GitHub; the instructions alone do not enforce it.
+1. `!errand <goal>` or saying "errand ..." produces `host.cmd`; only the host can. "errand coder, ..." names
+   the agent. Otherwise Haiku chooses one by its description, which sends it the goal and costs well under a cent.
+   If none fits, Ene asks who should do it.
+2. `errand-runner` prints the goal, the agent, its limit and a four-digit code in its log, which is not on
+   stream. No errand starts until the host repeats the code (`!confirm`), within five minutes and three tries.
+3. It publishes `errand.start {id}`. When the agent needs a decision it publishes `errand.need {id}`, and Ene
+   says the question. The full question is in the log. `!answer <text>` replies.
+4. It ends with `errand.done {id}` or `errand.failed {id}`, and Ene says the result. `!cancel` stops it.
+
+**On stream.** A `card` in the `board` area shows the agent, the goal, then the question or the result, and which
+pull request it opened. The result stays for `show_seconds`. The agent writes a separate sentence for viewers with
+each question and report. Only that sentence reaches the stage, without links, cut to length, and not at all if
+it has a phrase from `deny`. The rest stays in the log. `on_stream = false` keeps goal, questions and results off
+the stream.
+
+**Cost.** The platform stops a session at the agent's `max_usd`, a request at most past it. An errand gets
+less if less is left of `max_usd_per_day`, which counts the last 24 hours and survives a restart. A cost that
+cannot be read counts as the whole limit.
+
+**Limits.** One errand runs at a time, so no doorman is needed to queue requests. No web access, only package
+registries and GitHub, and on GitHub only pushing and what `opens` allows. It is not given the tools that read
+issues, which strangers can write. Keeping it off the main branches is the job of branch protection on GitHub;
+the instructions alone do not enforce it, and the same goes for an agent told only to report. Skills in the
+repository's own `.claude/skills` are loaded by the platform too, so whoever can commit there can instruct agents.
 
 ## 8. Twitch
 
@@ -301,10 +317,10 @@ A static page served by the hub and loaded in OBS as a Browser Source. It draws 
 nothing, so any number may run.
 
 - **The face alone owns places.** A prop names an area, and `face.css` says where it is: `world` (all of the
-  stage, at the back), `chat` (a column, newest last), `persona`, `caption`.
+  stage, at the back), `chat` (a column, newest last), `persona`, `caption`, `board` (errands, top right).
 - Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
 - `/?area=chat` shows one area over the whole page, so OBS can place each as its own source. At 1080p the
-  areas are 1075x713 (`chat`), 461x626 (`persona`) and 1267x194 (`caption`).
+  areas are 1075x713 (`chat`), 461x626 (`persona`), 1267x194 (`caption`) and 614x389 (`board`).
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound.
 - ES modules, no bundler, no framework, at most 1,000 lines (tested). `reduce(state, frame)` is pure.
 - One file per prop kind. A painter that throws loses its own prop, not the others.

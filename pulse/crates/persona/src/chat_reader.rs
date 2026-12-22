@@ -26,7 +26,8 @@ fn is_url(word: &str) -> bool {
     word.contains("://") || word.starts_with("www.") || domain
 }
 
-fn denied(text: &str, deny: &[String]) -> bool {
+/// Whether the text has a phrase the host never wants said.
+pub fn denied(text: &str, deny: &[String]) -> bool {
     let folded = text.to_lowercase();
     deny.iter().any(|d| !d.is_empty() && folded.contains(&d.to_lowercase()))
 }

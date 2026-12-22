@@ -147,8 +147,7 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
             host(hub(), ResponderNode::new(responder.clone(), deny, claude(setup)?)).await?;
         }
         if let Some(errand) = &config.errand {
-            let file = setup.home.join("cache").join("errand.json");
-            host(hub(), ErrandNode::new(errand.clone(), claude(setup)?, file)).await?;
+            host(hub(), ErrandNode::new(errand.clone(), deny, claude(setup)?, &setup.home)?).await?;
         }
         host(hub(), HostGate::new(host_id)).await?;
         if let Some(mic) = &config.mic {

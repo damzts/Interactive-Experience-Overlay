@@ -79,6 +79,51 @@
       "title": "CaptionProps",
       "type": "object"
     },
+    "card": {
+      "$defs": {
+        "CardTone": {
+          "oneOf": [
+            {
+              "enum": [
+                "working",
+                "done",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "asks",
+              "description": "The host is needed.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A piece of news: who, what, and where it stands.",
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/CardTone"
+        }
+      },
+      "required": [
+        "title",
+        "text",
+        "note",
+        "tone"
+      ],
+      "title": "CardProps",
+      "type": "object"
+    },
     "image": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "Where a prop sits and how big it is, in percent of the `world` area.",

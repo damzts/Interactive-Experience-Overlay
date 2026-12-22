@@ -8,7 +8,7 @@ use crate::{
 };
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
 
@@ -88,7 +88,7 @@ pub struct Mic {
     pub transcribe: Vec<String>,
 }
 
-/// Jobs the host hands to a cloud agent, which works on one GitHub repository.
+/// Jobs the host hands to cloud agents, which work on one GitHub repository.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Errand {
@@ -97,17 +97,111 @@ pub struct Errand {
     pub github_token: Secret,
     /// `https://github.com/owner/name`
     pub repo: String,
-    /// The branch it starts from, and opens pull requests into.
+    /// The branch they start from, and open pull requests into.
     pub base: String,
+    /// Used by every agent that does not set its own.
     #[serde(default)]
     pub model: Model,
+    #[serde(default)]
+    pub effort: Option<Effort>,
     /// The most one errand may spend.
     #[serde(default = "default_errand_usd")]
     pub max_usd: f64,
+    /// The most all errands may spend in any 24 hours.
+    #[serde(default = "default_errand_day_usd")]
+    pub max_usd_per_day: f64,
+    /// Whether viewers see and hear the goal, the questions and the result.
+    #[serde(default = "yes")]
+    pub on_stream: bool,
+    /// How long the result stays on screen.
+    #[serde(default = "default_show_seconds")]
+    pub show_seconds: u64,
+    /// Who can be sent, by the name the host says.
+    #[serde(default)]
+    pub agents: BTreeMap<String, Agent>,
 }
-
 fn default_errand_usd() -> f64 {
     5.0
+}
+fn default_errand_day_usd() -> f64 {
+    10.0
+}
+fn default_show_seconds() -> u64 {
+    60
+}
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agent {
+    /// What it is for. An errand that names nobody goes to the one whose description fits.
+    pub description: String,
+    /// How it should work.
+    #[serde(default)]
+    pub instructions: String,
+    /// Folders with a `SKILL.md`, or Anthropic's own `pdf`, `docx`, `xlsx` and `pptx`.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// What it may open on GitHub.
+    #[serde(default = "opens_both")]
+    pub opens: Vec<Opens>,
+    pub model: Option<Model>,
+    pub effort: Option<Effort>,
+    pub max_usd: Option<f64>,
+}
+fn opens_both() -> Vec<Opens> {
+    vec![Opens::PullRequest, Opens::Issue]
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Opens {
+    PullRequest,
+    Issue,
+}
+
+/// How hard a model works. More costs more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    XHigh,
+    Max,
+}
+
+/// Longer names do not fit in what she says about them.
+const AGENT_NAME: usize = 20;
+
+impl Errand {
+    fn check(&self) -> Result<(), String> {
+        if self.agents.is_empty() {
+            return Err("[errand] needs an agent: add [errand.agents.coder] with a `description`".into());
+        }
+        let money = |usd: f64| usd.is_finite() && usd >= 0.01;
+        if !money(self.max_usd) || !money(self.max_usd_per_day) {
+            return Err("[errand] `max_usd` and `max_usd_per_day` must be at least 0.01".into());
+        }
+        for (name, agent) in &self.agents {
+            let at = format!("[errand.agents.{name}]");
+            if name.len() > AGENT_NAME || !name.chars().all(|c| c.is_ascii_lowercase()) {
+                return Err(format!("{at}: the name must be one word in small letters, so that you can say it"));
+            }
+            if agent.description.trim().is_empty() {
+                return Err(format!("{at} needs a `description`, which decides the errands it gets"));
+            }
+            if agent.opens.is_empty() {
+                return Err(format!("{at} `opens` needs \"pull_request\" or \"issue\""));
+            }
+            if agent.max_usd.is_some_and(|usd| !money(usd)) {
+                return Err(format!("{at} `max_usd` must be at least 0.01"));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The account the model features use.
@@ -262,6 +356,9 @@ impl Config {
         if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
         }
+        if let Some(errand) = &self.errand {
+            errand.check()?;
+        }
         if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
             return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
         }
@@ -315,7 +412,7 @@ mod tests {
 
     #[test]
     fn printing_a_config_shows_no_key() {
-        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\npersona = {}\n\
+        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b', agents = { coder = { description = 'x' } } }\npersona = {}\n\
                     pass = [{ who = 'x', key = 'FAKE-3' }]";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.claude.api_key.reveal(), Some("FAKE-1"));
@@ -343,6 +440,23 @@ mod tests {
             ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
             ("[persona]\navatar = { neutral = 'x.png' }", "media"),
             ("[twitch]\nchannel = ''", "channel"),
+            ("[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
+            (
+                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\nmax_usd = 0.0\n[errand.agents.coder]\ndescription = 'x'",
+                "at least 0.01",
+            ),
+            (
+                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.Coder-2]\ndescription = 'x'",
+                "one word in small letters",
+            ),
+            (
+                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = ''",
+                "needs a `description`",
+            ),
+            (
+                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
+                "expected `pull_request`",
+            ),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
