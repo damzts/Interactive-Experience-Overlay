@@ -5,8 +5,8 @@
 
 use crate::{
     claude::{Ask, ask, quoted},
-    cloud::{self, Made, Progress},
-    watch::Teller,
+    cloud::{self, Made, Progress, Step, Usage},
+    watch::Watch,
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, Model};
@@ -14,7 +14,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
-    claude::Work,
+    claude::{self, Done, Work},
     errand::{self as topic, Errand as Body},
     host::{self, Cmd},
     persona::{self, Mood, Offer},
@@ -67,6 +67,9 @@ struct Job {
     answered: HashSet<String>,
     #[serde(skip)]
     stopping: bool,
+    /// As far as it is known.
+    #[serde(skip)]
+    used: Usage,
     #[serde(skip)]
     card: CardProps,
 }
@@ -86,7 +89,7 @@ enum State {
         tries: u8,
         until: u64,
     },
-    Busy(Job),
+    Busy(Box<Job>),
 }
 
 /// What is kept between runs of the hub.
@@ -122,10 +125,10 @@ enum Reply {
     /// The agent, and what choosing cost in dollars.
     Picked(Result<Pick, String>, f64),
     Started(Made, Result<String, String>),
-    /// Where it stands, and what it has cost if that is known.
-    Seen(Result<Progress, String>, Option<f64>),
+    /// Where it stands, and what it has used if that was read.
+    Seen(Result<Progress, String>, Option<Usage>),
     Answered(Vec<String>, Result<(), String>),
-    Stopped(Result<(), String>, Option<f64>),
+    Stopped(Result<(), String>, Option<Usage>),
 }
 
 pub struct ErrandNode {
@@ -141,6 +144,10 @@ pub struct ErrandNode {
     next_poll: u64,
     said: u64,
     new_code: fn() -> String,
+    /// Whether viewers may follow the agent's steps and what it uses.
+    watched: bool,
+    /// One for each choice of an agent under way. A cancelled one may still run beside the next.
+    picks: Vec<Watch>,
 }
 
 /// Four digits from the system's randomness.
@@ -193,7 +200,7 @@ impl ErrandNode {
         let state = match kept.job.filter(|j| j.session.is_some()) {
             Some(job) => {
                 tracing::info!(errand = %job.id, "following an errand from before the restart");
-                State::Busy(job)
+                State::Busy(Box::new(job))
             }
             None => State::Free,
         };
@@ -209,6 +216,8 @@ impl ErrandNode {
             next_poll: 0,
             said: 0,
             new_code: code,
+            watched: false,
+            picks: vec![],
         };
         node.set_card(CardTone::Working, "", "working");
         Ok(node)
@@ -220,9 +229,15 @@ impl ErrandNode {
         self
     }
 
+    /// Whether viewers may follow the errand: the kind of step it is on, and what it used.
+    pub fn watched(mut self, on: bool) -> Self {
+        self.watched = on;
+        self
+    }
+
     fn keep(&self) {
         let job = match &self.state {
-            State::Busy(job) => Some(job.clone()),
+            State::Busy(job) => Some(Job::clone(job)),
             _ => None,
         };
         let kept = Kept { made: self.made.clone(), job, spent: self.spent.clone() };
@@ -257,6 +272,16 @@ impl ErrandNode {
         match re {
             Some(re) => out.answer(re, persona::OFFER_ATTENTION, json!(offer)),
             None => out.say(persona::OFFER_ATTENTION, json!(offer)),
+        }
+    }
+
+    /// The card's note while the agent works.
+    fn working(&self, step: Step) -> String {
+        let State::Busy(job) = &self.state else { return String::new() };
+        match job.used.usd {
+            _ if !self.watched => "working".into(),
+            Some(usd) => format!("{} · ${usd:.2} of ${:.2}", step.words(), job.max_usd),
+            None => step.words().into(),
         }
     }
 
@@ -320,7 +345,12 @@ impl ErrandNode {
             "additionalProperties": false,
         });
         self.state = State::Choosing { goal: goal.into(), re };
-        let teller = Teller::nobody(Work::Errand);
+        let mut pick = Watch::new(Work::Errand, &self.deny, false);
+        pick.on = self.watched;
+        let teller = pick.start(out);
+        if self.watched {
+            self.picks.push(pick);
+        }
         self.spawn(async move {
             let (pick, cost) = ask(
                 &client,
@@ -375,7 +405,7 @@ impl ErrandNode {
         let id = format!("{}-{code}", now / 1_000);
         let job =
             Job { id, agent: agent.clone(), goal: goal.clone(), max_usd: *max_usd, session: None, ..Job::default() };
-        self.state = State::Busy(job.clone());
+        self.state = State::Busy(Box::new(job.clone()));
         self.set_card(CardTone::Working, "", "starting");
         self.show_card(CARD_MS, out);
         let (config, home, mut made) = (self.config.clone(), self.home.clone(), self.made.clone());
@@ -428,6 +458,12 @@ impl ErrandNode {
         let (max, today) = (self.config.max_usd_per_day, self.spent.today(now));
         tracing::info!("errand {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}", job.id);
         out.say(on, json!(Body { id: job.id }));
+        if self.watched {
+            let Usage { model, input_tokens, output_tokens, .. } = job.used;
+            // The API does not count a session's thinking apart.
+            let done = Done { work: Work::Errand, model, input_tokens, output_tokens, thinking_tokens: 0, usd };
+            out.say(claude::DONE, json!(done));
+        }
         self.announce(&end.line, end.mood, None, out);
         self.keep();
     }
@@ -455,6 +491,11 @@ impl ErrandNode {
         }
         let State::Busy(job) = &mut self.state else { return };
         let (id, who, cap) = (job.id.clone(), capital(&job.agent), job.max_usd);
+        if let Reply::Seen(_, used) | Reply::Stopped(_, used) = &reply {
+            // Without an answer the tokens seen last still hold, but the cost is unknown.
+            job.used = used.clone().unwrap_or(Usage { usd: None, ..std::mem::take(&mut job.used) });
+        }
+        let usd = job.used.usd;
         match reply {
             Reply::Picked(..) => {}
             Reply::Started(made, session) => {
@@ -478,9 +519,9 @@ impl ErrandNode {
                     }
                 }
             }
-            Reply::Seen(Ok(Progress::Working), _) => {
+            Reply::Seen(Ok(Progress::Working(step)), _) => {
                 job.open.clear();
-                self.set_card(CardTone::Working, "", "working");
+                self.set_card(CardTone::Working, "", &self.working(step));
                 self.show_card(CARD_MS, out);
             }
             Reply::Seen(Ok(Progress::Asks { calls, question, on_stream }), _) => {
@@ -497,7 +538,7 @@ impl ErrandNode {
                 }
                 self.show_card(CARD_MS, out);
             }
-            Reply::Seen(Ok(Progress::Finished { report, on_stream }), usd) => {
+            Reply::Seen(Ok(Progress::Finished { report, on_stream }), _) => {
                 tracing::info!("errand {id} is done:\n{report}\n{on_stream}");
                 let opened = opened(&self.config.repo, &report);
                 let line = match (self.public(&on_stream), &opened) {
@@ -508,11 +549,11 @@ impl ErrandNode {
                 self.set_card(CardTone::Done, &on_stream, opened.as_deref().unwrap_or("done"));
                 self.end(now, usd.unwrap_or(cap), topic::DONE, End { line, mood: Mood::Happy }, out);
             }
-            Reply::Seen(Ok(Progress::OutOfBudget), usd) => {
+            Reply::Seen(Ok(Progress::OutOfBudget), _) => {
                 tracing::warn!("errand {id} reached its limit of ${cap:.2}");
                 self.fail(now, usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", out);
             }
-            Reply::Seen(Ok(Progress::Failed(why)), usd) => {
+            Reply::Seen(Ok(Progress::Failed(why)), _) => {
                 tracing::warn!(%why, "errand {id} failed");
                 self.fail(now, usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", out);
             }
@@ -524,7 +565,7 @@ impl ErrandNode {
             Reply::Answered(calls, Ok(())) => {
                 job.answered.extend(calls);
                 job.open.clear();
-                self.set_card(CardTone::Working, "", "working");
+                self.set_card(CardTone::Working, "", &self.working(Step::Other));
                 self.show_card(CARD_MS, out);
                 self.announce("I passed that on.", Mood::Happy, None, out);
             }
@@ -532,7 +573,7 @@ impl ErrandNode {
                 tracing::warn!(%why, "errand {id}");
                 self.announce("That did not go through.", Mood::Sad, None, out);
             }
-            Reply::Stopped(sent, usd) => {
+            Reply::Stopped(sent, _) => {
                 // If it could not be stopped it may spend all it was allowed.
                 let usd = if sent.is_ok() { usd.unwrap_or(cap) } else { cap };
                 if let Err(why) = sent {
@@ -552,8 +593,11 @@ struct End {
 
 impl Node for ErrandNode {
     const WHO: &str = "errand-runner";
-    const MAY: Grant =
-        Grant { say: &[persona::OFFER_ATTENTION, "errand.*", stage::PUT], hear: &[host::CMD], ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[persona::OFFER_ATTENTION, "errand.*", stage::PUT, claude::DONE],
+        hear: &[host::CMD],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
@@ -566,6 +610,15 @@ impl Node for ErrandNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        // A choice says one thing, what it used, and is over then.
+        self.picks.retain_mut(|pick| {
+            let mut news = Out::new(None);
+            pick.pass_on(&mut news);
+            let news = news.drain();
+            let over = !news.is_empty();
+            news.into_iter().for_each(|(topic, body, _)| out.say(&topic, body));
+            !over
+        });
         if let Some(calling) = &self.calling {
             match calling.try_recv() {
                 Err(TryRecvError::Empty) => return,
@@ -585,12 +638,13 @@ impl Node for ErrandNode {
             });
         } else if now >= self.next_poll {
             self.next_poll = now + POLL_MS;
-            let answered = job.answered.clone();
+            let (answered, watched) = (job.answered.clone(), self.watched);
             self.spawn(async move {
                 let seen = cloud::progress(&client, &session, &answered).await;
-                // Only a finished errand is charged, so only then is the cost worth a request.
+                // Only a finished errand is charged, so before that the cost is worth a request only to viewers.
                 let ended = matches!(seen, Ok(Progress::Finished { .. } | Progress::OutOfBudget | Progress::Failed(_)));
-                Reply::Seen(seen, if ended { cloud::spent(&client, &session).await } else { None })
+                let read = ended || (watched && seen.is_ok());
+                Reply::Seen(seen, if read { cloud::spent(&client, &session).await } else { None })
             });
         }
     }

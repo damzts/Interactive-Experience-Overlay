@@ -261,3 +261,173 @@ fn a_skill_that_is_not_there_is_found_at_start() {
     let Err(why) = ErrandNode::new(config("t"), &[], None, &home) else { panic!("started") };
     assert!(why.contains("[errand.agents.coder]") && why.contains("skills/dev"), "{why}");
 }
+
+/// An errand for the coder that runs, with its limit of 5 dollars.
+fn running(api: &MockHttpClient, name: &str, on: bool) -> (ErrandNode, Out) {
+    made(api);
+    let mut runner = node(api, "ghp_x", &home(name)).watched(on);
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    (runner, out)
+}
+
+/// A session with tokens of every kind.
+fn used(cents: Option<&str>) -> String {
+    let mut session: Value = serde_json::from_str(&session("sesn_1", "0")).unwrap();
+    let cost = cents.map(|cents| json!({"amount": cents, "currency": "USD"}));
+    session["usage"] = json!({"input_tokens": 1, "cache_read_input_tokens": 20, "output_tokens": 7, "list_cost": cost,
+        "cache_creation": {"ephemeral_5m_input_tokens": 300, "ephemeral_1h_input_tokens": 4000}});
+    session.to_string()
+}
+
+fn does(kind: &str, name: &str) -> Value {
+    let input = json!({"command": "echo hunter2", "file_path": "hunter2.rs"});
+    json!({"id": "t1", "type": kind, "name": name, "mcp_server_name": "github", "input": input})
+}
+
+/// The bodies of every `claude.done`, and whether anything else of `claude.*` was said.
+fn dones(all: &[(String, Value, Option<u64>)]) -> Vec<Value> {
+    assert!(all.iter().all(|(topic, ..)| !topic.starts_with("claude.") || topic == "claude.done"), "{all:?}");
+    all.iter().filter(|(topic, ..)| topic == "claude.done").map(|(_, body, _)| body.clone()).collect()
+}
+
+/// What the card says at the end.
+fn note(all: &[(String, Value, Option<u64>)]) -> String {
+    let card = all.iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap();
+    card.1["props"]["note"].as_str().unwrap().into()
+}
+
+#[tokio::test]
+async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() {
+    let api = MockHttpClient::new();
+    let steps = [
+        (json!({"id": "t1", "type": "agent.thinking"}), "thinking"),
+        (does("agent.tool_use", "bash"), "running a command"),
+        (does("agent.tool_use", "read"), "reading files"),
+        (does("agent.tool_use", "glob"), "reading files"),
+        (does("agent.tool_use", "grep"), "reading files"),
+        (does("agent.tool_use", "write"), "editing files"),
+        (does("agent.tool_use", "edit"), "editing files"),
+        (does("agent.tool_use", "hunter2"), "working"),
+        (does("agent.mcp_tool_use", "create_pull_request"), "using GitHub"),
+    ];
+    let (mut runner, mut out) = running(&api, "steps", true);
+    let mut now = now_ms();
+    for (event, words) in steps {
+        // The newest event that tells counts, and an older one does not.
+        let result = json!({"id": "r1", "type": "agent.tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "hunter2"}]});
+        let older = json!({"id": "t0", "type": "agent.thinking"});
+        let run_on = json!({"id": "s1", "type": "session.status_running"});
+        api.push_json(200, events(json!([result, event, older, run_on]))).push_json(200, used(Some("42")));
+        run(&mut runner, &mut out, now).await;
+        now += 20_000;
+        let all = out.drain();
+        assert_eq!(note(&all), format!("{words} · $0.42 of $5.00"));
+        assert!(!format!("{all:?}").contains("hunter2") && !format!("{all:?}").contains("create_pull"), "{all:?}");
+    }
+
+    // A step from before a pause is over, and an unknown cost is not shown as zero.
+    let paused = json!([{"id": "s1", "type": "session.status_running"}, does("agent.tool_use", "bash")]);
+    api.push_json(200, events(paused)).push_json(200, used(None));
+    run(&mut runner, &mut out, now).await;
+    assert_eq!(note(&out.drain()), "working");
+}
+
+#[tokio::test]
+async fn an_errand_nobody_may_follow_says_and_asks_nothing_more() {
+    let api = MockHttpClient::new();
+    let (mut runner, mut out) = running(&api, "unwatched", false);
+    let now = now_ms();
+    api.push_json(200, events(json!([does("agent.tool_use", "bash")])));
+    run(&mut runner, &mut out, now).await;
+    assert_eq!(api.requests().len(), 7, "six to start, and one for the poll");
+    let all = out.drain();
+    assert_eq!((note(&all), dones(&all).len()), ("working".into(), 0));
+
+    api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))]))).push_json(200, used(Some("500")));
+    run(&mut runner, &mut out, now + 20_000).await;
+    assert_eq!(
+        said(&mut out),
+        ["[failed] fix the readme / out of budget", "errand.failed", "The errand ran out of budget."]
+    );
+}
+
+#[tokio::test]
+async fn every_ending_says_once_what_was_used() {
+    let message =
+        json!({"id": "m1", "type": "agent.message", "content": [{"type": "text", "text": "ON STREAM: Fixed."}]});
+    let endings = [
+        ("done", json!([idle(json!({"type": "end_turn"})), message]), Some("480"), 4.8),
+        ("budget", json!([idle(json!({"type": "budget_reached"}))]), Some("501"), 5.01),
+        ("failed", json!([{"id": "s1", "type": "session.status_terminated"}]), Some("0"), 0.0),
+        // An unknown cost is charged at the whole limit.
+        ("unknown", json!([{"id": "s1", "type": "session.status_terminated"}]), None, 5.0),
+    ];
+    for (name, list, cents, usd) in endings {
+        let api = MockHttpClient::new();
+        let (mut runner, mut out) = running(&api, &format!("end-{name}"), true);
+        api.push_json(200, events(list)).push_json(200, used(cents));
+        run(&mut runner, &mut out, now_ms()).await;
+        let expected = json!({"work": "errand", "model": "claude-opus-5-6", "input_tokens": 4321, "output_tokens": 7,
+            "thinking_tokens": 0, "usd": usd});
+        assert_eq!(dones(&out.drain()), [expected], "{name}");
+    }
+
+    let api = MockHttpClient::new();
+    let (mut runner, mut out) = running(&api, "end-cancelled", true);
+    cmd(&mut runner, &mut out, "cancel", "");
+    api.push_json(200, json!({"data": []}).to_string()).push_json(200, used(Some("30")));
+    run(&mut runner, &mut out, now_ms()).await;
+    let done = dones(&out.drain());
+    assert_eq!((done.len(), &done[0]["usd"], &done[0]["input_tokens"]), (1, &json!(0.3), &json!(4321)));
+
+    let api = MockHttpClient::new();
+    let refused = json!({"type": "error", "error": {"type": "invalid_request_error", "message": "no"}});
+    api.push_json(400, refused.to_string());
+    let mut runner = node(&api, "ghp_x", &home("end-unstarted")).watched(true);
+    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, now_ms()).await;
+    let expected =
+        json!({"work": "errand", "model": "", "input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "usd": 0.0});
+    assert_eq!(dones(&out.drain()), [expected]);
+}
+
+#[tokio::test]
+async fn choosing_an_agent_says_what_it_used_even_when_cancelled() {
+    let api = MockHttpClient::new();
+    let mut runner = node(&api, "ghp_x", &home("pick-watched")).watched(true);
+    let mut out = Out::new(None);
+    api.push_json(200, picks("reviewer")).push_json(200, picks("reviewer"));
+    // The second begins while the first, though cancelled, is still under way.
+    cmd(&mut runner, &mut out, "errand", "look for bugs");
+    cmd(&mut runner, &mut out, "cancel", "");
+    cmd(&mut runner, &mut out, "errand", "look again");
+    run(&mut runner, &mut out, now_ms()).await;
+    let done = dones(&out.drain());
+    assert_eq!(done.len(), 2);
+    for done in done {
+        assert_eq!((&done["work"], &done["model"]), (&json!("errand"), &json!("claude-haiku-5-5")));
+        assert_eq!((&done["input_tokens"], &done["output_tokens"]), (&json!(100), &json!(10)));
+        assert!(done["usd"].as_f64().unwrap() > 0.0);
+    }
+}
+
+#[tokio::test]
+async fn an_errand_kept_off_the_stream_still_shows_its_step_and_cost() {
+    let api = MockHttpClient::new();
+    made(&api);
+    let mut config = config("ghp_x");
+    config.on_stream = false;
+    let runner = ErrandNode::new(config, &[], Some(api.client()), &home("private")).unwrap();
+    let mut runner = runner.coded(|| "4711".into()).watched(true);
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    api.push_json(200, events(json!([does("agent.tool_use", "edit")]))).push_json(200, used(Some("42")));
+    run(&mut runner, &mut out, now_ms()).await;
+    let all = out.drain();
+    assert_eq!(note(&all), "editing files · $0.42 of $5.00");
+    assert!(!format!("{all:?}").contains("readme"), "{all:?}");
+}

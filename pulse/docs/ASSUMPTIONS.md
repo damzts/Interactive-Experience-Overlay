@@ -54,6 +54,6 @@ One line each: question, choice, why.
 - Refactor, where does a prop without an area go? `world`, so recordings made before areas still replay.
 - Refactor, is `look.css` built? No. `?area=` moves things, and nobody asked for other colours yet.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
-- Errands, does the card show the cost? No. Money stays in the hub's window.
+- Errands, does the card show the cost? Only if viewers may follow Claude. Otherwise money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.

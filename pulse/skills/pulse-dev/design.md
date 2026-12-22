@@ -41,7 +41,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
 | `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `twitch.chat` (peek) | still world | (built) |
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
-| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
+| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put`, `claude.done` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
@@ -148,6 +148,9 @@ prompts in `responder.rs`.
 - It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
 - Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
   questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.
+- If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
+  used, and each errand ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
+  commands and files are never said. This holds with `on_stream = false` too.
 - The agent cannot read issues, because strangers write them.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 
