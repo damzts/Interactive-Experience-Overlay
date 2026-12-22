@@ -1,5 +1,5 @@
 use anthropic::transport::mock::MockHttpClient;
-use pulse_agents::ResponderNode;
+use pulse_agents::{ResponderNode, budget::Budget};
 use pulse_core::config::Responder;
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
@@ -19,7 +19,8 @@ fn reply(text: &str) -> String {
 }
 
 fn node(api: &MockHttpClient, config: Responder) -> ResponderNode {
-    ResponderNode::new(config, &["secretword".into()], Some(api.client()))
+    let budget = Budget::new(config.max_usd);
+    ResponderNode::new(config, &["secretword".into()], Some(api.client()), budget)
 }
 
 /// Hands the node one message and collects what it says while the call runs.
@@ -52,7 +53,7 @@ async fn nothing_is_sent_unless_she_is_named_and_the_cap_allows() {
     for text in ["nice energy", "!say ene", "ene secretword", "@ene"] {
         assert!(hear(&mut node(&api, Responder::default()), text).await.is_empty(), "{text}");
     }
-    let mut keyless = ResponderNode::new(Responder::default(), &[], None);
+    let mut keyless = ResponderNode::new(Responder::default(), &[], None, Budget::new(0.5));
     assert!(hear(&mut keyless, "ene hi").await.is_empty());
     let poor = Responder { max_usd: 0.01, ..Default::default() };
     assert_eq!(hear(&mut node(&api, poor), "ene hi").await[0].1["why"], "the spend cap is reached");
@@ -96,4 +97,21 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
     let said: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["text"].clone()).collect();
     assert_eq!(said, [json!("Hi boss!"), json!("Still here.")]);
     assert!(api.last_request().json()["system"].to_string().contains("your host"));
+}
+
+#[tokio::test]
+async fn a_node_that_is_started_again_cannot_spend_past_the_cap() {
+    let api = MockHttpClient::new();
+    // Room for one call at its worst, and not for two.
+    let config = Responder { max_usd: 0.08, ..Default::default() };
+    let budget = Budget::new(config.max_usd);
+    let start = || ResponderNode::new(config.clone(), &[], Some(api.client()), budget.clone());
+    api.push_json(200, reply("Hi!"));
+    let mut out = Out::new(Some(7));
+    // It stops while its call is on the way, so nobody hears the answer.
+    start().on_signal(&chat(7, "ene hi"), &mut out);
+    assert_eq!(hear(&mut start(), "ene hi").await[0].1["why"], "the spend cap is reached");
+    assert_eq!(api.requests().len(), 1);
+    // 300 tokens in and 50 out, at the price of the model that answered.
+    assert_eq!(budget.spent_usd(), 0.0022);
 }

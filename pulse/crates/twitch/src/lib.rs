@@ -8,7 +8,7 @@ pub mod irc;
 use futures_util::{SinkExt, StreamExt};
 use irc::Line;
 use pulse_core::{Pass, rate::Rate};
-use pulse_link::{Error, Join, Link};
+use pulse_link::{Backoff, Error, Join, Link};
 use pulse_wire::{Down, twitch};
 use std::{
     collections::{HashSet, VecDeque},
@@ -74,26 +74,6 @@ impl Default for Timing {
     }
 }
 
-struct Backoff {
-    next: Duration,
-    timing: Timing,
-}
-
-impl Backoff {
-    fn new(timing: Timing) -> Self {
-        Self { next: timing.retry, timing }
-    }
-
-    fn reset(&mut self) {
-        self.next = self.timing.retry;
-    }
-
-    async fn wait(&mut self) {
-        tokio::time::sleep(self.next).await;
-        self.next = (self.next * 2).min(self.timing.max);
-    }
-}
-
 #[derive(Default)]
 struct Seen {
     ids: HashSet<String>,
@@ -134,7 +114,7 @@ pub async fn run(cfg: Config) {
 
 /// Twitch side: keeps a chat session open.
 async fn listen(cfg: &Config, chat: broadcast::Sender<Said>) {
-    let mut backoff = Backoff::new(cfg.timing);
+    let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
     let mut seen = Seen::default();
     loop {
         if let Err(e) = chat_session(cfg, &chat, &mut seen, &mut backoff).await {
@@ -195,7 +175,7 @@ async fn chat_session(
 
 /// Hub side: keeps a link open and drains queued chat into it.
 async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>) {
-    let mut backoff = Backoff::new(cfg.timing);
+    let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
     let mut pending = None;
     loop {
         if let Err(e) = hub_session(cfg, &mut queued, &mut pending, &mut backoff).await {

@@ -52,6 +52,10 @@ pub struct Limits {
     pub write_ms: u64,
     /// How long a fetched face pass stays usable.
     pub face_key_ms: u64,
+    /// The wait before a built-in node that stopped is started again. It doubles up to `restart_max_ms`.
+    pub restart_ms: u64,
+    /// Also how long a node must run before its next stop counts as a first one.
+    pub restart_max_ms: u64,
 }
 
 impl Limits {
@@ -64,6 +68,8 @@ impl Limits {
         idle_ms: 25_000,
         write_ms: 5_000,
         face_key_ms: 60_000,
+        restart_ms: 1_000,
+        restart_max_ms: 30_000,
     };
 }
 
@@ -340,6 +346,11 @@ impl Bus {
         let nodes =
             self.peers.values().map(|p| NodeHealth { who: p.session.who.clone(), queued: p.queue.len() }).collect();
         Health { epoch: self.epoch.clone(), n: self.log.n(), nodes }
+    }
+
+    /// The signals still in the log, oldest first.
+    pub fn recent(&self) -> impl Iterator<Item = &Signal> {
+        self.log.since(0)
     }
 
     /// The verified name of a session.

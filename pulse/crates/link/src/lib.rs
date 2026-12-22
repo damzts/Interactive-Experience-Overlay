@@ -1,8 +1,10 @@
 //! Client SDK: how a node (adapter, agent, test) talks to a hub.
 
+pub mod backoff;
 pub mod node;
 pub mod rng;
 
+pub use backoff::Backoff;
 pub use node::{Grant, Node, Out};
 
 use futures_util::{SinkExt, StreamExt};

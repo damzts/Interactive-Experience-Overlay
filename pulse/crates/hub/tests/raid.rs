@@ -1,10 +1,11 @@
 //! A raid: chat far above the usual rate, from Twitch's side of the socket to the stage.
 
 use futures_util::{SinkExt, StreamExt};
-use pulse_agents::{DigestNode, ResponderNode};
+use pulse_agents::{DigestNode, ResponderNode, budget::Budget};
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{
-    Hub, Pass, Passes, gate, host,
+    Hub, Pass, Passes, gate,
+    host::host,
     minds::{chat_wall::ChatWall, recorder::Recorder},
 };
 use pulse_link::{Join, Link};
@@ -68,16 +69,18 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     // The key only satisfies the config. The nodes get no client, so no model is called.
     let config = "claude = { api_key = 'none' }\npersona = {}\ndigest = {}\nresponder = {}";
     let config = Config::parse(config).unwrap();
+    let (digest, responder) = (config.digest.unwrap(), config.responder.unwrap());
     let recordings = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("raid");
-    host(hub.clone(), Recorder::create(&recordings, pulse_link::now_ms()).unwrap()).await.unwrap();
-    host(hub.clone(), ChatWall::default()).await.unwrap();
-    host(hub.clone(), AmbianceNode::new(1)).await.unwrap();
-    host(hub.clone(), LensNode::default()).await.unwrap();
-    host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
-    host(hub.clone(), ChatReaderNode::new(1, &[], None)).await.unwrap();
-    host(hub.clone(), DigestNode::new(config.digest.unwrap(), &[], None)).await.unwrap();
-    host(hub.clone(), ResponderNode::new(config.responder.unwrap(), &[], None)).await.unwrap();
-    host(hub.clone(), HostGate::new(None, vec![])).await.unwrap();
+    let recorder = Recorder::create(&recordings, pulse_link::now_ms()).unwrap();
+    host(hub.clone(), move || Ok(recorder.another()?)).await.unwrap();
+    host(hub.clone(), move || Ok(ChatWall::default())).await.unwrap();
+    host(hub.clone(), move || Ok(AmbianceNode::new(1))).await.unwrap();
+    host(hub.clone(), move || Ok(LensNode::default())).await.unwrap();
+    host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
+    host(hub.clone(), move || Ok(ChatReaderNode::new(1, &[], None))).await.unwrap();
+    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &[], None, Budget::new(0.0)))).await.unwrap();
+    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &[], None, Budget::new(0.0)))).await.unwrap();
+    host(hub.clone(), move || Ok(HostGate::new(None, vec![]))).await.unwrap();
     (hub, url)
 }
 

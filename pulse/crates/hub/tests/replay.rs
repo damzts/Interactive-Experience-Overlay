@@ -27,7 +27,8 @@ async fn a_recording_replays_to_the_same_stage() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("replay-test");
     let _ = std::fs::remove_dir_all(&dir);
     let hub = Hub::new(Passes::default());
-    host(hub.clone(), Recorder::create(&dir, 1).unwrap()).await.unwrap();
+    let first = Recorder::create(&dir, 1).unwrap();
+    host(hub.clone(), move || Ok(first.another()?)).await.unwrap();
 
     let put = |who: &str, body: Value| hub.say(who, "stage.put", body, None).unwrap();
     put("a", json!({"id":"one","kind":"text","props":{"text":"first"},"z":2}));

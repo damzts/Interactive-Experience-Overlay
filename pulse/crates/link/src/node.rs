@@ -57,7 +57,7 @@ impl Out {
 }
 
 /// Drives a node over a link that has already been accepted, until the link closes.
-pub async fn run<N: Node>(mut link: Link, mut node: N) -> Result<(), Error> {
+pub async fn run<N: Node>(mut link: Link, node: &mut N) -> Result<(), Error> {
     let mut tick = node.tick_every().map(tokio::time::interval);
     loop {
         let mut out;

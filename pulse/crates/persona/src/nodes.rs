@@ -7,7 +7,7 @@ use crate::{
     mouth::{Act, HOST, Line, Mouth},
     phrasebook::Phrasebook,
     presenter,
-    program::keep,
+    program::{Running, keep},
     thanks::{Lines, Thanks},
     voice::Synth,
 };
@@ -20,7 +20,6 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    process::Child,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -61,11 +60,29 @@ impl Node for HostGate {
 
 pub struct MouthNode {
     mouth: Mouth,
+    /// The end of a line that the mouth before this one left open, and the `n` of its `speak`.
+    left: Option<(Done, u64)>,
 }
 
 impl MouthNode {
     pub fn new(persona: &str, deny: &[String]) -> Self {
-        Self { mouth: Mouth::new(persona, deny) }
+        Self { mouth: Mouth::new(persona, deny), left: None }
+    }
+
+    /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
+    /// the voice, the caption and the sources wait for it.
+    pub fn after<'a>(mut self, log: impl Iterator<Item = &'a Signal>) -> Self {
+        for sig in log {
+            if sig.topic == persona::SPEAK {
+                self.left = body::<Speak>(sig).map(|Speak { persona, line_id, .. }| {
+                    let why = Some("restart".into());
+                    (Done { persona, line_id, outcome: Outcome::Dropped, why }, sig.n)
+                });
+            } else if sig.topic == persona::DONE {
+                self.left.take_if(|(open, _)| sig.body["line_id"] == open.line_id.as_str());
+            }
+        }
+        self
     }
 }
 
@@ -120,6 +137,9 @@ impl Node for MouthNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some((done, speak)) = self.left.take() {
+            out.answer(speak, persona::DONE, json!(done));
+        }
         say(self.mouth.tick(now), out);
     }
 }
@@ -310,8 +330,7 @@ impl Node for ThanksNode {
 /// holds up the bus, and the caption is already on screen while it works.
 pub struct VoiceNode {
     synth: Synth,
-    /// Holds the server's stdin open. It ends when that closes.
-    _server: Option<Child>,
+    _server: Option<Running>,
     making: Vec<Making>,
 }
 
