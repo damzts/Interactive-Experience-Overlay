@@ -1,7 +1,10 @@
 //! Invariants that must hold after any sequence of stage changes. The limit on props has a test of
 //! its own in `bus_tests.rs`, because a random walk never gets near it.
 
-use proptest::{prelude::*, test_runner::TestRunner};
+use proptest::{
+    prelude::*,
+    test_runner::{Config, TestRunner},
+};
 use pulse_core::{
     clock::Now,
     stage::{By, Stage},
@@ -11,7 +14,7 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 
 /// Few, so that owners often reach for each other's props.
-const IDS: u16 = 24;
+const IDS: u16 = 8;
 
 #[derive(Debug, Clone)]
 enum Op {
@@ -78,7 +81,7 @@ fn nobody_touches_another_owners_prop_and_refusals_change_nothing() {
         }
         Ok(())
     };
-    TestRunner::default().run(&steps, walk).unwrap();
+    TestRunner::new(Config { failure_persistence: None, ..Config::default() }).run(&steps, walk).unwrap();
     let (total, on_others) = (total.get(), on_others.get());
     assert!(on_others * 10 >= total, "only {on_others} of {total} steps were on another owner's prop");
 }
