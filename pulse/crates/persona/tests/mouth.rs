@@ -1,9 +1,12 @@
 //! The mouth's policy, rule by rule and then under random traffic.
 
 use proptest::prelude::*;
-use pulse_persona::mouth::{Act, HOST, Line, Mouth, est_ms};
+use pulse_persona::mouth::{Act, Line, Mouth, est_ms};
 use pulse_wire::persona::{Kind, Mood, Outcome};
 use std::collections::{HashMap, HashSet};
+
+/// The source of the lines that the host asked for.
+const HOST: &str = "host";
 
 fn line(id: &str, kind: Kind, source: &str, text: &str) -> Line {
     Line {
@@ -12,6 +15,7 @@ fn line(id: &str, kind: Kind, source: &str, text: &str) -> Line {
         kind,
         mood: Mood::Neutral,
         source: source.into(),
+        asked: source == HOST,
         persona: None,
         about: None,
     }
@@ -77,6 +81,19 @@ fn sources_are_rate_limited_and_repeats_and_bad_lines_dropped() {
     assert_eq!(log(m.offer(line("d", Kind::Reply, "u", "a bad  word"), 8_000)), ["d:denied"]);
     assert_eq!(log(m.offer(line("e", Kind::Reply, "u", &"x".repeat(201)), 12_000)), ["e:too_long"]);
     assert_eq!(log(m.offer(line("f", Kind::Reply, "u", "  "), 16_000)), ["f:empty"]);
+}
+
+#[test]
+fn what_the_host_asked_for_skips_only_the_limits_meant_for_chat() {
+    let mut m = Mouth::new("main", &["bad word".into()]);
+    let code = |id| line(id, Kind::Attention, HOST, "That code is wrong.");
+    assert_eq!(log(m.offer(code("a"), 0)), ["+a"]);
+    assert_eq!(log(m.offer(code("b"), 100)), ["b:duplicate"], "it is being said right now");
+    assert_eq!(log(m.offer(code("c"), 10_000)), ["a", "+c"]);
+    assert_eq!(log(m.offer(line("d", Kind::Read, HOST, "one"), 20_000)), ["c", "+d"]);
+    assert_eq!(log(m.offer(line("e", Kind::Read, HOST, "two"), 20_001)), [""; 0], "waits, and is not dropped");
+    assert_eq!(log(m.offer(line("f", Kind::Reply, HOST, "a bad word"), 20_002)), ["f:denied"]);
+    assert_eq!(log(m.offer(line("g", Kind::Read, "chat-reader", "three"), 20_003)), ["g:rate"]);
 }
 
 #[test]

@@ -4,7 +4,7 @@ use crate::{
     chat_reader::ChatReader,
     host_gate::{self, Meant, Names, meant_for},
     idle::Idle,
-    mouth::{Act, HOST, Line, Mouth},
+    mouth::{Act, Line, Mouth},
     phrasebook::Phrasebook,
     presenter::{self, Pictures},
     program::{Running, keep},
@@ -19,7 +19,7 @@ use pulse_wire::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -62,22 +62,29 @@ impl Node for HostGate {
     }
 }
 
+/// How many commands of the host the mouth remembers, to know the lines that answer them.
+const COMMANDS: usize = 64;
+
 pub struct MouthNode {
     mouth: Mouth,
+    /// The `n` of the last commands.
+    commands: VecDeque<u64>,
     /// The end of a line that the mouth before this one left open, and the `n` of its `speak`.
     left: Option<(Done, u64)>,
 }
 
 impl MouthNode {
     pub fn new(persona: &str, deny: &[String]) -> Self {
-        Self { mouth: Mouth::new(persona, deny), left: None }
+        Self { mouth: Mouth::new(persona, deny), commands: VecDeque::new(), left: None }
     }
 
     /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
     /// the voice, the caption and the sources wait for it.
     pub fn after<'a>(mut self, log: impl Iterator<Item = &'a Signal>) -> Self {
         for sig in log {
-            if sig.topic == persona::SPEAK {
+            if sig.topic == host::CMD {
+                self.commanded(sig.n);
+            } else if sig.topic == persona::SPEAK {
                 self.left = body::<Speak>(sig).map(|Speak { persona, line_id, .. }| {
                     let why = Some("restart".into());
                     (Done { persona, line_id, outcome: Outcome::Dropped, why }, sig.n)
@@ -87,6 +94,13 @@ impl MouthNode {
             }
         }
         self
+    }
+
+    fn commanded(&mut self, n: u64) {
+        self.commands.push_back(n);
+        if self.commands.len() > COMMANDS {
+            self.commands.pop_front();
+        }
     }
 }
 
@@ -122,7 +136,8 @@ impl Node for MouthNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(kind) = Kind::from_offer_topic(&sig.topic) {
             if let Some(Offer { line_id, text, persona, mood, about }) = body(sig) {
-                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), persona, about };
+                let asked = sig.re.is_some_and(|re| self.commands.contains(&re));
+                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), asked, persona, about };
                 say(self.mouth.offer(line, now_ms()), out);
             }
         } else if sig.topic == persona::SPEAK {
@@ -138,6 +153,7 @@ impl Node for MouthNode {
                 say(self.mouth.forget(&removed), out);
             }
         } else if let Some(cmd) = body::<host::Cmd>(sig) {
+            self.commanded(sig.n);
             match cmd.cmd.as_str() {
                 "say" => {
                     let id = format!("say-{}", sig.n);
@@ -146,7 +162,8 @@ impl Node for MouthNode {
                         text: cmd.args,
                         kind: Kind::Attention,
                         mood: Mood::Neutral,
-                        source: HOST.into(),
+                        source: sig.from.clone(),
+                        asked: true,
                         persona: cmd.to,
                         about: None,
                     };
@@ -217,17 +234,12 @@ impl Node for Presenter {
 pub struct ChatReaderNode {
     reader: ChatReader,
     host_id: Option<String>,
-    unasked: u64,
 }
 
 impl ChatReaderNode {
     pub fn new(every: u64, deny: &[String], host_id: Option<String>) -> Self {
-        Self { reader: ChatReader::new(every, deny), host_id, unasked: 0 }
+        Self { reader: ChatReader::new(every, deny), host_id }
     }
-}
-
-fn read_out(line_id: String, (text, from): (String, twitch::Origin), out: &mut Out) {
-    out.say(persona::OFFER_READ, json!(Offer { line_id, text, persona: None, mood: Mood::Neutral, about: Some(from) }));
 }
 
 impl Node for ChatReaderNode {
@@ -259,19 +271,18 @@ impl Node for ChatReaderNode {
             }
         } else if sig.topic == persona::DONE {
             if let Some(done) = body::<Done>(sig) {
-                self.reader.finished(&done.line_id, now);
+                self.reader.finished(&done, now);
             }
         } else if body::<host::Cmd>(sig).is_some_and(|c| c.cmd == "read")
-            && let Some(read) = self.reader.read(now)
+            && let Some(offer) = self.reader.read(now)
         {
-            read_out(format!("read-{}", sig.n), read, out);
+            out.say(persona::OFFER_READ, json!(offer));
         }
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        if let Some(read) = self.reader.due(now) {
-            self.unasked += 1;
-            read_out(format!("read-auto-{}", self.unasked), read, out);
+        if let Some(offer) = self.reader.due(now) {
+            out.say(persona::OFFER_READ, json!(offer));
         }
     }
 }

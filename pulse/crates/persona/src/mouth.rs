@@ -8,9 +8,6 @@ use pulse_wire::{
 };
 use std::collections::HashMap;
 
-/// The source name of the host's own lines, which skip rate limits.
-pub const HOST: &str = "host";
-
 pub(crate) const MAX_CHARS: usize = 200;
 const MAX_QUEUED: usize = 16;
 const SOURCE_GAP_MS: u64 = 1_000;
@@ -58,6 +55,8 @@ pub struct Line {
     pub kind: Kind,
     pub mood: Mood,
     pub source: String,
+    /// The host asked for it, so the limits that keep chat in check do not apply.
+    pub asked: bool,
     /// Who says it, or nobody for the lead.
     pub persona: Option<String>,
     /// The chat message it is about.
@@ -122,7 +121,6 @@ impl Mouth {
     /// Why this line must not be queued. It is dropped whole, never rewritten.
     fn refusal(&self, line: &Line, now: u64) -> Option<&'static str> {
         let text = fold(&line.text);
-        let host = line.source == HOST;
         let soon = |last: Option<&u64>, gap: u64| last.is_some_and(|at| now.saturating_sub(*at) < gap);
         let open = self.playing.iter().map(|p| &p.line).chain(self.queue.iter().map(|q| &q.line));
         if text.is_empty() {
@@ -132,12 +130,12 @@ impl Mouth {
         } else if self.deny.iter().any(|d| text.contains(d)) {
             Some("denied")
         } else if open.into_iter().any(|l| fold(&l.text) == text)
-            || (!host && self.recent.iter().any(|(t, at)| *t == text && now.saturating_sub(*at) < REPEAT_MS))
+            || (!line.asked && self.recent.iter().any(|(t, at)| *t == text && now.saturating_sub(*at) < REPEAT_MS))
         {
             Some("duplicate")
         } else if is_filler(line.kind) && (self.playing.is_some() || !self.queue.is_empty()) {
             Some("busy")
-        } else if !host
+        } else if !line.asked
             && (soon(self.last_kind.get(&line.kind), kind_gap_ms(line.kind))
                 || soon(self.last_source.get(&line.source), SOURCE_GAP_MS))
         {

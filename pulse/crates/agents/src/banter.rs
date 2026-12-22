@@ -438,6 +438,7 @@ mod tests {
                 kind,
                 mood: Mood::Neutral,
                 source: source.into(),
+                asked: false,
                 persona: None,
                 about: None,
             };

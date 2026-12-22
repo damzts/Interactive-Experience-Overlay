@@ -130,6 +130,39 @@ async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
 }
 
+/// Offers a line for each command and each message, as the responder and the errands do.
+struct Eager;
+
+impl Node for Eager {
+    const WHO: &str = "eager";
+    const MAY: Grant = Grant { say: &[persona::OFFER_REPLY], hear: &["host.cmd", "twitch.chat"], ..Grant::NONE };
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        let text = sig.body["args"].as_str().or(sig.body["text"].as_str()).unwrap();
+        out.say(persona::OFFER_REPLY, json!({ "line_id": format!("r-{}", sig.n), "text": text }));
+    }
+}
+
+#[tokio::test]
+async fn a_line_the_host_asked_for_is_not_held_to_the_limits_of_chat() {
+    let (hub, mut bus) = start().await;
+    host(hub.clone(), || Ok(Eager)).await.unwrap();
+    let why = |seen: &[Signal]| -> Vec<Value> {
+        of(seen, persona::DONE).iter().map(|d| d.get("why").cloned().unwrap_or(Value::Null)).collect()
+    };
+    let ask = |text: &str| hub.say("host-gate", "host.cmd", json!({"cmd": "talk", "args": text}), None).unwrap();
+    ask("one");
+    ask("two");
+    assert_eq!(why(&heard(&mut bus).await), [Value::Null; 0], "the second waits its turn");
+    hub.say("host-gate", "host.cmd", json!({"cmd": "shush"}), None).unwrap();
+    heard(&mut bus).await;
+    ask("one");
+    let seen = heard(&mut bus).await;
+    assert_eq!(of(&seen, persona::SPEAK)[0]["text"], "one", "it was said a moment ago, and asked for again");
+    chat(&hub, "8", "three");
+    assert_eq!(why(&heard(&mut bus).await), [json!("rate")], "a viewer's line keeps the limits");
+}
+
 #[tokio::test]
 async fn a_quiet_persona_says_a_phrase() {
     let (hub, mut bus) = start().await;

@@ -1,7 +1,10 @@
 //! Which chat line the persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
-use pulse_wire::twitch::{Chat, Origin, Removed};
+use pulse_wire::{
+    persona::{Done, Offer},
+    twitch::{Chat, Origin, Removed},
+};
 use std::collections::HashMap;
 
 const MAX_CHARS: usize = 150;
@@ -91,6 +94,9 @@ pub struct ChatReader {
     latest: Option<Candidate>,
     read_at: HashMap<String, u64>,
     last_read: Option<u64>,
+    reads: u64,
+    /// The last line offered, until it ends.
+    offered: Option<(String, Candidate)>,
     /// The line being said, and when to stop waiting for its `done`.
     busy: Option<(String, u64)>,
     free_since: Option<u64>,
@@ -112,31 +118,42 @@ impl ChatReader {
         if self.latest.take_if(|c| removed.covers(&c.from)).is_some() {
             self.unread = self.unread.saturating_sub(1);
         }
+        self.offered.take_if(|(_, c)| removed.covers(&c.from));
     }
 
     pub fn speaking(&mut self, line_id: &str, now: u64, est_ms: u64) {
         self.busy = Some((line_id.into(), now.saturating_add(est_ms + DONE_GRACE_MS)));
     }
 
-    pub fn finished(&mut self, line_id: &str, now: u64) {
-        if self.busy.as_ref().is_some_and(|(id, _)| id == line_id) {
+    pub fn finished(&mut self, done: &Done, now: u64) {
+        if self.busy.as_ref().is_some_and(|(id, _)| *id == done.line_id) {
             self.busy = None;
             self.free_since = Some(now);
+        }
+        if let Some((_, read)) = self.offered.take_if(|(id, _)| *id == done.line_id)
+            && matches!(done.why.as_deref(), Some("rate" | "full" | "stale"))
+        {
+            // Nobody heard it, so `!read` still finds it.
+            self.latest.get_or_insert(read);
         }
     }
 
     /// The newest fit line, once. This is also what `!read` asks for.
-    pub fn read(&mut self, now: u64) -> Option<(String, Origin)> {
+    pub fn read(&mut self, now: u64) -> Option<Offer> {
         let next = self.latest.take()?;
         self.unread = 0;
         self.last_read = Some(now);
         self.read_at.retain(|_, at| now.saturating_sub(*at) < USER_REST_MS);
         self.read_at.insert(next.from.user_id.clone(), now);
-        Some((next.line, next.from))
+        self.reads += 1;
+        let line_id = format!("read-{}", self.reads);
+        let (text, about) = (next.line.clone(), Some(next.from.clone()));
+        self.offered = Some((line_id.clone(), next));
+        Some(Offer { line_id, text, persona: None, mood: Default::default(), about })
     }
 
     /// A line to read unasked, if this is the moment for one.
-    pub fn due(&mut self, now: u64) -> Option<(String, Origin)> {
+    pub fn due(&mut self, now: u64) -> Option<Offer> {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
         let next = self.latest.as_ref()?;
         let free = self.busy.as_ref().is_none_or(|(_, until)| now >= *until);
@@ -154,9 +171,39 @@ impl ChatReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pulse_wire::persona::Outcome;
 
     fn chat(user: &str, text: &str) -> Chat {
         Chat { user_id: user.into(), display: format!("U{user}"), text: text.into(), ..Default::default() }
+    }
+
+    fn ended(line_id: &str, why: Option<&str>) -> Done {
+        let outcome = if why.is_some() { Outcome::Dropped } else { Outcome::Spoken };
+        Done { persona: "main".into(), line_id: line_id.into(), outcome, why: why.map(Into::into) }
+    }
+
+    #[test]
+    fn a_message_that_was_not_read_can_be_asked_for_again() {
+        let mut reader = ChatReader::new(0, &[]);
+        reader.hear(&chat("1", "one"), 0);
+        for why in ["full", "stale", "rate"] {
+            let read = reader.read(0).expect(why);
+            assert_eq!(read.text, "U1 says: one");
+            reader.finished(&ended(&read.line_id, Some(why)), 0);
+        }
+        let read = reader.read(0).unwrap();
+        reader.hear(&chat("2", "two"), 1);
+        reader.finished(&ended(&read.line_id, Some("full")), 2);
+        let read = reader.read(3).unwrap();
+        assert_eq!(read.text, "U2 says: two", "a newer one goes first");
+        reader.finished(&ended(&read.line_id, None), 4);
+        assert_eq!(reader.read(5), None, "it was read");
+
+        reader.hear(&chat("3", "three"), 6);
+        let read = reader.read(7).unwrap();
+        reader.forget(&Removed::Viewer { user_id: "3".into() });
+        reader.finished(&ended(&read.line_id, Some("full")), 8);
+        assert_eq!(reader.read(9), None, "a moderator removed it");
     }
 
     #[test]
@@ -204,9 +251,9 @@ mod tests {
         reader.hear(&chat("1", "one"), 100);
         reader.hear(&chat("2", "two"), 200);
         assert_eq!(reader.due(5_000), None, "talking");
-        reader.finished("x", 6_000);
+        reader.finished(&ended("x", None), 6_000);
         assert_eq!(reader.due(8_999), None, "pausing");
-        assert_eq!(reader.due(9_000).unwrap().0, "U2 says: two");
+        assert_eq!(reader.due(9_000).unwrap().text, "U2 says: two");
         assert_eq!(reader.due(30_000), None, "nothing new");
     }
 

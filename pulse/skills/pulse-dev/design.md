@@ -172,7 +172,10 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   one by itself only when nobody has talked for 8 seconds and somebody wrote in the last 5 minutes. Once a scene has begun,
   any other line, the host's voice, a command or `!shush` drops the rest of it. A scene is cut before the first line that
   is unfit or belongs to nobody.
-- `!say` is the host's own line. It skips the rate limits and not the `deny` list.
+- A line that answers a `host.cmd` was asked for by the host. It skips the gaps between lines and the check for a line said
+  a moment ago, and keeps the rest: `deny`, length, a full queue and age. The mouth knows it by its `re`, not by its
+  source. `!say` is one of these.
+- A message whose read-out was refused stays with `chat-reader`, so `!read` finds it.
 - `twitch.removed` is what a moderator took away: a message, all of one viewer, or the whole chat. Every node that holds chat
   forgets it. An offer made from a message names it in `about`, so the mouth can drop the line while it waits. A line that
   is being said goes on.
