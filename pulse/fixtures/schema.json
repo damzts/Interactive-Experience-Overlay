@@ -840,6 +840,27 @@
           "description": "Sender display name.",
           "type": "string"
         },
+        "emotes": {
+          "description": "The Twitch emotes in `text`, in order: the first character of each and the one after it,\ncounted in characters. Emotes from 7TV or BTTV are not among them.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
         "id": {
           "description": "Twitch message id.",
           "type": "string"

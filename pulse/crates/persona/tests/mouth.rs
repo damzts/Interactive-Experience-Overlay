@@ -79,6 +79,7 @@ fn sources_are_rate_limited_and_repeats_and_bad_lines_dropped() {
     assert_eq!(log(m.offer(line("b", Kind::Reply, "s", "yo"), 500)), ["b:rate"]);
     assert_eq!(log(m.offer(line("c", Kind::Reply, "u", " HI "), 4_000)), ["a", "c:duplicate"]);
     assert_eq!(log(m.offer(line("d", Kind::Reply, "u", "a bad  word"), 8_000)), ["d:denied"]);
+    assert_eq!(log(m.offer(line("d", Kind::Reply, "u", "a b\u{ad}ad word"), 8_000)), ["d:denied"]);
     assert_eq!(log(m.offer(line("e", Kind::Reply, "u", &"x".repeat(201)), 12_000)), ["e:too_long"]);
     assert_eq!(log(m.offer(line("f", Kind::Reply, "u", "  "), 16_000)), ["f:empty"]);
 }

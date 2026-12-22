@@ -1,6 +1,9 @@
 //! Twitch IRC line parsing. Pure functions, no I/O. Everything here is untrusted.
 
-use pulse_wire::twitch::{Chat, Event, Happening, Removed, User};
+use pulse_wire::{
+    text::invisible,
+    twitch::{Chat, Event, Happening, Removed, User},
+};
 
 /// Longer messages are cut. Twitch's own limit is 500 characters.
 pub const MAX_TEXT: usize = 500;
@@ -56,13 +59,15 @@ pub fn parse(line: &str) -> Line {
                 None => (text, false),
             };
             let login = clean(nick);
+            let shown = kept(text);
             Line::Chat(Chat {
                 id: tag("id").unwrap_or_default(),
                 room: clean(room.trim_start_matches('#')),
                 user_id: tag("user-id").unwrap_or_default(),
                 display: tag("display-name").unwrap_or_else(|| login.clone()),
                 login,
-                text: clean(text).chars().take(MAX_TEXT).collect(),
+                emotes: tag("emotes").map(|e| emotes(&e, &shown)).unwrap_or_default(),
+                text: shown.iter().take(MAX_TEXT).map(|(_, c)| c).collect(),
                 at: tag("tmi-sent-ts").and_then(|t| t.parse().ok()).unwrap_or(0),
                 color: tag("color").filter(|c| is_hex_color(c)),
                 badges: tag("badges")
@@ -125,12 +130,42 @@ fn happening(tag: impl Fn(&str) -> Option<String>) -> Option<Happening> {
     })
 }
 
-/// Drops control characters and the invisible ones that reorder text on screen.
+/// Where the emotes are in the text that is left. `tag` is like `25:0-4,12-16/1902:6-10`, and it
+/// counts the characters of the text as it was sent.
+fn emotes(tag: &str, shown: &[(usize, char)]) -> Vec<(usize, usize)> {
+    let moved = |at: usize| shown.partition_point(|&(was, _)| was < at);
+    let places = tag.split('/').filter_map(|emote| emote.split_once(':')).flat_map(|(_, places)| places.split(','));
+    let mut found: Vec<_> = places
+        .filter_map(|place| {
+            let (first, last) = place.split_once('-')?;
+            Some((moved(first.parse().ok()?), moved(last.parse::<usize>().ok()?.checked_add(1)?)))
+        })
+        .filter(|&(start, end)| start < end && end <= MAX_TEXT)
+        .collect();
+    found.sort_unstable();
+    found.dedup_by(|next, before| next.0 < before.1);
+    found
+}
+
 fn clean(text: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
-    text.chars().filter(|c| !hidden(*c)).collect()
+    kept(text).into_iter().map(|(_, c)| c).collect()
+}
+
+/// Drops what nobody sees, except the parts of an emoji. Each character comes with the place
+/// that it had.
+fn kept(text: &str) -> Vec<(usize, char)> {
+    let mut shown: Vec<(usize, char)> = Vec::with_capacity(text.len());
+    let mut rest = text.chars().enumerate().peekable();
+    while let Some((at, c)) = rest.next() {
+        let symbol = shown.last().is_some_and(|(_, c)| !c.is_ascii() && !c.is_alphanumeric());
+        // A joiner, a style, or a letter of a flag. The keycap follows a plain digit.
+        let part = matches!(c, '\u{200d}' | '\u{fe0e}' | '\u{fe0f}' | '\u{e0020}'..='\u{e007f}')
+            && (symbol || rest.peek().is_some_and(|(_, c)| *c == '\u{20e3}'));
+        if part || !invisible(c) {
+            shown.push((at, c));
+        }
+    }
+    shown
 }
 
 fn is_hex_color(c: &str) -> bool {
@@ -183,6 +218,7 @@ mod tests {
                 user_id: "4242".into(),
                 display: "Cool Guy".into(),
                 text: "hello world".into(),
+                emotes: vec![],
                 at: 1_700_000_000_000,
                 color: Some("#1E90FF".into()),
                 badges: vec!["broadcaster".into(), "subscriber".into()],
@@ -206,6 +242,54 @@ mod tests {
         assert_eq!(c.color, None);
         assert_eq!(c.text.chars().count(), MAX_TEXT);
         assert!(c.text.starts_with("xyé"));
+    }
+
+    #[test]
+    fn invisible_characters_go_and_joined_emoji_stay_whole() {
+        let kept = [
+            "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308} pride",
+            "\u{1f469}\u{1f3fd}\u{200d}\u{1f4bb}",
+            "\u{2764}\u{fe0f}",
+            "1\u{fe0f}\u{20e3}",
+            // The flag of Scotland.
+            "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+        ];
+        for text in kept {
+            assert_eq!(chat(&format!(":a!a PRIVMSG #r :{text}")).text, text);
+        }
+        for hidden in ["\u{ad}", "\u{200d}", "\u{2060}", "\u{fe0f}", "\u{34f}", "\u{e0067}", "\u{feff}"] {
+            let c = chat(&format!("@display-name=B{hidden}o :a!a PRIVMSG #r :ba{hidden}d wo{hidden}rd"));
+            assert_eq!((c.display.as_str(), c.text.as_str()), ("Bo", "bad word"), "{hidden:?}");
+        }
+        // Some chat programs add this, so that Twitch takes the same message twice.
+        assert_eq!(chat(":a!a PRIVMSG #r :!1 \u{e0000}").text.trim(), "!1");
+    }
+
+    #[test]
+    fn emotes_are_found_and_the_rest_are_words() {
+        let words = |emotes: &str, text: &str| {
+            let c = chat(&format!("@emotes={emotes};id=1 :a!a PRIVMSG #r :{text}"));
+            let named: Vec<String> =
+                c.emotes.iter().map(|&(start, end)| c.text.chars().skip(start).take(end - start).collect()).collect();
+            (named.join(","), c.words())
+        };
+        let cases = [
+            ("25:0-4,6-10,12-16", "Kappa Kappa Kappa", "Kappa,Kappa,Kappa", ""),
+            ("1902:9-13/25:0-4", "Kappa hi Keepo there", "Kappa,Keepo", "hi  there"),
+            // An emoji is one character, however many bytes it has.
+            ("25:2-6", "\u{1f600} Kappa nice", "Kappa", "\u{1f600}  nice"),
+            // What is dropped counted as well.
+            ("25:3-7", "\u{ad}a Kappa nice", "Kappa", "a  nice"),
+            ("25:6-10", "\u{1}ACTION waves Kappa\u{1}", "Kappa", "waves"),
+            ("", "hello", "", "hello"),
+            // Wrong places never break a message.
+            ("25:4-1,x-2,3,900-904/:/25", "hello", "", "hello"),
+            ("25:0-4,2-6", "Kappa hi", "Kappa", "hi"),
+            ("25:0-18446744073709551615", "hello", "", "hello"),
+        ];
+        for (tag, text, emotes, rest) in cases {
+            assert_eq!(words(tag, text), (emotes.into(), rest.into()), "{tag} {text:?}");
+        }
     }
 
     #[test]
@@ -332,6 +416,7 @@ mod tests {
         fn never_panics(line in "\\PC*|@?[ -~;=\\\\:#!\\x00-\\x1f]{0,80}( PRIVMSG #r :)?.*") {
             parse(&line);
             parse(&format!("@msg-id=raid;{line} :x USERNOTICE #r"));
+            parse(&format!("@emotes={line} :x PRIVMSG #r :{line}"));
         }
     }
 }

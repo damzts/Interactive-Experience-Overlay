@@ -10,6 +10,7 @@ pub mod persona;
 pub mod responder;
 pub mod signal;
 pub mod stage;
+pub mod text;
 pub mod topic;
 pub mod twitch;
 pub mod vote;

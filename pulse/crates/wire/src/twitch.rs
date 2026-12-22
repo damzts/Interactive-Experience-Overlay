@@ -20,6 +20,10 @@ pub struct Chat {
     /// Sender display name.
     pub display: String,
     pub text: String,
+    /// The Twitch emotes in `text`, in order: the first character of each and the one after it,
+    /// counted in characters. Emotes from 7TV or BTTV are not among them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub emotes: Vec<(usize, usize)>,
     /// When Twitch received it, in unix millis. 0 if unknown.
     #[serde(default)]
     pub at: u64,
@@ -37,6 +41,13 @@ pub struct Chat {
 impl Chat {
     pub fn origin(&self) -> Origin {
         Origin { id: self.id.clone(), user_id: self.user_id.clone() }
+    }
+
+    /// The text without its emotes, for whoever says it or reads it.
+    pub fn words(&self) -> String {
+        let shown = |at| !self.emotes.iter().any(|&(start, end)| (start..end).contains(&at));
+        let text: String = self.text.chars().enumerate().filter(|&(at, _)| shown(at)).map(|(_, c)| c).collect();
+        text.trim().into()
     }
 }
 
