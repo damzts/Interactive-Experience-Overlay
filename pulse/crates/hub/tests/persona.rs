@@ -122,7 +122,7 @@ async fn shush_clears_the_screen_and_a_viewer_cannot_speak() {
 #[tokio::test]
 async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), || Ok(ChatReaderNode::new(0, &[], Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(0, 10_000, 20_000, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "8", "@host look at https://evil.example this is fun");
     chat(&hub, "7", "!read");
     let said = heard(&mut bus).await;
@@ -177,7 +177,7 @@ async fn a_quiet_persona_says_a_phrase() {
 #[tokio::test]
 async fn a_viewer_line_is_read_without_being_asked() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "7", "my own words");
     chat(&hub, "8", "what game is this?");
     let said = heard(&mut bus).await;
@@ -274,7 +274,7 @@ async fn shush_stops_the_sound() {
 #[tokio::test]
 async fn a_message_that_is_removed_while_she_speaks_is_never_said() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], Some("7".into())))).await.unwrap();
     let remove = |body| hub.say("twitch", "twitch.removed", body, None).unwrap();
     chat(&hub, "7", "!say one moment");
     // The mouth holds the first, because the host asked for it. The reader holds the second.
@@ -327,7 +327,7 @@ async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let voice = voiced("voice-crash", "hi", 3_000).0;
     host(hub.clone(), move || Ok(VoiceNode::new(voice.clone(), HashMap::new()))).await.unwrap();
-    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;
     let speak = first.iter().find(|s| s.topic == persona::SPEAK).unwrap();
@@ -426,7 +426,7 @@ async fn the_host_says_what_is_on_and_she_confirms() {
 #[tokio::test]
 async fn a_question_from_chat_is_put_to_the_host_when_it_is_quiet() {
     let (hub, mut bus) = start_hearing("'persona.speak'").await;
-    host(hub.clone(), || Ok(ChatAskerNode::new(&[], Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatAskerNode::new(4 * 60_000, &[], Some("7".into())))).await.unwrap();
     let recap = json!({"summary": "s", "questions": [{"text": "When is the boss?", "viewer": "Vee"}], "covers": 1});
     hub.say("chat-digest", "digest.ready", recap, None).unwrap();
     let said = heard(&mut bus).await;

@@ -35,7 +35,7 @@ pub struct Config {
     pub claude: Claude,
 
     pub twitch: Option<Twitch>,
-    pub chat: Option<Plain>,
+    pub chat: Option<Chat>,
     pub persona: Option<Persona>,
     /// Who else is on stream, by a short name of the owner's choice.
     #[serde(default)]
@@ -57,7 +57,7 @@ pub struct Config {
     /// Viewers see what the model features think about and use.
     pub backstage: Option<Plain>,
     /// A viewer's question has a window while she works on it.
-    pub desk: Option<Plain>,
+    pub desk: Option<Desk>,
 
     /// Programs outside the hub that may join it, each with a key.
     #[serde(default, rename = "pass")]
@@ -68,6 +68,42 @@ pub struct Config {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Plain {}
+
+/// Recent chat on screen.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Chat {
+    /// Messages on screen at once. A newer one takes the oldest down.
+    pub lines: usize,
+    /// How long a message stays, if no newer one takes its place.
+    pub seconds: u64,
+}
+
+impl Default for Chat {
+    fn default() -> Self {
+        Self { lines: Self::MOST_LINES, seconds: 8 }
+    }
+}
+
+impl Chat {
+    /// As many as fit in the area when each is as long as it can be.
+    const MOST_LINES: usize = 8;
+
+    fn check(&self) -> Result<(), String> {
+        if !(1..=Self::MOST_LINES).contains(&self.lines) || self.seconds < 1 {
+            return Err(format!("[chat] `lines` must be 1 to {}, and `seconds` at least 1", Self::MOST_LINES));
+        }
+        Ok(())
+    }
+}
+
+/// A window for the viewer's question she works on.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Desk {
+    /// The least time from the end of one window to the next. A question within it is only answered.
+    pub cooldown_seconds: u64,
+}
 
 /// The models the digest may use. A closed list, because the spend cap needs a price.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -89,6 +125,8 @@ pub struct Digest {
     pub min_messages: usize,
     /// Whether she puts chat's open questions to the host.
     pub ask: bool,
+    /// The least time between two of those questions.
+    pub ask_every_minutes: u64,
     /// Whether she remembers earlier streams, in `cache/memory.json`.
     pub remember: bool,
     /// The most to spend in any 24 hours.
@@ -97,7 +135,15 @@ pub struct Digest {
 
 impl Default for Digest {
     fn default() -> Self {
-        Self { model: Model::default(), every_minutes: 10, min_messages: 8, ask: true, remember: true, max_usd: 0.5 }
+        Self {
+            model: Model::default(),
+            every_minutes: 10,
+            min_messages: 8,
+            ask: true,
+            ask_every_minutes: 4,
+            remember: true,
+            max_usd: 0.5,
+        }
     }
 }
 
@@ -318,11 +364,19 @@ pub struct Vote {
     pub seconds: u64,
     /// Fewer voters than this change nothing. As many people must be writing before it asks.
     pub min_voters: usize,
+    /// How long the result stays on screen.
+    pub show_seconds: u64,
 }
 
 impl Default for Vote {
     fn default() -> Self {
-        Self { about: vec![Subject::Weather, Subject::Theme], every_minutes: 15, seconds: 60, min_voters: 3 }
+        Self {
+            about: vec![Subject::Weather, Subject::Theme],
+            every_minutes: 15,
+            seconds: 60,
+            min_voters: 3,
+            show_seconds: 12,
+        }
     }
 }
 
@@ -331,8 +385,8 @@ impl Vote {
         if self.about.is_empty() {
             return Err("[vote] `about` needs \"weather\" or \"theme\"".into());
         }
-        if self.seconds < 10 || self.min_voters < 1 {
-            return Err("[vote] `seconds` must be at least 10 and `min_voters` at least 1".into());
+        if self.seconds < 10 || self.min_voters < 1 || self.show_seconds < 1 {
+            return Err("[vote] `seconds` must be at least 10, `min_voters` and `show_seconds` at least 1".into());
         }
         Ok(())
     }
@@ -402,16 +456,32 @@ pub struct Guest {
 }
 
 /// She reads chat aloud when she is free.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Reader {
     /// Reads once this many fit messages arrived. Zero is only on `!read`.
     pub every: u64,
+    /// The least time between two messages read unasked.
+    pub gap_seconds: u64,
+    /// The same viewer is not read unasked again within this.
+    pub viewer_gap_seconds: u64,
 }
 
 impl Default for Reader {
     fn default() -> Self {
-        Self { every: 1 }
+        Self { every: 1, gap_seconds: 10, viewer_gap_seconds: 20 }
+    }
+}
+
+impl Reader {
+    /// The mouth takes one read this often, so a line offered sooner would be lost.
+    const LEAST_GAP: u64 = 10;
+
+    fn check(&self) -> Result<(), String> {
+        if self.gap_seconds < Self::LEAST_GAP {
+            return Err(format!("[reader] `gap_seconds` must be at least {}", Self::LEAST_GAP));
+        }
+        Ok(())
     }
 }
 
@@ -452,7 +522,7 @@ impl Config {
     /// What an open hub runs without a file.
     pub fn open() -> Self {
         let bind = DEFAULT_BIND.into();
-        Self { bind, chat: Some(Plain {}), persona: Some(Persona::default()), ..Self::default() }
+        Self { bind, chat: Some(Chat::default()), persona: Some(Persona::default()), ..Self::default() }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -573,6 +643,15 @@ impl Config {
         if !self.cast.is_empty() {
             self.check_cast()?;
         }
+        if let Some(chat) = &self.chat {
+            chat.check()?;
+        }
+        if let Some(reader) = &self.reader {
+            reader.check()?;
+        }
+        if self.digest.as_ref().is_some_and(|d| d.ask_every_minutes < 1) {
+            return Err("[digest] `ask_every_minutes` must be at least 1. For no questions, use `ask = false`".into());
+        }
         if let Some(vote) = &self.vote {
             vote.check()?;
             if self.ambiance.is_none() && !vote.about.contains(&Subject::Theme) {
@@ -668,9 +747,12 @@ mod tests {
     }
 
     #[test]
-    fn a_desk_needs_somebody_who_answers_and_has_no_settings() {
+    fn a_desk_needs_somebody_who_answers_and_rests_only_if_told() {
         let claude = "[persona]\n[claude]\napi_key = 'k'\n";
-        assert!(Config::parse(&format!("{claude}[responder]\n[desk]")).unwrap().desk.is_some());
+        let rest = |more: &str| {
+            Config::parse(&format!("{claude}[responder]\n[desk]\n{more}")).unwrap().desk.unwrap().cooldown_seconds
+        };
+        assert_eq!((rest(""), rest("cooldown_seconds = 90")), (0, 90));
         assert!(Config::parse(&format!("{claude}[desk]")).unwrap_err().contains("[responder]"));
         assert!(Config::parse(&format!("{claude}[responder]\n[desk]\nwindows = 3")).is_err());
     }
@@ -721,7 +803,13 @@ mod tests {
         let refused = [
             ("", "nothing is turned on"),
             ("[chta]", "chta"),
-            ("[chat]\nlines = 3", "lines"),
+            ("[chat]\nrows = 3", "rows"),
+            ("[chat]\nlines = 0", "1 to 8"),
+            ("[chat]\nlines = 9", "1 to 8"),
+            ("[chat]\nseconds = 0", "at least 1"),
+            ("[persona]\n[reader]\ngap_seconds = 9", "at least 10"),
+            ("[persona]\n[digest]\nask_every_minutes = 0\n[claude]\napi_key = 'k'", "`ask = false`"),
+            ("[vote]\nshow_seconds = 0", "`show_seconds` at least 1"),
             ("[reader]", "[reader] needs [persona]"),
             ("[events]", "[events] needs [persona]"),
             ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs [persona]"),

@@ -147,7 +147,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
 - `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
 - A prop names an area: `world`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `world` props choose their place.
-- `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest 8
+- `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest `lines`
   messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
 - A `theme` prop is the look of the whole page, whatever its area, so the snapshot carries it to a page opened later. The
@@ -173,7 +173,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   on screen, it goes straight to the window.
 - What a moderator removes is blanked before the window closes, so that nobody reads it during the movement. `desk` may
   hear of a removal before it hears of the question, so `responder` ends the question too, in the right order.
-- `[desk]` has no settings. Its place is in `face.css`, or in OBS with `?area=desk`.
+- After a window closes, no other opens for `cooldown_seconds`, which is 0 unless the owner sets it. A question in that time
+  is answered without one. The place of the window is in `face.css`, or in OBS with `?area=desk`.
 
 ## Security
 
@@ -304,12 +305,14 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 1. Add the topics and bodies to `wire`, with a schema and a golden frame.
 2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that. The hub makes a new one when it
    breaks, so what must outlive it goes in the closure that `main.rs` gives to `host`, or in a file.
-3. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
+3. A setting is for taste: how often she does something, how long it stays, what it costs, who she is. What keeps the parts
+   safe or in step, like a time limit or a rate, is a constant in the code. The default is what most streams want.
+4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
    or a key, add that to `check.rs`, which is `pulse --check`.
-4. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
-5. For a new prop kind, add one file in `face/kinds/`.
-6. To speak, send an offer to the mouth.
-7. For a new look, add one file in `face/themes/` and its name in `stage::Theme`.
+5. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
+6. For a new prop kind, add one file in `face/kinds/`.
+7. To speak, send an offer to the mouth.
+8. For a new look, add one file in `face/themes/` and its name in `stage::Theme`.
 
 ## Decided
 

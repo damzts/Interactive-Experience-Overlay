@@ -14,6 +14,8 @@ channel = "your_channel"
 user_id = ""
 
 [chat]          # chat on screen
+# lines = 8     # messages at once, 1 to 8
+# seconds = 8   # how long each one stays
 [ambiance]      # motes drifting by
 [lens]          # a pulse for each message
 
@@ -22,6 +24,7 @@ user_id = ""
 # every_minutes = 15   # when chat is active; 0 is only on !vote
 # seconds = 60         # how long a vote is open
 # min_voters = 3       # fewer voters change nothing
+# show_seconds = 12    # how long the result stays on screen
 
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
@@ -53,6 +56,8 @@ deny = []
 
 [reader]        # she reads chat by herself when free
 # every = 1     # after this many new messages; 0 is only on !read
+# gap_seconds = 10          # the least time between two messages, 10 or more
+# viewer_gap_seconds = 20   # before the same viewer is read again
 
 [idle]          # she says a line from phrasebook.toml when it is quiet
 # seconds = 90
@@ -92,6 +97,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # remember = true       # she remembers earlier streams, in cache/memory.json
 # min_messages = 8
 # ask = true            # she passes chat's open questions on to you when it is quiet
+# ask_every_minutes = 4 # the least time between two of them
 # max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say her name
@@ -112,6 +118,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # While she works on a viewer's question, a window shows it with what Claude is thinking about.
 # It needs [responder]. To place it in OBS, use ?area=desk.
 # [desk]
+# cooldown_seconds = 0      # from the end of one window to the next. She still answers in between
 
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
 # [errand]

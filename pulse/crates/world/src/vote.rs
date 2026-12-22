@@ -16,8 +16,6 @@ use std::{collections::HashMap, time::Duration};
 
 /// Chat is active when enough different people wrote within this.
 const ACTIVE_MS: u64 = 5 * 60_000;
-/// How long the result stays on screen.
-const RESULT_MS: u64 = 12_000;
 /// The card changes at most this often, however fast chat is.
 const TICK: Duration = Duration::from_millis(500);
 /// The countdown moves in steps of this many seconds.
@@ -202,7 +200,11 @@ impl VoteNode {
             Some(o) => (format!("{} wins with {} of {}", label(o.won), o.votes, o.voters), CardTone::Done),
             None => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
         };
-        Self::show(&CardProps { title: title(subject).into(), text, note: String::new(), tone }, RESULT_MS, out);
+        Self::show(
+            &CardProps { title: title(subject).into(), text, note: String::new(), tone },
+            self.votes.config.show_seconds.saturating_mul(1_000),
+            out,
+        );
         if let Some(outcome) = outcome {
             self.offer("result", format!("The votes are in. Chat chose {}!", label(outcome.won)), out);
             out.say(vote::RESULT, json!(outcome));
@@ -380,7 +382,7 @@ mod tests {
 
     #[test]
     fn a_flood_of_votes_changes_the_card_once_a_tick_and_the_result_is_said_once() {
-        let mut node = VoteNode::new(Vote::default(), 1);
+        let mut node = VoteNode::new(Vote { show_seconds: 20, ..Vote::default() }, 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
         assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
         let now = steady_ms();
@@ -398,6 +400,7 @@ mod tests {
             end.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
             [stage::PUT, persona::OFFER_REPLY, vote::RESULT]
         );
+        assert_eq!(end[0].1["ttl_ms"], 20_000, "as long as the owner says");
         assert_eq!(end[2].1, json!({"about": "weather", "pick": "busy", "votes": 1000, "voters": 1000}));
         assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
     }

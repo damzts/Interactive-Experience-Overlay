@@ -1,5 +1,6 @@
 //! The simplest useful node: show recent Twitch chat for a few seconds. Also the reference for writing your own.
 
+use pulse_core::config::Chat;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal, host,
@@ -9,11 +10,8 @@ use pulse_wire::{
 use serde_json::json;
 use std::{collections::VecDeque, time::Duration};
 
-/// Messages on screen at once, and the most that wait. A newer one takes the oldest down.
-const LINES: usize = 8;
 /// Longer messages are cut so they stay on screen.
 const MAX_SHOWN: usize = 80;
-const SHOWN_MS: u64 = 8_000;
 /// Soon enough that a viewer sees no delay.
 const TICK_MS: u64 = 200;
 /// New lines in one tick. Each is two signals, so a raid costs 30 a second of the 50 allowed.
@@ -36,6 +34,8 @@ struct Step {
 /// Which messages are drawn, and when. In a raid only the newest get a turn.
 #[derive(Default)]
 struct Column {
+    /// Messages on screen at once, and the most that wait. A newer one takes the oldest down.
+    lines: usize,
     waiting: VecDeque<Line>,
     drawn: u64,
     /// The newest lines drawn, as many as fit, so that one can be taken down.
@@ -43,8 +43,12 @@ struct Column {
 }
 
 impl Column {
+    fn new(lines: usize) -> Self {
+        Self { lines, ..Self::default() }
+    }
+
     fn hear(&mut self, line: Line) {
-        if self.waiting.len() == LINES {
+        if self.waiting.len() == self.lines {
             self.waiting.pop_front();
         }
         self.waiting.push_back(line);
@@ -63,18 +67,31 @@ impl Column {
     /// The next few lines, oldest first.
     fn turn(&mut self) -> Vec<Step> {
         let ready = self.waiting.len().min(PER_TICK);
+        let lines = self.lines as u64;
         let steps = self.waiting.drain(..ready).zip(self.drawn..);
-        let steps: Vec<_> = steps.map(|(line, up)| Step { down: up.checked_sub(LINES as u64), up, line }).collect();
+        let steps: Vec<_> = steps.map(|(line, up)| Step { down: up.checked_sub(lines), up, line }).collect();
         self.drawn += ready as u64;
         self.shown.extend(steps.iter().map(|s| (s.up, s.line.from.clone())));
-        self.shown.drain(..self.shown.len().saturating_sub(LINES));
+        self.shown.drain(..self.shown.len().saturating_sub(self.lines));
         steps
     }
 }
 
-#[derive(Default)]
 pub struct ChatWall {
     column: Column,
+    shown_ms: u64,
+}
+
+impl ChatWall {
+    pub fn new(config: &Chat) -> Self {
+        Self { column: Column::new(config.lines), shown_ms: config.seconds.saturating_mul(1_000) }
+    }
+}
+
+impl Default for ChatWall {
+    fn default() -> Self {
+        Self::new(&Chat::default())
+    }
 }
 
 impl Node for ChatWall {
@@ -129,7 +146,7 @@ impl Node for ChatWall {
                     "kind": "text",
                     "area": Area::Chat,
                     "props": {"text": line.text, "color": line.color, "about": line.from.id},
-                    "ttl_ms": SHOWN_MS,
+                    "ttl_ms": self.shown_ms,
                 }),
             );
         }
@@ -140,6 +157,8 @@ impl Node for ChatWall {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    const LINES: usize = 8;
 
     fn signal(topic: &str, body: Value) -> Signal {
         Signal { n: 1, at: 0, topic: topic.into(), from: "x".into(), re: None, root: 1, depth: 0, body }
@@ -152,7 +171,7 @@ mod tests {
     /// Feeds one message every `gap_ms` for `ms`, then lets the column finish. Returns what
     /// each tick did.
     fn run(gap_ms: u64, ms: u64) -> Vec<Vec<Step>> {
-        let mut column = Column::default();
+        let mut column = Column::new(LINES);
         let mut ticks = vec![];
         for now in 0..ms + 1_000 {
             if now < ms && now % gap_ms == 0 {
@@ -198,6 +217,23 @@ mod tests {
             assert!(up.len() <= LINES);
         }
         assert_eq!(up.len(), LINES);
+    }
+
+    #[test]
+    fn a_wall_of_one_line_shows_the_newest_for_as_long_as_the_owner_says() {
+        let (mut wall, mut out) = (ChatWall::new(&Chat { lines: 1, seconds: 30 }), Out::new(Some(1)));
+        for text in ["a", "b", "c"] {
+            let chat = json!({"id":text,"room":"r","login":"v","user_id":"1","display":"V","text":text});
+            wall.on_signal(&signal(twitch::CHAT, chat), &mut out);
+            if text != "b" {
+                wall.on_tick(0, &mut out);
+            }
+        }
+        let said: Vec<_> = out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect();
+        let shown: Vec<_> = said.iter().filter(|(t, _)| t == stage::PUT).map(|(_, b)| &b["props"]["text"]).collect();
+        assert_eq!(shown, ["V: a", "V: c"]);
+        assert_eq!(said[1], (stage::REMOVE.to_string(), json!({"id": "chat-0"})));
+        assert_eq!(said[2].1["ttl_ms"], 30_000);
     }
 
     #[test]

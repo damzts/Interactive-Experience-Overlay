@@ -9,12 +9,8 @@ use pulse_wire::{
 use std::collections::HashMap;
 
 const MAX_CHARS: usize = 150;
-/// The same author is not read unasked twice within this.
-const USER_REST_MS: u64 = 20_000;
 /// Breathing room after any line before chat is read unasked.
 const PAUSE_MS: u64 = 3_000;
-/// The mouth takes one read this often, so offering sooner only loses the line.
-const READ_GAP_MS: u64 = 10_000;
 /// An older line has scrolled out of the conversation.
 const STALE_MS: u64 = 60_000;
 /// How long past its estimate a line may run before its `done` is given up on.
@@ -96,6 +92,10 @@ struct Candidate {
 pub struct ChatReader {
     /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.
     every: u64,
+    /// Between two unasked reads.
+    gap_ms: u64,
+    /// The same author is not read unasked twice within this.
+    viewer_gap_ms: u64,
     deny: Vec<String>,
     unread: u64,
     latest: Option<Candidate>,
@@ -110,8 +110,8 @@ pub struct ChatReader {
 }
 
 impl ChatReader {
-    pub fn new(every: u64, deny: &[String]) -> Self {
-        Self { every, deny: deny.to_vec(), ..Default::default() }
+    pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, deny: &[String]) -> Self {
+        Self { every, gap_ms, viewer_gap_ms, deny: deny.to_vec(), ..Default::default() }
     }
 
     pub fn hear(&mut self, chat: &Chat, now: u64) {
@@ -150,7 +150,7 @@ impl ChatReader {
         let next = self.latest.take()?;
         self.unread = 0;
         self.last_read = Some(now);
-        self.read_at.retain(|_, at| now.saturating_sub(*at) < USER_REST_MS);
+        self.read_at.retain(|_, at| now.saturating_sub(*at) < self.viewer_gap_ms);
         self.read_at.insert(next.from.user_id.clone(), now);
         self.reads += 1;
         let line_id = format!("read-{}", self.reads);
@@ -168,8 +168,8 @@ impl ChatReader {
             && self.unread >= self.every
             && free
             && waited(self.free_since, PAUSE_MS)
-            && waited(self.last_read, READ_GAP_MS)
-            && waited(self.read_at.get(&next.from.user_id).copied(), USER_REST_MS)
+            && waited(self.last_read, self.gap_ms)
+            && waited(self.read_at.get(&next.from.user_id).copied(), self.viewer_gap_ms)
             && now.saturating_sub(next.at) < STALE_MS;
         if ready { self.read(now) } else { None }
     }
@@ -189,9 +189,13 @@ mod tests {
         Done { persona: "main".into(), line_id: line_id.into(), outcome, why: why.map(Into::into) }
     }
 
+    fn reads(every: u64) -> ChatReader {
+        ChatReader::new(every, 10_000, 20_000, &[])
+    }
+
     #[test]
     fn a_message_that_was_not_read_can_be_asked_for_again() {
-        let mut reader = ChatReader::new(0, &[]);
+        let mut reader = reads(0);
         reader.hear(&chat("1", "one"), 0);
         for why in ["full", "stale", "rate"] {
             let read = reader.read(0).expect(why);
@@ -269,7 +273,7 @@ mod tests {
 
     #[test]
     fn reads_by_itself_once_free_and_keeps_the_newest_line_until_then() {
-        let mut reader = ChatReader::new(1, &[]);
+        let mut reader = reads(1);
         reader.speaking("x", 0, 2_000);
         reader.hear(&chat("1", "one"), 100);
         reader.hear(&chat("2", "two"), 200);
@@ -282,7 +286,7 @@ mod tests {
 
     #[test]
     fn unasked_reads_are_spaced_and_one_author_cannot_take_over() {
-        let mut reader = ChatReader::new(1, &[]);
+        let mut reader = reads(1);
         reader.hear(&chat("1", "one"), 0);
         assert!(reader.due(0).is_some());
         reader.hear(&chat("2", "two"), 1_000);
@@ -296,14 +300,27 @@ mod tests {
     }
 
     #[test]
+    fn the_gaps_are_the_owners() {
+        let mut reader = ChatReader::new(1, 30_000, 60_000, &[]);
+        reader.hear(&chat("1", "one"), 0);
+        assert!(reader.due(0).is_some());
+        reader.hear(&chat("2", "two"), 1_000);
+        assert_eq!(reader.due(29_999), None);
+        assert!(reader.due(30_000).is_some());
+        reader.hear(&chat("2", "again"), 40_000);
+        assert_eq!(reader.due(89_999), None, "resting");
+        assert!(reader.due(90_000).is_some());
+    }
+
+    #[test]
     fn zero_leaves_it_to_the_host_and_n_waits_for_n_messages() {
-        let mut quiet = ChatReader::new(0, &[]);
+        let mut quiet = reads(0);
         quiet.hear(&chat("1", "hi"), 0);
         assert_eq!(quiet.due(1), None);
         assert!(quiet.read(2).is_some());
         assert_eq!(quiet.read(3), None);
 
-        let mut third = ChatReader::new(3, &[]);
+        let mut third = reads(3);
         for i in 0..2 {
             third.hear(&chat(&i.to_string(), "hi"), i);
         }

@@ -109,8 +109,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     let config = &setup.config;
     let hub = || hub.clone();
     let now = pulse_hub::hub::now().unix_ms;
-    if config.chat.is_some() {
-        host(hub(), || Ok(ChatWall::default())).await?;
+    if let Some(chat) = &config.chat {
+        host(hub(), || Ok(ChatWall::new(chat))).await?;
     }
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
     if config.ambiance.is_some() {
@@ -131,8 +131,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     if watched {
         host(hub(), move || Ok(Backstage::default().beside_desk(desk))).await?;
     }
-    if desk {
-        host(hub(), || Ok(DeskNode::default())).await?;
+    if let Some(desk) = &config.desk {
+        host(hub(), || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000)))).await?;
     }
     // Everything here speaks through the persona, so `Config` refuses it without one.
     if let (Some(persona), Some(cast)) = (&config.persona, config.cast()) {
@@ -170,7 +170,12 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         let bus = hub();
         host(hub(), move || Ok(MouthNode::new(LEAD, deny).after(bus.bus().recent()))).await?;
         if let Some(reader) = &config.reader {
-            host(hub(), || Ok(ChatReaderNode::new(reader.every, deny, config.host.user_id.clone()))).await?;
+            let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
+            host(hub(), move || {
+                let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
+                Ok(ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, deny, config.host.user_id.clone()))
+            })
+            .await?;
         }
         if let Some(idle) = &config.idle {
             tracing::info!(seed = now, "phrasebook picks are seeded");
@@ -185,7 +190,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
         if let Some(digest) = &config.digest {
             if digest.ask {
-                host(hub(), || Ok(ChatAskerNode::new(deny, config.host.user_id.clone()))).await?;
+                let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
+                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, deny, config.host.user_id.clone()))).await?;
             }
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
             let (past, public) = (past.clone(), config.mic.as_ref().is_none_or(|mic| mic.captions));
