@@ -41,6 +41,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
 | `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `twitch.chat` (peek) | still world | (built) |
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
+| `theme` | Mind | `stage.put` | `host.cmd` | the plain look | (built) |
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
@@ -54,7 +55,7 @@ Every node is optional. Saying something that nobody hears is valid.
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, errand-runner, doorman | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, theme, errand-runner, doorman | (built) |
 | `host.heard` | host-mic | host-gate, host-caption | (built) |
 | `host.hearing` | host-mic | host-caption | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
@@ -79,7 +80,9 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Features, settings, keys, and who the host is | `pulse.toml`, read once at start | yes |
 | Defaults of a setting | the Rust struct of its table | yes |
 | Idle lines | `phrasebook.toml` | yes |
-| Where things are on screen, and their look | `face/face.css` | yes |
+| Where things are on screen | `face/face.css` | yes |
+| What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
+| Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 
 The name and character of the persona have no single owner yet. They are in `[responder] name`, `[mic] names`, and two
@@ -110,6 +113,8 @@ prompts in `responder.rs`.
 - `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest 8
   messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
+- A `theme` prop is the look of the whole page, whatever its area, so the snapshot carries it to a page opened later. The
+  hub accepts only the names in `stage::Theme`, because the name becomes part of an address.
 - Prop kinds are a closed list, in `stage::KINDS`. Add one only when a stream needs it.
 
 ## Security
@@ -155,6 +160,8 @@ prompts in `responder.rs`.
 - The face publishes nothing, so any number may run. `reduce(state, frame)` is pure.
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
 - Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
+- A theme is one file in `face/themes/` that sets the properties under `:root` in `face.css`, and nothing else. Its text
+  needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
 - Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
 
 ## Add a feature
@@ -165,6 +172,7 @@ prompts in `responder.rs`.
 4. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
 5. For a new prop kind, add one file in `face/kinds/`.
 6. To speak, send an offer to the mouth.
+7. For a new look, add one file in `face/themes/` and its name in `stage::Theme`.
 
 ## Decided
 

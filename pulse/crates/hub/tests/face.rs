@@ -3,7 +3,7 @@
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
-use pulse_wire::{Code, Down};
+use pulse_wire::{Code, Down, stage::Theme};
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -60,6 +60,18 @@ async fn the_page_and_its_modules_are_served_with_a_strict_policy() {
     for hidden in ["/face.test.mjs", "/../Cargo.toml", "/kinds/../../pulse.example.toml", "/nope.js"] {
         assert!(get(&addr, hidden, &addr).await.contains("404"), "{hidden}");
     }
+}
+
+#[tokio::test]
+async fn every_theme_but_plain_has_a_stylesheet_and_no_stylesheet_lacks_a_theme() {
+    let addr = serve(Limits::default()).await;
+    for theme in Theme::ALL.into_iter().filter(|t| *t != Theme::Plain) {
+        assert_eq!(serde_json::json!(theme), theme.name(), "one name on the wire, in the config and in the address");
+        let sheet = get(&addr, &format!("/themes/{}.css", theme.name()), &addr).await;
+        assert!(sheet.contains("200 OK") && sheet.contains("content-type: text/css"), "{theme:?}");
+    }
+    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../face/themes")).unwrap();
+    assert_eq!(files.count(), Theme::ALL.len() - 1);
 }
 
 #[tokio::test]

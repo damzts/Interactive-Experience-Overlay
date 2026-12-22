@@ -1,6 +1,10 @@
 # Copy to pulse.toml, which git ignores. A table turns its feature on; delete it or put
 # a # before each of its lines to turn it off. Restart the hub after a change.
 
+# How the overlay looks: "plain", "signal-ghost", "amber-terminal" or "frutiger-aero". Keep it
+# above the first table. `!theme amber-terminal` in chat changes it until the hub restarts.
+theme = "plain"
+
 [twitch]
 channel = "your_channel"
 

@@ -1,0 +1,12 @@
+/* Glass, sky and water, around 2007. */
+:root {
+  --font: Candara, "Segoe UI", system-ui;
+  --text: #fff;
+  --shade: 0 0 0.12em #033a5e, 0 0 0.12em #033a5e, 0 0 0.3em #033a5e, 0 0.12em 0.5em #022a45;
+  --host: #d9ff9e;
+  --accent: #c9f5ff; --haze: #fff; --spark: #b6ff5a;
+  --asks: #ffe27a; --done: #b9ff7a; --failed: #ffb3a3;
+  --panel: linear-gradient(#3795c9eb, #156ba5eb 48%, #0a5c97eb 50%, #1486b8eb);
+  --frame: 0.07em; --corner: 0.9em; --glow: 0 0.1em 0.7em -0.2em;
+  --skin: #3fb4e8;
+}

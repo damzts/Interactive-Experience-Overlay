@@ -130,6 +130,9 @@ impl Stage {
         {
             return Err(bad("src must be a path under /media/ or /cue/"));
         }
+        if next.kind == "theme" {
+            parse::<stage::ThemeProps>(&Value::Object(next.props.clone()))?;
+        }
         self.props.insert(put.id, next);
         Ok(())
     }

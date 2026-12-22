@@ -52,7 +52,10 @@ One line each: question, choice, why.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
 - Refactor, where does a prop without an area go? `world`, so recordings made before areas still replay.
-- Refactor, is `look.css` built? No. `?area=` moves things, and nobody asked for other colours yet.
+- Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
+- Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
+- Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
+- Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
 - Errands, does the card show the cost? No. Money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.

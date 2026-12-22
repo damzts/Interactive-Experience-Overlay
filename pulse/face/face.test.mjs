@@ -73,3 +73,16 @@ test("the persona's caption and avatar layer above the wall", () => {
   assert.deepEqual(ids(state), ["back", "front", "avatar", "caption"]);
   assert.deepEqual(prop(state, "caption").props, { text: "hello", tone: "attention" });
 });
+
+test("a theme sets every property of the look and nothing else", () => {
+  const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
+  const names = (css) => [...css.matchAll(/(--[a-z]+)\s*:/g)].map((m) => m[1]);
+  const look = names(read("./face.css").match(/:root \{[^}]*\}/)[0]);
+  for (const file of readdirSync(new URL("./themes/", import.meta.url))) {
+    const css = read(`./themes/${file}`);
+    assert.match(css, /^\s*:root \{[^{}]*\}\s*$/, file);
+    assert.deepEqual(names(css), look, file);
+    assert.doesNotMatch(css, /url\(|@import|https?:/, `${file} loads nothing`);
+    assert.equal(css.split(";").filter((line) => /:\s*\S/.test(line)).length, look.length, `${file} has only properties`);
+  }
+});

@@ -358,6 +358,17 @@ fn images_only_load_from_the_hub() {
 }
 
 #[test]
+fn a_theme_is_a_known_name_because_it_becomes_an_address() {
+    let mut bus = bus(Limits::default());
+    let [node, ..] = writers(&mut bus);
+    let mut theme = |props: Value| put(&mut bus, node, json!({"id":"t","kind":"theme","props":props}));
+    for bad in [json!({"name":"../face"}), json!({"name":"neon"}), json!({"name":1}), json!({})] {
+        assert_eq!(theme(bad.clone())["code"], "bad_body", "{bad}");
+    }
+    assert_eq!(theme(json!({"name":"signal-ghost"}))["t"], "ack");
+}
+
+#[test]
 fn the_hub_expires_props_even_when_every_node_is_behind() {
     let mut bus = bus(SMALL);
     let node = join(&mut bus, "node", json!({"hear":["stage.**"]}));
