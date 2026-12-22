@@ -101,3 +101,40 @@ fn a_check_reads_the_config_as_the_hub_does() {
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("[reader] needs [persona]"), "{said}");
 }
+
+#[test]
+fn the_log_of_a_run_is_kept_with_the_one_before_and_a_second_hub_leaves_it_alone() {
+    let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("startup-log");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("pulse.toml"), "[persona]\n").unwrap();
+    let config = home.join("pulse.toml");
+    let read = |file: &str| std::fs::read_to_string(home.join("cache").join(file)).unwrap_or_default();
+    let run = |bind: &str| {
+        let args = ["--config", config.to_str().unwrap(), "--bind", bind];
+        let mut hub = std::process::Command::new(env!("CARGO_BIN_EXE_pulse"))
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        for _ in 0..100 {
+            if read("pulse.log").contains(&format!("hub up on http://{bind}")) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = hub.kill();
+        hub.wait().unwrap();
+    };
+    let free = || std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+    let (first, second) = (free(), free());
+    run(&first);
+    run(&second);
+    assert!(read("pulse.old.log").contains(&first) && read("pulse.log").contains(&second));
+    assert!(!read("pulse.log").contains('\u{1b}'), "no colour codes");
+
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let out = pulse(&["--config", config.to_str().unwrap(), "--bind", &taken.local_addr().unwrap().to_string()]);
+    assert!(!out.status.success());
+    assert!(read("pulse.log").contains(&second), "the log of the last hub that ran is still there");
+}

@@ -3,7 +3,7 @@
 use crate::claude::{Ask, ask, mood, moods, speaking_as};
 use anthropic::Client;
 use pulse_core::config::{Model, Persona};
-use pulse_persona::chat_reader::clean;
+use pulse_persona::chat_reader::{clean, shortened};
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -78,7 +78,8 @@ pub(crate) fn request<'a>(model: Model, system: &'a str, block: &'a str) -> Ask<
 /// Source-side filter on the way out: what the model wrote is held to the same rules
 /// as what a viewer wrote.
 fn filtered(answer: Answer, deny: &[String]) -> Result<Summary, String> {
-    let summary = clean(&answer.summary, deny, SUMMARY_CHARS).ok_or("the summary was not fit to say")?;
+    let summary =
+        shortened(&answer.summary, deny, SUMMARY_CHARS).map_err(|why| format!("the summary was not said: {why}"))?;
     let questions = answer
         .questions
         .into_iter()

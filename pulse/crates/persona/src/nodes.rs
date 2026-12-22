@@ -90,8 +90,15 @@ fn say(acts: Vec<Act>, out: &mut Out) {
     for act in acts {
         match act {
             Act::Speak(speak) => out.say(persona::SPEAK, json!(speak)),
-            Act::Done { done, spoke: Some(n) } => out.answer(n, persona::DONE, json!(done)),
-            Act::Done { done, spoke: None } => out.say(persona::DONE, json!(done)),
+            Act::Done { done, spoke } => {
+                if let Some(why) = &done.why {
+                    tracing::info!(line = %done.line_id, %why, "a line was dropped");
+                }
+                match spoke {
+                    Some(n) => out.answer(n, persona::DONE, json!(done)),
+                    None => out.say(persona::DONE, json!(done)),
+                }
+            }
         }
     }
 }

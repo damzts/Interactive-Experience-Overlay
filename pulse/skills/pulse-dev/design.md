@@ -96,6 +96,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
 | Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
+| What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 | What recaps and replies cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json` and `cache/spent-responder.json` | yes |
 
@@ -159,6 +160,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `twitch.removed` is what a moderator took away: a message, all of one viewer, or the whole chat. Every node that holds chat
   forgets it. An offer made from a message names it in `about`, so the mouth can drop the line while it waits. A line that
   is being said goes on.
+- A message that speaks to her ends in a line or in one reason in the log. A reason never quotes anyone. A log line with
+  somebody's words in it has the target `pulse_link::PRIVATE`, which keeps it out of the file.
 - Every `persona.speak` ends in one `persona.done`. A mouth that was started again ends the line that the one before it
   left open, as `dropped` because of `restart`. Lines that were waiting are lost.
 - The mouth paces on the length of the clip that `voice` reports. Without a clip it uses an estimate from the text.
