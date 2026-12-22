@@ -335,6 +335,26 @@
       "type": "object"
     },
     "digest.ready": {
+      "$defs": {
+        "Question": {
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "viewer": {
+              "description": "The display name of who asked, if that is known.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "covers": {
@@ -346,7 +366,7 @@
         "questions": {
           "description": "Questions chat asked that nobody has answered.",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/Question"
           },
           "type": "array"
         },

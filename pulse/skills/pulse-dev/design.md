@@ -34,6 +34,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd`, `host.now` | no summaries | (built) |
+| `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
 | `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
@@ -57,17 +58,17 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, vote, ambiance and lens (metadata) | (built) |
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, ambiance and lens (metadata) | (built) |
 | `twitch.event` | twitch | thanks | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, now, theme, vote, errand-runner, doorman | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner, doorman | (built) |
 | `host.now` | now | responder, chat-digest | (built) |
-| `host.heard` | host-mic | host-gate, host-caption | (built) |
-| `host.hearing` | host-mic | host-caption | (built) |
-| `digest.ready/unavailable` | chat-digest | anyone | (built) |
+| `host.heard` | host-mic | host-gate, host-caption, chat-asker (metadata) | (built) |
+| `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
+| `digest.ready/unavailable` | chat-digest | chat-asker, anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, sources | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-asker, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
@@ -151,6 +152,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
+- `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
+  then speaks or types. It learns that the host spoke, not what was said.
 - `!say` is the host's own line. It skips the rate limits and not the `deny` list.
 - Every `persona.speak` ends in one `persona.done`. A mouth that was started again ends the line that the one before it
   left open, as `dropped` because of `restart`. Lines that were waiting are lost.
@@ -174,6 +177,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - The owner's `character` goes first in the system prompt. The rules on data, links, insults, personal details and length
   are in code and follow it.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
+  The recap numbers the messages, and the number of a question becomes a name again only inside `chat-digest`.
 - The model picks one of the moods in `persona::Mood` with each reply and recap. Any other answer is neutral.
 - `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.

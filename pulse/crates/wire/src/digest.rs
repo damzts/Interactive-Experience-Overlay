@@ -7,10 +7,18 @@ pub const READY: &str = "digest.ready";
 pub const UNAVAILABLE: &str = "digest.unavailable";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Question {
+    pub text: String,
+    /// The display name of who asked, if that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Ready {
     pub summary: String,
     /// Questions chat asked that nobody has answered.
-    pub questions: Vec<String>,
+    pub questions: Vec<Question>,
     /// How many messages went into it.
     pub covers: u32,
 }

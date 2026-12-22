@@ -76,6 +76,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
 # min_messages = 8
+# ask = true            # she passes chat's open questions on to you when it is quiet
 # max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say her name
