@@ -21,3 +21,126 @@ fn open_mode_is_refused_on_a_public_address() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("loopback"));
 }
+
+/// Runs `--check` on a config in a folder of its own. The port is given as free or taken.
+fn check(name: &str, config: &str, files: &[(&str, &str)], port: u16) -> (Option<i32>, String) {
+    let home = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("check-{name}"));
+    let _ = std::fs::remove_dir_all(&home);
+    for (file, text) in [("pulse.toml", config)].iter().chain(files) {
+        std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+        std::fs::write(home.join(file), text).unwrap();
+    }
+    let path = home.join("pulse.toml");
+    let out = pulse(&["--check", "--config", path.to_str().unwrap(), "--bind", &format!("127.0.0.1:{port}")]);
+    let left = std::fs::read_dir(&home).unwrap().count();
+    let had = 1 + files.iter().map(|(f, _)| f.split('/').next()).collect::<std::collections::HashSet<_>>().len();
+    assert_eq!(left, had, "it leaves no file behind");
+    (out.status.code(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+}
+
+/// Every feature with something to miss. This test's own program stands in for the engines.
+fn everything() -> String {
+    let me = std::env::current_exe().unwrap();
+    let me = me.display();
+    format!(
+        "[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\navatar = {{ sad = 'kaz.png' }}\n\
+         voice = {{ command = ['{me}', 'kaz.py', '{{out}}'] }}\n\
+         [persona]\nmedia = 'pics'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n[idle]\n[events]\n[reader]\n\
+         [voice]\ncommand = ['{me}', 'say.py', '{{out}}']\nserver = ['{me}', 'neural-voice.ps1']\n\
+         [mic]\nrecord = ['{me}']\ntranscribe = ['{me}', '-H', 'FAKE-ARG']\n\
+         [claude]\napi_key = 'FAKE-KEY'\n[responder]\n"
+    )
+}
+
+const FILES: [(&str, &str); 8] = [
+    ("pics/kaz.png", ""),
+    ("kaz.py", ""),
+    ("pics/a.png", ""),
+    ("pics/ene/b.webp", ""),
+    ("phrasebook.toml", "[[line]]\ntext = 'hm'\n"),
+    ("say.py", ""),
+    ("neural-voice.ps1", ""),
+    ("supertonic/model", ""),
+];
+
+#[test]
+fn a_check_passes_when_everything_is_there() {
+    let (code, said) = check("whole", &everything(), &FILES, 0);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!said.contains("BROKEN") && said.contains("happy picture"), "{said}");
+    assert!(!said.contains("FAKE"), "{said}");
+}
+
+#[test]
+fn a_check_names_each_thing_that_is_missing() {
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let config = everything().replace("record = ['", "record = ['no-such-program', '")
+        + "[errand]\nrepo = 'r'\nbase = 'b'\n\
+        [errand.agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n";
+    let files = [("neural-voice.ps1", ""), ("phrasebook.toml", "[events]\nsub = ['{nmae}']"), ("pics/a.png", "")];
+    let (code, said) = check("broken", &config, &files, taken.local_addr().unwrap().port());
+    assert_eq!(code, Some(1), "{said}");
+    let broken: Vec<&str> = said.lines().filter(|l| l.starts_with("BROKEN")).collect();
+    let want = [
+        ("address", "bind"),
+        ("happy picture", "b.webp"),
+        ("[cast.kaz] sad picture", "kaz.png"),
+        ("[voice] command", "say.py"),
+        ("[voice] server", "setup-voice.ps1"),
+        ("[cast.kaz.voice] command", "kaz.py"),
+        ("[mic] record", "no-such-program"),
+        ("[idle]", "no lines"),
+        ("[events]", "may only use {name}"),
+        ("[errand] github_token", "empty"),
+        ("[errand] skills", "skills/dev"),
+    ];
+    assert_eq!(broken.len(), want.len(), "{said}");
+    for (line, (what, why)) in broken.iter().zip(want) {
+        assert!(line.contains(what) && line.contains(why), "{what}: {line}");
+    }
+    assert!(!said.contains("FAKE"), "{said}");
+}
+
+#[test]
+fn a_check_reads_the_config_as_the_hub_does() {
+    let (code, said) = check("config", "[reader]\n", &[], 0);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("[reader] needs [persona]"), "{said}");
+}
+
+#[test]
+fn the_log_of_a_run_is_kept_with_the_one_before_and_a_second_hub_leaves_it_alone() {
+    let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("startup-log");
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(home.join("pulse.toml"), "[persona]\n").unwrap();
+    let config = home.join("pulse.toml");
+    let read = |file: &str| std::fs::read_to_string(home.join("cache").join(file)).unwrap_or_default();
+    let run = |bind: &str| {
+        let args = ["--config", config.to_str().unwrap(), "--bind", bind];
+        let mut hub = std::process::Command::new(env!("CARGO_BIN_EXE_pulse"))
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        for _ in 0..100 {
+            if read("pulse.log").contains(&format!("hub up on http://{bind}")) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = hub.kill();
+        hub.wait().unwrap();
+    };
+    let free = || std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+    let (first, second) = (free(), free());
+    run(&first);
+    run(&second);
+    assert!(read("pulse.old.log").contains(&first) && read("pulse.log").contains(&second));
+    assert!(!read("pulse.log").contains('\u{1b}'), "no colour codes");
+
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let out = pulse(&["--config", config.to_str().unwrap(), "--bind", &taken.local_addr().unwrap().to_string()]);
+    assert!(!out.status.success());
+    assert!(read("pulse.log").contains(&second), "the log of the last hub that ran is still there");
+}

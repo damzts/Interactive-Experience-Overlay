@@ -32,20 +32,59 @@ restart the hub. `pulse.example.toml` shows every setting.
 | Table | What it does | Needs |
 |---|---|---|
 | `[twitch]` | Reads your chat | your channel's name |
-| `[chat]` | Shows chat on screen | `[twitch]` |
+| `[chat]` | Shows chat on screen, and only the newest lines when it is too fast to read | `[twitch]` |
 | `[persona]` | Ene: your commands, her captions and picture | nothing |
+| `[cast.<name>]` | More characters beside her, who answer when they are called | `[responder]` to answer. Without it they only say what you tell them to |
 | `[voice]` | She speaks aloud | nothing, or `setup-voice.ps1` for a natural voice |
 | `[reader]` | She reads chat when she is free | nothing |
 | `[idle]` | She says something when it is quiet | `phrasebook.toml` |
+| `[events]` | She thanks people for subs, gift subs and raids. A burst gets one line | `[twitch]` and `phrasebook.toml`, where you can write your own lines |
 | `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
+| `[vote]` | Chat votes on the weather or the theme, now and then or on `!vote` | nothing. For the weather, `[ambiance]` |
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
-| `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
-| `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
+| `[digest]` | Recaps chat, on a timer or on `!digest`, and asks you what chat wants to know | a key under `[claude]`, **costs money** |
+| `[responder]` | Answers you, and viewers who say her name or a guest's | a key under `[claude]`, **costs money** |
+| `[banter]` | Your characters talk to each other when it is quiet | a table under `[cast]` and a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[backstage]` | Shows viewers what Claude is thinking about, and its calls, tokens and cost since the hub started | one of the three above, or it shows nothing |
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
 If something is missing or misspelled, the hub does not start and says what to fix.
+
+Before a stream, `cargo run --release -p pulse-hub -- --check` looks for everything your tables need: pictures, phrasebook,
+programs, scripts, keys and the port. It prints a line for each, and what to do if one is broken. It starts nothing and
+spends nothing, so it cannot tell whether a key is accepted or a channel exists.
+Close the hub first, or it says that the port is taken.
+
+## How it looks
+
+Put this line at the top of `pulse.toml`, above the first `[table]`, and restart the hub:
+
+`theme = "signal-ghost"`
+
+| Theme | Looks like |
+|---|---|
+| `plain` | white text and dark cards, the default |
+| `signal-ghost` | neon on near-black, like Serial Experiments Lain |
+| `amber-terminal` | an old amber monitor |
+| `frutiger-aero` | glass, sky and water |
+
+`!theme amber-terminal` changes it while you are live, until the hub restarts. It changes every Browser Source at once.
+Chat keeps the colours that viewers chose for themselves.
+
+## Votes
+
+With `[vote]` on, chat is asked by itself every 15 minutes, if at least three people wrote in the last five. A card at the
+top right shows the answers and the count. To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer
+counts once, and the last vote stands. With fewer than three voters nothing changes, and a tie is drawn by lot.
+
+The weather is how the motes behave: calm, busy or glitch. The winner lasts three minutes. A winning theme stays until
+the next vote or your `!theme`. If chat must not change your look, set `about = ["weather"]`.
+
+## Why she was silent
+
+`cache/pulse.log` has the reasons and warnings of this run, and `cache/pulse.old.log` those of the one before. They say why
+a message got no answer or a line was dropped. No chat, no names and nothing you said is in them.
 
 ## What you can tell her
 
@@ -57,13 +96,76 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!shush` | "shush" | She stops |
 | `!clear` | "clear chat" | Wipes the chat lines |
 | `!read` | "read chat" | Reads a recent message |
+| `!theme <name>` | "theme amber terminal" | Changes how the overlay looks |
+| `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | Lets chat decide |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
+| `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | They play a short scene |
+| `!now <text>` | "now playing ..." | She knows what is on, and uses it in replies and recaps. `!now` alone, or "now playing nothing", clears it |
 | `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |
 | `!errand <agent> <goal>` | "errand coder, ..." | The same, with the agent you name |
 | `!confirm <code>` | "confirm 1 2 3 4" | Starts it |
 | `!answer <text>` | "tell the agent ..." | Answers its question |
 | `!cancel` | "cancel errand" | Stops it |
+
+## Who she is
+
+Set these under `[persona]` in `pulse.toml` and restart the hub:
+
+| Setting | At first | Does |
+|---|---|---|
+| `name` | `"Ene"` | What she calls herself, and what viewers and you call her |
+| `character` | a cheerful, slightly teasing companion | How the replies and the recap sound. It finishes "You are Ene, ...", and more sentences may follow |
+| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language she is spoken to in |
+
+Claude also picks her mood for each reply and recap, which picks the picture from `avatar`.
+
+With `[responder]` she remembers the last few things said to her, for ten minutes or until the hub stops.
+
+Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
+name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
+line, so that it is written correctly.
+
+## More than one character
+
+Add a table for each one under `[cast]`. The word after the dot is for you, and never shown:
+
+```toml
+[cast.shintaro]
+name = "Shintaro"
+character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
+names = ["shin taro", "chintaro"]     # other spellings that your mic's recognizer writes
+avatar = { neutral = "shintaro/Shintaro_2.webp" }
+```
+
+- **You** call one by name: "Shintaro, what do you think?", or `!talk Shintaro, what do you think?`. "Shintaro, say hello"
+  makes him say it. While you hold the key, a line without a name is for Ene.
+- **Viewers** do the same in chat. If a message has two names, the first one answers.
+- **Each other**: they know who else is there and what was said in the last ten minutes, so "Konoha, is Shintaro right?"
+  works. With `[banter]` they also talk among themselves.
+
+They take turns, so nobody talks over anybody, and `!shush` stops whoever is talking. They share the limits of
+`[responder]`, so more characters do not cost more. `deny` and the built-in rules hold for all of them. Ene still does the
+recaps, the reading, the idle lines and the thanks.
+
+### When they talk to each other
+
+`[banter]` lets them play a short scene of two to four lines, every 15 minutes at most, when it has been quiet for some
+seconds and somebody wrote in chat lately. `!banter the last boss` asks for one now, about that. People come first: when you
+speak, or one of them answers somebody or reads chat, the rest of the scene is dropped. They know what you set with `!now`.
+Each scene is one request to Claude, under a `max_usd` of its own. They do not remember a scene when you ask them about it later.
+
+A picture is on screen only while its character talks, and then fades out slowly.
+
+`languages` works as it does for her. A character without `avatar` gets a drawn face. One without its own voice sounds like
+Ene. For another voice, add `[cast.shintaro.voice]` with a `command`, as under `[voice]`. With `neural-voice.ps1`, give
+each its own `server` with another `-Port`, and use that port in `command`. Each one loads the voice again, so watch your memory.
+
+## Chat's questions
+
+With `[digest]` on, she keeps the questions that chat left open. When nobody has talked for some seconds she passes one on:
+"Chat wants to know: ...". Answer aloud or in chat, without saying her name, and she adds "That one was for Vee." She asks
+each question once, at most one in 4 minutes, and lets it go if you do not answer. `ask = false` under `[digest]` turns it off.
 
 ## Her voice
 
@@ -114,7 +216,8 @@ load, start it with `server` and let `command` ask it.
 `[mic] record` picks how she listens:
 
 - `listen.ps1` keeps the mic open, whichever window has the focus. Your words appear above hers on the
-  overlay while you speak, and a word can still change until you pause. She only acts on a line that starts or ends with one of `names`.
+  overlay while you speak, and a word can still change until you pause. She only acts on a line that starts or ends with her name
+  or one of `names`, which are other spellings of it. Without `names` she acts on every line.
 - `record.ps1` has no open mic, only a key to hold (`-Key`). Leave out `names`.
 
 `listen.ps1` has two keys. Change them in the `record` line, then restart the hub:

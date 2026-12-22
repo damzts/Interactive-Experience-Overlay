@@ -1,19 +1,20 @@
 use crate::{
     budget::Budget,
-    summarize::{Reply, request, summarize},
+    claude::on_now,
+    summarize::{Reply, request, summarize, system},
     watch::Watch,
     window::Window,
 };
 use anthropic::Client;
-use pulse_core::config::Digest;
+use pulse_core::config::{Digest, Persona};
 use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
-    digest::{self, Ready, Unavailable},
-    host,
+    digest::{self, Question, Ready, Unavailable},
+    host::{self, Now},
     persona::{self, Offer},
-    twitch::{self, Chat},
+    twitch::{self, Chat, Origin, Removed},
 };
 use serde_json::{Value, json};
 use std::{
@@ -26,18 +27,23 @@ const MIN_GAP_MS: u64 = 60_000;
 
 struct Calling {
     reply: Receiver<Reply>,
-    covers: u32,
+    /// Who wrote each message, in the order of their numbers.
+    viewers: Vec<(Origin, String)>,
+    /// What a moderator took away meanwhile.
+    removed: Vec<Removed>,
     /// The `!digest` that asked, if one did.
     re: Option<u64>,
 }
 
 pub struct DigestNode {
     config: Digest,
-    deny: Vec<String>,
+    persona: Persona,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
     budget: Budget,
     window: Window,
+    /// What the host says is on.
+    now: String,
     calling: Option<Calling>,
     started: Option<u64>,
     last_try: Option<u64>,
@@ -46,19 +52,19 @@ pub struct DigestNode {
 }
 
 impl DigestNode {
-    pub fn new(config: Digest, deny: &[String], client: Option<Client>) -> Self {
-        let budget = Budget::new(config.max_usd);
+    pub fn new(config: Digest, persona: &Persona, client: Option<Client>, budget: Budget) -> Self {
         Self {
             config,
-            deny: deny.to_vec(),
+            persona: persona.clone(),
             client,
             budget,
             window: Window::default(),
+            now: String::new(),
             calling: None,
             started: None,
             last_try: None,
             made: 0,
-            watch: Watch::new(Work::Digest, deny, true),
+            watch: Watch::new(Work::Digest, &persona.deny, true),
         }
     }
 
@@ -90,17 +96,22 @@ impl DigestNode {
         if self.window.fresh() == 0 {
             return Self::unavailable("chat has said nothing new", re, out);
         }
-        let (block, covers) = self.window.take();
-        if !self.budget.affords(request(self.config.model, &block).worst_case()) {
+        let (chat, viewers) = self.window.take();
+        let block = on_now(&self.now) + &chat;
+        let worst = request(self.config.model, &system(&self.persona), &block).worst_case();
+        if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();
-        let (model, deny, teller) = (self.config.model, self.deny.clone(), self.watch.start(out));
+        let (model, persona, budget) = (self.config.model, self.persona.clone(), self.budget.clone());
+        let teller = self.watch.start(out);
         tokio::spawn(async move {
+            let reply = summarize(&client, model, &persona, &block, &teller).await;
+            budget.settle(worst, reply.cost);
             // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(summarize(&client, model, &block, &deny, &teller).await);
+            let _ = send.send(reply);
         });
-        self.calling = Some(Calling { reply, covers, re });
+        self.calling = Some(Calling { reply, viewers, removed: vec![], re });
     }
 
     fn finish(&mut self, out: &mut Out) {
@@ -113,19 +124,34 @@ impl DigestNode {
             }
             Ok(reply) => reply,
         };
-        let Some(Calling { covers, re, .. }) = self.calling.take() else { return };
-        self.budget.charge(reply.cost);
+        let Some(Calling { viewers, removed, re, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,
             Err(why) => return Self::unavailable(why, re, out),
         };
         self.made += 1;
-        let ready = json!(Ready { summary: summary.summary.clone(), questions: summary.questions, covers });
+        // Only here does a number become a name. A wrong one is nobody.
+        let asked_by = |n: &Value| viewers.get((n.as_u64()? as usize).checked_sub(1)?).cloned();
+        let gone = |from: &Origin| removed.iter().any(|r| r.covers(from));
+        let any_gone = viewers.iter().any(|(from, _)| gone(from));
+        let questions = summary.questions.into_iter().filter_map(|q| {
+            let (about, viewer) = asked_by(&q.n).unzip();
+            // Nobody's question may be the one that was removed.
+            let unfit = about.as_ref().map_or(any_gone, gone);
+            (!unfit).then_some(Question { viewer, about, text: q.text })
+        });
+        let ready = json!(Ready {
+            summary: summary.summary.clone(),
+            questions: questions.collect(),
+            covers: viewers.len() as u32
+        });
         let line = json!(Offer {
             line_id: format!("digest-{}", self.made),
             text: format!("Chat recap: {}", summary.summary),
-            mood: Default::default(),
+            mood: summary.mood,
+            about: None,
+            persona: None,
         });
         match re {
             Some(n) => {
@@ -151,7 +177,7 @@ impl Node for DigestNode {
             claude::THINKING,
             claude::DONE,
         ],
-        hear: &[twitch::CHAT, host::CMD],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW],
         ..Grant::NONE
     };
 
@@ -162,7 +188,21 @@ impl Node for DigestNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == twitch::CHAT {
             if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
-                self.window.hear(&chat, &self.deny);
+                self.window.hear(&chat, &self.persona.deny);
+            }
+        } else if sig.topic == twitch::REMOVED {
+            if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
+                self.window.forget(&removed);
+                if let Some(calling) = &mut self.calling {
+                    if calling.viewers.iter().any(|(from, _)| removed.covers(from)) {
+                        self.watch.hush(out);
+                    }
+                    calling.removed.push(removed);
+                }
+            }
+        } else if sig.topic == host::NOW {
+            if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {
+                self.now = now.text;
             }
         } else if sig.body["cmd"] == "digest" {
             let now = now_ms();

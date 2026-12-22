@@ -4,6 +4,7 @@
 pub mod bus;
 #[cfg(test)]
 mod bus_tests;
+pub mod cast;
 pub mod causal;
 pub mod clock;
 pub mod config;

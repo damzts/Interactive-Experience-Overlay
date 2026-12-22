@@ -8,6 +8,7 @@ use pulse_wire::{
     persona::{self, Done, Speak},
     stage::{self, Area, MoteProps},
     twitch,
+    vote::{self, Choice, Outcome},
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -26,7 +27,8 @@ impl AmbianceNode {
 
 impl Node for AmbianceNode {
     const WHO: &str = "ambiance";
-    const MAY: Grant = Grant { say: &[stage::PUT], hear: &[persona::SPEAK, persona::DONE], peek: &[twitch::CHAT] };
+    const MAY: Grant =
+        Grant { say: &[stage::PUT], hear: &[persona::SPEAK, persona::DONE, vote::RESULT], peek: &[twitch::CHAT] };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
@@ -35,6 +37,10 @@ impl Node for AmbianceNode {
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
         if sig.topic == twitch::CHAT {
             self.0.chat(now_ms());
+        } else if sig.topic == vote::RESULT {
+            if let Ok(Outcome { won: Choice::Weather(weather), .. }) = serde_json::from_value(Value::clone(&sig.body)) {
+                self.0.hold(weather, now_ms());
+            }
         } else if let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body))
             && sig.topic == persona::SPEAK
         {

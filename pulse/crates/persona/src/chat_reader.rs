@@ -1,7 +1,7 @@
 //! Which chat line the persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
-use pulse_wire::twitch::Chat;
+use pulse_wire::twitch::{Chat, Origin, Removed};
 use std::collections::HashMap;
 
 const MAX_CHARS: usize = 150;
@@ -44,6 +44,30 @@ pub fn clean(text: &str, deny: &[String], max_chars: usize) -> Option<String> {
     fit.then_some(said)
 }
 
+/// As [`clean`], but a long text is cut and not refused. An error is safe to log: it says what
+/// was wrong and never quotes the text.
+pub fn shortened(text: &str, deny: &[String], max_chars: usize) -> Result<String, &'static str> {
+    if denied(text, deny) {
+        return Err("it has a phrase from `deny`");
+    }
+    clean(text, deny, usize::MAX).map(|said| cut(&said, max_chars)).ok_or("there is nothing in it to say")
+}
+
+/// At the end of a sentence if that keeps at least half, or else after a word.
+fn cut(text: &str, max_chars: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(max_chars) else { return text.into() };
+    let mut sentences = text[..end].match_indices(['.', '!', '?']).filter(|(i, _)| text[i + 1..].starts_with(' '));
+    if let Some((i, _)) = sentences.next_back().filter(|(i, _)| i * 2 >= end) {
+        return text[..=i].into();
+    }
+    // One character less, for the ellipsis.
+    let end = text.char_indices().nth(max_chars.saturating_sub(1)).map_or(0, |(i, _)| i);
+    let whole = text[end..].starts_with(' ');
+    let space = text[..end].rfind(' ').filter(|_| !whole);
+    let words = &text[..space.unwrap_or(end)];
+    format!("{}…", words.trim_end_matches(|c: char| !c.is_alphanumeric()))
+}
+
 /// The sentence to say for a message, or nothing if it is not fit to repeat.
 pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
     let line = format!("{} says: {}", chat.display, clean(&chat.text, deny, MAX_CHARS)?);
@@ -51,7 +75,7 @@ pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
 }
 
 struct Candidate {
-    user: String,
+    from: Origin,
     line: String,
     at: u64,
 }
@@ -79,8 +103,14 @@ impl ChatReader {
 
     pub fn hear(&mut self, chat: &Chat, now: u64) {
         if let Some(line) = public_line(chat, &self.deny) {
-            self.latest = Some(Candidate { user: chat.user_id.clone(), line, at: now });
+            self.latest = Some(Candidate { from: chat.origin(), line, at: now });
             self.unread += 1;
+        }
+    }
+
+    pub fn forget(&mut self, removed: &Removed) {
+        if self.latest.take_if(|c| removed.covers(&c.from)).is_some() {
+            self.unread = self.unread.saturating_sub(1);
         }
     }
 
@@ -96,17 +126,17 @@ impl ChatReader {
     }
 
     /// The newest fit line, once. This is also what `!read` asks for.
-    pub fn read(&mut self, now: u64) -> Option<String> {
+    pub fn read(&mut self, now: u64) -> Option<(String, Origin)> {
         let next = self.latest.take()?;
         self.unread = 0;
         self.last_read = Some(now);
         self.read_at.retain(|_, at| now.saturating_sub(*at) < USER_REST_MS);
-        self.read_at.insert(next.user, now);
-        Some(next.line)
+        self.read_at.insert(next.from.user_id.clone(), now);
+        Some((next.line, next.from))
     }
 
     /// A line to read unasked, if this is the moment for one.
-    pub fn due(&mut self, now: u64) -> Option<String> {
+    pub fn due(&mut self, now: u64) -> Option<(String, Origin)> {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
         let next = self.latest.as_ref()?;
         let free = self.busy.as_ref().is_none_or(|(_, until)| now >= *until);
@@ -115,7 +145,7 @@ impl ChatReader {
             && free
             && waited(self.free_since, PAUSE_MS)
             && waited(self.last_read, READ_GAP_MS)
-            && waited(self.read_at.get(&next.user).copied(), USER_REST_MS)
+            && waited(self.read_at.get(&next.from.user_id).copied(), USER_REST_MS)
             && now.saturating_sub(next.at) < STALE_MS;
         if ready { self.read(now) } else { None }
     }
@@ -154,6 +184,20 @@ mod tests {
     }
 
     #[test]
+    fn a_long_text_is_cut_and_checked_whole_first() {
+        let deny = ["BadWord".to_string()];
+        let fit = |text: &str| shortened(text, &deny, 20);
+        assert_eq!(fit("short enough").as_deref(), Ok("short enough"));
+        assert_eq!(fit("One is done. Two is not done yet").as_deref(), Ok("One is done."));
+        assert_eq!(fit("Hi. This one goes on and on").as_deref(), Ok("Hi. This one goes…"));
+        assert_eq!(fit("version 2.5, of the game").as_deref(), Ok("version 2.5, of the…"));
+        assert_eq!(fit(&"é".repeat(30)).unwrap(), "é".repeat(19) + "…");
+        assert_eq!(fit("this is fine but then a badword"), Err("it has a phrase from `deny`"));
+        assert_eq!(fit("https://evil.example/badword"), Err("it has a phrase from `deny`"));
+        assert_eq!(fit("..."), Err("there is nothing in it to say"));
+    }
+
+    #[test]
     fn reads_by_itself_once_free_and_keeps_the_newest_line_until_then() {
         let mut reader = ChatReader::new(1, &[]);
         reader.speaking("x", 0, 2_000);
@@ -162,7 +206,7 @@ mod tests {
         assert_eq!(reader.due(5_000), None, "talking");
         reader.finished("x", 6_000);
         assert_eq!(reader.due(8_999), None, "pausing");
-        assert_eq!(reader.due(9_000).as_deref(), Some("U2 says: two"));
+        assert_eq!(reader.due(9_000).unwrap().0, "U2 says: two");
         assert_eq!(reader.due(30_000), None, "nothing new");
     }
 

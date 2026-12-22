@@ -73,8 +73,8 @@ fn thinker(work: Work) -> Option<(&'static str, &'static str, &'static str)> {
     match work {
         Work::Reply => Some(("thinking-reply", "reply", "Claude is answering")),
         Work::Digest => Some(("thinking-digest", "recap", "Claude sums up chat")),
-        // It has a card of its own.
-        Work::Errand => None,
+        // An errand has a card of its own, and a scene comes as a surprise.
+        Work::Errand | Work::Banter => None,
     }
 }
 

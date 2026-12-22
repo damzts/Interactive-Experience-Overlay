@@ -1,16 +1,27 @@
-//! Prints every signal the hub carries: `cargo run -p pulse-link --example tail [url]`.
+//! Prints every signal the hub carries: `cargo run -p pulse-link --example tail [url]`. Also the
+//! reference for a node that runs as its own program.
 
-use pulse_link::{Join, Link};
-use pulse_wire::Down;
+use pulse_link::{Grant, Node, Out, node::remote};
+use pulse_wire::Signal;
+
+struct Tail;
+
+impl Node for Tail {
+    const WHO: &str = "tail";
+    const MAY: Grant = Grant { hear: &["**"], ..Grant::NONE };
+
+    fn on_signal(&mut self, s: &Signal, _out: &mut Out) {
+        println!("{:>5} {:<16} {:<10} {}", s.n, s.topic, s.from, s.body);
+    }
+
+    fn on_reset(&mut self, _out: &mut Out) {
+        println!("----- signals were missed -----");
+    }
+}
 
 #[tokio::main]
-async fn main() -> Result<(), pulse_link::Error> {
+async fn main() {
+    tracing_subscriber::fmt::init();
     let url = std::env::args().nth(1).unwrap_or_else(|| "ws://127.0.0.1:7777/ws".into());
-    let mut link = Link::join(&url, Join { who: "tail".into(), hear: vec!["**".into()], ..Default::default() }).await?;
-    while let Some(frame) = link.recv().await? {
-        if let Down::Signal(s) = frame {
-            println!("{:>5} {:<16} {:<10} {}", s.n, s.topic, s.from, s.body);
-        }
-    }
-    Ok(())
+    remote(&url, None, Tail).await
 }

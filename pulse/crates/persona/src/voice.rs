@@ -4,7 +4,7 @@
 use std::{
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
@@ -38,6 +38,45 @@ pub fn clip_name(command: &[String], server: &[String], text: &str) -> String {
     format!("{hash:016x}.wav")
 }
 
+/// What the clips may take on disk, some hundreds of lines.
+pub const CACHE_BYTES: u64 = 200_000_000;
+
+/// Whether `clip` gave a file this name, finished or not.
+fn is_clip(name: &str) -> bool {
+    let hash = name.strip_prefix("part-").unwrap_or(name).strip_suffix(".wav");
+    hash.is_some_and(|h| h.len() == 16 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+/// Deletes the oldest clips until the rest fit in `limit` bytes, and says how many. Links are
+/// left alone, and so is a cache that is itself a link.
+pub fn prune(cache: &Path, limit: u64) -> usize {
+    if !cache.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return 0;
+    }
+    let mut clips: Vec<_> = std::fs::read_dir(cache)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(is_clip))
+        // Of the entry itself, so a link is not a file here.
+        .filter_map(|entry| entry.metadata().ok().filter(|m| m.is_file()).map(|m| (m, entry.path())))
+        .filter_map(|(m, path)| Some((m.modified().ok()?, m.len(), path)))
+        .collect();
+    clips.sort();
+    let mut total: u64 = clips.iter().map(|(_, bytes, _)| bytes).sum();
+    let mut deleted = 0;
+    for (_, bytes, path) in clips {
+        if total <= limit {
+            break;
+        }
+        match std::fs::remove_file(&path) {
+            Ok(()) => (total, deleted) = (total - bytes, deleted + 1),
+            Err(why) => tracing::warn!(%why, "cannot delete {}", path.display()),
+        }
+    }
+    deleted
+}
+
 #[derive(Debug, Clone)]
 pub struct Synth {
     /// Program and arguments. `{out}` is replaced by the file to write.
@@ -52,11 +91,10 @@ pub struct Synth {
 impl Synth {
     fn run(&self, text: &str, out: &Path) -> Result<(), String> {
         let out = out.to_string_lossy();
-        let mut parts = self.command.iter().map(|p| p.replace("{out}", &out));
-        let program = parts.next().ok_or("the voice command is empty")?;
-        let mut child = Command::new(&program)
-            .args(parts)
-            .current_dir(&self.home)
+        let command: Vec<String> = self.command.iter().map(|p| p.replace("{out}", &out)).collect();
+        let program = command.first().ok_or("the voice command is empty")?;
+        let mut child = crate::program::program(&command, &self.home)
+            .map_err(|e| e.to_string())?
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
@@ -97,6 +135,8 @@ impl Synth {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    use std::process::Command;
 
     fn wav(data: u32, claimed: u32) -> Vec<u8> {
         let mut w = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
@@ -118,6 +158,70 @@ mod tests {
         for junk in [&b""[..], b"RIFF", b"RIFF\0\0\0\0WAVE", b"not a wav file at all"] {
             assert_eq!(wav_ms(junk), None);
         }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("pulse-voice-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Ten bytes, written `age` seconds ago.
+    fn put(dir: &Path, name: &str, age: u64) {
+        let mut file = std::fs::File::create(dir.join(name)).unwrap();
+        file.write_all(&[0; 10]).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age)).unwrap();
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn the_oldest_clips_go_and_nothing_else_does() {
+        let dir = folder("prune");
+        let clip = |text: &str| clip_name(&["say".into()], &[], text);
+        let (old, middle, new) = (clip("old"), clip("middle"), clip("new"));
+        put(&dir, &old, 300);
+        put(&dir, &format!("part-{middle}"), 200);
+        put(&dir, &new, 100);
+        let others = ["0123456789abcdef.txt", "mine.wav", "0123456789ABCDEF.wav", "part-a.wav"];
+        for name in others {
+            put(&dir, name, 900);
+        }
+        assert_eq!(prune(&dir, 30), 0, "it fits");
+        assert_eq!(prune(&dir, 29), 1);
+        assert!(!dir.join(&old).exists());
+        assert_eq!(prune(&dir, 10), 1);
+        let mut left: Vec<String> = others.map(String::from).into_iter().chain([new]).collect();
+        left.sort();
+        assert_eq!(names(&dir), left);
+        assert_eq!(prune(&dir.join("none"), 0), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_link_out_of_the_cache_is_not_followed() {
+        let (dir, outside) = (folder("links"), folder("outside"));
+        put(&outside, "0123456789abcdef.wav", 0);
+        let link = |at: &Path| {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&outside, at).unwrap();
+            // A junction, because Windows lets not everyone make a symbolic link.
+            #[cfg(windows)]
+            assert!(Command::new("cmd").args(["/c", "mklink", "/J"]).args([at, &outside]).status().unwrap().success());
+        };
+        link(&dir.join("fedcba9876543210.wav"));
+        link(&dir.join("cache"));
+        assert_eq!((prune(&dir, 0), prune(&dir.join("cache"), 0)), (0, 0));
+        assert_eq!(names(&dir).len(), 2);
+        assert_eq!(names(&outside).len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(outside).unwrap();
     }
 
     #[test]

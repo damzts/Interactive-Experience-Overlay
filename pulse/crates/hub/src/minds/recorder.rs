@@ -19,6 +19,11 @@ impl Recorder {
         let file = File::create_new(dir.join(format!("{started}.ndjson")))?;
         Ok(Self { file })
     }
+
+    /// One more that carries on in the same file, for when this one stops.
+    pub fn another(&self) -> io::Result<Self> {
+        Ok(Self { file: self.file.try_clone()? })
+    }
 }
 
 impl Node for Recorder {

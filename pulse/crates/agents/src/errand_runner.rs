@@ -4,13 +4,14 @@
 //! One errand at a time, so there is never a queue of requests for the host's attention.
 
 use crate::{
+    budget::{Spent, load, save, worst_case},
     claude::{Ask, ask, quoted},
     cloud::{self, Made, Progress, Step, Usage},
     watch::Watch,
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, Model};
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, PRIVATE, now_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
@@ -40,7 +41,7 @@ const GOAL_CHARS: usize = 1_000;
 const CARD_MS: u64 = 60_000;
 /// What fits on the card, and in a line of hers with the agent's name before it.
 const PUBLIC_CHARS: usize = 160;
-const DAY_MS: u64 = 24 * 60 * 60_000;
+const PICK_TOKENS: u64 = 2_000;
 /// With less than this left for the day an errand would stop before doing anything.
 const LEAST_USD: f64 = 0.10;
 
@@ -101,28 +102,13 @@ struct Kept {
     spent: Spent,
 }
 
-/// What errands cost and when, for the daily limit.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct Spent(Vec<(u64, f64)>);
-
-impl Spent {
-    fn add(&mut self, now: u64, usd: f64) {
-        self.0.retain(|(at, _)| now.saturating_sub(*at) < DAY_MS);
-        self.0.push((now, usd));
-    }
-
-    fn today(&self, now: u64) -> f64 {
-        self.0.iter().filter(|(at, _)| now.saturating_sub(*at) < DAY_MS).map(|(_, usd)| usd).sum()
-    }
-}
-
 #[derive(Deserialize)]
 struct Pick {
     agent: String,
 }
 
 enum Reply {
-    /// The agent, and what choosing cost in dollars.
+    /// The agent, and what choosing cost above the worst case already counted, in dollars.
     Picked(Result<Pick, String>, f64),
     Started(Made, Result<String, String>),
     /// Where it stands, and what it has used if that was read.
@@ -194,10 +180,23 @@ impl ErrandNode {
     /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
     pub fn new(config: Errand, deny: &[String], client: Option<Client>, home: &Path) -> Result<Self, String> {
         cloud::check_skills(&config, home)?;
-        let kept = std::fs::read(home.join(KEPT)).ok();
-        let kept: Kept = kept.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        // A job with no session was cut off while starting: there is nothing to follow.
-        let state = match kept.job.filter(|j| j.session.is_some()) {
+        let read = load::<Kept>(&home.join(KEPT));
+        // Spending found out only now, which is written down at once.
+        let mut found = read.is_err();
+        let mut kept = read.map(Option::unwrap_or_default).unwrap_or_else(|why| {
+            tracing::warn!("{why}");
+            let mut kept = Kept::default();
+            kept.spent.add(now_ms(), config.max_usd_per_day);
+            kept
+        });
+        let state = match kept.job {
+            // Its session may exist all the same, and then it may spend all it was allowed.
+            Some(job) if job.session.is_none() => {
+                tracing::warn!("errand {} was cut off while starting: check the Console", job.id);
+                kept.spent.add(now_ms(), job.max_usd);
+                found = true;
+                State::Free
+            }
             Some(job) => {
                 tracing::info!(errand = %job.id, "following an errand from before the restart");
                 State::Busy(Box::new(job))
@@ -219,6 +218,9 @@ impl ErrandNode {
             watched: false,
             picks: vec![],
         };
+        if found {
+            node.keep();
+        }
         node.set_card(CardTone::Working, "", "working");
         Ok(node)
     }
@@ -235,20 +237,18 @@ impl ErrandNode {
         self
     }
 
-    fn keep(&self) {
+    /// False if what errands cost could not be written down.
+    fn keep(&self) -> bool {
         let job = match &self.state {
             State::Busy(job) => Some(Job::clone(job)),
             _ => None,
         };
         let kept = Kept { made: self.made.clone(), job, spent: self.spent.clone() };
-        let file = self.home.join(KEPT);
-        let written = file
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&file, serde_json::to_vec(&kept).unwrap_or_default()));
-        if let Err(e) = written {
+        let written = save(&self.home.join(KEPT), &kept);
+        if let Err(e) = &written {
             tracing::warn!(%e, "the errand and its cost will be forgotten if the hub restarts");
         }
+        written.is_ok()
     }
 
     /// The text as viewers may get it, or nothing if they may not.
@@ -268,7 +268,13 @@ impl ErrandNode {
     /// Something for Ene to say. It is public, so agents' words come here through `public`.
     fn announce(&mut self, text: &str, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
-        let offer = Offer { line_id: format!("errand-{}-{}", now_ms(), self.said), text: text.into(), mood };
+        let offer = Offer {
+            line_id: format!("errand-{}-{}", now_ms(), self.said),
+            text: text.into(),
+            mood,
+            about: None,
+            persona: None,
+        };
         match re {
             Some(re) => out.answer(re, persona::OFFER_ATTENTION, json!(offer)),
             None => out.say(persona::OFFER_ATTENTION, json!(offer)),
@@ -344,7 +350,11 @@ impl ErrandNode {
             "required": ["agent"],
             "additionalProperties": false,
         });
+        // Counted before it is spent, so that nothing is forgotten if this node stops meanwhile.
+        let worst = worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, PICK_TOKENS) as f64 / 1e9;
+        self.spent.add(now, worst);
         self.state = State::Choosing { goal: goal.into(), re };
+        self.keep();
         let mut pick = Watch::new(Work::Errand, &self.deny, false);
         pick.on = self.watched;
         let teller = pick.start(out);
@@ -352,13 +362,9 @@ impl ErrandNode {
             self.picks.push(pick);
         }
         self.spawn(async move {
-            let (pick, cost) = ask(
-                &client,
-                Ask { model: Model::Haiku, system: PICK, data: &data, schema, max_tokens: 2_000 },
-                &teller,
-            )
-            .await;
-            Reply::Picked(pick, cost as f64 / 1e9)
+            let request = Ask { model: Model::Haiku, system: PICK, data: &data, schema, max_tokens: PICK_TOKENS };
+            let (pick, cost) = ask(&client, request, &teller).await;
+            Reply::Picked(pick, cost as f64 / 1e9 - worst)
         });
     }
 
@@ -380,6 +386,7 @@ impl ErrandNode {
         }
         let code = (self.new_code)();
         tracing::info!(
+            target: PRIVATE,
             "errand asked: {goal:?} for the {agent}, on {} from {}, up to ${max_usd:.2} (${left:.2} left today). \
              To start it: !confirm {code}",
             self.config.repo,
@@ -406,6 +413,10 @@ impl ErrandNode {
         let job =
             Job { id, agent: agent.clone(), goal: goal.clone(), max_usd: *max_usd, session: None, ..Job::default() };
         self.state = State::Busy(Box::new(job.clone()));
+        if !self.keep() {
+            self.state = State::Free;
+            return self.announce("I can't start that. Check the console.", Mood::Sad, Some(re), out);
+        }
         self.set_card(CardTone::Working, "", "starting");
         self.show_card(CARD_MS, out);
         let (config, home, mut made) = (self.config.clone(), self.home.clone(), self.made.clone());
@@ -476,8 +487,11 @@ impl ErrandNode {
     fn take(&mut self, reply: Reply, now: u64, out: &mut Out) {
         if let Reply::Picked(pick, usd) = reply {
             self.spent.add(now, usd);
-            // Cancelled or replaced meanwhile.
-            let State::Choosing { goal, re } = std::mem::replace(&mut self.state, State::Free) else { return };
+            self.keep();
+            // Cancelled or replaced meanwhile, and what replaced it stays.
+            let State::Choosing { goal, re } = &self.state else { return };
+            let (goal, re) = (goal.clone(), *re);
+            self.state = State::Free;
             return match pick {
                 Ok(pick) if self.config.agents.contains_key(&pick.agent) => {
                     self.prepare(pick.agent, goal, re, now, out)
@@ -526,7 +540,7 @@ impl ErrandNode {
             }
             Reply::Seen(Ok(Progress::Asks { calls, question, on_stream }), _) => {
                 if job.open != calls {
-                    tracing::info!("errand {id} asks: {question}  (reply with !answer ...)");
+                    tracing::info!(target: PRIVATE, "errand {id} asks: {question}  (reply with !answer ...)");
                     job.open = calls;
                     out.say(topic::NEED, json!(Body { id }));
                     let line = match self.public(&on_stream) {
@@ -539,7 +553,7 @@ impl ErrandNode {
                 self.show_card(CARD_MS, out);
             }
             Reply::Seen(Ok(Progress::Finished { report, on_stream }), _) => {
-                tracing::info!("errand {id} is done:\n{report}\n{on_stream}");
+                tracing::info!(target: PRIVATE, "errand {id} is done:\n{report}\n{on_stream}");
                 let opened = opened(&self.config.repo, &report);
                 let line = match (self.public(&on_stream), &opened) {
                     (Some(result), _) => format!("{who} is done. {result}"),
@@ -693,14 +707,5 @@ mod tests {
         assert!(node.public(&"word ".repeat(100)).unwrap().chars().count() <= PUBLIC_CHARS);
         node.config.on_stream = false;
         assert_eq!(node.public("fine"), None);
-    }
-
-    #[test]
-    fn spending_counts_for_a_day() {
-        let mut spent = Spent::default();
-        spent.add(1_000, 2.0);
-        spent.add(2_000, 1.5);
-        assert_eq!(spent.today(3_000), 3.5);
-        assert_eq!(spent.today(1_500 + DAY_MS), 1.5);
     }
 }

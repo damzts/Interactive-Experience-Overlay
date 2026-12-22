@@ -6,7 +6,15 @@ use pulse_wire::persona::{Kind, Mood, Outcome};
 use std::collections::{HashMap, HashSet};
 
 fn line(id: &str, kind: Kind, source: &str, text: &str) -> Line {
-    Line { id: id.into(), text: text.into(), kind, mood: Mood::Neutral, source: source.into() }
+    Line {
+        id: id.into(),
+        text: text.into(),
+        kind,
+        mood: Mood::Neutral,
+        source: source.into(),
+        persona: None,
+        about: None,
+    }
 }
 
 /// `+a` for a speak of line `a`, `a` for spoken, `a:why` for dropped.
@@ -32,10 +40,30 @@ fn one_line_at_a_time_highest_kind_next() {
 }
 
 #[test]
+fn everybody_shares_one_mouth_and_each_line_says_whose_it_is() {
+    let mut m = Mouth::new("main", &[]);
+    let kaz = Line { persona: Some("kaz".into()), ..line("b", Kind::Reply, "s", "two") };
+    let mut acts = m.offer(line("a", Kind::Read, "r", "one"), 0);
+    acts.extend(m.offer(kaz, 10));
+    acts.extend(m.tick(est_ms("one")));
+    acts.extend(m.shush());
+    let who: Vec<_> = acts
+        .into_iter()
+        .map(|act| match act {
+            Act::Speak(s) => (s.line_id, s.persona),
+            Act::Done { done, .. } => (done.line_id, done.persona),
+        })
+        .collect();
+    let said = |id: &str, by: &str| (id.to_string(), by.to_string());
+    assert_eq!(who, [said("a", "main"), said("a", "main"), said("b", "kaz"), said("b", "kaz")]);
+}
+
+#[test]
 fn old_lines_and_thoughts_over_speech_are_dropped() {
     let mut m = Mouth::new("main", &[]);
     m.offer(line("a", Kind::Attention, HOST, &"x".repeat(200)), 0);
     assert_eq!(log(m.offer(line("t", Kind::Thought, "amb", "hm"), 1)), ["t:busy"]);
+    assert_eq!(log(m.offer(line("b", Kind::Banter, "banter", "well"), 2)), ["b:busy"]);
     m.offer(line("b", Kind::Read, "r", "soon stale"), 2);
     assert_eq!(log(m.tick(30_000)), ["a", "b:stale"]);
 }
@@ -81,7 +109,9 @@ enum Op {
 }
 
 fn op() -> impl Strategy<Value = Op> {
-    let kind = prop::sample::select(&[Kind::Thought, Kind::Read, Kind::Reply, Kind::Digest, Kind::Attention][..]);
+    let kind = prop::sample::select(
+        &[Kind::Banter, Kind::Thought, Kind::Read, Kind::Reply, Kind::Digest, Kind::Attention][..],
+    );
     prop_oneof![
         6 => (kind, 0..3u8, 0..40u8).prop_map(|(k, s, t)| Op::Offer(k, s, t)),
         4 => (1..15_000u64).prop_map(Op::Wait),

@@ -1,6 +1,10 @@
 # Copy to pulse.toml, which git ignores. A table turns its feature on; delete it or put
 # a # before each of its lines to turn it off. Restart the hub after a change.
 
+# How the overlay looks: "plain", "signal-ghost", "amber-terminal" or "frutiger-aero". Keep it
+# above the first table. `!theme amber-terminal` in chat changes it until the hub restarts.
+theme = "plain"
+
 [twitch]
 channel = "your_channel"
 
@@ -13,19 +17,47 @@ user_id = ""
 [ambiance]      # motes drifting by
 [lens]          # a pulse for each message
 
+[vote]          # chat votes on the weather of the motes or on the theme, by typing !1, !2 ...
+# about = ["weather", "theme"]   # leave out "theme" to keep the look yours
+# every_minutes = 15   # when chat is active; 0 is only on !vote
+# seconds = 60         # how long a vote is open
+# min_voters = 3       # fewer voters change nothing
+
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
+# Who she is. The replies and the recap are written as her.
+# name = "Ene"          # what she answers to, in chat and by mic
+# character = "a cheerful, slightly teasing companion on screen during a livestream."  # finishes "You are Ene, ..."
+# languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in
 # A folder next to this file, and one picture in it for each mood.
 media = "persona"
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
 # Lines containing any of these are never said.
 deny = []
 
+# More characters, who answer when you or a viewer call them by name. See README.md.
+# [cast.shintaro]
+# name = "Shintaro"
+# character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
+# names = ["shin taro", "chintaro"]   # other spellings the transcriber writes for the name
+# avatar = { neutral = "shintaro/Shintaro_2.webp" }
+# [cast.shintaro.voice]               # without it, he sounds like her
+# command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
+#   "-Voice", "Microsoft David Desktop", "-Rate", "0"]
+
+# [cast.konoha]
+# name = "Konoha"
+# character = "a quiet, gentle android who is always hungry and misses the obvious."
+# names = ["konoa", "conoha"]
+# avatar = { neutral = "konoha/konoha_1.webp" }
+
 [reader]        # she reads chat by herself when free
 # every = 1     # after this many new messages; 0 is only on !read
 
 [idle]          # she says a line from phrasebook.toml when it is quiet
 # seconds = 90
+
+[events]        # she reacts to subs, gift subs and raids. Her lines can be changed in phrasebook.toml
 
 # Her voice. Any program that reads the line on stdin and writes a WAV file to {out} will
 # do. voice.ps1 uses Windows speech: change -Voice or -Rate (-10 to 10) to taste.
@@ -43,7 +75,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # to start with the mic closed.
 # [mic]
 # captions = true       # false hides your words from viewers
-# names = ["ene", "eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # as the transcriber spells it
+# names = ["ene", "eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # other spellings the transcriber writes for her name
 # record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1",
 #   "-HoldKey", "F9", "-OpenKey", "F10"]
 # transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
@@ -60,14 +92,19 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
 # min_messages = 8
-# max_usd = 0.5         # for each run of the hub
+# ask = true            # she passes chat's open questions on to you when it is quiet
+# max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say her name
-# name = "ene"
 # model = "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120
-# max_usd = 0.5         # for each run of the hub
+# max_usd = 0.5         # in any 24 hours
+
+# [banter]              # your characters talk to each other when it is quiet. Needs a [cast] table
+# model = "opus"
+# every_minutes = 15    # when chat is active; 0 is only on !banter
+# max_usd = 0.5         # in any 24 hours
 
 # Shows viewers what Claude is thinking about, and how many calls, tokens and dollars the features
 # here have used since the hub started. Without this table none of it is on stream.

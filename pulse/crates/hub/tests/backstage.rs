@@ -2,9 +2,12 @@
 //! passes the nodes bring. Only the API is a mock.
 
 use anthropic::transport::mock::MockHttpClient;
-use pulse_agents::ResponderNode;
-use pulse_core::config::Responder;
-use pulse_hub::{Hub, Pass, Passes, host, minds::backstage::Backstage};
+use pulse_agents::{ResponderNode, budget::Budget};
+use pulse_core::{
+    cast::{Cast, Member},
+    config::{Persona, Responder},
+};
+use pulse_hub::{Hub, Pass, Passes, host::host, minds::backstage::Backstage};
 use pulse_link::{Join, Link};
 use pulse_wire::Down;
 use serde_json::{Value, json};
@@ -29,8 +32,14 @@ async fn a_reply_puts_up_its_card_and_leaves_what_it_used() {
     let api = MockHttpClient::new();
     thinks_then_answers(&api);
     let hub = Hub::new(Passes::default());
-    host(hub.clone(), Backstage::default()).await.unwrap();
-    host(hub.clone(), ResponderNode::new(Responder::default(), &[], Some(api.client())).watched(true)).await.unwrap();
+    host(hub.clone(), || Ok(Backstage::default())).await.unwrap();
+    let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("backstage");
+    let _ = std::fs::remove_dir_all(&home);
+    let budget = Budget::open(0.5, &home, "test");
+    let cast = Cast::new(Member { id: "main".into(), names: vec![], who: Persona::default() }, vec![]);
+    let build =
+        move || Ok(ResponderNode::new(Responder::default(), &cast, Some(api.client()), budget.clone()).watched(true));
+    host(hub.clone(), build).await.unwrap();
     let hear = vec!["stage.**".to_string(), "persona.**".to_string()];
     hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
     let (mut link, end) = Link::local(Join { who: "tester".into(), hear, ..Default::default() }).await.unwrap();

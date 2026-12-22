@@ -23,6 +23,15 @@ pub struct Heard {
     pub held: bool,
 }
 
+/// What the host says is on now, fit to repeat.
+pub const NOW: &str = "host.now";
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Now {
+    /// Empty when nothing is.
+    pub text: String,
+}
+
 /// `!say hello there` is `cmd: "say"`, `args: "hello there"`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Cmd {
@@ -31,4 +40,7 @@ pub struct Cmd {
     /// The rest of the line, trimmed. Empty if there was none.
     #[serde(default)]
     pub args: String,
+    /// The persona the host called by name, unless it is the lead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
 }

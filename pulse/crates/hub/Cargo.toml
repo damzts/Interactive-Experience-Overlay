@@ -21,6 +21,7 @@ serde_json.workspace = true
 parking_lot = "0.12"
 getrandom = "0.4"
 rust-embed = { version = "8", features = ["include-exclude"] }
+futures-util.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
@@ -28,6 +29,5 @@ axum = { version = "0.8", features = ["ws"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }
-futures-util.workspace = true
 tokio-tungstenite = "0.30"
 anthropic = { version = "0.4.0", features = ["test-util"] }

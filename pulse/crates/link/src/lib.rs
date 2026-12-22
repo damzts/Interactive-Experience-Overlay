@@ -1,8 +1,10 @@
 //! Client SDK: how a node (adapter, agent, test) talks to a hub.
 
+pub mod backoff;
 pub mod node;
 pub mod rng;
 
+pub use backoff::Backoff;
 pub use node::{Grant, Node, Out};
 
 use futures_util::{SinkExt, StreamExt};
@@ -15,6 +17,10 @@ use std::{
 };
 use tokio::{net::TcpStream, sync::mpsc};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
+
+/// The `target` of a log line with somebody's words in it. The hub shows such a line in its window
+/// and leaves it out of the file.
+pub const PRIVATE: &str = "private";
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 

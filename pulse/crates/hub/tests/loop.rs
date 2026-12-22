@@ -134,7 +134,7 @@ async fn resume_replays_missed_signals() {
 #[tokio::test]
 async fn twitch_chat_becomes_a_prop_and_the_hub_expires_props() {
     let (hub, url) = serve(PASSES).await;
-    host(hub.clone(), ChatWall::default()).await.unwrap();
+    host(hub.clone(), || Ok(ChatWall::default())).await.unwrap();
     let mut face = node(&url, "face", "f", &["stage.**"], false).await;
 
     hub.say(
@@ -147,7 +147,7 @@ async fn twitch_chat_becomes_a_prop_and_the_hub_expires_props() {
     let put = next_signal(&mut face).await;
     assert_eq!(put.topic, "stage.put");
     assert_eq!(put.from, "chat-wall");
-    assert_eq!(put.re, Some(1));
+    assert_eq!(put.re, None, "the wall draws on a timer, which starts a new cause");
     assert_eq!(put.body["props"]["text"], "U: hi");
     let id: Value = put.body["id"].clone();
 

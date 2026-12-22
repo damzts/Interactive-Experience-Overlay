@@ -2,12 +2,13 @@
 
 use crate::{
     chat_reader::ChatReader,
-    host_gate,
+    host_gate::{self, Meant, Names, meant_for},
     idle::Idle,
     mouth::{Act, HOST, Line, Mouth},
     phrasebook::Phrasebook,
-    presenter,
-    program::keep,
+    presenter::{self, Pictures},
+    program::{Running, keep},
+    thanks::{Lines, Thanks},
     voice::Synth,
 };
 use pulse_link::{Grant, Node, Out, now_ms};
@@ -19,7 +20,6 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    process::Child,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -30,12 +30,11 @@ pub(crate) fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
 
 pub struct HostGate {
     host_id: Option<String>,
-    /// What a line from the mic must call her. Empty when every line is hers.
-    names: Vec<String>,
+    names: Names,
 }
 
 impl HostGate {
-    pub fn new(host_id: Option<String>, names: Vec<String>) -> Self {
+    pub fn new(host_id: Option<String>, names: Names) -> Self {
         Self { host_id, names }
     }
 }
@@ -47,10 +46,15 @@ impl Node for HostGate {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
             body::<host::Heard>(sig)
-                .and_then(|h| if h.held { Some(h.text) } else { host_gate::addressed(&h.text, &self.names) })
-                .and_then(|text| host_gate::spoken(&text))
+                .and_then(|h| meant_for(&h.text, h.held, &self.names))
+                .and_then(|Meant { to, text }| host_gate::spoken(&text).map(|cmd| host::Cmd { to, ..cmd }))
         } else {
-            body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()))
+            let typed = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
+            // `!talk Kaz, hi` is for Kaz, as it would be aloud.
+            typed.map(|cmd| match meant_for(&cmd.args, true, &self.names) {
+                Some(Meant { to, text }) if cmd.cmd == "talk" => host::Cmd { args: text, to, ..cmd },
+                _ => cmd,
+            })
         };
         if let Some(cmd) = cmd {
             out.say(host::CMD, json!(cmd));
@@ -60,11 +64,29 @@ impl Node for HostGate {
 
 pub struct MouthNode {
     mouth: Mouth,
+    /// The end of a line that the mouth before this one left open, and the `n` of its `speak`.
+    left: Option<(Done, u64)>,
 }
 
 impl MouthNode {
     pub fn new(persona: &str, deny: &[String]) -> Self {
-        Self { mouth: Mouth::new(persona, deny) }
+        Self { mouth: Mouth::new(persona, deny), left: None }
+    }
+
+    /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
+    /// the voice, the caption and the sources wait for it.
+    pub fn after<'a>(mut self, log: impl Iterator<Item = &'a Signal>) -> Self {
+        for sig in log {
+            if sig.topic == persona::SPEAK {
+                self.left = body::<Speak>(sig).map(|Speak { persona, line_id, .. }| {
+                    let why = Some("restart".into());
+                    (Done { persona, line_id, outcome: Outcome::Dropped, why }, sig.n)
+                });
+            } else if sig.topic == persona::DONE {
+                self.left.take_if(|(open, _)| sig.body["line_id"] == open.line_id.as_str());
+            }
+        }
+        self
     }
 }
 
@@ -72,8 +94,15 @@ fn say(acts: Vec<Act>, out: &mut Out) {
     for act in acts {
         match act {
             Act::Speak(speak) => out.say(persona::SPEAK, json!(speak)),
-            Act::Done { done, spoke: Some(n) } => out.answer(n, persona::DONE, json!(done)),
-            Act::Done { done, spoke: None } => out.say(persona::DONE, json!(done)),
+            Act::Done { done, spoke } => {
+                if let Some(why) = &done.why {
+                    tracing::info!(line = %done.line_id, %why, "a line was dropped");
+                }
+                match spoke {
+                    Some(n) => out.answer(n, persona::DONE, json!(done)),
+                    None => out.say(persona::DONE, json!(done)),
+                }
+            }
         }
     }
 }
@@ -82,7 +111,7 @@ impl Node for MouthNode {
     const WHO: &str = "mouth";
     const MAY: Grant = Grant {
         say: &[persona::SPEAK, persona::DONE],
-        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO],
+        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO, twitch::REMOVED],
         ..Grant::NONE
     };
 
@@ -92,8 +121,8 @@ impl Node for MouthNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(kind) = Kind::from_offer_topic(&sig.topic) {
-            if let Some(Offer { line_id, text, mood }) = body(sig) {
-                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone() };
+            if let Some(Offer { line_id, text, persona, mood, about }) = body(sig) {
+                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), persona, about };
                 say(self.mouth.offer(line, now_ms()), out);
             }
         } else if sig.topic == persona::SPEAK {
@@ -104,12 +133,23 @@ impl Node for MouthNode {
             if let Some(audio) = body::<cue::Audio>(sig) {
                 self.mouth.voiced(&audio.line_id, now_ms(), audio.duration_ms);
             }
+        } else if sig.topic == twitch::REMOVED {
+            if let Some(removed) = body(sig) {
+                say(self.mouth.forget(&removed), out);
+            }
         } else if let Some(cmd) = body::<host::Cmd>(sig) {
             match cmd.cmd.as_str() {
                 "say" => {
                     let id = format!("say-{}", sig.n);
-                    let line =
-                        Line { id, text: cmd.args, kind: Kind::Attention, mood: Mood::Neutral, source: HOST.into() };
+                    let line = Line {
+                        id,
+                        text: cmd.args,
+                        kind: Kind::Attention,
+                        mood: Mood::Neutral,
+                        source: HOST.into(),
+                        persona: cmd.to,
+                        about: None,
+                    };
                     say(self.mouth.offer(line, now_ms()), out);
                 }
                 "shush" => say(self.mouth.shush(), out),
@@ -119,20 +159,24 @@ impl Node for MouthNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some((done, speak)) = self.left.take() {
+            out.answer(speak, persona::DONE, json!(done));
+        }
         say(self.mouth.tick(now), out);
     }
 }
 
 #[derive(Default)]
 pub struct Presenter {
-    showing: Option<String>,
+    /// The line on screen, and whose it is.
+    showing: Option<(String, String)>,
     /// When the hub takes the current line down.
     until: u64,
-    pictures: HashMap<Mood, String>,
+    pictures: Pictures,
 }
 
 impl Presenter {
-    pub fn new(pictures: HashMap<Mood, String>) -> Self {
+    pub fn new(pictures: Pictures) -> Self {
         Self { showing: None, until: 0, pictures }
     }
 }
@@ -146,11 +190,11 @@ impl Node for Presenter {
         if sig.topic == cue::AUDIO {
             // A clip that arrives after the line left the screen changes nothing.
             if let Some(audio) = body::<cue::Audio>(sig)
-                && self.showing.as_ref() == Some(&audio.line_id)
+                && let Some((_, persona)) = self.showing.as_ref().filter(|(line_id, _)| *line_id == audio.line_id)
                 && now_ms() < self.until
             {
                 self.until = now_ms() + audio.duration_ms + 300;
-                for (topic, put) in presenter::extend(audio.duration_ms + 300) {
+                for (topic, put) in presenter::extend(persona, audio.duration_ms + 300) {
                     out.say(topic, put);
                 }
             }
@@ -160,10 +204,10 @@ impl Node for Presenter {
                     out.say(topic, put);
                 }
                 self.until = now_ms() + speak.est_ms;
-                self.showing = Some(speak.line_id);
+                self.showing = Some((speak.line_id, speak.persona));
             }
         } else if let Some(done) = body::<Done>(sig) {
-            for (topic, remove) in presenter::hide(&done, self.showing.as_deref()) {
+            for (topic, remove) in presenter::hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str())) {
                 out.say(topic, remove);
             }
         }
@@ -182,15 +226,15 @@ impl ChatReaderNode {
     }
 }
 
-fn offer(topic: &str, id: String, text: String, mood: Mood, out: &mut Out) {
-    out.say(topic, json!(Offer { line_id: id, text, mood }));
+fn read_out(line_id: String, (text, from): (String, twitch::Origin), out: &mut Out) {
+    out.say(persona::OFFER_READ, json!(Offer { line_id, text, persona: None, mood: Mood::Neutral, about: Some(from) }));
 }
 
 impl Node for ChatReaderNode {
     const WHO: &str = "chat-reader";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_READ],
-        hear: &[twitch::CHAT, host::CMD, persona::SPEAK, persona::DONE],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, persona::SPEAK, persona::DONE],
         ..Grant::NONE
     };
 
@@ -205,6 +249,10 @@ impl Node for ChatReaderNode {
             if let Some(chat) = body::<twitch::Chat>(sig).filter(|c| !host_gate::is_host(c, self.host_id.as_deref())) {
                 self.reader.hear(&chat, now);
             }
+        } else if sig.topic == twitch::REMOVED {
+            if let Some(removed) = body(sig) {
+                self.reader.forget(&removed);
+            }
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
                 self.reader.speaking(&speak.line_id, now, speak.est_ms);
@@ -214,16 +262,16 @@ impl Node for ChatReaderNode {
                 self.reader.finished(&done.line_id, now);
             }
         } else if body::<host::Cmd>(sig).is_some_and(|c| c.cmd == "read")
-            && let Some(text) = self.reader.read(now)
+            && let Some(read) = self.reader.read(now)
         {
-            offer(persona::OFFER_READ, format!("read-{}", sig.n), text, Mood::Neutral, out);
+            read_out(format!("read-{}", sig.n), read, out);
         }
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        if let Some(text) = self.reader.due(now) {
+        if let Some(read) = self.reader.due(now) {
             self.unasked += 1;
-            offer(persona::OFFER_READ, format!("read-auto-{}", self.unasked), text, Mood::Neutral, out);
+            read_out(format!("read-auto-{}", self.unasked), read, out);
         }
     }
 }
@@ -262,8 +310,46 @@ impl Node for IdleNode {
             && let Some(phrase) = self.book.pick(now)
         {
             self.said += 1;
-            let id = format!("idle-{}", self.said);
-            offer(persona::OFFER_THOUGHT, id, phrase.text, phrase.mood, out);
+            let line_id = format!("idle-{}", self.said);
+            let offer = Offer { line_id, text: phrase.text, persona: None, mood: phrase.mood, about: None };
+            out.say(persona::OFFER_THOUGHT, json!(offer));
+        }
+    }
+}
+
+/// Thanks people for subs, gifts and raids. As `attention`, because the gaps of the other
+/// kinds are shared with chat, and a line that meets one is lost.
+pub struct ThanksNode {
+    thanks: Thanks,
+}
+
+impl ThanksNode {
+    pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
+        Self { thanks: Thanks::new(lines, deny, seed) }
+    }
+}
+
+impl Node for ThanksNode {
+    const WHO: &str = "thanks";
+    const MAY: Grant = Grant { say: &[persona::OFFER_ATTENTION], hear: &[twitch::EVENT, persona::DONE], ..Grant::NONE };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+        if sig.topic == twitch::EVENT {
+            if let Some(event) = body(sig) {
+                self.thanks.hear(&event, now_ms());
+            }
+        } else if let Some(done) = body::<Done>(sig) {
+            self.thanks.finished(&done.line_id);
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some(offer) = self.thanks.due(now) {
+            out.say(persona::OFFER_ATTENTION, json!(offer));
         }
     }
 }
@@ -271,9 +357,10 @@ impl Node for IdleNode {
 /// Speaks each line aloud. The program runs on its own thread, so a slow voice never
 /// holds up the bus, and the caption is already on screen while it works.
 pub struct VoiceNode {
-    synth: Synth,
-    /// Holds the server's stdin open. It ends when that closes.
-    _server: Option<Child>,
+    lead: Synth,
+    /// The voices of the guests who have their own, by id.
+    guests: HashMap<String, Synth>,
+    _servers: Vec<Running>,
     making: Vec<Making>,
 }
 
@@ -286,10 +373,12 @@ struct Making {
 }
 
 impl VoiceNode {
-    /// Starts the voice's server, if it has one.
-    pub fn start(synth: Synth) -> std::io::Result<Self> {
-        let server = (!synth.server.is_empty()).then(|| keep(&synth.server, &synth.home)).transpose()?;
-        Ok(Self { synth, _server: server, making: vec![] })
+    /// Starts the server of each voice that has one.
+    pub fn start(lead: Synth, guests: HashMap<String, Synth>) -> std::io::Result<Self> {
+        let voices = std::iter::once(&lead).chain(guests.values());
+        let servers = voices.filter(|v| !v.server.is_empty()).map(|v| keep(&v.server, &v.home));
+        let servers = servers.collect::<Result<_, _>>()?;
+        Ok(Self { lead, guests, _servers: servers, making: vec![] })
     }
 }
 
@@ -305,14 +394,16 @@ impl Node for VoiceNode {
         if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
                 let (send, ready) = channel();
-                let synth = self.synth.clone();
+                let synth = self.guests.get(&speak.persona).unwrap_or(&self.lead).clone();
                 std::thread::spawn(move || send.send(synth.clip(&speak.text)));
                 self.making.push(Making { line_id: speak.line_id, speak: sig.n, ready });
             }
-        } else if let Some(done) = body::<Done>(sig).filter(|d| d.outcome == Outcome::Dropped) {
-            // Cut before or during playback: never start it, and stop it if it did.
+        } else if let Some(done) = body::<Done>(sig) {
+            // A clip that is still being made is too late, and would play over the next line.
             self.making.retain(|m| m.line_id != done.line_id);
-            out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
+            if done.outcome == Outcome::Dropped {
+                out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
+            }
         }
     }
 

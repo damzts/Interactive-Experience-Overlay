@@ -4,6 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const CHAT: &str = "twitch.chat";
+pub const EVENT: &str = "twitch.event";
+pub const REMOVED: &str = "twitch.removed";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Chat {
@@ -30,4 +32,95 @@ pub struct Chat {
     /// `/me` message.
     #[serde(default)]
     pub action: bool,
+}
+
+impl Chat {
+    pub fn origin(&self) -> Origin {
+        Origin { id: self.id.clone(), user_id: self.user_id.clone() }
+    }
+}
+
+/// The message that something was made from, so that it can go when the message does.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Origin {
+    /// Twitch message id.
+    pub id: String,
+    /// The sender's permanent Twitch id.
+    pub user_id: String,
+}
+
+/// Chat that a moderator took away. Whoever still holds it must forget it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Removed {
+    /// One message.
+    Message { id: String },
+    /// All that one viewer wrote so far, after a timeout or a ban.
+    Viewer { user_id: String },
+    /// The whole chat.
+    All,
+}
+
+impl Removed {
+    pub fn covers(&self, origin: &Origin) -> bool {
+        match self {
+            Self::Message { id } => *id == origin.id,
+            Self::Viewer { user_id } => *user_id == origin.user_id,
+            Self::All => true,
+        }
+    }
+}
+
+/// Something Twitch announced in the channel.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Event {
+    /// Twitch message id.
+    pub id: String,
+    /// Channel login it happened in.
+    pub room: String,
+    /// When Twitch announced it, in unix millis. 0 if unknown.
+    #[serde(default)]
+    pub at: u64,
+    #[serde(flatten)]
+    pub what: Happening,
+}
+
+/// The name of the event is in `kind`, next to its own fields.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Happening {
+    Sub {
+        who: User,
+    },
+    Resub {
+        who: User,
+        /// All the months they have subscribed, not only the ones in a row.
+        months: u32,
+    },
+    /// One sub for one viewer. The gifts of a `gift_bomb` are not told one by one.
+    Gift {
+        /// Absent when the giver chose to be anonymous.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<User>,
+        to: User,
+    },
+    /// Subs for viewers that Twitch picks.
+    GiftBomb {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<User>,
+        count: u32,
+    },
+    Raid {
+        from: User,
+        viewers: u32,
+    },
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct User {
+    /// Permanent Twitch id.
+    pub user_id: String,
+    /// Lowercase, and can be renamed.
+    pub login: String,
+    pub display: String,
 }

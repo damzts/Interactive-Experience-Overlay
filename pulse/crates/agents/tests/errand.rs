@@ -254,6 +254,60 @@ async fn an_errand_that_names_nobody_goes_to_the_agent_that_fits() {
     assert_eq!(said(&mut out), [who, who]);
 }
 
+fn kept(home: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(home.join("cache/errand.json")).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn what_was_under_way_when_it_stopped_counts_in_full() {
+    let api = MockHttpClient::new();
+    let home = home("cut-off");
+    let mut out = Out::new(None);
+    for spent in [5.0, 6.0] {
+        let mut runner = node(&api, "ghp_x", &home);
+        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "confirm", "4711");
+        // It stops before it hears whether a session was made.
+        drop(runner);
+        node(&api, "ghp_x", &home);
+        let sum: f64 = kept(&home)["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum();
+        assert_eq!(sum, spent);
+    }
+    out.drain();
+    let mut runner = node(&api, "ghp_x", &home);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+}
+
+#[tokio::test]
+async fn choosing_an_agent_is_counted_before_the_answer_comes() {
+    let api = MockHttpClient::new();
+    let home = home("choice");
+    let mut runner = node(&api, "ghp_x", &home);
+    let mut out = Out::new(None);
+    let spent = || kept(&home)["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum::<f64>();
+    api.push_json(200, picks("reviewer"));
+    cmd(&mut runner, &mut out, "errand", "look for bugs");
+    assert!(spent() > 0.001, "{}", spent());
+    run(&mut runner, &mut out, now_ms()).await;
+    // 100 tokens in and 10 out of Haiku.
+    assert!((spent() - 0.000_015).abs() < 1e-12, "{}", spent());
+}
+
+#[tokio::test]
+async fn an_errand_whose_cost_cannot_be_kept_does_not_start() {
+    let api = MockHttpClient::new();
+    let home = home("unkept");
+    std::fs::write(home.join("cache"), "in the way").unwrap();
+    let mut runner = node(&api, "ghp_x", &home);
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, now_ms()).await;
+    assert_eq!(said(&mut out).last().unwrap(), "I can't start that. Check the console.");
+    assert!(api.requests().is_empty());
+}
+
 #[test]
 fn a_skill_that_is_not_there_is_found_at_start() {
     let home = home("skill");
@@ -430,4 +484,39 @@ async fn an_errand_kept_off_the_stream_still_shows_its_step_and_cost() {
     let all = out.drain();
     assert_eq!(note(&all), "editing files · $0.42 of $5.00");
     assert!(!format!("{all:?}").contains("readme"), "{all:?}");
+}
+
+#[tokio::test]
+async fn an_errand_cut_off_while_starting_counts_all_it_was_allowed() {
+    let (api, home) = (MockHttpClient::new(), home("cut"));
+    let mut out = Out::new(None);
+    // 5 of the day's 6 dollars, then the last one.
+    for _ in 0..2 {
+        let mut runner = node(&api, "ghp_x", &home);
+        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "confirm", "4711");
+    }
+    said(&mut out);
+    cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+
+    std::fs::write(home.join("cache/errand.json"), "{").unwrap();
+    cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."], "damaged");
+}
+
+#[tokio::test]
+async fn a_late_choice_of_agent_leaves_a_newer_errand_alone() {
+    let api = MockHttpClient::new();
+    api.push_json(200, picks("reviewer"));
+    let mut runner = node(&api, "ghp_x", &home("late-pick"));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "fix the readme");
+    cmd(&mut runner, &mut out, "errand", "coder, fix the tests");
+    run(&mut runner, &mut out, now_ms()).await;
+    made(&api);
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, now_ms()).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"The coder is on it.".to_string()), "{lines:?}");
 }

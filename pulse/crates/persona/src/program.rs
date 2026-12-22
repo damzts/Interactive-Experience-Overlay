@@ -3,7 +3,31 @@
 use std::{
     path::Path,
     process::{Child, Command, Stdio},
+    time::{Duration, Instant},
 };
+
+/// How long a program may take to end by itself.
+const GRACE: Duration = Duration::from_secs(5);
+
+/// A program that runs for as long as this is held. It ends itself when its input closes.
+/// Dropping this blocks until it is gone, so that the next one finds the port and the mic free.
+pub struct Running(pub Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let asked = Instant::now();
+        while asked.elapsed() < GRACE {
+            if !matches!(self.0.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        tracing::warn!(id = self.0.id(), "a program did not end by itself");
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
 
 /// A program and its arguments as the config names them, to run in `home`.
 pub fn program(command: &[String], home: &Path) -> std::io::Result<Command> {
@@ -21,8 +45,60 @@ pub fn program(command: &[String], home: &Path) -> std::io::Result<Command> {
     Ok(command)
 }
 
-/// Starts one that stays up for others to ask. It ends itself when its input closes, which
-/// is when the `Child` is dropped or the hub is gone.
-pub fn keep(command: &[String], home: &Path) -> std::io::Result<Child> {
-    program(command, home)?.stdin(Stdio::piped()).stdout(Stdio::null()).spawn()
+/// What a script of ours needs beside it, and what puts it there.
+const NEEDS: [(&str, &str, &str); 2] =
+    [("neural-voice.ps1", "supertonic", "setup-voice.ps1"), ("whisper-server.ps1", "whisper", "setup-whisper.ps1")];
+
+/// Whether `program` would find the program, and the script it is given, without running it.
+/// An error names no other argument, because one may hold a key.
+pub fn find(command: &[String], home: &Path) -> Result<(), String> {
+    let name = program(command, home).map_err(|e| e.to_string())?.get_program().to_owned();
+    // Windows looks for `powershell.exe` when asked for `powershell`. A link to a program counts.
+    let there = |path: &Path| {
+        let there = |path: &Path| path.symlink_metadata().is_ok_and(|m| !m.is_dir());
+        there(path) || cfg!(windows) && path.extension().is_none() && there(&path.with_extension("exe"))
+    };
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    let on_path = Path::new(&name).components().count() == 1
+        && std::env::split_paths(&folders).any(|folder| there(&folder.join(&name)));
+    if !on_path && !there(&home.join(&name)) && !there(Path::new(&name)) {
+        return Err(format!("there is no program {}. Install it or correct its name", name.to_string_lossy()));
+    }
+    let script = |arg: &&String| [".ps1", ".py", ".sh", ".bat", ".cmd", ".js"].iter().any(|end| arg.ends_with(end));
+    let Some(script) = command[1..].iter().find(script) else { return Ok(()) };
+    let path = home.join(script);
+    if !path.is_file() {
+        return Err(format!("there is no script {}", path.display()));
+    }
+    for (needy, folder, setup) in NEEDS {
+        if path.ends_with(needy) && !path.with_file_name(folder).is_dir() {
+            return Err(format!("{needy} has nothing to load. Run {setup} once"));
+        }
+    }
+    Ok(())
+}
+
+/// Starts one that stays up for others to ask.
+pub fn keep(command: &[String], home: &Path) -> std::io::Result<Running> {
+    program(command, home)?.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map(Running)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_is_gone_once_it_is_let_go_of() {
+        let home = std::env::temp_dir().join(format!("pulse-program-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        // Reads its input to the end, and then leaves a file behind.
+        let args =
+            if cfg!(windows) { ["cmd", "/c", "sort & echo x> ended"] } else { ["sh", "-c", "cat; echo x > ended"] };
+        let running = keep(&args.map(String::from), &home).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!home.join("ended").exists());
+        drop(running);
+        assert!(home.join("ended").exists());
+        std::fs::remove_dir_all(home).unwrap();
+    }
 }

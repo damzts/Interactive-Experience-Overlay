@@ -1,16 +1,38 @@
 //! `!say`, `!shush`, `!read` and idle lines through the real hub, with the passes the nodes bring.
 
+use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, host};
-use pulse_link::{Join, Link};
+use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode,
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Names, NowNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
 use pulse_wire::{Down, Signal, cue, persona, stage};
 use pulse_world::{AmbianceNode, LensNode};
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
+
+/// The mouth with a bug: it panics when the host says `!crash`.
+struct Fragile(MouthNode);
+
+impl Node for Fragile {
+    const WHO: &str = MouthNode::WHO;
+    const MAY: Grant = MouthNode::MAY;
+
+    fn tick_every(&self) -> Option<Duration> {
+        self.0.tick_every()
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        assert_ne!(sig.body["cmd"], "crash", "asked to");
+        self.0.on_signal(sig, out);
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        self.0.on_tick(now, out);
+    }
+}
 
 async fn start() -> (Arc<Hub>, Link) {
     start_hearing("'stage.**', 'persona.**'").await
@@ -21,10 +43,16 @@ async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
 }
 
 async fn start_named(topics: &str, names: &[&str]) -> (Arc<Hub>, Link) {
-    let hub = Hub::new(Passes::default());
-    host(hub.clone(), HostGate::new(Some("7".into()), names.iter().map(|n| n.to_string()).collect())).await.unwrap();
-    host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
-    host(hub.clone(), Presenter::default()).await.unwrap();
+    let hub = Hub::with_limits(Passes::default(), Limits { restart_ms: 50, ..Default::default() });
+    let kaz = ("kaz".to_string(), vec!["Kaz".to_string()]);
+    let lead = names.iter().map(|n| n.to_string()).collect();
+    let names = Names { lead, needed: !names.is_empty(), guests: vec![kaz] };
+    host(hub.clone(), move || Ok(HostGate::new(Some("7".into()), names.clone()))).await.unwrap();
+    let bus = hub.clone();
+    host(hub.clone(), move || Ok(Fragile(MouthNode::new("main", &[]).after(bus.bus().recent())))).await.unwrap();
+    let pictures = |file: &str| HashMap::from([(persona::Mood::Neutral, file.to_string())]);
+    let pictures = HashMap::from([("main".to_string(), pictures("ene.png"))]);
+    host(hub.clone(), move || Ok(Presenter::new(pictures.clone()))).await.unwrap();
     // A second look at the bus from inside, with the face's eyes plus the persona's.
     let hear: Vec<String> = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
     hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
@@ -94,7 +122,7 @@ async fn shush_clears_the_screen_and_a_viewer_cannot_speak() {
 #[tokio::test]
 async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), ChatReaderNode::new(0, &[], Some("7".into()))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(0, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "8", "@host look at https://evil.example this is fun");
     chat(&hub, "7", "!read");
     let said = heard(&mut bus).await;
@@ -106,7 +134,7 @@ async fn read_says_a_viewer_line_once_and_starts_no_loop() {
 async fn a_quiet_persona_says_a_phrase() {
     let (hub, mut bus) = start().await;
     let book = Phrasebook::parse(include_str!("../../../phrasebook.toml"), 1).unwrap();
-    host(hub.clone(), IdleNode::new(1_000, book)).await.unwrap();
+    host(hub.clone(), move || Ok(IdleNode::new(1_000, book.clone()))).await.unwrap();
     tokio::time::sleep(Duration::from_millis(1_300)).await;
     let said = heard(&mut bus).await;
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
@@ -116,7 +144,7 @@ async fn a_quiet_persona_says_a_phrase() {
 #[tokio::test]
 async fn a_viewer_line_is_read_without_being_asked() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), ChatReaderNode::new(1, &[], Some("7".into()))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "7", "my own words");
     chat(&hub, "8", "what game is this?");
     let said = heard(&mut bus).await;
@@ -125,7 +153,7 @@ async fn a_viewer_line_is_read_without_being_asked() {
 }
 
 /// A voice whose clip for `text` is already cached, so no speech program has to run.
-fn voiced(test: &str, text: &str, ms: u32) -> (VoiceNode, String) {
+fn voiced(test: &str, text: &str, ms: u32) -> (Synth, String) {
     let cache = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
     std::fs::create_dir_all(&cache).unwrap();
     let command = vec!["no-such-program".to_string()];
@@ -139,14 +167,14 @@ fn voiced(test: &str, text: &str, ms: u32) -> (VoiceNode, String) {
     wav.extend(ms.to_le_bytes());
     wav.extend(vec![0; ms as usize]);
     std::fs::write(cache.join(&name), wav).unwrap();
-    (VoiceNode::start(Synth { command, server: vec![], home: cache.clone(), cache }).unwrap(), format!("/cue/{name}"))
+    (Synth { command, server: vec![], home: cache.clone(), cache }, format!("/cue/{name}"))
 }
 
 #[tokio::test]
 async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let (voice, url) = voiced("voice-long", "hi", 3_000);
-    host(hub.clone(), voice).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;
     let cue = of(&first, cue::AUDIO)[0];
@@ -160,9 +188,50 @@ async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
 }
 
 #[tokio::test]
+async fn a_guest_the_host_calls_speaks_with_its_own_voice_and_picture() {
+    let (hub, mut bus) = start_named("'stage.**', 'persona.**', 'cue.**', 'host.cmd'", &["Ene"]).await;
+    let (hers, her_clip) = voiced("voice-lead", "hello", 100);
+    let (mut own, _) = voiced("voice-guest", "hello", 100);
+    // Another voice, so another name for the same words.
+    own.command.push("kaz".into());
+    let clip = clip_name(&own.command, &[], "hello");
+    std::fs::copy(hers.cache.join(clip_name(&hers.command, &[], "hello")), own.cache.join(&clip)).unwrap();
+    let guests = HashMap::from([("kaz".to_string(), own)]);
+    host(hub.clone(), move || Ok(VoiceNode::start(hers.clone(), guests.clone())?)).await.unwrap();
+
+    let say = |text: &str| hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
+    say("Ene, say hello");
+    let first = heard(&mut bus).await;
+    assert_eq!(of(&first, persona::SPEAK)[0]["persona"], "main");
+    assert_eq!(of(&first, stage::PUT)[0]["props"]["src"], "/media/ene.png");
+    assert_eq!(of(&first, cue::AUDIO)[0]["url"], her_clip.as_str());
+
+    // The same words again, because the host asked for them.
+    say("Kaz, say hello");
+    let second = heard(&mut bus).await;
+    assert_eq!(of(&second, persona::SPEAK)[0]["persona"], "kaz");
+    // A picture of its own, so that the lead's can fade behind it.
+    assert_eq!(
+        (&of(&first, stage::PUT)[0]["id"], &of(&second, stage::PUT)[0]["id"]),
+        (&json!("avatar"), &json!("avatar-kaz"))
+    );
+    assert_eq!(of(&second, stage::PUT)[0]["props"].get("src").filter(|src| !src.is_null()), None);
+    let longer: Vec<_> = of(&second, stage::PUT)[2..].iter().map(|b| b["id"].clone()).collect();
+    assert_eq!(longer, ["avatar-kaz", "caption"], "both last as long as the clip");
+    assert_eq!(of(&second, cue::AUDIO)[0]["url"], format!("/cue/{clip}"));
+
+    chat(&hub, "7", "!talk kaz, how are you");
+    chat(&hub, "7", "!talk how is kaz doing");
+    let typed = heard(&mut bus).await;
+    let cmds: Vec<_> = of(&typed, "host.cmd").iter().map(|c| (c["args"].clone(), c.get("to").cloned())).collect();
+    assert_eq!(cmds, [(json!("how are you"), Some(json!("kaz"))), (json!("how is kaz doing"), None)]);
+}
+
+#[tokio::test]
 async fn shush_stops_the_sound() {
     let (hub, mut bus) = start_hearing("'persona.**', 'cue.**'").await;
-    host(hub.clone(), voiced("voice-shush", "hi", 3_000).0).await.unwrap();
+    let voice = voiced("voice-shush", "hi", 3_000).0;
+    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
     chat(&hub, "7", "!say hi");
     heard(&mut bus).await;
     chat(&hub, "7", "!shush");
@@ -170,10 +239,87 @@ async fn shush_stops_the_sound() {
 }
 
 #[tokio::test]
+async fn a_message_that_is_removed_while_she_speaks_is_never_said() {
+    let (hub, mut bus) = start().await;
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
+    let remove = |body| hub.say("twitch", "twitch.removed", body, None).unwrap();
+    chat(&hub, "7", "!say one moment");
+    // The mouth holds the first, because the host asked for it. The reader holds the second.
+    chat(&hub, "8", "slur one");
+    heard(&mut bus).await;
+    chat(&hub, "7", "!read");
+    heard(&mut bus).await;
+    chat(&hub, "9", "slur two");
+    remove(json!({"kind":"message","id":"slur one"}));
+    remove(json!({"kind":"viewer","user_id":"9"}));
+    let done = heard(&mut bus).await;
+    assert_eq!(of(&done, persona::DONE)[0]["why"], "removed");
+    tokio::time::sleep(Duration::from_millis(5_000)).await;
+    let later = heard(&mut bus).await;
+    assert_eq!(of(&later, persona::DONE).len(), 1, "her own line");
+    assert_eq!(of(&later, persona::SPEAK), Vec::<&Value>::new());
+}
+
+#[tokio::test]
+async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
+    let mut voice = VoiceNode::start(voiced("voice-late", "slow", 3_000).0, HashMap::new()).unwrap();
+    let mut out = Out::new(None);
+    let signal = |n, topic: &str, body| Signal {
+        n,
+        at: 0,
+        topic: topic.into(),
+        from: "mouth".into(),
+        re: None,
+        root: n,
+        depth: 0,
+        body,
+    };
+    let speak =
+        |id: &str| json!({"persona":"main","line_id":id,"text":"slow","kind":"reply","mood":"neutral","est_ms":1});
+    voice.on_signal(&signal(1, persona::SPEAK, speak("a")), &mut out);
+    let done = json!({"persona":"main","line_id":"a","outcome":"spoken"});
+    voice.on_signal(&signal(2, persona::DONE, done), &mut out);
+    voice.on_signal(&signal(3, persona::SPEAK, speak("b")), &mut out);
+    let mut cued = vec![];
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        voice.on_tick(0, &mut out);
+        cued.extend(out.drain().into_iter().map(|(_, body, _)| body["line_id"].clone()));
+    }
+    assert_eq!(cued, ["b"]);
+}
+
+#[tokio::test]
+async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
+    let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
+    let voice = voiced("voice-crash", "hi", 3_000).0;
+    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
+    chat(&hub, "7", "!say hi");
+    let first = heard(&mut bus).await;
+    let speak = first.iter().find(|s| s.topic == persona::SPEAK).unwrap();
+    assert_eq!(of(&first, cue::AUDIO).len(), 1);
+    chat(&hub, "7", "!crash");
+    chat(&hub, "8", "what game is this?");
+    let after = heard(&mut bus).await;
+    let done: Vec<_> = after.iter().filter(|s| s.topic == persona::DONE).collect();
+    assert_eq!((done.len(), done[0].re), (1, Some(speak.n)), "one end for the one line");
+    assert_eq!(done[0].body["line_id"], speak.body["line_id"]);
+    assert_eq!((&done[0].body["outcome"], &done[0].body["why"]), (&json!("dropped"), &json!("restart")));
+    assert_eq!((of(&after, stage::REMOVE).len(), of(&after, cue::STOP).len()), (2, 1), "caption, picture and sound");
+
+    // The reader heard the end, so it goes on after its usual pause.
+    tokio::time::sleep(Duration::from_millis(2_000)).await;
+    let later = heard(&mut bus).await;
+    let said: Vec<&Value> = [&after, &later].iter().flat_map(|s| of(s, persona::SPEAK)).collect();
+    assert_eq!(said.iter().map(|b| b["text"].as_str().unwrap()).collect::<Vec<_>>(), ["U says: what game is this?"]);
+}
+
+#[tokio::test]
 async fn the_world_draws_motes_without_ever_being_shown_a_message() {
     let (hub, mut bus) = start_hearing("'stage.**'").await;
-    host(hub.clone(), LensNode::default()).await.unwrap();
-    host(hub.clone(), AmbianceNode::new(1)).await.unwrap();
+    host(hub.clone(), || Ok(LensNode::default())).await.unwrap();
+    host(hub.clone(), || Ok(AmbianceNode::new(1))).await.unwrap();
     chat(&hub, "8", "a secret nobody should draw");
     let seen = heard(&mut bus).await;
     let kinds: Vec<&Value> = of(&seen, stage::PUT).iter().map(|b| &b["kind"]).collect();
@@ -195,7 +341,7 @@ async fn what_the_host_says_becomes_a_command_or_talk() {
 #[tokio::test]
 async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
     let (hub, mut bus) = start_named("'host.cmd', 'stage.**'", &["ene"]).await;
-    host(hub.clone(), HostCaption::new(&["bad word".into()])).await.unwrap();
+    host(hub.clone(), || Ok(HostCaption::new(&["bad word".into()]))).await.unwrap();
     for text in ["this boss is hard", "a Bad Word", "Ene, clear chat."] {
         hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
     }
@@ -227,4 +373,30 @@ async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
         of(&seen, stage::PUT).into_iter().map(put).collect::<Vec<_>>(),
         [shown("host-caption-before", "clear chat"), shown(now, "Ene"), shown(now, "Ene, clear chat")]
     );
+}
+
+#[tokio::test]
+async fn the_host_says_what_is_on_and_she_confirms() {
+    let (hub, mut bus) = start_hearing("'host.now', 'persona.speak'").await;
+    host(hub.clone(), || Ok(NowNode::new(&["secretword".into()]))).await.unwrap();
+    chat(&hub, "8", "!now a lie from a viewer");
+    chat(&hub, "7", "!now Elden Ring https://evil.example");
+    let seen = heard(&mut bus).await;
+    assert_eq!(of(&seen, "host.now"), [&json!({"text": "Elden Ring"})]);
+    assert_eq!(of(&seen, persona::SPEAK)[0]["text"], "Got it, now it's Elden Ring.");
+
+    chat(&hub, "7", "!now secretword");
+    chat(&hub, "7", "!now");
+    assert_eq!(of(&heard(&mut bus).await, "host.now"), [&json!({"text": ""})], "unfit text changes nothing");
+}
+
+#[tokio::test]
+async fn a_question_from_chat_is_put_to_the_host_when_it_is_quiet() {
+    let (hub, mut bus) = start_hearing("'persona.speak'").await;
+    host(hub.clone(), || Ok(ChatAskerNode::new(&[], Some("7".into())))).await.unwrap();
+    let recap = json!({"summary": "s", "questions": [{"text": "When is the boss?", "viewer": "Vee"}], "covers": 1});
+    hub.say("chat-digest", "digest.ready", recap, None).unwrap();
+    let said = heard(&mut bus).await;
+    assert_eq!(of(&said, persona::SPEAK).len(), 1);
+    assert_eq!(of(&said, persona::SPEAK)[0]["text"], "Chat wants to know: When is the boss?");
 }

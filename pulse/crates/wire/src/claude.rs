@@ -14,6 +14,7 @@ pub const DONE: &str = "claude.done";
 pub enum Work {
     Reply,
     Digest,
+    Banter,
     Errand,
 }
 

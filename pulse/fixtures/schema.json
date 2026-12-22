@@ -49,6 +49,11 @@
               "type": "string"
             },
             {
+              "const": "banter",
+              "description": "The personas among themselves. Plays only in silence.",
+              "type": "string"
+            },
+            {
               "const": "thought",
               "description": "Filler. Plays only in silence.",
               "type": "string"
@@ -93,7 +98,7 @@
             },
             {
               "const": "asks",
-              "description": "The host is needed.",
+              "description": "Somebody is needed: the host, or chat in a vote.",
               "type": "string"
             }
           ]
@@ -266,6 +271,32 @@
       ],
       "title": "TextProps",
       "type": "object"
+    },
+    "theme": {
+      "$defs": {
+        "Theme": {
+          "description": "How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
+          "enum": [
+            "plain",
+            "signal-ghost",
+            "amber-terminal",
+            "frutiger-aero"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The look of every page, whichever area it shows.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/Theme"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ThemeProps",
+      "type": "object"
     }
   },
   "topics": {
@@ -276,6 +307,7 @@
           "enum": [
             "reply",
             "digest",
+            "banter",
             "errand"
           ],
           "type": "string"
@@ -332,6 +364,7 @@
           "enum": [
             "reply",
             "digest",
+            "banter",
             "errand"
           ],
           "type": "string"
@@ -357,6 +390,7 @@
           "enum": [
             "reply",
             "digest",
+            "banter",
             "errand"
           ],
           "type": "string"
@@ -419,6 +453,55 @@
       "type": "object"
     },
     "digest.ready": {
+      "$defs": {
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "user_id"
+          ],
+          "type": "object"
+        },
+        "Question": {
+          "properties": {
+            "about": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Origin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The message that asked it, if that is known."
+            },
+            "text": {
+              "type": "string"
+            },
+            "viewer": {
+              "description": "The display name of who asked, if that is known.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "covers": {
@@ -430,7 +513,7 @@
         "questions": {
           "description": "Questions chat asked that nobody has answered.",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/Question"
           },
           "type": "array"
         },
@@ -471,6 +554,13 @@
         "cmd": {
           "description": "Lowercase, without the `!`.",
           "type": "string"
+        },
+        "to": {
+          "description": "The persona the host called by name, unless it is the lead.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -508,6 +598,20 @@
         "text"
       ],
       "title": "Hearing",
+      "type": "object"
+    },
+    "host.now": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "description": "Empty when nothing is.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Now",
       "type": "object"
     },
     "persona.done": {
@@ -556,16 +660,52 @@
             "excited"
           ],
           "type": "string"
+        },
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "user_id"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The chat message it repeats or answers. If that is removed, a line that waits is dropped."
+        },
         "line_id": {
           "type": "string"
         },
         "mood": {
           "$ref": "#/$defs/Mood",
           "default": "neutral"
+        },
+        "persona": {
+          "description": "Who says it. Nobody named means the lead.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "text": {
           "type": "string"
@@ -589,6 +729,11 @@
                 "reply",
                 "attention"
               ],
+              "type": "string"
+            },
+            {
+              "const": "banter",
+              "description": "The personas among themselves. Plays only in silence.",
               "type": "string"
             },
             {
@@ -712,6 +857,308 @@
         "text"
       ],
       "title": "Chat",
+      "type": "object"
+    },
+    "twitch.event": {
+      "$defs": {
+        "User": {
+          "properties": {
+            "display": {
+              "type": "string"
+            },
+            "login": {
+              "description": "Lowercase, and can be renamed.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "Permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "user_id",
+            "login",
+            "display"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Something Twitch announced in the channel.",
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "sub",
+              "type": "string"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "resub",
+              "type": "string"
+            },
+            "months": {
+              "description": "All the months they have subscribed, not only the ones in a row.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who",
+            "months"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "One sub for one viewer. The gifts of a `gift_bomb` are not told one by one.",
+          "properties": {
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/User"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Absent when the giver chose to be anonymous."
+            },
+            "kind": {
+              "const": "gift",
+              "type": "string"
+            },
+            "to": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Subs for viewers that Twitch picks.",
+          "properties": {
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/User"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "const": "gift_bomb",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/User"
+            },
+            "kind": {
+              "const": "raid",
+              "type": "string"
+            },
+            "viewers": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "viewers"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "at": {
+          "default": 0,
+          "description": "When Twitch announced it, in unix millis. 0 if unknown.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login it happened in.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "room"
+      ],
+      "title": "Event",
+      "type": "object"
+    },
+    "twitch.removed": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Chat that a moderator took away. Whoever still holds it must forget it.",
+      "oneOf": [
+        {
+          "description": "One message.",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "All that one viewer wrote so far, after a timeout or a ban.",
+          "properties": {
+            "kind": {
+              "const": "viewer",
+              "type": "string"
+            },
+            "user_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "user_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The whole chat.",
+          "properties": {
+            "kind": {
+              "const": "all",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Removed"
+    },
+    "vote.result": {
+      "$defs": {
+        "Theme": {
+          "description": "How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
+          "enum": [
+            "plain",
+            "signal-ghost",
+            "amber-terminal",
+            "frutiger-aero"
+          ],
+          "type": "string"
+        },
+        "Weather": {
+          "description": "The mood of the ambient world.",
+          "enum": [
+            "calm",
+            "busy",
+            "glitch"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One answer, with the question it belongs to.",
+      "oneOf": [
+        {
+          "properties": {
+            "about": {
+              "const": "weather",
+              "type": "string"
+            },
+            "pick": {
+              "$ref": "#/$defs/Weather"
+            }
+          },
+          "required": [
+            "about",
+            "pick"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "about": {
+              "const": "theme",
+              "type": "string"
+            },
+            "pick": {
+              "$ref": "#/$defs/Theme"
+            }
+          },
+          "required": [
+            "about",
+            "pick"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "voters": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "votes": {
+          "description": "How many chose it, and how many voted at all.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "votes",
+        "voters"
+      ],
+      "title": "Outcome",
       "type": "object"
     }
   }

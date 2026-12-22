@@ -1,34 +1,140 @@
-//! Runs a node inside the hub process.
+//! Runs a node inside the hub process, and starts another when it stops.
+//!
+//! A node that lags or panics is replaced by a new one that hears only what is said from then
+//! on: a replay could bring back the very signal that broke it. The wait before that doubles
+//! while it keeps failing, up to a maximum, and it is never given up, because a stream lasts for
+//! hours. The other nodes run on meanwhile.
 
 use crate::{hub::Hub, session::serve};
-use pulse_core::{Pass, Trust};
-use pulse_link::{Error, Join, Link, Node};
-use pulse_wire::Down;
-use std::sync::Arc;
+use futures_util::FutureExt;
+use pulse_core::{Limits, Pass, Trust};
+use pulse_link::{Backoff, Error, Join, Link, Node, node::run};
+use pulse_wire::{Down, stage};
+use serde_json::json;
+use std::{
+    panic::AssertUnwindSafe,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::task::{JoinHandle, spawn_blocking};
 
-/// Joins `node` through the same session loop as a remote node. Returns once it has
-/// been accepted, so anything said afterwards reaches it.
-pub async fn host<N: Node>(hub: Arc<Hub>, node: N) -> Result<tokio::task::JoinHandle<()>, Error> {
-    let who = N::WHO;
+/// Joins the node that `make` returns through the same session loop as a remote node, and keeps
+/// it up. Returns once it has been accepted, so anything said afterwards reaches it. Only
+/// this first start can fail.
+pub async fn host<N, F>(hub: Arc<Hub>, mut make: F) -> Result<(), Error>
+where
+    N: Node,
+    F: FnMut() -> Result<N, Error> + Send + 'static,
+{
+    let node = make()?;
     let owned = |topics: &[&str]| topics.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-    let pass = Pass {
-        who: who.into(),
+    hub.bus().admit(Pass {
+        who: N::WHO.into(),
         say: owned(N::MAY.say),
         hear: owned(N::MAY.hear),
         peek: owned(N::MAY.peek),
         ..Default::default()
-    };
-    let join = Join { who: who.into(), hear: [&pass.hear[..], &pass.peek].concat(), ..Default::default() };
-    hub.bus().admit(pass)?;
-    let (mut link, end) = Link::local(join).await?;
-    tokio::spawn(serve(end, hub, Trust::InProcess));
+    })?;
+    let seat = join::<N>(&hub).await?;
+    tokio::spawn(supervise(hub, make, node, seat));
+    Ok(())
+}
+
+/// A node's end of its link, and the hub's side of it, which ends once the name is free again.
+type Seat = (Link, JoinHandle<()>);
+
+async fn join<N: Node>(hub: &Arc<Hub>) -> Result<Seat, Error> {
+    let hear = [N::MAY.hear, N::MAY.peek].concat().into_iter().map(String::from).collect();
+    let (mut link, end) = Link::local(Join { who: N::WHO.into(), hear, ..Default::default() }).await?;
+    let serving = tokio::spawn(serve(end, hub.clone(), Trust::InProcess));
     match link.recv().await? {
-        Some(Down::Ready { .. }) => {}
-        other => return Err(format!("hub refused {who}: {other:?}").into()),
+        Some(Down::Ready { .. }) => Ok((link, serving)),
+        other => Err(format!("hub refused {}: {other:?}", N::WHO).into()),
     }
-    Ok(tokio::spawn(async move {
-        if let Err(e) = pulse_link::node::run(link, node).await {
-            tracing::error!(who, error = %e, "in-process node stopped");
+}
+
+async fn supervise<N, F>(hub: Arc<Hub>, mut make: F, mut node: N, mut seat: Seat)
+where
+    N: Node,
+    F: FnMut() -> Result<N, Error> + Send + 'static,
+{
+    let mut waits = Waits::new(hub.bus().limits());
+    loop {
+        let (link, serving) = seat;
+        let started = Instant::now();
+        let mut why = ended(run(link, &mut node)).await.unwrap_or_else(|| "the hub let go of it".into());
+        let mut ran = started.elapsed();
+        // What it said last is still being taken in, and its name is taken until then.
+        let _ = serving.await;
+        // It may own programs, and waits for them to end.
+        let _ = spawn_blocking(move || drop(node)).await;
+        // The next one does not know what this one put on screen, and nobody else may remove it.
+        if N::MAY.say.iter().any(|topic| topic.starts_with("stage.")) {
+            let _ = hub.say(N::WHO, stage::CLEAR, json!({}), None);
         }
-    }))
+        (node, seat) = loop {
+            waits.next(N::WHO, &why, ran).await;
+            ran = Duration::ZERO;
+            let mut again = None;
+            let start = async {
+                let node = make()?;
+                again = Some((node, join::<N>(&hub).await?));
+                Ok(())
+            };
+            let failed = ended(start).await;
+            match again {
+                Some(again) => break again,
+                None => why = failed.unwrap_or_default(),
+            }
+        };
+        tracing::info!(who = N::WHO, "node started again");
+    }
+}
+
+/// Keeps up a node that joins by itself. `run` ends only when something is wrong.
+pub fn keep_up<R>(who: &'static str, limits: Limits, mut run: impl FnMut() -> R + Send + 'static)
+where
+    R: Future<Output = ()> + Send,
+{
+    tokio::spawn(async move {
+        let mut waits = Waits::new(limits);
+        loop {
+            let started = Instant::now();
+            let why = ended(run().map(Ok)).await.unwrap_or_else(|| "it ended".into());
+            waits.next(who, &why, started.elapsed()).await;
+        }
+    });
+}
+
+/// Waits for `work`. Says what went wrong, if something did.
+async fn ended(work: impl Future<Output = Result<(), Error>>) -> Option<String> {
+    match AssertUnwindSafe(work).catch_unwind().await {
+        Ok(Ok(())) => None,
+        Ok(Err(e)) => Some(e.to_string()),
+        // The panic hook has already printed what it said and where.
+        Err(_) => Some("it panicked".into()),
+    }
+}
+
+/// The waits between one start of a node and the next.
+struct Waits {
+    backoff: Backoff,
+    /// A node that ran for this long was well.
+    well: Duration,
+}
+
+impl Waits {
+    fn new(limits: Limits) -> Self {
+        let well = Duration::from_millis(limits.restart_max_ms);
+        Self { backoff: Backoff::new(Duration::from_millis(limits.restart_ms), well), well }
+    }
+
+    async fn next(&mut self, who: &str, why: &str, ran: Duration) {
+        if ran >= self.well {
+            self.backoff.reset();
+        }
+        let wait = self.backoff.step();
+        tracing::error!(who, %why, wait_ms = wait.as_millis() as u64, "node stopped, starting it again");
+        tokio::time::sleep(wait).await;
+    }
 }

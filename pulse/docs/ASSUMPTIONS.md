@@ -13,25 +13,34 @@ One line each: question, choice, why.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
 - What does a replay play? Only `stage.*`, which is what viewers saw, so no node has to run again.
+- Does `--check` try the voice or the mic? No, it only looks for the program, its script and what our own scripts load.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
   languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.
 - Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
-- Are old clips deleted? No. `cache/voice` grows until the owner clears it.
+- Are old clips deleted? Yes. When the hub starts and `cache/voice` holds more than 200 MB, the oldest go, some hundreds of
+  lines are kept, and a deleted line is made again in half a second. There is no setting. Files with other names stay.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
 - Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
 - Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
 - Which model writes the digest? `claude-opus-5-6` by default; `model` under `[digest]` or `[responder]` picks a cheaper one.
-- Is the spend cap per month? No, per run of the hub, because Pulse has no database. A monthly limit
+- Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
+- What if a file with spending is damaged? Its whole limit counts as used for 24 hours, because nobody knows what was
+  spent. The hub starts and names the file to delete. A missing file is a first start, so nothing was spent.
 - Are viewer names sent to the model? No, only message text.
 - When does a recap happen by itself? Every 10 minutes, if at least 8 new fit messages arrived.
 - Where does the key come from? Only `pulse.toml`. An `ANTHROPIC_API_KEY` in the environment is ignored,
   so nothing is billed without a choice made for Pulse.
-- Which messages does `responder` answer? Only ones that say `ene`. Asking the model about every message
+- Which messages does `responder` answer? Only ones that say her name. Asking the model about every message
   would cost far more.
 - Is `responder` on by default? No. It can spend much more than the recap, so turning it on is a choice.
-- Does it remember the conversation? No, each reply sees one message.
+- Does it remember the conversation? Yes, the last 6 exchanges of the last 10 minutes, at most 2,000 bytes.
+- Memory, may a viewer's exchange be seen when she answers somebody else? Yes, by other viewers and the host. It was
+  public already, in chat and in her voice, and there is one persona with one shared view. It carries no name.
+- Memory, may a viewer's answer draw on the host's words? No, only on what she answered aloud, because
+  `captions = false` hides what the host said.
+- Memory, is a line that `!shush` cut remembered? Yes, because she had begun to say it. One that was dropped is not.
 - Is the mic muted while she speaks, as the plan says? No. You talk to her whenever you hold the key, and
   muting would drop what you said while she was reading chat. Use headphones so she is not heard back.
 - With an open mic, what is meant for her? Only lines that start or end with her name. Each answer costs money,
@@ -52,7 +61,10 @@ One line each: question, choice, why.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
 - Refactor, where does a prop without an area go? `world`, so recordings made before areas still replay.
-- Refactor, is `look.css` built? No. `?area=` moves things, and nobody asked for other colours yet.
+- Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
+- Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
+- Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
+- Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
 - Errands, does the card show the cost? Only with `[backstage]`. Otherwise money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
@@ -65,3 +77,55 @@ One line each: question, choice, why.
 - Backstage, what does a tiny or unknown cost look like? `under $0.01`, or no dollars at all for zero. `$0.00` would say it was free.
 - Backstage, how are tokens shortened? Cut to one decimal, never rounded up, so `999,999` is `999.9k`.
 - Backstage, which cards give way on a full board? Thinking cards share a row and show two lines, because the errand stays longer.
+- Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
+- Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
+- Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.
+- Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, bots and the host included.
+- Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
+- Votes, which kind of line announces one? `reply`. A `read` would nearly always lose to the chat reader's own lines.
+- Votes, are names or votes kept? Only in memory until the vote closes. `recorder` keeps the chat they came from.
+- Events, which ones? Subs, resubs, gift subs and raids. Follows and channel points need a Twitch login, which Pulse does not have.
+- Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
+- Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.
+- Events, which language? English, like the phrasebook. Lines in another language go in its `[events]` table.
+- Restart, is a node that keeps failing given up? No. It is tried every 30 seconds, because a stream lasts for hours and the
+  cause may pass. The hub's window says why each time.
+- Restart, does the new node get the signals it missed? No. One of them may be what broke the old one, and a read-out of old
+  chat is worse than a gap. The recording goes on in the same file, with that gap.
+- Restart, what does an errand cost that was cut off while starting? Its whole limit, because its session may be running.
+- Restart, is a node that hangs replaced? Only if it hears enough to lag. Rust cannot stop code that does not return.
+- How long can a signal be answered? For 131,072 signals, which is two minutes at 1,000 a second and hours on a normal
+  stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
+- Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
+  and resume, and it keeps no position on disk: a program that is started again begins from now.
+- Persona, does an old `[responder] name` keep working? No, the hub stops and names the new place. Two places for one
+  name is what this change removes, and the fix is one line.
+- Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
+  words as before. The recap now has her character too.
+- Persona, does `languages` set the recognizer's language? No. `-Language` belongs to the program in `[mic] server`.
+- Now, why a node of its own? So that one place cleans the text, keeps it to 100 characters and confirms it, whichever
+  agents are on.
+- Now, does it survive a restart? No. A game from yesterday would be wrong more often than right.
+- Questions, is it on by default? Yes, with `[digest]`. The questions are already paid for, and it calls no model.
+- Questions, what counts as an answer? Anything the host says or types in the 45 s after a question, except an order to
+  her. She only learns that the host spoke, so talk about something else is credited too.
+- Questions, when is it quiet? 8 s after the host and 4 s after her. Without `[mic]` she cannot tell that the host is
+  talking and only goes by herself and by what the host types.
+- Questions, which kind? `thought` for the question, which never waits in line, and `attention` for the credit, which is
+  worth nothing if it comes late.
+- Removed chat, is a line cut that she is already saying? No. Only `!shush` cuts a line, and the caption would flash.
+- Removed chat, does a recap that is made or being made change? No. It holds no message. Its questions do go.
+- The log, does it keep chat? No, and nothing the host said. A viewer's message has only its number on the bus.
+- The log, how many are kept? This run and the one before.
+- Cast, a set of nodes for each persona, or one set for all? One set. Two mouths would need a third part to decide who
+  talks, and each responder would bring its own spend cap.
+- Cast, who answers a message with two names? The first one named. Two answers would cost twice and hold the mouth for longer.
+- Cast, do guests get the gaps of `[responder]` each? No, they share them. A viewer who asked Ene waits for Shintaro as well.
+- Cast, is there an "everybody" to call? Not yet. A line without a name is the lead's, as before.
+- Cast, may a viewer make a guest say something? Only through the model, as with the lead. `say` is the host's.
+- Banter, why one call for a scene, and not one for each line? It costs a quarter, the lines fit together, and it has an end.
+- Banter, why a kind of its own? `thought` needs 20 seconds between lines, and a scene would block the idle lines.
+- Banter, does a scene go on after an interruption? No. Its next line would answer something that viewers have forgotten.
+- Banter, does chat's text go into it? No. It only learns that somebody wrote. The topic comes from the host.
+- Banter, do the replies remember a scene? Not yet. Its lines would push the talk with viewers out of the short memory.
+- Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.

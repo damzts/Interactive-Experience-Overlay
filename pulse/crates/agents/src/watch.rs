@@ -57,12 +57,14 @@ pub struct Watch {
     /// Whether viewers may see titles. Without them only what was used is said.
     titles: bool,
     pub on: bool,
+    /// No more titles of this call.
+    hushed: bool,
     from: Option<Receiver<News>>,
 }
 
 impl Watch {
     pub fn new(work: Work, deny: &[String], titles: bool) -> Self {
-        Self { work, deny: deny.to_vec(), titles, on: false, from: None }
+        Self { work, deny: deny.to_vec(), titles, on: false, hushed: false, from: None }
     }
 
     /// Announces a call. The teller goes with it into its task.
@@ -78,7 +80,16 @@ impl Watch {
         }
         let (to, from) = channel();
         self.from = Some(from);
+        self.hushed = false;
         Teller { work, titles, to: Some(to) }
+    }
+
+    /// A moderator took away what this call is about, so its titles leave the screen.
+    pub fn hush(&mut self, out: &mut Out) {
+        if self.titles && self.from.is_some() && !self.hushed {
+            self.hushed = true;
+            out.say(claude::THINKING, json!(Thinking { work: self.work, title: "thinking".into() }));
+        }
     }
 
     /// Says what is new since the last time: only the newest title, and the end once.
@@ -102,8 +113,8 @@ impl Watch {
                 self.from = None;
                 out.say(claude::DONE, json!(done));
             }
-            (None, Some(title)) => out.say(claude::THINKING, json!(Thinking { work, title })),
-            (None, None) => {}
+            (None, Some(title)) if !self.hushed => out.say(claude::THINKING, json!(Thinking { work, title })),
+            _ => {}
         }
     }
 }
@@ -129,6 +140,11 @@ mod tests {
         teller.title(&"long ".repeat(50));
         assert_eq!(said(&mut watch), [(claude::THINKING.into(), json!({"work": "reply", "title": "Second"}))]);
         assert!(said(&mut watch).is_empty());
+        let mut out = Out::new(None);
+        watch.hush(&mut out);
+        assert_eq!(out.drain()[0].1["title"], "thinking", "it takes the place of the last title");
+        teller.title("Third\n");
+        assert!(said(&mut watch).is_empty(), "what it is about was removed");
         drop(teller);
         assert_eq!(said(&mut watch)[0].0, claude::DONE);
         assert!(said(&mut watch).is_empty(), "the end is said once");
