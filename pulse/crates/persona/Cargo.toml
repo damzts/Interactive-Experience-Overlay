@@ -1,0 +1,13 @@
+[package]
+name = "pulse-persona"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pulse-wire.workspace = true
+pulse-link.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proptest = "1"

@@ -1,0 +1,30 @@
+//! How a line looks: a caption, and the avatar while it lasts.
+
+use pulse_wire::{
+    persona::{Done, Outcome, Speak},
+    stage::{self, AvatarProps, CaptionProps},
+};
+use serde_json::{Value, json};
+
+const CAPTION: &str = "caption";
+const AVATAR: &str = "avatar";
+
+/// Returns the `stage.*` signals for a line. The hub's timer takes them down, so a
+/// crashed persona leaves nothing stuck.
+pub fn show(line: &Speak) -> [(&'static str, Value); 2] {
+    let put = |kind: &str, z: i32, props: Value| {
+        (stage::PUT, json!({"id": kind, "kind": kind, "props": props, "z": z, "ttl_ms": line.est_ms}))
+    };
+    [
+        put(AVATAR, 9, json!(AvatarProps { mood: line.mood, talking: true })),
+        put(CAPTION, 10, json!(CaptionProps { text: line.text.clone(), tone: line.kind })),
+    ]
+}
+
+/// Takes the line down early, only if it was cut and is the one on screen.
+pub fn hide(done: &Done, showing: Option<&str>) -> Vec<(&'static str, Value)> {
+    if done.outcome != Outcome::Dropped || showing != Some(done.line_id.as_str()) {
+        return vec![];
+    }
+    [CAPTION, AVATAR].map(|id| (stage::REMOVE, json!({"id": id}))).into()
+}

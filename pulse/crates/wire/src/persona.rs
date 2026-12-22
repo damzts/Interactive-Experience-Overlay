@@ -12,7 +12,7 @@ pub const DONE: &str = "persona.done";
 
 /// How urgent a line is, lowest first. The topic of an offer carries it, so a pass can
 /// reserve a kind for one node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// Filler. Plays only in silence.

@@ -760,6 +760,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-persona"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "pulse-link",
+ "pulse-wire",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pulse-twitch"
 version = "0.1.0"
 dependencies = [

@@ -33,6 +33,11 @@ impl Out {
         self.said.push((topic.into(), body, self.re));
     }
 
+    /// Say something caused by signal `re` rather than by the one being handled.
+    pub fn answer(&mut self, re: u64, topic: &str, body: Value) {
+        self.said.push((topic.into(), body, Some(re)));
+    }
+
     /// What has been said, as `(topic, body, re)`.
     pub fn drain(&mut self) -> Vec<(String, Value, Option<u64>)> {
         std::mem::take(&mut self.said)
