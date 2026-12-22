@@ -58,7 +58,7 @@ pub(crate) fn model_id(model: Model) -> &'static str {
 /// Whether a call that failed may have cost something. An error reply is not billed, and neither is
 /// a request that never left. If the reply was lost it is unknown, so it counts. This needs a client
 /// that does not retry.
-fn billed(e: &CallError) -> bool {
+pub(crate) fn billed(e: &CallError) -> bool {
     match e {
         CallError::Api(_) => false,
         CallError::Connection(e) => !e.is_connect(),

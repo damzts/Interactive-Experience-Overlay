@@ -1,10 +1,16 @@
-use anthropic::transport::mock::MockHttpClient;
+use anthropic::{
+    RequestOptions,
+    transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
+};
 use pulse_agents::ErrandNode;
 use pulse_core::config::Errand;
 use pulse_link::{Node, Out, steady_ms};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering::Relaxed},
+};
 
 fn config(token: &str) -> Errand {
     let agents = json!({
@@ -25,7 +31,9 @@ fn home(name: &str) -> PathBuf {
 }
 
 fn node(api: &MockHttpClient, token: &str, home: &Path) -> ErrandNode {
-    ErrandNode::new(config(token), &["forbidden".into()], Some(api.client()), home).unwrap().coded(|| "4711".into())
+    // No retries, as the hub builds it.
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    ErrandNode::new(config(token), &["forbidden".into()], Some(client), home).unwrap().coded(|| "4711".into())
 }
 
 fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
@@ -89,12 +97,26 @@ fn environment() -> String {
     json!({"id": "env_1", "type": "environment", "name": "n", "config": config, "metadata": {}, "created_at": AT, "updated_at": AT}).to_string()
 }
 
+fn vault() -> String {
+    json!({"id": "vlt_1", "type": "vault", "display_name": "n", "metadata": {}, "created_at": AT, "updated_at": AT})
+        .to_string()
+}
+
+fn skill() -> String {
+    json!({"id": "skill_1", "type": "skill", "display_name": "dev", "latest_version_id": "1",
+        "source": {"type": "custom"}, "created_at": AT, "updated_at": AT})
+    .to_string()
+}
+
 /// Everything the first errand for the coder makes, in order.
 fn made(api: &MockHttpClient) {
+    let auth = json!({"type": "static_bearer", "mcp_server_url": "u"});
+    let credential = json!({"id": "vcrd_1", "type": "vault_credential", "vault_id": "vlt_1", "metadata": {},
+        "auth": auth, "created_at": AT, "updated_at": AT});
     api.push_json(200, environment())
-        .push_json(200, json!({"id": "vlt_1", "type": "vault", "display_name": "n", "metadata": {}, "created_at": AT, "updated_at": AT}).to_string())
-        .push_json(200, json!({"id": "vcrd_1", "type": "vault_credential", "vault_id": "vlt_1", "metadata": {}, "auth": {"type": "static_bearer", "mcp_server_url": "u"}, "created_at": AT, "updated_at": AT}).to_string())
-        .push_json(200, json!({"id": "skill_1", "type": "skill", "display_name": "dev", "latest_version_id": "1", "source": {"type": "custom"}, "created_at": AT, "updated_at": AT}).to_string())
+        .push_json(200, vault())
+        .push_json(200, credential.to_string())
+        .push_json(200, skill())
         .push_json(200, agent("agent_1"))
         .push_json(200, session("sesn_1", "0"));
 }
@@ -519,4 +541,124 @@ async fn a_late_choice_of_agent_leaves_a_newer_errand_alone() {
     run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
     assert!(lines.contains(&"The coder is on it.".to_string()), "{lines:?}");
+}
+
+/// What the errands of `home` cost so far.
+fn spent(home: &Path) -> f64 {
+    kept(home)["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum()
+}
+
+/// A runner that has done one errand for a cent, so that all it needs is there.
+async fn seasoned(api: &MockHttpClient, home: &Path) -> (ErrandNode, Out) {
+    made(api);
+    api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_1", "1"));
+    let (mut runner, mut out) = (node(api, "ghp_x", home), Out::new(None));
+    start(&mut runner, &mut out).await;
+    out.drain();
+    assert_eq!((api.remaining(), spent(home)), (0, 0.01));
+    (runner, out)
+}
+
+/// Each start is a minute after the last, so that a poll is due.
+async fn start(runner: &mut ErrandNode, out: &mut Out) {
+    static LATER: AtomicU64 = AtomicU64::new(0);
+    cmd(runner, out, "errand", "coder, fix it");
+    cmd(runner, out, "confirm", "4711");
+    run(runner, out, steady_ms() + LATER.fetch_add(60_000, Relaxed)).await;
+}
+
+fn paths(api: &MockHttpClient, from: usize) -> Vec<String> {
+    let path = |uri: String| uri.split("/v1/").last().unwrap().split('?').next().unwrap().to_string();
+    api.requests()[from..].iter().map(|r| format!("{} {}", r.method, path(r.uri.to_string()))).collect()
+}
+
+#[tokio::test]
+async fn an_errand_that_started_without_an_answer_is_found_and_can_be_cancelled() {
+    let api = MockHttpClient::new();
+    let home = home("lost");
+    let (mut runner, mut out) = seasoned(&api, &home).await;
+    api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
+    // The list names it as the start did.
+    let posted = api.clone();
+    api.push_handler(move |_, _| {
+        let title = posted.requests().iter().rev().find(|r| !r.body.is_empty()).unwrap().json()["title"].clone();
+        let mut there: Value = serde_json::from_str(&session("sesn_2", "0")).unwrap();
+        there["title"] = title;
+        let other: Value = serde_json::from_str(&session("sesn_1", "0")).unwrap();
+        let list = json!({"data": [other, there], "next_page": null}).to_string();
+        async move { Ok(http::Response::builder().header("content-type", "application/json").body(list.into()).unwrap()) }
+    });
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    cmd(&mut runner, &mut out, "cancel", "");
+    api.push_json(200, json!({"data": []}).to_string()).push_json(200, session("sesn_2", "30"));
+    let from = api.requests().len();
+    run(&mut runner, &mut out, steady_ms()).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"errand.start".into()), "{lines:?}");
+    assert_eq!(lines.last().unwrap(), "The errand is cancelled.");
+    assert_eq!(
+        paths(&api, from),
+        ["POST sessions", "GET sessions", "POST sessions/sesn_2/events", "GET sessions/sesn_2"]
+    );
+    assert!((spent(&home) - 0.31).abs() < 1e-9, "{}", spent(&home));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_errand_that_may_have_started_counts_in_full() {
+    for (kind, cost, line) in [
+        (TransportErrorKind::Io, 5.0, "I don't know if the errand started. Check the console."),
+        (TransportErrorKind::Connect, 0.0, "The errand did not start. Check the console."),
+    ] {
+        let api = MockHttpClient::new();
+        let home = home(&format!("unclear-{cost}"));
+        let (mut runner, mut out) = seasoned(&api, &home).await;
+        api.push_error(TransportError::new(kind, "reset"));
+        if cost > 0.0 {
+            // It is not among the sessions, and then they cannot be read.
+            let list = json!({"data": [], "next_page": null}).to_string();
+            api.push_json(200, list).push_error(TransportError::new(TransportErrorKind::Io, "reset"));
+            api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
+        }
+        start(&mut runner, &mut out).await;
+        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+        run(&mut runner, &mut out, steady_ms()).await;
+        assert_eq!(said(&mut out).last().unwrap(), line);
+        assert!((spent(&home) - 0.01 - cost).abs() < 1e-9, "{}", spent(&home));
+        assert_eq!(api.remaining(), 0);
+    }
+}
+
+#[tokio::test]
+async fn what_was_deleted_in_the_console_is_made_again() {
+    let missing = json!({"type": "error", "error": {"type": "not_found_error", "message": "no such thing"}});
+    let missing = || missing.to_string();
+    let api = MockHttpClient::new();
+    let (mut runner, mut out) = seasoned(&api, &home("deleted")).await;
+
+    // Only the sandbox.
+    let from = api.requests().len();
+    api.push_json(404, missing()).push_json(404, missing()).push_json(200, vault()).push_json(200, agent("agent_1"));
+    api.push_json(200, skill()).push_json(200, environment()).push_json(200, session("sesn_2", "0"));
+    api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_2", "1"));
+    start(&mut runner, &mut out).await;
+    assert!(said(&mut out).contains(&"The coder is on it.".into()));
+    let asked = paths(&api, from);
+    assert_eq!(asked[5..7], ["POST environments", "POST sessions"], "{asked:?}");
+
+    // All of it, as with a key of another workspace.
+    let from = api.requests().len();
+    (0..5).for_each(|_| _ = api.push_json(404, missing()));
+    made(&api);
+    api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_1", "1"));
+    start(&mut runner, &mut out).await;
+    assert!(said(&mut out).contains(&"The coder is on it.".into()));
+    assert_eq!(paths(&api, from).len(), 5 + 6 + 2);
+
+    // All there, so it is not tried again.
+    api.push_json(404, missing()).push_json(200, environment()).push_json(200, vault());
+    api.push_json(200, agent("agent_1")).push_json(200, skill());
+    start(&mut runner, &mut out).await;
+    assert_eq!(said(&mut out).last().unwrap(), "The errand did not start. Check the console.");
+    assert_eq!(api.remaining(), 0);
 }

@@ -237,6 +237,10 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 ## Errands
 
 - An errand runs in Anthropic's cloud, on a clone of one repository. It sees nothing of the host's computer.
+- What an errand needs in the owner's account is made once and reused. If the API refuses a start, Pulse looks whether any
+  of it was deleted, makes that again, and tries once more. The key of another workspace is the same case.
+- A start that got no answer may have worked, so Pulse looks for the session by its title. If it finds none, the errand's
+  whole limit counts. Only an error from the API, or a connection that was never made, counts as nothing.
 - It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
 - Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
   questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.
