@@ -165,7 +165,7 @@ run them locally. PRs 5, 7 and 8 change what the owner sees and wait for their r
 - [x] Owner approves.
 - [x] Fast-forward `develop`. It has every commit of `develop`, so there is no merge to resolve.
 - [x] Set `base = "develop"` under `[errand]` in the owner's `pulse.toml`.
-- [ ] Live: a fresh clone of `develop` builds and serves the overlay.
+- [x] Live: a fresh clone of `develop` builds and serves the overlay.
 
 ### PR 2: retire the old project
 
