@@ -10,7 +10,7 @@ use futures_util::FutureExt;
 use pulse_core::{Limits, Pass, Trust};
 use pulse_link::{Backoff, Error, Join, Link, Node, node::run};
 use pulse_persona::program::Running;
-use pulse_wire::{Down, stage};
+use pulse_wire::{Down, part, stage};
 use serde_json::json;
 use std::{
     panic::AssertUnwindSafe,
@@ -74,6 +74,7 @@ where
             let _ = hub.say(N::WHO, stage::CLEAR, json!({}), None);
         }
         (node, seat) = loop {
+            tell(&hub, N::WHO, Some(&why));
             waits.next(N::WHO, &why, ran).await;
             ran = Duration::ZERO;
             let mut again = None;
@@ -88,20 +89,30 @@ where
                 None => why = failed.unwrap_or_default(),
             }
         };
+        tell(&hub, N::WHO, None);
         tracing::info!(who = N::WHO, "node started again");
     }
 }
 
+/// Says for a part whether it works.
+fn tell(hub: &Hub, who: &str, down: Option<&str>) {
+    let status = part::Status { down: down.map(String::from) };
+    if let Err(e) = hub.say(who, part::STATUS, json!(status), None) {
+        tracing::warn!(who, why = %e.why, "its status was refused");
+    }
+}
+
 /// Keeps up a node that joins by itself. `run` ends only when something is wrong.
-pub fn keep_up<R>(who: &'static str, limits: Limits, mut run: impl FnMut() -> R + Send + 'static)
+pub fn keep_up<R>(hub: Arc<Hub>, who: &'static str, mut run: impl FnMut() -> R + Send + 'static)
 where
     R: Future<Output = ()> + Send,
 {
     tokio::spawn(async move {
-        let mut waits = Waits::new(limits);
+        let mut waits = Waits::new(hub.bus().limits());
         loop {
             let started = Instant::now();
             let why = ended(run().map(Ok)).await.unwrap_or_else(|| "it ended".into());
+            tell(&hub, who, Some(&why));
             waits.next(who, &why, started.elapsed()).await;
         }
     });
@@ -112,14 +123,15 @@ const LOOK: Duration = Duration::from_millis(250);
 
 /// Keeps a program up that others ask, such as a voice that stays loaded. `start` runs it, and
 /// only the first time can fail.
-pub fn keep_program<F>(who: &'static str, limits: Limits, mut start: F) -> std::io::Result<()>
+pub fn keep_program<F>(hub: Arc<Hub>, who: &'static str, mut start: F) -> std::io::Result<()>
 where
     F: FnMut() -> std::io::Result<Running> + Send + 'static,
 {
     let mut running = start()?;
     tokio::spawn(async move {
-        let mut waits = Waits::new(limits);
+        let mut waits = Waits::new(hub.bus().limits());
         loop {
+            tell(&hub, who, None);
             let started = Instant::now();
             let mut why = loop {
                 match running.ended() {
@@ -129,6 +141,7 @@ where
             };
             let mut ran = started.elapsed();
             running = loop {
+                tell(&hub, who, Some(&why));
                 waits.next(who, &why, ran).await;
                 ran = Duration::ZERO;
                 match start() {

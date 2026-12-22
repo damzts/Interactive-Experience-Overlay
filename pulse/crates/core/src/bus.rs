@@ -5,13 +5,14 @@ use crate::{
     clock::Now,
     log::HUB,
     log::Log,
+    parts::{Part, Parts},
     pass::{Pass, Passes, Role},
     rate::{Bucket, Rate},
     refusal::Refusal,
     session::{Session, View},
     stage::By,
 };
-use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, cue, stage, topic};
+use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, cue, part, stage, topic};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -85,6 +86,8 @@ pub struct Health {
     pub epoch: String,
     pub n: u64,
     pub nodes: Vec<NodeHealth>,
+    /// Those that stopped are here too.
+    pub parts: Vec<Part>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -122,6 +125,7 @@ pub struct Bus {
     budgets: HashMap<String, Bucket>,
     /// Unused face keys and when each lapses, oldest first.
     face_keys: VecDeque<(String, u64)>,
+    parts: Parts,
 }
 
 fn frame(down: &Down) -> Frame {
@@ -156,6 +160,7 @@ impl Bus {
             next_id: 0,
             budgets: HashMap::new(),
             face_keys: VecDeque::new(),
+            parts: Parts::default(),
         }
     }
 
@@ -254,6 +259,10 @@ impl Bus {
             queue.extend(missed.filter_map(|s| Some(signal(s, session.view(&s.topic)?))));
         }
 
+        // A face comes and goes under a new name each time.
+        if session.pass.role != Role::Face {
+            self.parts.works(&session.who);
+        }
         self.next_id += 1;
         let backlog = queue.len();
         self.peers.insert(self.next_id, Peer { session, queue, backlog, closing: false, wake: wake.clone() });
@@ -275,6 +284,7 @@ impl Bus {
         let reply = match serde_json::from_str(text) {
             Ok(Up::Say { topic, body, re, tag }) => {
                 let from = peer.session.who.clone();
+                let is_part = peer.session.pass.role != Role::Face;
                 let rate = peer.session.pass.rate.unwrap_or(self.limits.rate);
                 let budget = self.budgets.entry(from.clone()).or_insert_with(|| Bucket::full(rate, now.mono_ms));
                 let said = match budget.take(rate, now.mono_ms) {
@@ -287,7 +297,12 @@ impl Bus {
                 };
                 match said {
                     Ok(sig) => tag.map(|tag| Down::Ack { tag, n: sig.n }),
-                    Err(r) => Some(nope(tag, r.code, r.why)),
+                    Err(r) => {
+                        if is_part {
+                            self.parts.refused(&from);
+                        }
+                        Some(nope(tag, r.code, r.why))
+                    }
                 }
             }
             _ => Some(nope(None, Code::Protocol, "expected say")),
@@ -300,6 +315,14 @@ impl Bus {
     /// Orders a signal and hands it to everyone who hears its topic.
     pub fn publish(&mut self, by: By, topic: &str, body: Value, re: Option<u64>, now: Now) -> Result<Signal, Refusal> {
         let sig = self.log.push(by, topic, body, re, now)?;
+        if sig.topic == part::STATUS
+            && let Ok(status) = serde_json::from_value::<part::Status>(sig.body.clone())
+        {
+            match status.down {
+                Some(why) => self.parts.stopped(&sig.from, &why),
+                None => self.parts.works(&sig.from),
+            }
+        }
         self.fan_out(&sig, now);
         Ok(sig)
     }
@@ -345,7 +368,7 @@ impl Bus {
     pub fn health(&self) -> Health {
         let nodes =
             self.peers.values().map(|p| NodeHealth { who: p.session.who.clone(), queued: p.queue.len() }).collect();
-        Health { epoch: self.epoch.clone(), n: self.log.n(), nodes }
+        Health { epoch: self.epoch.clone(), n: self.log.n(), nodes, parts: self.parts.list() }
     }
 
     /// Whether a page is open that plays her voice.
@@ -365,7 +388,11 @@ impl Bus {
     }
 
     pub fn leave(&mut self, id: SessionId) {
-        self.peers.remove(&id);
+        if let Some(peer) = self.peers.remove(&id)
+            && peer.session.pass.role != Role::Face
+        {
+            self.parts.stopped(&peer.session.who, "it left");
+        }
     }
 
     fn stage_frame(&self, now: Now) -> Frame {

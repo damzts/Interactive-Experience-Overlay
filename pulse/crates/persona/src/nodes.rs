@@ -12,7 +12,7 @@ use crate::{
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
-    Signal, cue, host,
+    Signal, cue, host, part,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
     stage, twitch,
 };
@@ -369,6 +369,8 @@ pub struct VoiceNode {
     /// The voices of the guests who have their own, by id.
     guests: HashMap<String, Synth>,
     making: Vec<Making>,
+    /// Why the last line had no sound.
+    down: Option<String>,
 }
 
 /// A line whose clip is being made.
@@ -382,13 +384,14 @@ struct Making {
 impl VoiceNode {
     /// The servers that the voices ask are not its own, so they stay up when it does not.
     pub fn new(lead: Synth, guests: HashMap<String, Synth>) -> Self {
-        Self { lead, guests, making: vec![] }
+        Self { lead, guests, making: vec![], down: None }
     }
 }
 
 impl Node for VoiceNode {
     const WHO: &str = "voice";
-    const MAY: Grant = Grant { say: &[cue::AUDIO, cue::STOP], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
+    const MAY: Grant =
+        Grant { say: &[cue::AUDIO, cue::STOP, part::STATUS], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(30))
@@ -412,18 +415,24 @@ impl Node for VoiceNode {
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
+        let was = self.down.clone();
         self.making.retain(|Making { line_id, speak, ready }| match ready.try_recv() {
             Err(TryRecvError::Empty) => true,
             Err(TryRecvError::Disconnected) => false,
             Ok(Err(why)) => {
                 tracing::warn!(%why, "a line was not voiced");
+                self.down = Some(why);
                 false
             }
             Ok(Ok((file, duration_ms))) => {
+                self.down = None;
                 let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };
                 out.answer(*speak, cue::AUDIO, json!(audio));
                 false
             }
         });
+        if self.down != was {
+            out.say(part::STATUS, json!(part::Status { down: self.down.clone() }));
+        }
     }
 }

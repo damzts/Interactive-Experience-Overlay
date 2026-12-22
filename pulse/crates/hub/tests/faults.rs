@@ -138,19 +138,49 @@ async fn only_the_hubs_own_pages_may_open_a_socket_from_a_browser() {
     assert!(!upgrades(&url, Some("http://evil.example"), Some("evil.example")).await);
 }
 
+/// What `/healthz` answers to a request for `host`, headers included.
+async fn healthz(url: &str, host: &str) -> String {
+    let mut http = TcpStream::connect(url.trim_start_matches("ws://").trim_end_matches("/ws")).await.unwrap();
+    let request = format!("GET /healthz HTTP/1.1\r\nhost: {host}\r\nconnection: close\r\n\r\n");
+    http.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    http.read_to_string(&mut response).await.unwrap();
+    response
+}
+
 #[tokio::test]
-async fn health_lists_who_is_connected() {
+async fn health_lists_who_is_connected_and_what_went_wrong() {
     let url = serve(Limits::default()).await;
     let mut ws = open(&url).await;
     ws.send(Message::text(JOIN)).await.unwrap();
     assert!(next(&mut ws).await.unwrap().contains("ready"));
-    let addr = url.trim_start_matches("ws://").trim_end_matches("/ws");
-    let mut http = TcpStream::connect(addr).await.unwrap();
-    let request = format!("GET /healthz HTTP/1.1\r\nhost: {addr}\r\nconnection: close\r\n\r\n");
-    http.write_all(request.as_bytes()).await.unwrap();
-    let mut response = String::new();
-    http.read_to_string(&mut response).await.unwrap();
-    assert!(response.contains(r#""nodes":[{"who":"node","queued":0}]"#), "{response}");
+    let healthy = healthz(&url, "localhost").await;
+    assert!(healthy.contains(r#""nodes":[{"who":"node","queued":0}]"#), "{healthy}");
+    assert!(healthy.contains(r#""parts":[{"who":"node","down":null,"stops":0,"refused":0}]"#), "{healthy}");
+
+    ws.send(Message::text(r#"{"t":"say","topic":"stage.put","body":{}}"#)).await.unwrap();
+    assert!(next(&mut ws).await.unwrap().contains("nope"));
+    ws.send(Message::text(r#"{"t":"say","topic":"part.status","body":{"down":"no mic"}}"#)).await.unwrap();
+    let expect = |part: &'static str| {
+        let url = url.clone();
+        async move {
+            for _ in 0..100 {
+                if healthz(&url, "127.0.0.1").await.contains(part) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            panic!("{part} is not in {}", healthz(&url, "127.0.0.1").await);
+        }
+    };
+    expect(r#"{"who":"node","down":"no mic","stops":1,"refused":1}"#).await;
+    ws.send(Message::text(r#"{"t":"say","topic":"part.status","body":{"down":null}}"#)).await.unwrap();
+    expect(r#"{"who":"node","down":null,"stops":1,"refused":1}"#).await;
+    drop(ws);
+    expect(r#"{"who":"node","down":"it left","stops":2,"refused":1}"#).await;
+
+    let foreign = healthz(&url, "evil.example").await;
+    assert!(foreign.starts_with("HTTP/1.1 403") && !foreign.contains("node"), "{foreign}");
 }
 
 /// A node that does as it is told: it draws, breaks, or is slow.
@@ -193,6 +223,11 @@ fn quick() -> Limits {
 
 fn tell(hub: &Hub, what: &str, body: Value) {
     hub.say("test", what, body, None).unwrap();
+}
+
+/// Why a part does not work, and how often it stopped.
+fn part(hub: &Hub, who: &str) -> (Option<String>, u64) {
+    hub.bus().health().parts.into_iter().find(|p| p.who == who).map(|p| (p.down, p.stops)).unwrap_or_default()
 }
 
 /// Waits until this holds.
@@ -268,10 +303,12 @@ async fn a_node_that_keeps_failing_is_tried_less_often_and_never_given_up() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     let broke = Instant::now();
     tell(&hub, "do.panic", Value::Null);
+    until("the host can see why", || part(&hub, "puppet") == (Some("no luck".into()), 1)).await;
     until("the start that works", || starts.load(SeqCst) == 7).await;
     // 20, 40, and then 80 each time.
     assert!(broke.elapsed() >= Duration::from_millis(380), "{:?}", broke.elapsed());
     draws(&hub, "after").await;
+    assert_eq!(part(&hub, "puppet"), (None, 1), "it was one stop");
 }
 
 #[tokio::test]
@@ -288,7 +325,7 @@ async fn the_first_start_fails_loudly() {
 async fn a_node_with_a_link_of_its_own_is_kept_up_too() {
     let runs = Arc::new(AtomicUsize::new(0));
     let ran = runs.clone();
-    keep_up("adapter", quick(), move || {
+    keep_up(Hub::with_limits(Passes::default(), quick()), "adapter", move || {
         let n = ran.fetch_add(1, SeqCst);
         async move { assert!(n % 2 == 1, "a bug") }
     });
@@ -318,7 +355,9 @@ async fn a_server_that_ends_is_started_again() {
     std::fs::create_dir_all(&home).unwrap();
     let server = shell("echo up>> starts");
     let (folder, log) = (home.clone(), home.join("starts"));
-    keep_program("server", quick(), move || keep(&server, &folder)).unwrap();
+    let hub = Hub::with_limits(Passes::default(), quick());
+    keep_program(hub.clone(), "server", move || keep(&server, &folder)).unwrap();
     until("a third start", || std::fs::read_to_string(&log).is_ok_and(|s| s.lines().count() >= 3)).await;
-    assert!(keep_program("none", quick(), || keep(&["no-such-program".into()], &std::env::temp_dir())).is_err());
+    assert!(part(&hub, "server").1 >= 2);
+    assert!(keep_program(hub, "none", || keep(&["no-such-program".into()], &std::env::temp_dir())).is_err());
 }

@@ -31,7 +31,7 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Node | Role | Publishes | Subscribes | If absent | Status |
 |---|---|---|---|---|---|
-| `twitch` | Sense | `twitch.**` | none | no chat | (built) |
+| `twitch` | Sense | `twitch.**`, `part.status` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now` | no summaries | (built) |
@@ -43,7 +43,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
-| `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
+| `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
 | `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `vote.result`, `twitch.chat` (peek) | still world | (built) |
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
 | `vote` | Mind | `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
@@ -77,6 +77,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `vote.result` | vote | ambiance, theme | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
 | `attention.request/resolve` | doorman | anyone | (later) |
+| `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
 | `hub.join/leave` | hub | anyone | (later) |
 
 Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
@@ -86,6 +87,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Fact | Owner | Survives a restart |
 |---|---|---|
 | The ordered log of signals | hub, in memory | no. Chat is never recorded |
+| Which parts work, why not, and how often each stopped or was refused | hub, from joins and `part.status` | no |
 | What is on screen, its order, and when it leaves | hub stage | no |
 | What a node may say and hear | the node's `Grant`, or `[[pass]]` for a program outside the hub | yes |
 | What the persona is saying, and what waits | `mouth` | no |
@@ -110,7 +112,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 ## Hub
 
-1. `wire` and `core` have no async runtime and no network. The hub interprets only `stage.*`.
+1. `wire` and `core` have no async runtime and no network. The hub interprets only `stage.*` and `part.status`.
 2. Built-in nodes and remote nodes use the same `Session` and the same pass check.
 3. The hub carries no media and never calls a model.
 4. A connection that resumes with another `epoch`, or from an `n` the log cannot answer, gets `reset` and a snapshot. It
@@ -134,6 +136,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
     `on_tick`.
 11. Nodes measure every wait and length with `steady_ms`, which only goes forward. `unix_ms` is the PC's clock, for the
    spending of 24 hours and for times that people read.
+12. `/healthz` lists every part since the start, the ones that are gone too, with the reason. A part says `part.status` when
+    it stops or starts to work, not each time it fails. The reason never quotes anybody. No table shows it to viewers.
 
 ## Stage
 
@@ -150,7 +154,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 ## Security
 
 - Closed by default. `--dev-open` needs a loopback address.
-- `/ws` refuses an `Origin` that is not the hub's own. Every page and file refuses a foreign `Host`.
+- `/ws` refuses an `Origin` that is not the hub's own. Every page and file, `/healthz` too, refuses a foreign `Host`.
 - The face fetches a single-use pass that can say nothing. No key is in the OBS address.
 - At most one node may say each topic in `lint::RESERVED`. Otherwise the hub refuses to start.
 - Keys are of type `Secret`, which prints as `***`. An error in `pulse.toml` gives the line number, not the text.

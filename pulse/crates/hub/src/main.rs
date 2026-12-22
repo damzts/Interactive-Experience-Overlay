@@ -159,7 +159,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let (lead, guests) = (synth(voice), own.collect::<HashMap<_, _>>());
             for voice in std::iter::once(&lead).chain(guests.values()).filter(|v| !v.server.is_empty()) {
                 let (server, home) = (voice.server.clone(), voice.home.clone());
-                keep_program("voice server", hub().bus().limits(), move || keep(&server, &home))?;
+                keep_program(hub(), "voice server", move || keep(&server, &home))?;
             }
             host(hub(), move || Ok(VoiceNode::new(lead.clone(), guests.clone()))).await?;
             unheard::watch(hub());
@@ -225,7 +225,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 host(hub(), || Ok(HostCaption::new(deny))).await?;
             }
             if let Some(server) = &mic.server {
-                keep_program("mic server", hub().bus().limits(), || keep(server, &setup.home))?;
+                keep_program(hub(), "mic server", || keep(server, &setup.home))?;
             }
             host(hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
         }
@@ -234,7 +234,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         // It joins over the socket, so it gets a key made for this run.
         let key = pulse_hub::hub::random_hex();
         hub().bus().admit(pulse_twitch::pass(&key))?;
-        keep_up(pulse_twitch::WHO, hub().bus().limits(), move || {
+        keep_up(hub(), pulse_twitch::WHO, move || {
             pulse_twitch::run(pulse_twitch::Config {
                 hub_url: local_ws(setup.bind),
                 hub_key: Some(key.clone()),
