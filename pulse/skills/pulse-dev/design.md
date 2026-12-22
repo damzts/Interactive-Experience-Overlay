@@ -44,6 +44,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
+| `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
 | `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
@@ -59,7 +60,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host.hearing` | host-mic | host-caption | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
-| `claude.start/thinking/done` | agents | anyone | (built) |
+| `claude.start/thinking/done` | agents | backstage | (built) |
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
@@ -81,6 +82,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | Idle lines | `phrasebook.toml` | yes |
 | Where things are on screen, and their look | `face/face.css` | yes |
+| What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 
 The name and character of the persona have no single owner yet. They are in `[responder] name`, `[mic] names`, and two
@@ -140,6 +142,7 @@ prompts in `responder.rs`.
   count from the start of the hub, so a restart resets them. The errand cap counts the last 24 hours and survives one.
 - `claude.*` says that a call runs, what the model is thinking about, and what it used. It never carries a prompt, an
   answer or a viewer's name. A title is a status line that the API writes, and it is cleaned like any other model text.
+- Usage on screen, money included, is the owner's choice. Only the `[backstage]` table shows it, and nothing does without it.
 - Titles need a streamed request and a beta, so they are asked for only when something will show them.
 
 ## Errands

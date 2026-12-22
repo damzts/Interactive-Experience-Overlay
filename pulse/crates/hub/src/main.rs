@@ -2,7 +2,7 @@ use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_core::{Limits, config::Config, rate::Rate};
 use pulse_hub::{
     Hub, Pass, Passes, gate, host,
-    minds::{chat_wall::ChatWall, recorder::Recorder},
+    minds::{backstage::Backstage, chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
 use pulse_persona::{
@@ -117,6 +117,10 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
     if config.lens.is_some() {
         host(hub(), LensNode::default()).await?;
     }
+    let watched = config.backstage.is_some();
+    if watched {
+        host(hub(), Backstage::default()).await?;
+    }
     // Everything here speaks through the persona, so `Config` refuses it without one.
     if let Some(persona) = &config.persona {
         let deny = &persona.deny;
@@ -142,10 +146,10 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
             host(hub(), IdleNode::new(idle.seconds.saturating_mul(1_000), book)).await?;
         }
         if let Some(digest) = &config.digest {
-            host(hub(), DigestNode::new(digest.clone(), deny, claude(setup)?)).await?;
+            host(hub(), DigestNode::new(digest.clone(), deny, claude(setup)?).watched(watched)).await?;
         }
         if let Some(responder) = &config.responder {
-            host(hub(), ResponderNode::new(responder.clone(), deny, claude(setup)?)).await?;
+            host(hub(), ResponderNode::new(responder.clone(), deny, claude(setup)?).watched(watched)).await?;
         }
         if let Some(errand) = &config.errand {
             host(hub(), ErrandNode::new(errand.clone(), deny, claude(setup)?, &setup.home)?).await?;
