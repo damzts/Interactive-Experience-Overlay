@@ -57,6 +57,8 @@ Write the answers into `DESIGN.md` section 9.
 - [ ] `!shush` in the middle of a long line stops the sound at once.
 - [ ] Words you never want spoken are in `[persona] deny`.
 
+- [ ] With `neural-voice.ps1`: a Spanish and an English `!say` both sound right, and your game runs as smoothly.
+
 ## M5 check (world, on a stream)
 
 - [ ] Motes drift over the game without getting in the way, and more of them when chat is lively.

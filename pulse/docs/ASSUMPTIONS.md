@@ -14,6 +14,8 @@ One line each: question, choice, why.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
 - What does a replay play? Only `stage.*`, which is what viewers saw, so no node has to run again.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
+- Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
+  languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.
 - Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? No. `cache/voice` grows until the owner clears it.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.

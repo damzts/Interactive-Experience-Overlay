@@ -28,10 +28,11 @@ pub fn wav_ms(wav: &[u8]) -> Option<u64> {
     None
 }
 
-/// FNV-1a over the program and the text: a new voice never serves the old one's clips.
-pub fn clip_name(command: &[String], text: &str) -> String {
+/// FNV-1a over the programs and the text: a new voice never serves the old one's clips.
+/// `server` counts, because that is where a voice that stays loaded is chosen.
+pub fn clip_name(command: &[String], server: &[String], text: &str) -> String {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in command.iter().flat_map(|part| part.bytes().chain([0])).chain(text.bytes()) {
+    for byte in command.iter().chain(server).flat_map(|part| part.bytes().chain([0])).chain(text.bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
     format!("{hash:016x}.wav")
@@ -41,6 +42,8 @@ pub fn clip_name(command: &[String], text: &str) -> String {
 pub struct Synth {
     /// Program and arguments. `{out}` is replaced by the file to write.
     pub command: Vec<String>,
+    /// The program that stays up for `command` to ask, with its arguments, or empty.
+    pub server: Vec<String>,
     /// Where the program runs, so the config can name files beside itself.
     pub home: PathBuf,
     pub cache: PathBuf,
@@ -77,7 +80,7 @@ impl Synth {
     /// The clip's file name and length, making it if the cache does not have it.
     /// Blocks, so call it off the async runtime.
     pub fn clip(&self, text: &str) -> Result<(String, u64), String> {
-        let name = clip_name(&self.command, text);
+        let name = clip_name(&self.command, &self.server, text);
         let file = self.cache.join(&name);
         if !file.exists() {
             std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
@@ -120,8 +123,11 @@ mod tests {
     #[test]
     fn a_clip_is_named_by_voice_and_text() {
         let zira = ["say".to_string(), "Zira".to_string()];
-        assert_eq!(clip_name(&zira, "hi"), clip_name(&zira, "hi"));
-        assert_ne!(clip_name(&zira, "hi"), clip_name(&zira, "ho"));
-        assert_ne!(clip_name(&zira, "hi"), clip_name(&["say".into(), "David".into()], "hi"));
+        assert_eq!(clip_name(&zira, &[], "hi"), clip_name(&zira, &[], "hi"));
+        assert_ne!(clip_name(&zira, &[], "hi"), clip_name(&zira, &[], "ho"));
+        assert_ne!(clip_name(&zira, &[], "hi"), clip_name(&["say".into(), "David".into()], &[], "hi"));
+        let ask = ["ask".to_string()];
+        let voice = |n: &str| clip_name(&ask, &["serve".into(), n.into()], "hi");
+        assert_ne!(voice("1"), voice("2"), "the voice is chosen in the server's arguments");
     }
 }

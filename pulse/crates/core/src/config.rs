@@ -265,6 +265,9 @@ pub struct Twitch {
 pub struct Voice {
     /// Program and arguments; `{out}` becomes the WAV file to write. The line is on stdin.
     pub command: Vec<String>,
+    /// A program to keep running for `command` to ask. Its input closes when the hub ends.
+    #[serde(default)]
+    pub server: Vec<String>,
 }
 
 /// Her words and looks: host commands, one line at a time, and the caption and avatar.

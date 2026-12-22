@@ -129,7 +129,7 @@ fn voiced(test: &str, text: &str, ms: u32) -> (VoiceNode, String) {
     let cache = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
     std::fs::create_dir_all(&cache).unwrap();
     let command = vec!["no-such-program".to_string()];
-    let name = clip_name(&command, text);
+    let name = clip_name(&command, &[], text);
     // 1000 bytes a second, so the data length is the duration in millis.
     let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
     for word in [16u32, 0x0001_0001, 500, 1_000, 0x0010_0002] {
@@ -139,7 +139,7 @@ fn voiced(test: &str, text: &str, ms: u32) -> (VoiceNode, String) {
     wav.extend(ms.to_le_bytes());
     wav.extend(vec![0; ms as usize]);
     std::fs::write(cache.join(&name), wav).unwrap();
-    (VoiceNode::new(Synth { command, home: cache.clone(), cache }), format!("/cue/{name}"))
+    (VoiceNode::start(Synth { command, server: vec![], home: cache.clone(), cache }).unwrap(), format!("/cue/{name}"))
 }
 
 #[tokio::test]

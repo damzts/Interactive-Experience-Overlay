@@ -10,6 +10,7 @@ pub mod mouth;
 pub mod nodes;
 pub mod phrasebook;
 pub mod presenter;
+pub mod program;
 pub mod voice;
 
 pub use host_caption::HostCaption;

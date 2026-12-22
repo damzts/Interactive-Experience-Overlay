@@ -5,6 +5,7 @@
 //! when unfinished. A third program may stay up for the transcriber to ask. It cannot command anything itself: the host gate decides what a heard
 //! line means.
 
+use crate::program::{keep, program};
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
@@ -12,7 +13,7 @@ use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -42,8 +43,7 @@ impl HostMic {
         transcribe: &[String],
         home: &Path,
     ) -> std::io::Result<Self> {
-        let server =
-            server.map(|s| program(s, home)?.stdin(Stdio::piped()).stdout(Stdio::null()).spawn()).transpose()?;
+        let server = server.map(|s| keep(s, home)).transpose()?;
         let mut child = program(record, home)?.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
         let output = child.stdout.take().expect("piped above");
         let (transcribe, home) = (transcribe.to_vec(), home.to_path_buf());
@@ -76,21 +76,6 @@ impl HostMic {
         });
         Ok(Self { lines, _running: server.into_iter().chain([child]).collect(), gone: false })
     }
-}
-
-fn program(command: &[String], home: &Path) -> std::io::Result<Command> {
-    let [name, args @ ..] = command else {
-        return Err(std::io::Error::other("a [mic] command is empty"));
-    };
-    // A path, unlike a bare name, is relative to the config's folder on every system.
-    let local = home.join(name);
-    let mut command =
-        Command::new(if name.contains(['/', '\\']) && local.is_file() { local.as_path() } else { Path::new(name) });
-    command.args(args);
-    if !home.as_os_str().is_empty() {
-        command.current_dir(home);
-    }
-    Ok(command)
 }
 
 /// The recording a line of the recorder names, and what it is of.

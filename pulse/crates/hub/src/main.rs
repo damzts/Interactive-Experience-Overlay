@@ -130,7 +130,8 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
             let home = std::path::absolute(here)?;
             let cache = home.join("cache").join("voice");
             hub().serve_cues(cache.clone());
-            host(hub(), VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?;
+            let synth = Synth { command: voice.command.clone(), server: voice.server.clone(), home, cache };
+            host(hub(), VoiceNode::start(synth)?).await?;
         }
         host(hub(), MouthNode::new(PERSONA, deny)).await?;
         if let Some(reader) = &config.reader {

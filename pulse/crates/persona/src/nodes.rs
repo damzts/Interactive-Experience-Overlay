@@ -7,6 +7,7 @@ use crate::{
     mouth::{Act, HOST, Line, Mouth},
     phrasebook::Phrasebook,
     presenter,
+    program::keep,
     voice::Synth,
 };
 use pulse_link::{Grant, Node, Out, now_ms};
@@ -18,6 +19,7 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
+    process::Child,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -270,6 +272,8 @@ impl Node for IdleNode {
 /// holds up the bus, and the caption is already on screen while it works.
 pub struct VoiceNode {
     synth: Synth,
+    /// Holds the server's stdin open. It ends when that closes.
+    _server: Option<Child>,
     making: Vec<Making>,
 }
 
@@ -282,8 +286,10 @@ struct Making {
 }
 
 impl VoiceNode {
-    pub fn new(synth: Synth) -> Self {
-        Self { synth, making: vec![] }
+    /// Starts the voice's server, if it has one.
+    pub fn start(synth: Synth) -> std::io::Result<Self> {
+        let server = (!synth.server.is_empty()).then(|| keep(&synth.server, &synth.home)).transpose()?;
+        Ok(Self { synth, _server: server, making: vec![] })
     }
 }
 

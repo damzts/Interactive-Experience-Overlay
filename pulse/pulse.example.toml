@@ -32,6 +32,9 @@ deny = []
 [voice]
 command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
   "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
+# A natural voice in Spanish and English: run setup-voice.ps1, then use these instead.
+# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "1", "-Pitch", "3", "-Robot", "0.6", "-Steps", "3", "-Language", "es"]
+# command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7791/"]
 
 # Your mic, always open: viewers see what you say, and she acts on lines that start or end with
 # her name. Hold F9 to talk to her without it, and press F10 to close or open the mic. Any key
