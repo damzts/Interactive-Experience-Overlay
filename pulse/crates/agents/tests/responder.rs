@@ -157,6 +157,71 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
     assert!(api.last_request().json()["system"].to_string().contains("your host"));
 }
 
+/// A streamed reply that thinks first, with an empty delta between the titles as the API sends.
+fn streamed(api: &MockHttpClient, titles: &[&str], text: &str) {
+    let usage = json!({"input_tokens":300,"output_tokens":50,"output_tokens_details":{"thinking_tokens":30}});
+    let mut events = vec![
+        json!({"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6",
+            "stop_reason":null,"stop_sequence":null,"content":[],"usage":{"input_tokens":300,"output_tokens":1}}}),
+        json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}),
+    ];
+    for title in titles {
+        for thinking in [format!("{title}\n"), String::new()] {
+            events.push(
+                json!({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":thinking}}),
+            );
+        }
+    }
+    let answer = json!({"reply":text}).to_string();
+    events.extend([
+        json!({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"s"}}),
+        json!({"type":"content_block_stop","index":0}),
+        json!({"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}),
+        json!({"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":answer}}),
+        json!({"type":"content_block_stop","index":1}),
+        json!({"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":usage}),
+        json!({"type":"message_stop"}),
+    ]);
+    api.push_events(events.iter().map(|e| (e["type"].as_str().unwrap(), e)));
+}
+
+#[tokio::test]
+async fn a_followed_call_says_that_it_runs_and_what_it_used() {
+    let api = MockHttpClient::new();
+    streamed(&api, &["Weighing a joke", "the secretword"], "Hi!");
+    let said = hear(&mut node(&api, Responder::default()).watched(true), "ene hi").await;
+    let request = api.last_request();
+    assert!(request.header("anthropic-beta").unwrap().contains("thinking-display-titles"));
+    assert_eq!(request.json()["thinking"]["display"], "titles");
+    assert_eq!(said[0], ("claude.start".into(), json!({"work":"reply"})));
+    let done = said.iter().find(|(topic, _)| topic == "claude.done").unwrap();
+    assert_eq!(done.1["thinking_tokens"], 30);
+    assert_eq!((&done.1["input_tokens"], &done.1["output_tokens"]), (&json!(300), &json!(50)));
+    assert!(done.1["usd"].as_f64().unwrap() > 0.0);
+    assert!(said.iter().any(|(topic, body)| topic == "persona.offer.reply" && body["text"] == "Vee, Hi!"));
+    assert!(!json!(said).to_string().contains("secretword"));
+}
+
+#[tokio::test]
+async fn a_followed_call_that_fails_still_ends() {
+    let api = MockHttpClient::new();
+    api.push_json(400, json!({"type":"error","error":{"type":"invalid_request_error","message":"no"}}).to_string());
+    let said = hear(&mut node(&api, Responder::default()).watched(true), "ene hi").await;
+    let topics: Vec<&str> = said.iter().map(|(topic, _)| topic.as_str()).collect();
+    assert_eq!(topics, ["claude.start", "claude.done", "responder.unavailable"]);
+    assert_eq!(said[1].1["usd"], 0.0);
+}
+
+#[tokio::test]
+async fn a_call_that_nobody_follows_is_sent_as_before() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Hi!"));
+    let said = hear(&mut node(&api, Responder::default()), "ene hi").await;
+    assert_eq!(said.len(), 1, "{said:?}");
+    let request = api.last_request().json();
+    assert!(request.get("thinking").is_none() && request.get("stream").is_none_or(|s| s == false), "{request}");
+}
+
 #[tokio::test]
 async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what_it_did() {
     let api = MockHttpClient::new();
@@ -367,4 +432,35 @@ async fn whoever_is_named_answers_and_knows_what_the_others_said() {
         assert_eq!(out.drain()[0].1.get("persona").cloned().unwrap_or_default(), to);
         assert!(system(&api).contains(&format!("You are {who}")));
     }
+}
+
+#[tokio::test]
+async fn a_followed_call_that_never_connected_costs_nothing() {
+    let api = MockHttpClient::new();
+    api.push_error(TransportError::new(TransportErrorKind::Connect, "no internet"));
+    let (config, spent) = (Responder::default(), budget(0.5));
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    let mut node = ResponderNode::new(config, &persona(), Some(client), spent.clone()).watched(true);
+    let said = hear(&mut node, "ene hi").await;
+    assert_eq!(said.iter().find(|(topic, _)| topic == "claude.done").unwrap().1["usd"], 0.0);
+    assert_eq!(spent.spent_usd(), 0.0);
+}
+
+#[tokio::test]
+async fn viewers_do_not_see_her_think_about_a_removed_message() {
+    let api = MockHttpClient::new();
+    streamed(&api, &["Weighing the zebra"], "Hi!");
+    let mut node = node(&api, Responder::default()).watched(true);
+    let mut out = Out::new(Some(7));
+    node.on_signal(&chat(7, "ene zebra"), &mut out);
+    let removed = Signal { topic: "twitch.removed".into(), body: json!({"kind":"all"}), ..chat(9, "") };
+    node.on_signal(&removed, &mut out);
+    for _ in 0..20 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        node.on_tick(0, &mut out);
+    }
+    let said = out.drain();
+    let topics: Vec<&str> = said.iter().map(|(topic, ..)| topic.as_str()).collect();
+    assert_eq!(topics, ["claude.start", "claude.thinking", "claude.done"], "{said:?}");
+    assert_eq!(said[1].1["title"], "thinking");
 }

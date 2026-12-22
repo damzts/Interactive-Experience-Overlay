@@ -4,10 +4,10 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use pulse_agents::{DigestNode, budget::Budget, summarize::summarize};
+use pulse_agents::{DigestNode, budget::Budget, summarize::summarize, watch::Teller};
 use pulse_core::config::{Digest, Model, Persona};
 use pulse_link::{Node, Out};
-use pulse_wire::Signal;
+use pulse_wire::{Signal, claude::Work};
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -152,9 +152,10 @@ async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     api.push_json(401, body.to_string()).push_error(TransportError::new(TransportErrorKind::Io, "reset"));
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let refused = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>").await;
+    let nobody = Teller::nobody(Work::Digest);
+    let refused = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>", &nobody).await;
     assert_eq!((refused.summary.is_err(), refused.cost), (true, 0));
-    let lost = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>").await;
+    let lost = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>", &nobody).await;
     assert!(lost.summary.is_err() && lost.cost > 100_000_000, "{}", lost.cost);
 }
 

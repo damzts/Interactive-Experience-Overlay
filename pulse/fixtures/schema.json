@@ -300,6 +300,119 @@
     }
   },
   "topics": {
+    "claude.done": {
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "enum": [
+            "reply",
+            "digest",
+            "banter",
+            "errand"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A call or an errand ended, well or not, and this is what it used.",
+      "properties": {
+        "input_tokens": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model": {
+          "description": "The model that answered. Empty if none did, or if it is not known.",
+          "type": "string"
+        },
+        "output_tokens": {
+          "description": "Thinking included.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thinking_tokens": {
+          "description": "Zero where the API does not say.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "usd": {
+          "description": "As the spend caps count it, so a call that was lost counts at its worst case.",
+          "format": "double",
+          "type": "number"
+        },
+        "work": {
+          "$ref": "#/$defs/Work"
+        }
+      },
+      "required": [
+        "work",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "thinking_tokens",
+        "usd"
+      ],
+      "title": "Done",
+      "type": "object"
+    },
+    "claude.start": {
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "enum": [
+            "reply",
+            "digest",
+            "banter",
+            "errand"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A call began whose thinking can be followed. One `claude.done` ends it.",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/Work"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "title": "Start",
+      "type": "object"
+    },
+    "claude.thinking": {
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "enum": [
+            "reply",
+            "digest",
+            "banter",
+            "errand"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What the model is working on now, in a few words of its own, already fit for viewers.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "work": {
+          "$ref": "#/$defs/Work"
+        }
+      },
+      "required": [
+        "work",
+        "title"
+      ],
+      "title": "Thinking",
+      "type": "object"
+    },
     "cue.audio": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "The sound of a line, ready to play.",

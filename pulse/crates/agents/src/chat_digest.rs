@@ -2,6 +2,7 @@ use crate::{
     budget::Budget,
     claude::on_now,
     summarize::{Reply, request, summarize, system},
+    watch::Watch,
     window::Window,
 };
 use anthropic::Client;
@@ -9,6 +10,7 @@ use pulse_core::config::{Digest, Persona};
 use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
+    claude::{self, Work},
     digest::{self, Question, Ready, Unavailable},
     host::{self, Now},
     persona::{self, Offer},
@@ -46,6 +48,7 @@ pub struct DigestNode {
     started: Option<u64>,
     last_try: Option<u64>,
     made: u64,
+    watch: Watch,
 }
 
 impl DigestNode {
@@ -61,7 +64,14 @@ impl DigestNode {
             started: None,
             last_try: None,
             made: 0,
+            watch: Watch::new(Work::Digest, &persona.deny, true),
         }
+    }
+
+    /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
+    pub fn watched(mut self, on: bool) -> Self {
+        self.watch.on = on;
+        self
     }
 
     fn unavailable(why: impl Into<String>, re: Option<u64>, out: &mut Out) {
@@ -94,8 +104,9 @@ impl DigestNode {
         }
         let (send, reply) = channel();
         let (model, persona, budget) = (self.config.model, self.persona.clone(), self.budget.clone());
+        let teller = self.watch.start(out);
         tokio::spawn(async move {
-            let reply = summarize(&client, model, &persona, &block).await;
+            let reply = summarize(&client, model, &persona, &block, &teller).await;
             budget.settle(worst, reply.cost);
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(reply);
@@ -158,7 +169,14 @@ impl DigestNode {
 impl Node for DigestNode {
     const WHO: &str = "chat-digest";
     const MAY: Grant = Grant {
-        say: &[digest::READY, digest::UNAVAILABLE, persona::OFFER_DIGEST],
+        say: &[
+            digest::READY,
+            digest::UNAVAILABLE,
+            persona::OFFER_DIGEST,
+            claude::START,
+            claude::THINKING,
+            claude::DONE,
+        ],
         hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW],
         ..Grant::NONE
     };
@@ -176,6 +194,9 @@ impl Node for DigestNode {
             if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
                 self.window.forget(&removed);
                 if let Some(calling) = &mut self.calling {
+                    if calling.viewers.iter().any(|(from, _)| removed.covers(from)) {
+                        self.watch.hush(out);
+                    }
                     calling.removed.push(removed);
                 }
             }
@@ -193,6 +214,7 @@ impl Node for DigestNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        self.watch.pass_on(out);
         self.finish(out);
         let every = self.config.every_minutes.saturating_mul(60_000);
         let started = *self.started.get_or_insert(now);

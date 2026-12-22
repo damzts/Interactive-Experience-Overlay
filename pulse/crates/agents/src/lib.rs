@@ -10,6 +10,7 @@ pub mod errand_runner;
 mod memory;
 pub mod responder;
 pub mod summarize;
+pub mod watch;
 pub mod window;
 
 pub use banter::BanterNode;

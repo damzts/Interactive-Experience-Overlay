@@ -21,7 +21,7 @@ To place Ene and the chat yourself, add one Browser Source for each part instead
 | `http://127.0.0.1:7777/?area=chat` | chat | 1075 x 713 |
 | `http://127.0.0.1:7777/?area=persona` | Ene, and her voice | 461 x 626 |
 | `http://127.0.0.1:7777/?area=caption` | what she says | 1267 x 194 |
-| `http://127.0.0.1:7777/?area=board` | errands | 614 x 389 |
+| `http://127.0.0.1:7777/?area=board` | errands, what Claude thinks about, and what it used | 614 x 389 |
 | `http://127.0.0.1:7777/?area=world` | motes and pulses | the whole canvas |
 
 ## What you can turn on
@@ -46,6 +46,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[responder]` | Answers you, and viewers who say her name or a guest's | a key under `[claude]`, **costs money** |
 | `[banter]` | Your characters talk to each other when it is quiet | a table under `[cast]` and a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
+| `[backstage]` | Shows viewers what Claude is thinking about, and its calls, tokens and cost since the hub started | one of the three above, or it shows nothing |
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
 If something is missing or misspelled, the hub does not start and says what to fix.

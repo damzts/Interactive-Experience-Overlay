@@ -5,6 +5,7 @@ use crate::{
     budget::Budget,
     claude::{Ask, ask, mood, moods, on_now, quoted, speaking_as},
     memory::{Exchange, Memory},
+    watch::Watch,
 };
 use anthropic::Client;
 use pulse_core::{
@@ -15,6 +16,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::shortened;
 use pulse_wire::{
     Signal,
+    claude::{self, Work},
     host::{self, Cmd, Now},
     persona::{self, Mood, Offer, Speak},
     responder::{self, Unavailable},
@@ -142,6 +144,7 @@ pub struct ResponderNode {
     memory: Memory,
     /// What the host says is on.
     now: String,
+    watch: Watch,
 }
 
 impl ResponderNode {
@@ -152,6 +155,7 @@ impl ResponderNode {
             last: None,
             viewers: HashMap::new(),
         };
+        let watch = Watch::new(Work::Reply, &cast.get(None).who.deny, true);
         Self {
             config,
             cast: cast.clone(),
@@ -163,7 +167,14 @@ impl ResponderNode {
             waiting: None,
             memory: Memory::default(),
             now: String::new(),
+            watch,
         }
+    }
+
+    /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
+    pub fn watched(mut self, on: bool) -> Self {
+        self.watch.on = on;
+        self
     }
 
     fn unavailable(why: String, re: u64, out: &mut Out) {
@@ -224,9 +235,9 @@ impl ResponderNode {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
         }
         let (send, reply) = channel();
-        let (config, budget) = (self.config.clone(), self.budget.clone());
+        let (config, budget, teller) = (self.config.clone(), self.budget.clone(), self.watch.start(out));
         tokio::spawn(async move {
-            let (answer, cost) = ask(&client, request(&config, &system, &data)).await;
+            let (answer, cost) = ask(&client, request(&config, &system, &data), &teller).await;
             budget.settle(worst, cost);
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(answer);
@@ -259,7 +270,7 @@ impl ResponderNode {
 impl Node for ResponderNode {
     const WHO: &str = "responder";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_REPLY, responder::UNAVAILABLE],
+        say: &[persona::OFFER_REPLY, responder::UNAVAILABLE, claude::START, claude::THINKING, claude::DONE],
         hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW, persona::SPEAK],
         ..Grant::NONE
     };
@@ -279,8 +290,11 @@ impl Node for ResponderNode {
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(body) {
                 self.memory.forget(&removed);
-                if let Some(Calling { to: Said { viewer: Some(viewer), .. }, removed: gone, .. }) = &mut self.calling {
-                    *gone |= removed.covers(&viewer.from);
+                if let Some(Calling { to: Said { viewer: Some(viewer), .. }, removed: gone, .. }) = &mut self.calling
+                    && removed.covers(&viewer.from)
+                {
+                    *gone = true;
+                    self.watch.hush(out);
                 }
             }
         } else if sig.topic == host::NOW {
@@ -297,6 +311,7 @@ impl Node for ResponderNode {
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
+        self.watch.pass_on(out);
         let Some(calling) = &self.calling else { return };
         let answer = match calling.reply.try_recv() {
             Err(TryRecvError::Empty) => return,

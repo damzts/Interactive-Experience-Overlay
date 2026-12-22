@@ -70,9 +70,17 @@ One line each: question, choice, why.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
 - Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
-- Errands, does the card show the cost? No. Money stays in the hub's window.
+- Errands, does the card show the cost? Only with `[backstage]`. Otherwise money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.
+- Backstage, may viewers see money? Yes, if the owner adds `[backstage]`, because they asked for usage on stream.
+  Without the table it stays in the hub's window.
+- Backstage, does it need `[persona]` or a key? No. Alone it shows nothing and does no harm.
+- Backstage, from when does it count? The start of the hub, in memory. It is about this stream, not a bill.
+- Backstage, is an errand with `on_stream = false` counted? Yes. The totals say nothing about the job.
+- Backstage, what does a tiny or unknown cost look like? `under $0.01`, or no dollars at all for zero. `$0.00` would say it was free.
+- Backstage, how are tokens shortened? Cut to one decimal, never rounded up, so `999,999` is `999.9k`.
+- Backstage, which cards give way on a full board? Thinking cards share a row and show two lines, because the errand stays longer.
 - Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
 - Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
 - Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.

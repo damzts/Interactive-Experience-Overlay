@@ -42,6 +42,8 @@ use std::{
     path::Path,
 };
 
+/// What the agents call that server.
+const GITHUB: &str = "github";
 const GITHUB_MCP: &str = "https://api.githubcopilot.com/mcp/";
 const ASK: &str = "ask_owner";
 /// Starts the last line of a report, the only part of it that viewers get.
@@ -92,9 +94,61 @@ pub struct Made {
     skills: BTreeMap<String, Item>,
 }
 
+/// The kind of thing an agent is doing. Viewers get these words and nothing of the call itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Step {
+    Thinking,
+    Command,
+    Reading,
+    Editing,
+    GitHub,
+    /// Anything else, such as a tool this program does not know.
+    Other,
+}
+
+impl Step {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Thinking => "thinking",
+            Self::Command => "running a command",
+            Self::Reading => "reading files",
+            Self::Editing => "editing files",
+            Self::GitHub => "using GitHub",
+            Self::Other => "working",
+        }
+    }
+
+    /// `None` if the event does not tell.
+    fn of(event: &Event) -> Option<Self> {
+        Some(match event {
+            Event::AgentThinking(_) => Self::Thinking,
+            Event::AgentToolUse(call) => match call.name.as_str() {
+                "bash" => Self::Command,
+                "read" | "glob" | "grep" => Self::Reading,
+                "write" | "edit" => Self::Editing,
+                _ => Self::Other,
+            },
+            Event::AgentMcpToolUse(call) if call.mcp_server_name == GITHUB => Self::GitHub,
+            Event::AgentMcpToolUse(_) => Self::Other,
+            _ => return None,
+        })
+    }
+}
+
+/// What a session has used so far.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Usage {
+    pub model: String,
+    /// Read from and written to the cache included.
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    /// At list prices. `None` while the API does not say, which is not the same as nothing.
+    pub usd: Option<f64>,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Progress {
-    Working,
+    Working(Step),
     /// It called `ask_owner` and waits for the results of these calls.
     Asks {
         calls: Vec<String>,
@@ -230,7 +284,7 @@ fn tools(params: AgentCreateParams, agent: &Agent) -> AgentCreateParams {
         .default_config(BetaManagedAgentsAgentToolsetDefaultConfigParams::new().permission_policy(allow()))
         .add_config(BetaManagedAgentsWebFetchToolConfigParams::new().enabled(false))
         .add_config(BetaManagedAgentsWebSearchToolConfigParams::new().enabled(false));
-    let mut github = BetaManagedAgentsMcpToolsetParams::new("github")
+    let mut github = BetaManagedAgentsMcpToolsetParams::new(GITHUB)
         .default_config(BetaManagedAgentsMcpToolsetDefaultConfigParams::new().enabled(false));
     for opens in &agent.opens {
         let tool = BetaManagedAgentsMcpToolConfigParams::new(github_tool(*opens));
@@ -247,7 +301,7 @@ fn tools(params: AgentCreateParams, agent: &Agent) -> AgentCreateParams {
         .description("Ask the owner to decide something. They are live on stream, so ask rarely and briefly.")
         .input_schema(question)
         .build();
-    let server = BetaManagedAgentsUrlMcpServerParams::builder().name("github").url(GITHUB_MCP).build();
+    let server = BetaManagedAgentsUrlMcpServerParams::builder().name(GITHUB).url(GITHUB_MCP).build();
     params.add_mcp_server(server).add_tool(shell).add_tool(github).add_tool(ask)
 }
 
@@ -312,17 +366,32 @@ pub async fn progress(client: &Client, session: &str, answered: &HashSet<String>
     Ok(read(&page.data, answered))
 }
 
-/// What the session has cost so far in dollars, at list prices.
-pub async fn spent(client: &Client, session: &str) -> Option<f64> {
-    let seen = client.beta().sessions().retrieve(session).await;
-    let cents = seen.ok()?.usage.list_cost?.amount.parse::<f64>().ok()?;
-    Some(cents / 100.0)
+/// What the session has used so far, or `None` if it could not be read.
+pub async fn spent(client: &Client, session: &str) -> Option<Usage> {
+    let seen = client.beta().sessions().retrieve(session).await.ok()?;
+    let usage = seen.usage;
+    let count = |tokens: Option<i64>| tokens.unwrap_or(0).max(0) as u64;
+    // `input_tokens` leaves out what went through the cache, which is most of a long session.
+    let written = usage
+        .cache_creation
+        .map_or(0, |c| count(c.ephemeral_5m_input_tokens).saturating_add(count(c.ephemeral_1h_input_tokens)));
+    Some(Usage {
+        model: seen.agent.model.id.to_string(),
+        input_tokens: count(usage.input_tokens)
+            .saturating_add(count(usage.cache_read_input_tokens))
+            .saturating_add(written),
+        output_tokens: count(usage.output_tokens),
+        usd: usage.list_cost.and_then(|c| c.amount.parse::<f64>().ok()).map(|cents| cents / 100.0),
+    })
 }
 
 fn read(newest_first: &[Event], answered: &HashSet<String>) -> Progress {
+    let mut step = None;
     for event in newest_first {
+        step = step.or_else(|| Step::of(event));
         match event {
-            Event::SessionStatusRunning(_) => return Progress::Working,
+            // What came before it is from before a pause.
+            Event::SessionStatusRunning(_) => break,
             Event::SessionStatusTerminated(_) => return Progress::Failed(last_error(newest_first)),
             Event::SessionStatusIdle(idle) => {
                 return match &idle.stop_reason {
@@ -335,7 +404,7 @@ fn read(newest_first: &[Event], answered: &HashSet<String>) -> Progress {
             _ => {}
         }
     }
-    Progress::Working
+    Progress::Working(step.unwrap_or(Step::Other))
 }
 
 /// Splits off the line meant for viewers.
@@ -362,7 +431,7 @@ fn asks(events: &[Event], waiting: &[String], answered: &HashSet<String>) -> Pro
     if calls.is_empty() {
         // Either just answered, or a wait this program cannot settle.
         return match waiting.iter().all(|id| answered.contains(id)) {
-            true => Progress::Working,
+            true => Progress::Working(Step::Other),
             false => Progress::Failed("it is waiting on something only the Console can settle".into()),
         };
     }

@@ -50,6 +50,16 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .card small { font-size: 0.8em; opacity: 0.8; }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }
+/* Claude at work: thinking cards share a row, and the usage under them is quieter. All of it
+   must fit the board under an errand with four lines. */
+#board { flex-flow: row wrap; align-content: flex-start; }
+#board > .card { flex: 1 1 100%; box-sizing: border-box; }
+#board > .card:is([data-id^="thinking-"], [data-id="usage"]) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
+#board > .card[data-id^="thinking-"] { flex-basis: 40%; align-content: flex-start; padding: 0.35em 0.7em; font-size: 0.72em; }
+.card[data-id^="thinking-"] p { order: 1; flex: 1 1 100%; margin: 0; max-height: 2.6em; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow: hidden; }
+#board > .card[data-id="usage"] { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
+.card[data-id="usage"] p { margin: 0; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* Ene: the host's picture, or a face drawn here when there is none. */

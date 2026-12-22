@@ -136,3 +136,20 @@ async fn nothing_is_sent_past_the_cap_or_for_a_denied_topic_and_shush_forgets_a_
     assert!(play(&mut node).await.is_empty());
     assert_eq!(api.requests().len(), 1, "the second order found one under way");
 }
+
+#[tokio::test]
+async fn a_scene_counts_in_what_viewers_see_was_used() {
+    let api = MockHttpClient::new();
+    api.push_json(200, scene(json!([])));
+    let mut node = node(&api, "watched", 0.5).watched(true);
+    order(&mut node, "banter", "");
+    let mut out = Out::new(None);
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        node.on_tick(now_ms(), &mut out);
+    }
+    let said = out.drain();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!((said[0].0.as_str(), &said[0].1["work"]), ("claude.done", &json!("banter")));
+    assert_eq!(said[0].1["input_tokens"], 300);
+}

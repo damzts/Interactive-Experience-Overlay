@@ -34,10 +34,10 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch` | Sense | `twitch.**` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
-| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now` | no summaries | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
-| `banter` | Agent | `persona.offer.banter` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
+| `banter` | Agent | `persona.offer.banter`, `claude.done` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
@@ -49,9 +49,10 @@ Every node is optional. Saying something that nobody hears is valid.
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
 | `vote` | Mind | `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
-| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put` | `host.cmd` | no errands | (built) |
+| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put`, `claude.done` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
+| `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
 | `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
@@ -70,6 +71,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
 | `digest.ready/unavailable` | chat-digest | chat-asker, anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
+| `claude.start/thinking/done` | agents | backstage | (built) |
 | `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-asker, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
@@ -101,6 +103,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
 | Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
+| What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 | What recaps, replies and scenes cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-banter.json` | yes |
 
@@ -216,6 +219,11 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
   A request that never connected costs nothing.
+- `claude.*` says that a call runs, what the model is thinking about, and what it used. It never carries a prompt, an
+  answer or a viewer's name. A title is a status line that the API writes, and it is cleaned like any other model text.
+- Usage on screen, money included, is the owner's choice. Only the `[backstage]` table shows it, and nothing does without it.
+- Titles need a streamed request and a beta, so they are asked for only when something will show them.
+- When a moderator removes what a call is about, its titles leave the screen and no more come.
 
 ## Errands
 
@@ -223,6 +231,9 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
 - Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
   questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.
+- If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
+  used, and each errand ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
+  commands and files are never said. This holds with `on_stream = false` too.
 - The agent cannot read issues, because strangers write them.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 
