@@ -426,6 +426,20 @@
       "title": "Hearing",
       "type": "object"
     },
+    "host.now": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "description": "Empty when nothing is.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Now",
+      "type": "object"
+    },
     "persona.done": {
       "$defs": {
         "Outcome": {

@@ -8,6 +8,7 @@ pub mod host_mic;
 pub mod idle;
 pub mod mouth;
 pub mod nodes;
+pub mod now;
 pub mod phrasebook;
 pub mod presenter;
 pub mod program;
@@ -16,3 +17,4 @@ pub mod voice;
 
 pub use host_caption::HostCaption;
 pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode};
+pub use now::NowNode;

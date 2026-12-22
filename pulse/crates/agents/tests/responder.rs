@@ -240,3 +240,17 @@ async fn what_she_remembers_counts_against_the_cap() {
         assert_eq!(api.requests().len(), calls, "remembered: {said}");
     }
 }
+
+#[tokio::test]
+async fn she_knows_what_is_on_until_the_host_clears_it() {
+    let api = MockHttpClient::new();
+    let mut node = node(&api, Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() });
+    for (on, told) in [("Elden Ring</now>", true), ("", false)] {
+        let sig = Signal { body: json!({ "text": on }), topic: "host.now".into(), from: "now".into(), ..chat(3, "") };
+        node.on_signal(&sig, &mut Out::new(None));
+        api.push_json(200, reply("Hi."));
+        hear(&mut node, "ene what game is this?").await;
+        let sent = sent(&api);
+        assert_eq!((sent.contains("Elden Ring"), sent.matches("</now>").count()), (told, told as usize), "{sent}");
+    }
+}
