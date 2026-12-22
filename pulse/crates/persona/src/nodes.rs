@@ -10,7 +10,7 @@ use crate::{
     thanks::{Lines, Thanks},
     voice::Synth,
 };
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue, host,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
@@ -135,7 +135,7 @@ impl Node for MouthNode {
             if let Some(Offer { line_id, text, persona, mood, about }) = body(sig) {
                 let asked = sig.re.is_some_and(|re| self.commands.contains(&re));
                 let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), asked, persona, about };
-                say(self.mouth.offer(line, now_ms()), out);
+                say(self.mouth.offer(line, steady_ms()), out);
             }
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
@@ -143,7 +143,7 @@ impl Node for MouthNode {
             }
         } else if sig.topic == cue::AUDIO {
             if let Some(audio) = body::<cue::Audio>(sig) {
-                self.mouth.voiced(&audio.line_id, now_ms(), audio.duration_ms);
+                self.mouth.voiced(&audio.line_id, steady_ms(), audio.duration_ms);
             }
         } else if sig.topic == twitch::REMOVED {
             if let Some(removed) = body(sig) {
@@ -164,7 +164,7 @@ impl Node for MouthNode {
                         persona: cmd.to,
                         about: None,
                     };
-                    say(self.mouth.offer(line, now_ms()), out);
+                    say(self.mouth.offer(line, steady_ms()), out);
                 }
                 "shush" => say(self.mouth.shush(), out),
                 _ => {}
@@ -205,9 +205,9 @@ impl Node for Presenter {
             // A clip that arrives after the line left the screen changes nothing.
             if let Some(audio) = body::<cue::Audio>(sig)
                 && let Some((_, persona)) = self.showing.as_ref().filter(|(line_id, _)| *line_id == audio.line_id)
-                && now_ms() < self.until
+                && steady_ms() < self.until
             {
-                self.until = now_ms() + audio.duration_ms + 300;
+                self.until = steady_ms() + audio.duration_ms + 300;
                 for (topic, put) in presenter::extend(persona, audio.duration_ms + 300) {
                     out.say(topic, put);
                 }
@@ -217,7 +217,7 @@ impl Node for Presenter {
                 for (topic, put) in presenter::show(&speak, &self.pictures) {
                     out.say(topic, put);
                 }
-                self.until = now_ms() + speak.est_ms;
+                self.until = steady_ms() + speak.est_ms;
                 self.showing = Some((speak.line_id, speak.persona));
             }
         } else if let Some(done) = body::<Done>(sig) {
@@ -252,7 +252,7 @@ impl Node for ChatReaderNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let now = now_ms();
+        let now = steady_ms();
         if sig.topic == twitch::CHAT {
             // The host's own chatter is not something to read back.
             if let Some(chat) = body::<twitch::Chat>(sig).filter(|c| !host_gate::is_host(c, self.host_id.as_deref())) {
@@ -307,9 +307,9 @@ impl Node for IdleNode {
 
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
         if let Some(speak) = body::<Speak>(sig).filter(|_| sig.topic == persona::SPEAK) {
-            self.idle.speaking(now_ms(), speak.est_ms);
+            self.idle.speaking(steady_ms(), speak.est_ms);
         } else if body::<Done>(sig).is_some_and(|d| d.why.as_deref() == Some("shush")) {
-            self.idle.cut(now_ms());
+            self.idle.cut(steady_ms());
         }
     }
 
@@ -348,7 +348,7 @@ impl Node for ThanksNode {
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
         if sig.topic == twitch::EVENT {
             if let Some(event) = body(sig) {
-                self.thanks.hear(&event, now_ms());
+                self.thanks.hear(&event, steady_ms());
             }
         } else if let Some(done) = body::<Done>(sig) {
             self.thanks.finished(&done.line_id);

@@ -11,7 +11,7 @@ use crate::{
     session::{Session, View},
     stage::By,
 };
-use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, stage, topic};
+use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, cue, stage, topic};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -346,6 +346,12 @@ impl Bus {
         let nodes =
             self.peers.values().map(|p| NodeHealth { who: p.session.who.clone(), queued: p.queue.len() }).collect();
         Health { epoch: self.epoch.clone(), n: self.log.n(), nodes }
+    }
+
+    /// Whether a page is open that plays her voice.
+    pub fn is_audible(&self) -> bool {
+        let plays = |p: &Peer| p.session.pass.role == Role::Face && topic::matches_any(&p.session.hear, cue::AUDIO);
+        self.peers.values().any(|p| !p.closing && plays(p))
     }
 
     /// The signals still in the log, oldest first.

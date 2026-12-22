@@ -3,7 +3,7 @@
 //! counted result acts.
 
 use pulse_core::config::Vote;
-use pulse_link::{Grant, Node, Out, PRIVATE, now_ms, rng::Rng};
+use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
     Signal, host,
     persona::{self, Mood, Offer},
@@ -225,13 +225,13 @@ impl Node for VoteNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == twitch::CHAT {
             let text = |key: &str| sig.body[key].as_str().unwrap_or("");
-            self.votes.hear(text("user_id"), text("text"), now_ms());
+            self.votes.hear(text("user_id"), text("text"), steady_ms());
         } else if sig.body["cmd"] == "vote" {
             let args = sig.body["args"].as_str().unwrap_or("").to_lowercase();
             // Nothing after it means the next subject in turn.
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
             match subject {
-                Ok(subject) if self.votes.open(subject, now_ms()) => self.announce(out),
+                Ok(subject) if self.votes.open(subject, steady_ms()) => self.announce(out),
                 _ => {
                     tracing::warn!(target: PRIVATE, "no vote started: one is open, or {args:?} is not in `about` under [vote]")
                 }
@@ -383,7 +383,7 @@ mod tests {
         let mut node = VoteNode::new(Vote::default(), 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
         assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
-        let now = now_ms();
+        let now = steady_ms();
         assert_eq!(tick(&mut node, now).len(), 1);
         for i in 0..1_000 {
             assert!(chat(&mut node, twitch::CHAT, json!({"user_id": i.to_string(), "text": "!2"})).is_empty());

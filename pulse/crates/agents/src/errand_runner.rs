@@ -11,7 +11,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, Model};
-use pulse_link::{Grant, Node, Out, PRIVATE, now_ms};
+use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
@@ -138,7 +138,7 @@ pub struct ErrandNode {
 
 /// Four digits from the system's randomness.
 fn code() -> String {
-    format!("{:04}", RandomState::new().hash_one(now_ms()) % 10_000)
+    format!("{:04}", RandomState::new().hash_one(unix_ms()) % 10_000)
 }
 
 fn digits(text: &str) -> String {
@@ -186,14 +186,14 @@ impl ErrandNode {
         let mut kept = read.map(Option::unwrap_or_default).unwrap_or_else(|why| {
             tracing::warn!("{why}");
             let mut kept = Kept::default();
-            kept.spent.add(now_ms(), config.max_usd_per_day);
+            kept.spent.add(unix_ms(), config.max_usd_per_day);
             kept
         });
         let state = match kept.job {
             // Its session may exist all the same, and then it may spend all it was allowed.
             Some(job) if job.session.is_none() => {
                 tracing::warn!("errand {} was cut off while starting: check the Console", job.id);
-                kept.spent.add(now_ms(), job.max_usd);
+                kept.spent.add(unix_ms(), job.max_usd);
                 found = true;
                 State::Free
             }
@@ -269,7 +269,7 @@ impl ErrandNode {
     fn announce(&mut self, text: &str, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
         let offer = Offer {
-            line_id: format!("errand-{}-{}", now_ms(), self.said),
+            line_id: format!("errand-{}-{}", unix_ms(), self.said),
             text: text.into(),
             mood,
             about: None,
@@ -352,7 +352,7 @@ impl ErrandNode {
         });
         // Counted before it is spent, so that nothing is forgotten if this node stops meanwhile.
         let worst = worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, PICK_TOKENS) as f64 / 1e9;
-        self.spent.add(now, worst);
+        self.spent.add(unix_ms(), worst);
         self.state = State::Choosing { goal: goal.into(), re };
         self.keep();
         let mut pick = Watch::new(Work::Errand, &self.deny, false);
@@ -378,7 +378,7 @@ impl ErrandNode {
     fn prepare(&mut self, agent: String, goal: String, re: u64, now: u64, out: &mut Out) {
         self.state = State::Free;
         let cap = self.config.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.config.max_usd);
-        let left = self.config.max_usd_per_day - self.spent.today(now);
+        let left = self.config.max_usd_per_day - self.spent.today(unix_ms());
         let max_usd = cap.min(left);
         if max_usd < cap.min(LEAST_USD) {
             tracing::warn!("errands may spend ${:.2} in 24 hours, and did", self.config.max_usd_per_day);
@@ -409,7 +409,7 @@ impl ErrandNode {
             return self.announce("That code is wrong.", Mood::Neutral, Some(re), out);
         }
         let Some(client) = self.client.clone() else { return };
-        let id = format!("{}-{code}", now / 1_000);
+        let id = format!("{}-{code}", unix_ms() / 1_000);
         let job =
             Job { id, agent: agent.clone(), goal: goal.clone(), max_usd: *max_usd, session: None, ..Job::default() };
         self.state = State::Busy(Box::new(job.clone()));
@@ -462,11 +462,11 @@ impl ErrandNode {
     }
 
     /// Ends the job on the bus, out loud and on the card. `usd` is what it cost.
-    fn end(&mut self, now: u64, usd: f64, on: &str, end: End, out: &mut Out) {
+    fn end(&mut self, usd: f64, on: &str, end: End, out: &mut Out) {
         self.show_card(self.config.show_seconds.saturating_mul(1_000), out);
         let State::Busy(job) = std::mem::replace(&mut self.state, State::Free) else { return };
-        self.spent.add(now, usd);
-        let (max, today) = (self.config.max_usd_per_day, self.spent.today(now));
+        self.spent.add(unix_ms(), usd);
+        let (max, today) = (self.config.max_usd_per_day, self.spent.today(unix_ms()));
         tracing::info!("errand {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}", job.id);
         out.say(on, json!(Body { id: job.id }));
         if self.watched {
@@ -479,14 +479,14 @@ impl ErrandNode {
         self.keep();
     }
 
-    fn fail(&mut self, now: u64, usd: f64, line: &str, note: &str, out: &mut Out) {
+    fn fail(&mut self, usd: f64, line: &str, note: &str, out: &mut Out) {
         self.set_card(CardTone::Failed, "", note);
-        self.end(now, usd, topic::FAILED, End { line: line.into(), mood: Mood::Sad }, out);
+        self.end(usd, topic::FAILED, End { line: line.into(), mood: Mood::Sad }, out);
     }
 
     fn take(&mut self, reply: Reply, now: u64, out: &mut Out) {
         if let Reply::Picked(pick, usd) = reply {
-            self.spent.add(now, usd);
+            self.spent.add(unix_ms(), usd);
             self.keep();
             // Cancelled or replaced meanwhile, and what replaced it stays.
             let State::Choosing { goal, re } = &self.state else { return };
@@ -529,7 +529,7 @@ impl ErrandNode {
                     }
                     Err(why) => {
                         tracing::warn!(%why, "the errand did not start");
-                        self.fail(now, 0.0, "The errand did not start. Check the console.", "did not start", out);
+                        self.fail(0.0, "The errand did not start. Check the console.", "did not start", out);
                     }
                 }
             }
@@ -561,15 +561,15 @@ impl ErrandNode {
                     (None, None) => format!("{who} is done. Check the console."),
                 };
                 self.set_card(CardTone::Done, &on_stream, opened.as_deref().unwrap_or("done"));
-                self.end(now, usd.unwrap_or(cap), topic::DONE, End { line, mood: Mood::Happy }, out);
+                self.end(usd.unwrap_or(cap), topic::DONE, End { line, mood: Mood::Happy }, out);
             }
             Reply::Seen(Ok(Progress::OutOfBudget), _) => {
                 tracing::warn!("errand {id} reached its limit of ${cap:.2}");
-                self.fail(now, usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", out);
+                self.fail(usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", out);
             }
             Reply::Seen(Ok(Progress::Failed(why)), _) => {
                 tracing::warn!(%why, "errand {id} failed");
-                self.fail(now, usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", out);
+                self.fail(usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", out);
             }
             // The next poll tries again: the session carries on without us.
             Reply::Seen(Err(why), _) => {
@@ -593,7 +593,7 @@ impl ErrandNode {
                 if let Err(why) = sent {
                     tracing::warn!(%why, "errand {id} may still be running: check the Console");
                 }
-                self.fail(now, usd, "The errand is cancelled.", "cancelled", out);
+                self.fail(usd, "The errand is cancelled.", "cancelled", out);
             }
         }
     }
@@ -619,7 +619,7 @@ impl Node for ErrandNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Ok(cmd) = serde_json::from_value::<Cmd>(Value::clone(&sig.body)) {
-            self.command(&cmd, sig.n, now_ms(), out);
+            self.command(&cmd, sig.n, steady_ms(), out);
         }
     }
 

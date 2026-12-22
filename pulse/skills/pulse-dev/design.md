@@ -133,6 +133,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
     the log, so a slow model can still answer. A chain deeper than 8, or more than 64 descendants of one cause
     in 10 seconds, is refused. A timer starts a new cause, so a source that reacts to `persona.done` must do it from
     `on_tick`.
+11. Nodes measure every wait and length with `steady_ms`, which only goes forward. `unix_ms` is the PC's clock, for the
+   spending of 24 hours and for times that people read.
 
 ## Stage
 
@@ -247,6 +249,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 - The face publishes nothing, so any number may run. `reduce(state, frame)` is pure.
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
+- What goes wrong in the page is an error in the browser, once for each thing, because OBS writes nothing less to its log.
+  With `[voice]` on, the hub warns when no page that plays sound has been connected for 30 seconds.
 - Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
 - A theme is one file in `face/themes/` that sets the properties under `:root` in `face.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.

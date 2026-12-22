@@ -13,6 +13,7 @@ use pulse_hub::{
     host::{host, keep_program, keep_up},
     minds::{backstage::Backstage, chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
+    unheard,
 };
 use pulse_persona::{
     ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Names, NowNode, Presenter, ThanksNode,
@@ -180,6 +181,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 keep_program("voice server", hub().bus().limits(), move || keep(&server, &home))?;
             }
             host(hub(), move || Ok(VoiceNode::new(lead.clone(), guests.clone()))).await?;
+            unheard::watch(hub());
         }
         let bus = hub();
         host(hub(), move || Ok(MouthNode::new(LEAD, deny).after(bus.bus().recent()))).await?;

@@ -74,7 +74,7 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     let config = Config::parse(config).unwrap();
     let (digest, responder) = (config.digest.unwrap(), config.responder.unwrap());
     let recordings = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("raid");
-    let recorder = Recorder::create(&recordings, pulse_link::now_ms()).unwrap();
+    let recorder = Recorder::create(&recordings, pulse_link::unix_ms()).unwrap();
     host(hub.clone(), move || Ok(recorder.another()?)).await.unwrap();
     host(hub.clone(), move || Ok(ChatWall::default())).await.unwrap();
     host(hub.clone(), move || Ok(AmbianceNode::new(1))).await.unwrap();

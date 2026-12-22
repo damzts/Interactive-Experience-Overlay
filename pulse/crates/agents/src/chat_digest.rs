@@ -7,7 +7,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::config::{Digest, Persona};
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
@@ -205,7 +205,7 @@ impl Node for DigestNode {
                 self.now = now.text;
             }
         } else if sig.body["cmd"] == "digest" {
-            let now = now_ms();
+            let now = steady_ms();
             if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
                 return Self::unavailable("asked again too soon", Some(sig.n), out);
             }

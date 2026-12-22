@@ -2,7 +2,7 @@ use crate::{
     ambiance::Ambiance,
     lens::{LIFE_MS, Lens},
 };
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Speak},
@@ -36,17 +36,17 @@ impl Node for AmbianceNode {
 
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
         if sig.topic == twitch::CHAT {
-            self.0.chat(now_ms());
+            self.0.chat(steady_ms());
         } else if sig.topic == vote::RESULT {
             if let Ok(Outcome { won: Choice::Weather(weather), .. }) = serde_json::from_value(Value::clone(&sig.body)) {
-                self.0.hold(weather, now_ms());
+                self.0.hold(weather, steady_ms());
             }
         } else if let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body))
             && sig.topic == persona::SPEAK
         {
-            self.0.speaking(now_ms(), speak.est_ms);
+            self.0.speaking(steady_ms(), speak.est_ms);
         } else if serde_json::from_value::<Done>(Value::clone(&sig.body)).is_ok() {
-            self.0.quiet(now_ms());
+            self.0.quiet(steady_ms());
         }
     }
 
@@ -65,7 +65,7 @@ impl Node for LensNode {
     const MAY: Grant = Grant { say: &[stage::PUT], peek: &[twitch::CHAT], ..Grant::NONE };
 
     fn on_signal(&mut self, _sig: &Signal, out: &mut Out) {
-        if let Some((slot, props)) = self.0.seen(now_ms()) {
+        if let Some((slot, props)) = self.0.seen(steady_ms()) {
             mote(format!("lens-{slot}"), &props, LIFE_MS, out);
         }
     }

@@ -8,7 +8,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::{cast::Cast, config::Banter};
-use pulse_link::{Grant, Node, Out, now_ms};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_persona::chat_reader::shortened;
 use pulse_wire::{
     Signal,
@@ -358,7 +358,7 @@ impl Node for BanterNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let now = now_ms();
+        let now = steady_ms();
         match sig.topic.as_str() {
             twitch::CHAT => self.scene.chat_at = Some(now),
             host::HEARD | host::HEARING => self.scene.host_spoke(now),

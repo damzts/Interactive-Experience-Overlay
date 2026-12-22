@@ -551,3 +551,19 @@ fn a_prop_keeps_its_area_and_an_unknown_one_is_refused() {
     let areas: Vec<_> = frames[1]["props"].as_array().unwrap().iter().map(|p| p["area"].clone()).collect();
     assert_eq!(areas, ["chat", "world"]);
 }
+
+#[test]
+fn only_a_page_that_hears_cues_is_audible() {
+    let mut bus = bus_with(
+        "pass = [{ who = 'node', key = 'k', hear = ['**'] }, \
+         { who = 'face', role = 'face', key = 'k', hear = ['stage.**', 'cue.**'] }]",
+        Limits::default(),
+    );
+    join(&mut bus, "node", json!({"hear":["cue.**"]}));
+    join(&mut bus, "face", json!({"hear":["stage.**"]}));
+    assert!(!bus.is_audible(), "a page with only the chat");
+    let page = join(&mut bus, "face#2", json!({"hear":["stage.**","cue.**"]}));
+    assert!(bus.is_audible());
+    bus.leave(page);
+    assert!(!bus.is_audible());
+}

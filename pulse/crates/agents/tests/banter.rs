@@ -6,7 +6,7 @@ use pulse_core::{
     cast::{Cast, Member},
     config::{Banter, Persona},
 };
-use pulse_link::{Node, Out, now_ms};
+use pulse_link::{Node, Out, steady_ms};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
@@ -56,7 +56,7 @@ async fn play(node: &mut BanterNode) -> Vec<(String, String)> {
         tokio::time::sleep(Duration::from_millis(5)).await;
         // Far enough ahead that it is quiet by then.
         let mut out = Out::new(None);
-        node.on_tick(now_ms() + 5_000 + i, &mut out);
+        node.on_tick(steady_ms() + 5_000 + i, &mut out);
         for (topic, body, _) in out.drain() {
             assert_eq!(topic, "persona.offer.banter");
             let id = &body["line_id"];
@@ -146,7 +146,7 @@ async fn a_scene_counts_in_what_viewers_see_was_used() {
     let mut out = Out::new(None);
     for _ in 0..20 {
         tokio::time::sleep(Duration::from_millis(5)).await;
-        node.on_tick(now_ms(), &mut out);
+        node.on_tick(steady_ms(), &mut out);
     }
     let said = out.drain();
     assert_eq!(said.len(), 1, "{said:?}");

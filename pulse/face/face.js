@@ -5,13 +5,23 @@
 
 import { empty, expire, layers, reduce } from "./reduce.js";
 
+/** What went wrong so far. @type {Set<string>} */
+const reported = new Set();
+
+/** Says what went wrong, once. As an error, because OBS writes nothing less to its log. @param {string} what */
+function report(what) {
+  if (reported.has(what)) return;
+  reported.add(what);
+  console.error(what);
+}
+
 const query = new URLSearchParams(location.search);
 /** The areas this page shows, by name. @type {Map<string, HTMLElement>} */
 const areas = new Map();
 for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".area"))) areas.set(el.id, el);
 const only = query.get("area");
 if (only) {
-  if (!areas.has(only)) console.warn(`no area ${only}: use ${[...areas.keys()].join(", ")}`);
+  if (!areas.has(only)) report(`no area ${only}: use ${[...areas.keys()].join(", ")}`);
   for (const [name, el] of areas) {
     if (name === only) el.classList.add("only");
     else areas.delete(name) && el.remove();
@@ -30,8 +40,6 @@ let online = false;
 let retry = 500;
 /** Only one face may be heard: the one in OBS that shows her, or one opened with `?audio`. */
 const audible = ("obsstudio" in window && areas.has("persona")) || query.has("audio");
-/** Props whose painter failed, each reported once. @type {Set<string>} */
-const broken = new Set();
 /** @type {{ line: string, audio: HTMLAudioElement } | null} */
 let playing = null;
 /** The hub's face code when this page first asked. */
@@ -44,7 +52,7 @@ function painter(kind) {
     const load = /^[a-z]+$/.test(kind) ? import(`./kinds/${kind}.js`) : Promise.reject(new Error("bad name"));
     load.then(
       (module) => { kinds.set(kind, module.default); render(); },
-      () => console.warn(`no painter for prop kind ${kind}`),
+      () => report(`no painter for prop kind ${kind}`),
     );
   }
   return kinds.get(kind);
@@ -58,7 +66,7 @@ function cue(topic, body) {
   playing = null;
   if (topic !== "cue.audio" || !String(body.url).startsWith("/cue/")) return;
   playing = { line: body.line_id, audio: new Audio(body.url) };
-  playing.audio.play().catch((e) => console.warn(`cannot play: ${e.message}`));
+  playing.audio.play().catch((e) => report(`cannot play: ${e.message}`));
 }
 
 /** Updates elements in place, keyed by id, so a fresh snapshot never flickers. */
@@ -89,8 +97,7 @@ function render() {
     try {
       paint(el, p);
     } catch (e) {
-      if (!broken.has(prop.id)) console.warn(`cannot draw ${prop.kind} ${prop.id}: ${e}`);
-      broken.add(prop.id);
+      report(`cannot draw ${prop.kind} ${prop.id}: ${e}`);
       return;
     }
     seen.add(prop.id);
@@ -144,7 +151,7 @@ async function connect() {
   ws.onmessage = ({ data }) => {
     const frame = JSON.parse(data);
     if (frame.t === "ready") [online, retry] = [true, 500];
-    if (frame.t === "nope") console.warn(`${frame.code}: ${frame.why}`);
+    if (frame.t === "nope") report(`${frame.code}: ${frame.why}`);
     if (frame.t === "signal" && frame.topic.startsWith("cue.")) return cue(frame.topic, frame.body);
     state = reduce(state, frame, Date.now());
     render();
