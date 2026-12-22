@@ -6,6 +6,7 @@
 use crate::{
     claude::{Ask, ask, quoted},
     cloud::{self, Made, Progress},
+    watch::Teller,
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, Model};
@@ -13,6 +14,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
+    claude::Work,
     errand::{self as topic, Errand as Body},
     host::{self, Cmd},
     persona::{self, Mood, Offer},
@@ -318,9 +320,14 @@ impl ErrandNode {
             "additionalProperties": false,
         });
         self.state = State::Choosing { goal: goal.into(), re };
+        let teller = Teller::nobody(Work::Errand);
         self.spawn(async move {
-            let (pick, cost) =
-                ask(&client, Ask { model: Model::Haiku, system: PICK, data: &data, schema, max_tokens: 2_000 }).await;
+            let (pick, cost) = ask(
+                &client,
+                Ask { model: Model::Haiku, system: PICK, data: &data, schema, max_tokens: 2_000 },
+                &teller,
+            )
+            .await;
             Reply::Picked(pick, cost as f64 / 1e9)
         });
     }

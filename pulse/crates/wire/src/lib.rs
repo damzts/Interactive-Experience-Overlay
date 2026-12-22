@@ -1,5 +1,6 @@
 //! The wire: everything two nodes must agree on, and nothing else.
 
+pub mod claude;
 pub mod cue;
 pub mod digest;
 pub mod errand;

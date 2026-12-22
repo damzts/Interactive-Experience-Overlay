@@ -8,6 +8,7 @@ mod cloud;
 pub mod errand_runner;
 pub mod responder;
 pub mod summarize;
+pub mod watch;
 pub mod window;
 
 pub use chat_digest::DigestNode;

@@ -1,11 +1,12 @@
 //! The one place a model is called: one instruction, one block of data, JSON back.
 
-use crate::budget;
+use crate::{budget, watch::Teller};
 use anthropic::{
     CallError, Client,
     types::beta::messages::{
-        BetaContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaJsonOutputFormat, BetaMessageParam,
-        BetaOutputConfig, BetaStopReason, MessageCreateParams,
+        BetaContentBlock, BetaContentBlockDelta, BetaEffortLevel, BetaFallbacksParam, BetaJsonOutputFormat,
+        BetaMessage, BetaMessageParam, BetaMessageStreamEvent, BetaOutputConfig, BetaStopReason,
+        BetaThinkingConfigAdaptive, BetaThinkingDisplayMode, MessageCreateParams,
     },
 };
 use pulse_core::config::Model;
@@ -35,8 +36,31 @@ pub(crate) fn model_id(model: Model) -> &'static str {
     }
 }
 
+/// Streams the call for its thinking titles. The error says whether it may have been billed.
+async fn follow(client: &Client, params: MessageCreateParams, teller: &Teller) -> Result<BetaMessage, (String, bool)> {
+    let params = params
+        .add_beta("thinking-display-titles-2026-12-01")
+        .thinking(BetaThinkingConfigAdaptive::new().display(BetaThinkingDisplayMode::Titles));
+    let call = client.beta().messages().create_stream(params).accumulate();
+    let mut stream = call.await.map_err(|e| (e.to_string(), !matches!(e, CallError::Api(_))))?;
+    // Once it has begun, even an error from the API comes after tokens that count.
+    while let Some(event) = stream.try_next().await.map_err(|e| (e.to_string(), true))? {
+        if let BetaMessageStreamEvent::ContentBlockDelta(event) = event
+            && let BetaContentBlockDelta::Thinking(delta) = event.delta
+        {
+            // Each title is one delta that ends in a newline. Empty ones come between.
+            teller.title(&delta.thinking);
+        }
+    }
+    stream.final_message().await.map_err(|e| (e.to_string(), true))
+}
+
 /// The reply and what it cost. A failed call may still have been billed.
-pub(crate) async fn ask<T: DeserializeOwned>(client: &Client, ask: Ask<'_>) -> (Result<T, String>, u64) {
+pub(crate) async fn ask<T: DeserializeOwned>(
+    client: &Client,
+    ask: Ask<'_>,
+    teller: &Teller,
+) -> (Result<T, String>, u64) {
     let worst = ask.worst_case();
     let output = BetaOutputConfig::new().effort(BetaEffortLevel::Low).format(BetaJsonOutputFormat::new(ask.schema));
     let params =
@@ -48,18 +72,26 @@ pub(crate) async fn ask<T: DeserializeOwned>(client: &Client, ask: Ask<'_>) -> (
         Model::Haiku => params,
         _ => params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default),
     };
-    let message = match client.beta().messages().create(params).await {
+    let sent = if teller.wants_titles() {
+        follow(client, params, teller).await
+    } else {
+        client.beta().messages().create(params).await.map_err(|e| (e.to_string(), !matches!(e, CallError::Api(_))))
+    };
+    let message = match sent {
         Ok(message) => message,
-        Err(e) => {
+        Err((why, billed)) => {
             // An error reply is not billed. Without a reply it is unknown, so it counts.
-            let cost = if matches!(e, CallError::Api(_)) { 0 } else { worst };
-            return (Err(format!("the model call failed: {e}")), cost);
+            let cost = if billed { worst } else { 0 };
+            teller.used("", [0; 3], cost);
+            return (Err(format!("the model call failed: {why}")), cost);
         }
     };
     let served = message.model == model_id(ask.model);
     let input = message.usage.input_tokens.max(0) as u64;
     let output = message.usage.output_tokens.max(0) as u64;
     let cost = budget::cost(ask.model, served, input, output);
+    let thought = message.usage.output_tokens_details.as_ref().map_or(0, |d| d.thinking_tokens.max(0) as u64);
+    teller.used(message.model.as_str(), [input, output, thought], cost);
     let reply = match message.stop_reason {
         Some(BetaStopReason::EndTurn) => {
             let text: String = message

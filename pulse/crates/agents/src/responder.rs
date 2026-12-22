@@ -4,6 +4,7 @@
 use crate::{
     budget::Budget,
     claude::{Ask, ask, quoted},
+    watch::Watch,
 };
 use anthropic::Client;
 use pulse_core::config::Responder;
@@ -11,6 +12,7 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_persona::chat_reader::clean;
 use pulse_wire::{
     Signal,
+    claude::{self, Work},
     host::{self, Cmd},
     persona::{self, Offer},
     responder::{self, Unavailable},
@@ -106,6 +108,7 @@ pub struct ResponderNode {
     calling: Option<Calling>,
     /// What the host said while another answer was being made.
     waiting: Option<(String, u64)>,
+    watch: Watch,
 }
 
 impl ResponderNode {
@@ -117,7 +120,14 @@ impl ResponderNode {
             viewers: HashMap::new(),
         };
         let budget = Budget::new(config.max_usd);
-        Self { config, deny: deny.to_vec(), client, budget, rest, calling: None, waiting: None }
+        let watch = Watch::new(Work::Reply, deny, true);
+        Self { config, deny: deny.to_vec(), client, budget, rest, calling: None, waiting: None, watch }
+    }
+
+    /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
+    pub fn watched(mut self, on: bool) -> Self {
+        self.watch.on = on;
+        self
     }
 
     fn unavailable(why: String, re: u64, out: &mut Out) {
@@ -155,10 +165,10 @@ impl ResponderNode {
             return Self::unavailable("the spend cap is reached".into(), re, out);
         }
         let (send, reply) = channel();
-        let config = self.config.clone();
+        let (config, teller) = (self.config.clone(), self.watch.start(out));
         tokio::spawn(async move {
             // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(ask(&client, request(&config, system, &data)).await);
+            let _ = send.send(ask(&client, request(&config, system, &data), &teller).await);
         });
         self.calling = Some(Calling { reply, re, viewer });
     }
@@ -179,8 +189,11 @@ impl ResponderNode {
 
 impl Node for ResponderNode {
     const WHO: &str = "responder";
-    const MAY: Grant =
-        Grant { say: &[persona::OFFER_REPLY, responder::UNAVAILABLE], hear: &[twitch::CHAT, host::CMD], ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[persona::OFFER_REPLY, responder::UNAVAILABLE, claude::START, claude::THINKING, claude::DONE],
+        hear: &[twitch::CHAT, host::CMD],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
@@ -200,6 +213,7 @@ impl Node for ResponderNode {
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
+        self.watch.pass_on(out);
         let Some(calling) = &self.calling else { return };
         let (answer, cost) = match calling.reply.try_recv() {
             Err(TryRecvError::Empty) => return,

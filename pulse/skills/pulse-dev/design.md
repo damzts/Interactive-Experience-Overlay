@@ -31,8 +31,8 @@ Every node is optional. Saying something that nobody hears is valid.
 |---|---|---|---|---|---|
 | `twitch` | Sense | `twitch.**` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
-| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd` | no summaries | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd` | persona doesn't answer chat | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `host.cmd` | no summaries | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `host.cmd` | persona doesn't answer chat | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `recorder` | Sense | none | `**` | no replay | (built) |
@@ -59,6 +59,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host.hearing` | host-mic | host-caption | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
+| `claude.start/thinking/done` | agents | anyone | (built) |
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
@@ -137,6 +138,9 @@ prompts in `responder.rs`.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
 - A call is made only if its worst case fits under the cap. There are no retries. The `[digest]` and `[responder]` caps
   count from the start of the hub, so a restart resets them. The errand cap counts the last 24 hours and survives one.
+- `claude.*` says that a call runs, what the model is thinking about, and what it used. It never carries a prompt, an
+  answer or a viewer's name. A title is a status line that the API writes, and it is cleaned like any other model text.
+- Titles need a streamed request and a beta, so they are asked for only when something will show them.
 
 ## Errands
 

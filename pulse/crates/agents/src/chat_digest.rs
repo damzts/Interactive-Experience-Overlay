@@ -1,6 +1,7 @@
 use crate::{
     budget::Budget,
     summarize::{Reply, request, summarize},
+    watch::Watch,
     window::Window,
 };
 use anthropic::Client;
@@ -8,6 +9,7 @@ use pulse_core::config::Digest;
 use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
+    claude::{self, Work},
     digest::{self, Ready, Unavailable},
     host,
     persona::{self, Offer},
@@ -40,6 +42,7 @@ pub struct DigestNode {
     started: Option<u64>,
     last_try: Option<u64>,
     made: u64,
+    watch: Watch,
 }
 
 impl DigestNode {
@@ -55,7 +58,14 @@ impl DigestNode {
             started: None,
             last_try: None,
             made: 0,
+            watch: Watch::new(Work::Digest, deny, true),
         }
+    }
+
+    /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
+    pub fn watched(mut self, on: bool) -> Self {
+        self.watch.on = on;
+        self
     }
 
     fn unavailable(why: impl Into<String>, re: Option<u64>, out: &mut Out) {
@@ -85,10 +95,10 @@ impl DigestNode {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();
-        let (model, deny) = (self.config.model, self.deny.clone());
+        let (model, deny, teller) = (self.config.model, self.deny.clone(), self.watch.start(out));
         tokio::spawn(async move {
             // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(summarize(&client, model, &block, &deny).await);
+            let _ = send.send(summarize(&client, model, &block, &deny, &teller).await);
         });
         self.calling = Some(Calling { reply, covers, re });
     }
@@ -133,7 +143,14 @@ impl DigestNode {
 impl Node for DigestNode {
     const WHO: &str = "chat-digest";
     const MAY: Grant = Grant {
-        say: &[digest::READY, digest::UNAVAILABLE, persona::OFFER_DIGEST],
+        say: &[
+            digest::READY,
+            digest::UNAVAILABLE,
+            persona::OFFER_DIGEST,
+            claude::START,
+            claude::THINKING,
+            claude::DONE,
+        ],
         hear: &[twitch::CHAT, host::CMD],
         ..Grant::NONE
     };
@@ -157,6 +174,7 @@ impl Node for DigestNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        self.watch.pass_on(out);
         self.finish(out);
         let every = self.config.every_minutes.saturating_mul(60_000);
         let started = *self.started.get_or_insert(now);

@@ -1,6 +1,9 @@
 //! The request and how its reply is read.
 
-use crate::claude::{Ask, ask};
+use crate::{
+    claude::{Ask, ask},
+    watch::Teller,
+};
 use anthropic::Client;
 use pulse_core::config::Model;
 use pulse_persona::chat_reader::clean;
@@ -60,7 +63,7 @@ fn filtered(answer: Answer, deny: &[String]) -> Result<Summary, String> {
     Ok(Summary { summary, questions: questions.collect() })
 }
 
-pub async fn summarize(client: &Client, model: Model, block: &str, deny: &[String]) -> Reply {
-    let (answer, cost) = ask::<Answer>(client, request(model, block)).await;
+pub async fn summarize(client: &Client, model: Model, block: &str, deny: &[String], teller: &Teller) -> Reply {
+    let (answer, cost) = ask::<Answer>(client, request(model, block), teller).await;
     Reply { summary: answer.and_then(|answer| filtered(answer, deny)), cost }
 }
