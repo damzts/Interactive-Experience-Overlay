@@ -28,30 +28,46 @@ user_id = ""
 
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
-# Who she is. The replies and the recap are written as her.
+# Who she is. The replies, the recap and the scenes are written as her.
 # name = "Ene"          # what she answers to, in chat and by mic
-# character = "a cheerful, slightly teasing companion on screen during a livestream."  # finishes "You are Ene, ..."
+# Her personality, which goes into every prompt that is written as her. It finishes "You are Ene, ...". Write as many lines as you like.
+character = """
+a cheerful, slightly teasing companion on screen during a livestream.
+"""
 # languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in
 # A folder next to this file, and one picture in it for each mood.
 media = "persona"
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
-# Lines containing any of these are never said.
-deny = []
+# A line with any of these is never said, and she does not answer or remember it. This list is yours
+# to change. It has slurs and threats, not swearing. An entry is a whole word, so "spic" leaves
+# "spicy" alone. "*word*" also finds it inside longer words and names. Capitals do not matter, accents do.
+# "kike" is left out on purpose, because it is a common nickname in Spanish.
+deny = [
+  # English
+  "*nigger*", "*nigga*", "*faggot*", "fag", "fags", "*tranny*", "trannies", "retard", "retards", "retarded",
+  "chink", "chinks", "spic", "spics", "wetback*", "kill yourself", "kys", "heil hitler", "white power",
+  # Spanish
+  "*maricon*", "*maricón*", "marica", "maricas", "joto", "jotos", "travelo", "travelos", "sudaca*",
+  "mongolic*", "mongólic*", "matate", "mátate", "suicidate", "suicídate",
+]
 
 # More characters, who answer when you or a viewer call them by name. See README.md.
 # [cast.shintaro]
 # name = "Shintaro"
 # character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
-# names = ["shin taro", "chintaro"]   # other spellings the transcriber writes for the name
+# names = ["shin taro", "sintaro", "sin taro", "chintaro"]   # other spellings the transcriber writes for the name
 # avatar = { neutral = "shintaro/Shintaro_2.webp" }
 # [cast.shintaro.voice]               # without it, he sounds like her
 # command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
 #   "-Voice", "Microsoft David Desktop", "-Rate", "0"]
+# With the natural voice, use these instead. Each character needs its own -Port, the same in both lines.
+# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "7", "-Steps", "3", "-Language", "es", "-Port", "7792"]
+# command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7792/"]
 
 # [cast.konoha]
 # name = "Konoha"
 # character = "a quiet, gentle android who is always hungry and misses the obvious."
-# names = ["konoa", "conoha"]
+# names = ["konoa", "conoha", "conoa", "con oa", "cono a"]
 # avatar = { neutral = "konoha/konoha_1.webp" }
 
 [reader]        # she reads chat by herself when free
@@ -86,8 +102,10 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
 # transcribe = ["curl.exe", "-sSf", "-m", "20", "-F", "response_format=text", "-F", "file=@{wav}", "http://127.0.0.1:7790/inference"]
 # server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Language", "auto", "-Threads", "4"]
+# With more characters, add their names to what whisper expects, at the end of `server`. Leave out accents.
+#   "-Prompt", "Hola Ene, como estas? Shintaro, que piensas? Konoha, tienes hambre? Hey Ene, how are you? Ene, clear chat."
 
-# The features below use a Claude model and COST MONEY. They need this key.
+# The features below use a Claude model and COST MONEY. They need this key. Only [errand] can do without.
 # [claude]
 # api_key = ""
 
@@ -121,11 +139,14 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # cooldown_seconds = 0      # from the end of one window to the next. She still answers in between
 
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
+# They run on `api_key` under [claude]. Without one they run on your Claude subscription, by the routine below.
 # [errand]
 # github_token = ""         # for this repository only
+# routine = "trig_..."      # only without a key: a routine on claude.ai with the prompt in errand-routine.md
+# routine_token = ""        # the token of its API trigger
 # repo = "https://github.com/you/your_repo"
 # base = "main"             # the branch they start from and open pull requests into
-# model = "opus"            # for agents that do not set their own
+# model = "opus"            # for agents that do not set their own. This and the next three need a key
 # effort = "medium"         # low, medium, high, xhigh or max. More costs more
 # max_usd = 5.0             # the most for one errand
 # max_usd_per_day = 10.0    # the most for all of them in 24 hours

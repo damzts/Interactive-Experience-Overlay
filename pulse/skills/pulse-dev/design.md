@@ -194,7 +194,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   waiting or playing at a time, and joins whatever happens meanwhile into the next.
 - Names of Twitch emotes are shown on the wall, and never read, answered or sent to a model.
 - `denied` in `chat_reader.rs` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
-  no difference to it.
+  no difference to it. It matches whole words, and a `*` at an end of an
+  entry lets the word go on there. A name has no spaces, so only `*word*` finds a word inside one.
 - `twitch` asks Twitch for an answer after 45 seconds without a word, and connects again if none comes in 10.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
@@ -243,7 +244,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 
 - Only `crates/agents` calls a model, with the key under `[claude]`.
 - The owner's `character` goes first in the system prompt. The rules on data, links, insults, personal details and length
-  are in code and follow it.
+  are in code and follow it. They never ask for a tone, because that is the character's.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
   The recap numbers the messages, and the number of a question becomes a name again only inside `chat-digest`.
 - The model picks one of the moods in `persona::Mood` with each reply and recap. Any other answer is neutral.
@@ -283,11 +284,19 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Viewers get the goal and the sentences that the agent wrote for them, without links and checked against `deny`. The full
   questions and reports stay in the hub's window. With `on_stream = false`, so do the goal and the sentences.
 - If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
-  used, and each errand ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
+  used, and each errand on a key ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
   commands and files are never said. This holds with `on_stream = false` too.
 - How an errand ended is kept in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
   line that viewers got, and nothing of an errand whose goal they may not see. It needs `remember` under `[digest]`.
 - The agent cannot read issues, because strangers write them.
+- With a key errands run on it. Without one they run on the owner's Claude subscription, by a routine that they made with
+  the prompt in `errand-routine.md`. `account.rs` is the only file that knows how the two differ.
+- On a subscription nothing says how a session goes. The errand is done when a pull request or issue with its id is on
+  GitHub, and failed after two hours without one. Only the agent knows the id before that, so the oldest one counts, and
+  its title is the sentence for viewers. The agent asks nothing, and `!cancel` only stops following it.
+- A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. What the agent
+  may open, that it must not merge, and that it must not read issues are only instructions there.
+- An errand is not followed after a restart with the other account. One on a key then counts its whole limit.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 
 ## Overlay

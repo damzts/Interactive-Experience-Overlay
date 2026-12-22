@@ -100,7 +100,11 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         }
     }
     if let Some(errand) = &config.errand {
-        add("[errand] key, not tried".into(), key());
+        match config.claude.api_key.reveal() {
+            Some(_) => add("[errand] key, not tried".into(), key()),
+            // The config is refused without a key or a routine.
+            None => add("[errand] routine on your Claude subscription, not tried".into(), Ok(())),
+        }
         let token = errand.github_token.reveal().map(drop);
         add(
             "[errand] github_token, not tried".into(),

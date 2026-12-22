@@ -69,6 +69,10 @@ One line each: question, choice, why.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
 - Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
+- Errands, key or subscription? The key if there is one, else the subscription. Not both, so it is always clear who pays.
+- Errands, why a routine for the subscription? `claude --cloud` starts sessions only from a terminal with a person at it, and
+  running Claude on the host's PC would let an errand see it.
+- Errands, how long may one on a subscription take? Two hours, because nothing says that it failed.
 - Errands, does the card show the cost? Only with `[backstage]`. Otherwise money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.
@@ -105,6 +109,8 @@ One line each: question, choice, why.
   name is what this change removes, and the fix is one line.
 - Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
   words as before. The recap now has her character too.
+- Persona, may a built-in rule ask for a tone? No. The recap asked for "friendly" sentences, against a character who is not.
+- Persona, what does an empty `character` do? It stops the hub, as for a guest. Before, she was told "You are Ene, ."
 - Persona, does `languages` set the recognizer's language? No. `-Language` belongs to the program in `[mic] server`.
 - Now, why a node of its own? So that one place cleans the text, keeps it to 100 characters and confirms it, whichever
   agents are on.

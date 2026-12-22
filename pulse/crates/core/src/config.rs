@@ -180,6 +180,13 @@ pub struct Errand {
     /// A fine-grained token for that repository only.
     #[serde(default)]
     pub github_token: Secret,
+    /// The id of a routine on claude.ai, `trig_...`. Without `api_key` under `[claude]` it does the
+    /// errands, on the owner's subscription.
+    #[serde(default)]
+    pub routine: Option<String>,
+    /// Fires that routine and nothing else.
+    #[serde(default)]
+    pub routine_token: Secret,
     /// `https://github.com/owner/name`
     pub repo: String,
     /// The branch they start from, and open pull requests into.
@@ -262,7 +269,35 @@ pub enum Effort {
 const AGENT_NAME: usize = 20;
 
 impl Errand {
+    /// `owner/name`, if the repository is on github.com.
+    pub fn on_github(&self) -> Option<&str> {
+        let path = self.repo.strip_prefix("https://github.com/")?.trim_end_matches('/');
+        let path = path.strip_suffix(".git").unwrap_or(path);
+        let (owner, name) = path.split_once('/')?;
+        let fits = |part: &str| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || ['-', '_', '.'].contains(&c))
+        };
+        (fits(owner) && fits(name)).then_some(path)
+    }
+
+    /// Whether it can run on the owner's subscription.
+    fn has_routine(&self) -> bool {
+        self.routine.as_ref().is_some_and(|id| !id.is_empty()) && self.routine_token.reveal().is_some()
+    }
+
+    fn check_routine(&self) -> Result<(), String> {
+        let Some(id) = self.routine.as_ref().filter(|id| !id.is_empty()) else { return Ok(()) };
+        if !id.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
+            return Err("[errand] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());
+        }
+        if self.on_github().is_none() {
+            return Err("[errand] `routine` needs a `repo` like \"https://github.com/you/your_repo\"".into());
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Result<(), String> {
+        self.check_routine()?;
         if self.agents.is_empty() {
             return Err("[errand] needs an agent: add [errand.agents.coder] with a `description`".into());
         }
@@ -413,7 +448,7 @@ pub struct Persona {
     pub character: String,
     /// The languages she may use, best first. Empty means the one she is spoken to in.
     pub languages: Vec<String>,
-    /// A line containing any of these, ignoring case, is never said.
+    /// A line with any of these, ignoring case, is never said. Whole words, unless a `*` is at an end.
     pub deny: Vec<String>,
     /// Folder of pictures, relative to this file.
     pub media: Option<String>,
@@ -607,13 +642,18 @@ impl Config {
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
             ("banter", self.banter.is_some(), she, key),
-            ("errand", self.errand.is_some(), she, key),
+            ("errand", self.errand.is_some(), she, key || self.errand.as_ref().is_some_and(Errand::has_routine)),
             ("backstage", self.backstage.is_some(), true, true),
             ("desk", self.desk.is_some(), she, true),
         ];
         for (name, on, persona, key) in features {
             if on && !persona {
                 return Err(format!("[{name}] needs [persona]"));
+            }
+            if on && !key && name == "errand" {
+                return Err("[errand] needs `api_key` under [claude], or `routine` and `routine_token` \
+                            to run on your Claude subscription. README.md says how to make them"
+                    .into());
             }
             if on && !key {
                 return Err(format!("[{name}] needs `api_key` under [claude]"));
@@ -630,6 +670,9 @@ impl Config {
         }
         if self.persona.as_ref().is_some_and(|p| !p.name.contains(char::is_alphanumeric)) {
             return Err("[persona] `name` needs a letter or a number, so that she can be called".into());
+        }
+        if self.persona.as_ref().is_some_and(|p| p.character.trim().is_empty()) {
+            return Err("[persona] `character` is empty: say who she is, or delete it for the built-in one".into());
         }
         if self.responder.as_ref().is_some_and(|r| r.name.is_some()) {
             return Err("[responder] `name` has moved: delete it, and set `name` under [persona]".into());
@@ -819,6 +862,7 @@ mod tests {
             ("[persona]\n[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
             ("[persona]\navatar = { neutral = 'x.png' }", "media"),
             ("[persona]\nname = ' !'", "[persona] `name`"),
+            ("[persona]\ncharacter = ' '", "[persona] `character` is empty"),
             ("[persona]\n[responder]\nname = 'ene'\n[claude]\napi_key = 'k'", "`name` under [persona]"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
@@ -838,6 +882,15 @@ mod tests {
                 "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
                 "expected `pull_request`",
             ),
+            ("[persona]\n[errand]\nrepo = 'r'\nbase = 'b'\nroutine = 'trig_1'", "or `routine` and `routine_token`"),
+            (
+                "[persona]\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\nroutine = 'https://x/trig_1'\nroutine_token = 't'",
+                "must be only the id",
+            ),
+            (
+                "[persona]\n[errand]\nrepo = 'https://github.com/o/r/x'\nbase = 'b'\nroutine = 'trig_1'\nroutine_token = 't'",
+                "needs a `repo` like",
+            ),
             ("[vote]\nabout = ['weather']", "needs [ambiance]"),
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
             ("[vote]\nabout = []", "`about` needs"),
@@ -849,6 +902,17 @@ mod tests {
             let why = Config::parse(text).unwrap_err();
             assert!(why.contains(says), "{text:?}: {why}");
         }
+    }
+
+    #[test]
+    fn errands_need_no_key_when_there_is_a_routine() {
+        let errand = "[persona]\n[errand]\nrepo = 'https://github.com/o/r.git'\nbase = 'b'\nroutine = 'trig_1'\n\
+                      routine_token = 'FAKE'\n[errand.agents.coder]\ndescription = 'x'\n";
+        let config = Config::parse(errand).unwrap();
+        assert_eq!(config.errand.as_ref().unwrap().on_github(), Some("o/r"));
+        assert!(!format!("{config:?}").contains("FAKE"));
+        let why = Config::parse(&format!("{errand}[digest]")).unwrap_err();
+        assert!(why.contains("[digest] needs `api_key`"), "{why}");
     }
 
     #[test]
