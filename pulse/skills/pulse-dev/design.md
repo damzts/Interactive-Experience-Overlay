@@ -296,14 +296,15 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - How an errand ended is kept in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
   line that viewers got, and nothing of an errand whose goal they may not see. It needs `remember` under `[digest]`.
 - The agent cannot read issues, because strangers write them.
-- With a key errands run on it. Without one they run on the owner's Claude subscription, by a routine that they made with
-  the prompt in `errand-routine.md`. `account.rs` is the only file that knows how the two differ.
+- An errand runs on the API key or on the owner's Claude subscription, by a routine that they made with the prompt in
+  `errand-routine.md`. `runs_on` of the agent decides, then that of `[errand]`, then whether there is a routine. The host
+  sees which before the code is repeated, and it never moves to the other by itself. `account.rs` is the only file that knows how the two differ.
 - On a subscription nothing says how a session goes. The errand is done when a pull request or issue with its id is on
   GitHub, and failed after two hours without one. Only the agent knows the id before that, so the oldest one counts, and
   its title is the sentence for viewers. The agent asks nothing, and `!cancel` only stops following it.
 - A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. What the agent
   may open, that it must not merge, and that it must not read issues are only instructions there.
-- An errand is not followed after a restart with the other account. One on a key then counts its whole limit.
+- An errand is not followed after a restart without what it runs on. One on a key then counts its whole limit.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 
 ## Overlay

@@ -12,7 +12,7 @@ use pulse_wire::{
     stage::Theme,
     vote::Subject,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
@@ -180,13 +180,15 @@ pub struct Errand {
     /// A fine-grained token for that repository only.
     #[serde(default)]
     pub github_token: Secret,
-    /// The id of a routine on claude.ai, `trig_...`. Without `api_key` under `[claude]` it does the
-    /// errands, on the owner's subscription.
+    /// The id of a routine on claude.ai, `trig_...`, which does errands on the owner's subscription.
     #[serde(default)]
     pub routine: Option<String>,
     /// Fires that routine and nothing else.
     #[serde(default)]
     pub routine_token: Secret,
+    /// For every agent that does not set its own. See [`Errand::runs_on`].
+    #[serde(default)]
+    runs_on: Option<RunsOn>,
     /// `https://github.com/owner/name`
     pub repo: String,
     /// The branch they start from, and open pull requests into.
@@ -243,6 +245,7 @@ pub struct Agent {
     /// What it may open on GitHub.
     #[serde(default = "opens_both")]
     pub opens: Vec<Opens>,
+    runs_on: Option<RunsOn>,
     pub model: Option<Model>,
     pub effort: Option<Effort>,
     pub max_usd: Option<f64>,
@@ -256,6 +259,17 @@ fn opens_both() -> Vec<Opens> {
 pub enum Opens {
     PullRequest,
     Issue,
+}
+
+/// Who pays for an errand.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunsOn {
+    /// `api_key` under `[claude]`.
+    #[default]
+    Key,
+    /// The owner's Claude subscription, by `routine`.
+    Subscription,
 }
 
 /// How hard a model works. More costs more.
@@ -284,13 +298,28 @@ impl Errand {
         (fits(owner) && fits(name)).then_some(path)
     }
 
-    /// Whether it can run on the owner's subscription.
-    fn has_routine(&self) -> bool {
-        self.routine.as_ref().is_some_and(|id| !id.is_empty()) && self.routine_token.reveal().is_some()
+    fn routine_id(&self) -> Option<&String> {
+        self.routine.as_ref().filter(|id| !id.is_empty())
+    }
+
+    /// What the agent's errands run on: its own choice, then the one for all, then the subscription
+    /// if there is a routine for it, because it costs nothing more.
+    pub fn runs_on(&self, agent: &str) -> RunsOn {
+        let own = self.agents.get(agent).and_then(|agent| agent.runs_on);
+        let routine = if self.routine_id().is_some() { RunsOn::Subscription } else { RunsOn::Key };
+        own.or(self.runs_on).unwrap_or(routine)
+    }
+
+    /// Whether any agent runs on it.
+    pub fn uses(&self, on: RunsOn) -> bool {
+        self.agents.keys().any(|agent| self.runs_on(agent) == on)
     }
 
     fn check_routine(&self) -> Result<(), String> {
-        let Some(id) = self.routine.as_ref().filter(|id| !id.is_empty()) else { return Ok(()) };
+        let Some(id) = self.routine_id() else { return Ok(()) };
+        if self.routine_token.reveal().is_none() {
+            return Err("[errand] `routine` needs its `routine_token`. README.md says how to make one".into());
+        }
         if !id.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
             return Err("[errand] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());
         }
@@ -300,10 +329,19 @@ impl Errand {
         Ok(())
     }
 
-    fn check(&self) -> Result<(), String> {
+    /// `key` is whether there is an API key.
+    fn check(&self, key: bool) -> Result<(), String> {
         self.check_routine()?;
         if self.agents.is_empty() {
             return Err("[errand] needs an agent: add [errand.agents.coder] with a `description`".into());
+        }
+        if self.uses(RunsOn::Key) && !key {
+            return Err("[errand] needs `api_key` under [claude], or `routine` and `routine_token` \
+                        to run on your Claude subscription. README.md says how to make them"
+                .into());
+        }
+        if self.uses(RunsOn::Subscription) && self.routine_id().is_none() {
+            return Err("[errand] `runs_on = \"subscription\"` needs `routine` and `routine_token`".into());
         }
         let money = |usd: f64| usd.is_finite() && usd >= 0.01;
         if !money(self.max_usd) || !money(self.max_usd_per_day) {
@@ -646,18 +684,13 @@ impl Config {
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
             ("banter", self.banter.is_some(), she, key),
-            ("errand", self.errand.is_some(), she, key || self.errand.as_ref().is_some_and(Errand::has_routine)),
+            ("errand", self.errand.is_some(), she, true),
             ("backstage", self.backstage.is_some(), true, true),
             ("desk", self.desk.is_some(), she, true),
         ];
         for (name, on, persona, key) in features {
             if on && !persona {
                 return Err(format!("[{name}] needs [persona]"));
-            }
-            if on && !key && name == "errand" {
-                return Err("[errand] needs `api_key` under [claude], or `routine` and `routine_token` \
-                            to run on your Claude subscription. README.md says how to make them"
-                    .into());
             }
             if on && !key {
                 return Err(format!("[{name}] needs `api_key` under [claude]"));
@@ -706,7 +739,7 @@ impl Config {
             }
         }
         if let Some(errand) = &self.errand {
-            errand.check()?;
+            errand.check(key)?;
         }
         if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
             return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
@@ -886,7 +919,15 @@ mod tests {
                 "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
                 "expected `pull_request`",
             ),
-            ("[persona]\n[errand]\nrepo = 'r'\nbase = 'b'\nroutine = 'trig_1'", "or `routine` and `routine_token`"),
+            ("[persona]\n[errand]\nrepo = 'r'\nbase = 'b'\nroutine = 'trig_1'", "needs its `routine_token`"),
+            (
+                "[persona]\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'",
+                "or `routine` and `routine_token`",
+            ),
+            (
+                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nruns_on = 'subscription'",
+                "needs `routine` and `routine_token`",
+            ),
             (
                 "[persona]\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\nroutine = 'https://x/trig_1'\nroutine_token = 't'",
                 "must be only the id",
@@ -917,6 +958,27 @@ mod tests {
         assert!(!format!("{config:?}").contains("FAKE"));
         let why = Config::parse(&format!("{errand}[digest]")).unwrap_err();
         assert!(why.contains("[digest] needs `api_key`"), "{why}");
+        let why = Config::parse(&format!("{errand}runs_on = 'key'")).unwrap_err();
+        assert!(why.contains("[errand] needs `api_key`"), "{why}");
+    }
+
+    #[test]
+    fn with_a_key_and_a_routine_each_agent_may_choose() {
+        let on = |errand: &str, coder: &str| {
+            let text = format!(
+                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\n{errand}\n\
+                 [errand.agents.coder]\ndescription = 'x'\n{coder}\n[errand.agents.writer]\ndescription = 'x'"
+            );
+            let errand = Config::parse(&text).unwrap().errand.unwrap();
+            (errand.runs_on("coder"), errand.runs_on("writer"))
+        };
+        use RunsOn::{Key, Subscription};
+        let routine = "routine = 'trig_1'\nroutine_token = 't'";
+        assert_eq!(on("", ""), (Key, Key));
+        assert_eq!(on("routine = ''\nroutine_token = ''", ""), (Key, Key));
+        assert_eq!(on(routine, ""), (Subscription, Subscription));
+        assert_eq!(on(routine, "runs_on = 'key'"), (Key, Subscription));
+        assert_eq!(on(&format!("{routine}\nruns_on = 'key'"), "runs_on = 'subscription'"), (Subscription, Key));
     }
 
     #[test]
