@@ -34,7 +34,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch` | Sense | `twitch.**`, `part.status` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
-| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now` | no summaries | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
 | `responder` | Agent | `persona.offer.reply`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `banter` | Agent | `persona.offer.banter`, `claude.done` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
@@ -71,8 +71,8 @@ Every node is optional. Saying something that nobody hears is valid.
 | `digest.ready/unavailable` | chat-digest | chat-asker, anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
 | `claude.start/thinking/done` | agents | backstage | (built) |
-| `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-asker, sources | (built) |
+| `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
@@ -95,6 +95,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
+| What she remembers of earlier streams | `chat-digest`, in `cache/memory.json`. The responder only reads it, through a shared handle | yes |
 | Her name, character and languages, and those of the guests | `[persona]` and `[cast]` in `pulse.toml` | yes |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Who says a line | the offer, in `persona`. Nobody named means the lead | no |
@@ -225,6 +226,12 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 - `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
 - What the host says is on goes with each request as data, not in the system prompt.
+- Long memory is made of recaps, never of chat messages, and holds no names. It has at most 8 recaps of 300 characters and
+  one text of 1,500, so a request does not grow with the streams. With 8, a call folds the oldest 4 into the text. If that
+  fails they stay, and at most 64 wait in the file. It is made from strangers' words, so it goes as data in the user
+  message, and passes `deny` when it is written and again when it is used.
+- A recap covers what the host said to her only if captions show it to viewers, because she may repeat it. One made while
+  a message in it was removed is not remembered.
 - A call is made only if its worst case fits under the cap. There are no retries. When a model declines, the API may ask
   one more, and both are paid for. The worst case and the cost count both.
 - `max_usd` of `[digest]`, `[responder]` and `[banter]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a

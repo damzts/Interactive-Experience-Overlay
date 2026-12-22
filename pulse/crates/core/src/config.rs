@@ -87,13 +87,15 @@ pub struct Digest {
     pub min_messages: usize,
     /// Whether she puts chat's open questions to the host.
     pub ask: bool,
+    /// Whether she remembers earlier streams, in `cache/memory.json`.
+    pub remember: bool,
     /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
 impl Default for Digest {
     fn default() -> Self {
-        Self { model: Model::default(), every_minutes: 10, min_messages: 8, ask: true, max_usd: 0.5 }
+        Self { model: Model::default(), every_minutes: 10, min_messages: 8, ask: true, remember: true, max_usd: 0.5 }
     }
 }
 

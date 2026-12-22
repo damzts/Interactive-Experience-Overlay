@@ -101,6 +101,7 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!theme <name>` | "theme amber terminal" | "tema amber terminal" | Changes how the overlay looks |
 | `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | "empieza una votación", "voten el tema" | Lets chat decide |
 | `!digest` | "chat recap" | "resumen del chat" | Recaps chat |
+| `!forget` | "forget everything" | "olvida todo" | She forgets all earlier streams, for good |
 | `!talk <text>` | anything else | anything else | She answers |
 | `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | She knows what is on, and uses it in replies and recaps. `!now` alone, or "now playing nothing", clears it |
@@ -123,6 +124,11 @@ Set these under `[persona]` in `pulse.toml` and restart the hub:
 Claude also picks her mood for each reply and recap, which picks the picture from `avatar`.
 
 With `[responder]` she remembers the last few things said to her, for ten minutes or until the hub stops.
+
+With `[digest]` too she remembers earlier streams: topics, running jokes and what you are working on, but no viewers and no
+chat messages. It is one small file that you can read, `cache/memory.json`, and it never grows past a page or two. What you
+told her is in it only while `[mic] captions` are on. `remember = false` under `[digest]` turns it off, and `!forget` empties
+it.
 
 Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
 name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`

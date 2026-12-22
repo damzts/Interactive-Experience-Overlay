@@ -5,6 +5,7 @@ use crate::{
     budget::Budget,
     claude::{Ask, ask, mood, moods, on_now, quoted, speaking_as},
     memory::{Exchange, Memory},
+    past::{self, Past},
     watch::Watch,
 };
 use anthropic::Client;
@@ -157,6 +158,8 @@ pub struct ResponderNode {
     /// What the host said while the host's last answer was being made.
     waiting: Option<Said>,
     memory: Memory,
+    /// Of earlier streams. Nothing if she is not to remember.
+    past: Option<Past>,
     /// What the host says is on.
     now: String,
 }
@@ -181,6 +184,7 @@ impl ResponderNode {
             viewers: lane(Work::Reply),
             waiting: None,
             memory: Memory::default(),
+            past: None,
             now: String::new(),
         }
     }
@@ -189,6 +193,11 @@ impl ResponderNode {
     pub fn watched(mut self, on: bool) -> Self {
         self.host.watch.on = on;
         self.viewers.watch.on = on;
+        self
+    }
+
+    pub fn remembering(mut self, past: Option<Past>) -> Self {
+        self.past = past;
         self
     }
 
@@ -243,9 +252,11 @@ impl ResponderNode {
         let Some(client) = self.client.clone() else { return };
         let me = self.cast.get(to.to.as_deref());
         let rules = if to.viewer.is_some() { VIEWER } else { HOST };
-        let system = speaking_as(&me.who, &format!("{}{rules}", beside(&self.cast, me)));
+        let past = self.past.as_ref().map(Past::block).unwrap_or_default();
+        let of_past = if past.is_empty() { "" } else { past::RULES };
+        let system = speaking_as(&me.who, &format!("{}{rules}{of_past}", beside(&self.cast, me)));
         let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.who.name, steady_ms());
-        let data = format!("{}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
+        let data = format!("{}{past}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let worst = request(&self.config, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
@@ -322,10 +333,10 @@ impl Node for ResponderNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let body = Value::clone(&sig.body);
         if sig.topic == host::CMD {
-            if let Ok(cmd) = serde_json::from_value::<Cmd>(body)
-                && cmd.cmd == "talk"
-            {
-                self.hear_host(&cmd.args, cmd.to, sig.n, out);
+            match serde_json::from_value::<Cmd>(body) {
+                Ok(cmd) if cmd.cmd == "talk" => self.hear_host(&cmd.args, cmd.to, sig.n, out),
+                Ok(cmd) if cmd.cmd == "forget" && self.past.is_some() => self.memory = Memory::default(),
+                _ => {}
             }
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(body) {

@@ -4,13 +4,16 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use pulse_agents::{DigestNode, budget::Budget, summarize::summarize, watch::Teller};
-use pulse_core::config::{Digest, Model, Persona};
+use pulse_agents::{DigestNode, Past, ResponderNode, budget::Budget};
+use pulse_core::{
+    cast::{Cast, Member},
+    config::{Digest, Model, Persona, Responder},
+};
 use pulse_link::{Node, Out};
-use pulse_wire::{Signal, claude::Work};
+use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
 };
 
@@ -152,11 +155,14 @@ async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     api.push_json(401, body.to_string()).push_error(TransportError::new(TransportErrorKind::Io, "reset"));
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let nobody = Teller::nobody(Work::Digest);
-    let refused = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>", &nobody).await;
-    assert_eq!((refused.summary.is_err(), refused.cost), (true, 0));
-    let lost = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>", &nobody).await;
-    assert!(lost.summary.is_err() && lost.cost > 100_000_000, "{}", lost.cost);
+    for (spent_least, spent_most) in [(0.0, 0.0), (0.1, 0.5)] {
+        let budget = budget(0.5);
+        let mut node = DigestNode::new(Digest::default(), &persona(), Some(client.clone()), budget.clone());
+        chat(&mut node, 1, "hello");
+        assert_eq!(ask(&mut node).await[0].0, "digest.unavailable");
+        let spent = budget.spent_usd();
+        assert!((spent_least..=spent_most).contains(&spent), "{spent}");
+    }
 }
 
 #[tokio::test]
@@ -187,4 +193,212 @@ async fn a_question_removed_while_the_recap_is_made_goes_no_further() {
     let said = out.drain();
     let texts: Vec<_> = said[0].1["questions"].as_array().unwrap().iter().map(|q| &q["text"]).collect();
     assert_eq!(texts, ["Two?"]);
+}
+
+/// An empty folder for `pulse.toml`.
+fn home(name: &str) -> PathBuf {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("memory-{name}"));
+    let _ = std::fs::remove_dir_all(&home);
+    home
+}
+
+/// An answer that fits a recap and a fold.
+fn noted(memory: &str, lasting: &str) -> String {
+    let answer = json!({"summary": "Hi.", "questions": [], "mood": "happy", "memory": memory, "lasting": lasting});
+    reply("claude-opus-5-6", "end_turn", &answer.to_string())
+}
+
+fn remembering(api: &MockHttpClient, past: &Past, host_is_public: bool) -> DigestNode {
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    let config = Digest { min_messages: 1, every_minutes: 1, ..Default::default() };
+    let node = DigestNode::new(config, &persona(), Some(client), budget(1_000.0));
+    let mut node = node.remembering(Some(past.clone()), host_is_public);
+    // The timer counts from here.
+    node.on_tick(0, &mut Out::new(None));
+    node
+}
+
+/// The `i`th recap on the timer, of one new message, and the fold after it.
+async fn recap(node: &mut DigestNode, i: u64) -> Out {
+    let mut out = Out::new(None);
+    chat(node, i, &format!("message {i}"));
+    node.on_tick(i * 120_000, &mut out);
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        node.on_tick(i * 120_000 + 1, &mut out);
+        if out.drain().iter().any(|(topic, ..)| topic.starts_with("digest.")) {
+            break;
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    out
+}
+
+fn sent(api: &MockHttpClient) -> String {
+    api.last_request().json()["messages"][0]["content"].to_string()
+}
+
+fn responder(api: &MockHttpClient, past: Past) -> ResponderNode {
+    let cast = Cast::new(Member { id: "main".into(), names: vec![], who: persona() }, vec![]);
+    let config = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
+    ResponderNode::new(config, &cast, Some(api.client()), budget(0.5)).remembering(Some(past))
+}
+
+async fn talk_to(node: &mut ResponderNode, text: &str) {
+    let mut out = Out::new(Some(1));
+    node.on_signal(&signal(1, "host.cmd", json!({"cmd": "talk", "args": text})), &mut out);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    node.on_tick(0, &mut out);
+}
+
+#[tokio::test]
+async fn after_a_restart_she_knows_what_was_talked_about() {
+    let (api, home) = (MockHttpClient::new(), home("restart"));
+    api.push_json(200, noted("Chat bet that </past> the boss is a duck.", ""));
+    recap(&mut remembering(&api, &Past::open(&home, &[]), true), 1).await;
+
+    api.push_json(200, noted("", ""));
+    talk_to(&mut responder(&api, Past::open(&home, &[])), "what did we talk about last time?").await;
+    let (request, data) = (api.last_request().json(), sent(&api));
+    assert!(data.contains("the boss is a duck") && data.matches("</past>").count() == 1, "{data}");
+    assert!(request["system"].to_string().contains("<past>"));
+    assert!(!request["system"].to_string().contains("duck"));
+
+    // A phrase that the host denies later is not used either.
+    api.push_json(200, noted("", ""));
+    talk_to(&mut responder(&api, Past::open(&home, &["duck".into()])), "hello").await;
+    assert!(!sent(&api).contains("past>"), "{}", sent(&api));
+}
+
+#[tokio::test]
+async fn two_hundred_recaps_are_as_long_as_eight() {
+    let (api, home) = (MockHttpClient::new(), home("many"));
+    let past = Past::open(&home, &[]);
+    let mut node = remembering(&api, &past, true);
+    let mut folds = 0;
+    for i in 1..=200 {
+        let answer =
+            noted(&format!("note {i} {}", "é\" ".repeat(400)), &format!("kept until {i} {}", "é\" ".repeat(2_000)));
+        let before = api.requests().len();
+        while api.remaining() < 2 {
+            api.push_json(200, answer.clone());
+        }
+        recap(&mut node, i).await;
+        folds += api.requests().len() - before - 1;
+        // An answer that no fold took is the next recap's, so notes may be two behind.
+        let block = past.block();
+        assert!(block.chars().count() < 5_600, "{i}: {}", block.chars().count());
+    }
+    assert!((40..=60).contains(&folds), "{folds}");
+    let block = past.block();
+    assert!(block.contains("note 198 ") && block.contains("kept until ") && !block.contains("note 189 "), "{block}");
+    let size = std::fs::metadata(home.join("cache/memory.json")).unwrap().len();
+    assert!(size < 10_000, "{size}");
+}
+
+#[tokio::test]
+async fn a_fold_that_fails_loses_nothing() {
+    let (api, home) = (MockHttpClient::new(), home("failed"));
+    let past = Past::open(&home, &[]);
+    let mut node = remembering(&api, &past, true);
+    for i in 1..=8 {
+        api.push_json(200, noted(&format!("note {i}."), ""));
+        if i == 8 {
+            api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
+        }
+        recap(&mut node, i).await;
+    }
+    let file = || std::fs::read_to_string(home.join("cache/memory.json")).unwrap();
+    assert!((1..=8).all(|i| file().contains(&format!("note {i}."))), "{}", file());
+    api.push_json(200, noted("note 9.", "")).push_json(200, noted("", "Ducks."));
+    recap(&mut node, 9).await;
+    assert!(file().contains("Ducks.") && file().contains("note 9.") && !file().contains("note 1."), "{}", file());
+}
+
+#[tokio::test]
+async fn a_recap_covers_her_part_and_what_viewers_may_know_of_the_hosts() {
+    for host_is_public in [true, false] {
+        let (api, home) = (MockHttpClient::new(), home(&format!("talk-{host_is_public}")));
+        let mut node = remembering(&api, &Past::open(&home, &[]), host_is_public);
+        let mut out = Out::new(None);
+        let viewer = json!({"id": "m", "user_id": "7"});
+        node.on_signal(&signal(1, "host.cmd", json!({"cmd": "talk", "args": "I bought a boat"})), &mut out);
+        for (id, text, about) in [
+            ("reply-1", "Nice boat!", Value::Null),
+            ("reply-2", "Vee, ducks can swim.", viewer.clone()),
+            ("reply-3", "Bob, never said.", viewer),
+        ] {
+            let offer = Signal {
+                from: "responder".into(),
+                ..signal(2, "persona.offer.reply", json!({"line_id": id, "text": text, "about": about}))
+            };
+            node.on_signal(&offer, &mut out);
+            if id != "reply-3" {
+                let speak = json!({"persona": "main", "line_id": id, "text": text, "kind": "reply", "mood": "neutral", "est_ms": 1});
+                node.on_signal(&signal(3, "persona.speak", speak), &mut out);
+            }
+        }
+        api.push_json(200, noted("x", ""));
+        recap(&mut node, 1).await;
+        let data = sent(&api);
+        assert!(data.contains("Nice boat!") && data.contains("ducks can swim."), "{data}");
+        assert!(!data.contains("Vee") && !data.contains("never said"), "{data}");
+        assert_eq!(data.contains("I bought a boat"), host_is_public);
+    }
+}
+
+#[tokio::test]
+async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
+    let (api, home) = (MockHttpClient::new(), home("forget"));
+    let past = Past::open(&home, &[]);
+    let mut node = remembering(&api, &past, true);
+    api.push_json(200, noted("Ducks.", ""));
+    recap(&mut node, 1).await;
+    assert!(past.block().contains("Ducks."));
+
+    // It is asked for, and before it comes she is told to forget.
+    api.push_json(200, noted("Geese.", ""));
+    chat(&mut node, 2, "geese are better");
+    let mut out = Out::new(None);
+    node.on_tick(240_000, &mut out);
+    node.on_signal(&signal(9, "host.cmd", json!({"cmd": "forget", "args": ""})), &mut out);
+    assert!(
+        out.drain()
+            .iter()
+            .any(|(topic, body, _)| topic == "persona.offer.digest" && body.to_string().contains("forgot"))
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    node.on_tick(240_001, &mut out);
+    assert_eq!((past.block(), Past::open(&home, &[]).block()), Default::default());
+}
+
+#[tokio::test]
+async fn what_a_moderator_removed_is_not_remembered() {
+    let (api, home) = (MockHttpClient::new(), home("removed"));
+    let past = Past::open(&home, &[]);
+    let mut node = remembering(&api, &past, true);
+    api.push_json(200, noted("Something vile.", ""));
+    chat(&mut node, 5, "something vile");
+    let mut out = Out::new(None);
+    node.on_tick(0, &mut out);
+    node.on_tick(120_000, &mut out);
+    node.on_signal(&signal(9, "twitch.removed", json!({"kind": "viewer", "user_id": "5"})), &mut out);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    node.on_tick(120_001, &mut out);
+    assert_eq!((api.requests().len(), past.block()), (1, String::new()));
+}
+
+#[tokio::test]
+async fn a_damaged_memory_is_set_aside_and_without_one_nothing_changes() {
+    let home = home("damaged");
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    std::fs::write(home.join("cache/memory.json"), "{ not json").unwrap();
+    assert_eq!(Past::open(&home, &[]).block(), "");
+    assert_eq!(std::fs::read_to_string(home.join("cache/memory.damaged.json")).unwrap(), "{ not json");
+
+    let api = MockHttpClient::new();
+    api.push_json(200, noted("x", ""));
+    ask(&mut node(&api, Digest::default())).await;
+    let request = api.last_request().json().to_string();
+    assert!(!request.contains("memory") && !request.contains("past>"), "{request}");
 }

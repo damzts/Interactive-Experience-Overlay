@@ -1,9 +1,11 @@
+use crate::ResponderNode;
 use crate::{
     budget::Budget,
     claude::on_now,
+    past::Past,
     summarize::{Reply, request, summarize, system},
     watch::Watch,
-    window::Window,
+    window::{Talk, Window},
 };
 use anthropic::Client;
 use pulse_core::config::{Digest, Persona};
@@ -13,7 +15,7 @@ use pulse_wire::{
     claude::{self, Work},
     digest::{self, Question, Ready, Unavailable},
     host::{self, Now},
-    persona::{self, Offer},
+    persona::{self, Offer, Speak},
     twitch::{self, Chat, Origin, Removed},
 };
 use serde_json::{Value, json};
@@ -21,6 +23,7 @@ use std::{
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
+use tokio::task::JoinHandle;
 
 /// `!digest` is answered no more often than this.
 const MIN_GAP_MS: u64 = 60_000;
@@ -31,6 +34,10 @@ struct Calling {
     viewers: Vec<(Origin, String)>,
     /// What a moderator took away meanwhile.
     removed: Vec<Removed>,
+    /// Messages that her answers in this recap were to.
+    answered: Vec<Origin>,
+    /// She was told to forget everything meanwhile.
+    forget: bool,
     /// The `!digest` that asked, if one did.
     re: Option<u64>,
 }
@@ -49,6 +56,14 @@ pub struct DigestNode {
     last_try: Option<u64>,
     made: u64,
     watch: Watch,
+    /// Nothing if she is not to remember.
+    past: Option<Past>,
+    talk: Talk,
+    /// Whether viewers can read what the host says. If not, it goes in no recap.
+    host_is_public: bool,
+    folding: Option<JoinHandle<()>>,
+    /// Of the folds. Viewers see nothing of them but what they used.
+    fold_watch: Watch,
 }
 
 impl DigestNode {
@@ -65,13 +80,55 @@ impl DigestNode {
             last_try: None,
             made: 0,
             watch: Watch::new(Work::Digest, &persona.deny, true),
+            past: None,
+            talk: Talk::default(),
+            host_is_public: false,
+            folding: None,
+            fold_watch: Watch::new(Work::Digest, &persona.deny, false),
         }
     }
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
         self.watch.on = on;
+        self.fold_watch.on = on;
         self
+    }
+
+    /// Keeps recaps for later streams. They cover what the host says to her only if viewers can
+    /// read that anyway, because she may repeat what she remembers.
+    pub fn remembering(mut self, past: Option<Past>, host_is_public: bool) -> Self {
+        self.past = past;
+        self.host_is_public = host_is_public;
+        self
+    }
+
+    /// Everything from before, and this stream too.
+    fn forget(&mut self, re: u64, out: &mut Out) {
+        let Some(past) = &self.past else { return };
+        past.forget();
+        self.talk = Talk::default();
+        self.window = Window::default();
+        if let Some(calling) = &mut self.calling {
+            calling.forget = true;
+        }
+        self.made += 1;
+        let line_id = format!("digest-{}", self.made);
+        let text = "Done. I forgot everything from before.".into();
+        let line = Offer { line_id, text, mood: Default::default(), about: None, persona: None };
+        out.answer(re, persona::OFFER_DIGEST, json!(line));
+    }
+
+    /// Keeps what a recap found worth it, and folds the oldest away.
+    fn remember(&mut self, text: &str, out: &mut Out) {
+        let (Some(past), Some(client)) = (&self.past, &self.client) else { return };
+        past.add(text);
+        if self.folding.as_ref().is_some_and(|fold| !fold.is_finished()) || !past.is_full() {
+            return;
+        }
+        let (past, client, budget, model) = (past.clone(), client.clone(), self.budget.clone(), self.config.model);
+        let teller = self.fold_watch.start(out);
+        self.folding = Some(tokio::spawn(async move { past.fold(&client, model, &budget, &teller).await }));
     }
 
     fn unavailable(why: impl Into<String>, re: Option<u64>, out: &mut Out) {
@@ -97,21 +154,25 @@ impl DigestNode {
             return Self::unavailable("chat has said nothing new", re, out);
         }
         let (chat, viewers) = self.window.take();
-        let block = on_now(&self.now) + &chat;
-        let worst = request(self.config.model, &system(&self.persona), &block).worst_case();
+        let (talk, answered) = self.talk.take();
+        let past = self.past.as_ref().map(Past::block).unwrap_or_default();
+        let (model, remember) = (self.config.model, self.past.is_some());
+        let system = system(&self.persona, remember, !past.is_empty());
+        let block = [on_now(&self.now), past, talk, chat].concat();
+        let worst = request(model, remember, &system, &block).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();
-        let (model, persona, budget) = (self.config.model, self.persona.clone(), self.budget.clone());
+        let (deny, budget) = (self.persona.deny.clone(), self.budget.clone());
         let teller = self.watch.start(out);
         tokio::spawn(async move {
-            let reply = summarize(&client, model, &persona, &block, &teller).await;
+            let reply = summarize(&client, request(model, remember, &system, &block), &deny, &teller).await;
             budget.settle(worst, reply.cost);
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(reply);
         });
-        self.calling = Some(Calling { reply, viewers, removed: vec![], re });
+        self.calling = Some(Calling { reply, viewers, removed: vec![], answered, forget: false, re });
     }
 
     fn finish(&mut self, out: &mut Out) {
@@ -124,7 +185,7 @@ impl DigestNode {
             }
             Ok(reply) => reply,
         };
-        let Some(Calling { viewers, removed, re, .. }) = self.calling.take() else { return };
+        let Some(Calling { viewers, removed, answered, forget, re, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,
@@ -135,6 +196,10 @@ impl DigestNode {
         let asked_by = |n: &Value| viewers.get((n.as_u64()? as usize).checked_sub(1)?).cloned();
         let gone = |from: &Origin| removed.iter().any(|r| r.covers(from));
         let any_gone = viewers.iter().any(|(from, _)| gone(from));
+        // Nobody can tell what in it came from the message that was removed.
+        if !any_gone && !forget && !answered.iter().any(gone) {
+            self.remember(&summary.memory, out);
+        }
         let questions = summary.questions.into_iter().filter_map(|q| {
             let (about, viewer) = asked_by(&q.n).unzip();
             // Nobody's question may be the one that was removed.
@@ -177,7 +242,7 @@ impl Node for DigestNode {
             claude::THINKING,
             claude::DONE,
         ],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW, persona::OFFER_REPLY, persona::SPEAK],
         ..Grant::NONE
     };
 
@@ -193,6 +258,7 @@ impl Node for DigestNode {
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
                 self.window.forget(&removed);
+                self.talk.forget(&removed);
                 if let Some(calling) = &mut self.calling {
                     if calling.viewers.iter().any(|(from, _)| removed.covers(from)) {
                         self.watch.hush(out);
@@ -204,6 +270,23 @@ impl Node for DigestNode {
             if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {
                 self.now = now.text;
             }
+        } else if sig.topic == persona::OFFER_REPLY {
+            // A vote is announced in the same way, and is no talk.
+            if sig.from == ResponderNode::WHO
+                && let Ok(offer) = serde_json::from_value::<Offer>(Value::clone(&sig.body))
+            {
+                self.talk.offered(offer);
+            }
+        } else if sig.topic == persona::SPEAK {
+            if let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body)) {
+                self.talk.spoken(&speak.line_id);
+            }
+        } else if sig.body["cmd"] == "talk" {
+            if self.host_is_public {
+                self.talk.host(sig.body["args"].as_str().unwrap_or_default(), &self.persona.deny);
+            }
+        } else if sig.body["cmd"] == "forget" {
+            self.forget(sig.n, out);
         } else if sig.body["cmd"] == "digest" {
             let now = steady_ms();
             if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
@@ -215,6 +298,7 @@ impl Node for DigestNode {
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         self.watch.pass_on(out);
+        self.fold_watch.pass_on(out);
         self.finish(out);
         let every = self.config.every_minutes.saturating_mul(60_000);
         let started = *self.started.get_or_insert(now);
