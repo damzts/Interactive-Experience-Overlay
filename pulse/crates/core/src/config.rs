@@ -29,6 +29,8 @@ pub struct Config {
     #[serde(default)]
     pub persona: Persona,
     #[serde(default)]
+    pub mic: Option<Mic>,
+    #[serde(default)]
     pub digest: Digest,
     #[serde(default)]
     pub responder: Responder,
@@ -66,6 +68,14 @@ impl Default for Digest {
     fn default() -> Self {
         Self { model: Model::default(), every_minutes: 10, min_messages: 8, max_usd: 0.5 }
     }
+}
+
+/// The program that listens to the host.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mic {
+    /// Program and arguments. It prints one command word per line.
+    pub command: Vec<String>,
 }
 
 /// The account the model features use.

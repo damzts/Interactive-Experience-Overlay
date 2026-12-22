@@ -144,7 +144,7 @@ Timer-driven emits start a fresh root.
 - The hub binds `127.0.0.1` by default. LAN access is an explicit setting.
 - `/ws` upgrade rejects an `Origin` that is not the hub's own origin: a loopback `Host` whose `http://` form equals `Origin`, or an entry of `origins` in `pulse.toml`. Native nodes send no `Origin` and are allowed (they still need a key).
 - Keys are compared in constant time (`subtle`). The face page fetches a `face` pass from `/face/pass` before each join: single use, 60 s, able to hear `stage.**` and `cue.**` and to say nothing. No key sits in the OBS URL, and a restarted hub needs no page reload, which a key injected into the page could not offer. Page and pass are refused to a `Host` that is not this hub.
-- Pass-file lint at start-up: reserved topics (`twitch.chat`, `host.cmd`, `persona.speak`, `persona.done`) may have at most one sayer, otherwise the hub refuses to start.
+- Pass-file lint at start-up: reserved topics (`twitch.chat`, `host.heard`, `host.cmd`, `persona.speak`, `persona.done`) may have at most one sayer, otherwise the hub refuses to start.
 - Content-Security-Policy on the face page: `default-src 'self'; connect-src 'self' ws:`.
 
 ### 5.5 Observability
@@ -217,7 +217,10 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 - Without `voice`, speech is captions. `done` fires after `est_ms`, computed from text length. `voice` (built) answers `speak` with `cue.audio {line_id, url, duration_ms}` read from the WAV header; the mouth paces on that real duration and the presenter keeps the caption up as long. The program is `[voice] command`, fed on stdin, with clips cached by (command, text). A dropped line sends `cue.stop`. Only the face inside OBS, or one opened with `?audio`, hears `cue.**`. The face still publishes nothing and no render-ack is needed.
 - Policy, all in one pure struct: one line at a time, never cut mid-line, per-kind max age, per-kind and per-source rate limits, de-duplication, a drop filter (deny-list and max length: it drops, never rewrites), `thought` plays only in silence.
 - `!say <text>` (host only) is an `attention` line from the source `host`, which skips rate limits. The avatar shows only while a line is up.
-- `!shush` (host only) flushes the queue and clears the caption. `host.cmd` from a mic never carries destructive commands.
+- `!shush` (host only) flushes the queue and clears the caption. `!clear` wipes the chat wall.
+- The mic is `host-mic` running a program (`[mic] command`, by default `listen.ps1`) that listens while a
+  key is held. It publishes `host.heard {text}`, and `host-gate` turns only `shush` and `clear` into
+  `host.cmd`. While the persona speaks only `shush` is reported, so that she can be interrupted.
 - The mouth restarts empty. It never reads state back from the stage.
 
 ### 8.2 Public-line safety

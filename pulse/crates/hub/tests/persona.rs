@@ -180,3 +180,14 @@ async fn the_world_draws_motes_without_ever_being_shown_a_message() {
     assert!(kinds.len() >= 2 && kinds.iter().all(|k| *k == "mote"), "{kinds:?}");
     assert!(seen.iter().all(|s| !s.body.to_string().contains("secret")));
 }
+
+#[tokio::test]
+async fn a_heard_word_becomes_a_command_only_if_it_is_on_the_list() {
+    let (hub, mut bus) = start_hearing("'host.cmd'").await;
+    for text in ["say buy my coin", "shush"] {
+        hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
+    }
+    let seen = heard(&mut bus).await;
+    let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
+    assert_eq!(cmds, [&json!("shush")]);
+}

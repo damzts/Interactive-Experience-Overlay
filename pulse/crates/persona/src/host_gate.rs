@@ -2,6 +2,14 @@
 
 use pulse_wire::{host::Cmd, twitch::Chat};
 
+/// All a spoken word may do. Speech recognition can be wrong, so nothing here is worse
+/// than silencing her or wiping the screen.
+pub const MIC_COMMANDS: [&str; 2] = ["shush", "clear"];
+
+pub fn spoken(text: &str) -> Option<Cmd> {
+    MIC_COMMANDS.contains(&text).then(|| Cmd { cmd: text.into(), args: String::new() })
+}
+
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
 pub fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
     chat.badges.iter().any(|b| b == "broadcaster") || host_id.is_some_and(|id| !id.is_empty() && id == chat.user_id)

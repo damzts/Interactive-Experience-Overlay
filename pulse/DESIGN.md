@@ -97,7 +97,7 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | errands wait | (later) |
 | `chat-wall` | Mind | `stage.put` | `twitch.chat` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible | (built) |
-| `host-mic` | Sense | `host.heard` | microphone | host types instead | (later) |
+| `host-mic` | Sense | `host.heard` | microphone | host types instead | (built) |
 
 A node names signals, never other nodes.
 
@@ -218,7 +218,7 @@ own business.
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (built) |
-| `host.heard` | host-mic | host-gate | (later) |
+| `host.heard` | host-mic | host-gate | (built) |
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |

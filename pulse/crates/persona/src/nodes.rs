@@ -42,11 +42,16 @@ impl Node for HostGate {
     }
 
     fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT]
+        &[twitch::CHAT, host::HEARD]
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Some(cmd) = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref())) {
+        let cmd = if sig.topic == host::HEARD {
+            body::<host::Heard>(sig).and_then(|heard| host_gate::spoken(&heard.text))
+        } else {
+            body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()))
+        };
+        if let Some(cmd) = cmd {
             out.say(host::CMD, json!(cmd));
         }
     }

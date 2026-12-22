@@ -2,7 +2,7 @@
 //! seconds. Also the reference for writing your own.
 
 use pulse_link::{Node, Out};
-use pulse_wire::{Signal, stage, twitch};
+use pulse_wire::{Signal, host, stage, twitch};
 use serde_json::json;
 
 /// Messages on screen at once. A newer one takes over the oldest lane.
@@ -21,10 +21,17 @@ impl Node for ChatWall {
         "chat-wall"
     }
     fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT]
+        &[twitch::CHAT, host::CMD]
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        // `!clear` from the host, typed or spoken. It removes only what the wall put up.
+        if sig.topic == host::CMD {
+            if sig.body["cmd"] == "clear" {
+                out.say(stage::CLEAR, json!({}));
+            }
+            return;
+        }
         let Ok(chat) = serde_json::from_value::<twitch::Chat>(sig.body.clone()) else { return };
         let lane = self.said % LANES;
         self.said += 1;
@@ -78,6 +85,24 @@ mod tests {
         let ids: std::collections::BTreeSet<String> =
             (0..50).map(|_| hear(&mut wall, "hi")["id"].as_str().unwrap().into()).collect();
         assert_eq!(ids.len(), LANES as usize);
+    }
+
+    #[test]
+    fn the_host_can_wipe_the_wall() {
+        let mut out = Out::new(Some(1));
+        let body = json!({"cmd":"clear","args":""});
+        let sig = Signal {
+            n: 1,
+            at: 0,
+            topic: host::CMD.into(),
+            from: "host-gate".into(),
+            re: None,
+            root: 1,
+            depth: 0,
+            body,
+        };
+        ChatWall::default().on_signal(&sig, &mut out);
+        assert_eq!(out.drain()[0].0, stage::CLEAR);
     }
 
     #[test]

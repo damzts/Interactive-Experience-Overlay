@@ -3,6 +3,7 @@
 
 pub mod chat_reader;
 pub mod host_gate;
+pub mod host_mic;
 pub mod idle;
 pub mod mouth;
 pub mod nodes;

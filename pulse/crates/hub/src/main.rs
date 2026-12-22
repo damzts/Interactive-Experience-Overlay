@@ -6,7 +6,8 @@ use pulse_hub::{
     replay::replay,
 };
 use pulse_persona::{
-    ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, phrasebook::Phrasebook, voice::Synth,
+    ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic, phrasebook::Phrasebook,
+    voice::Synth,
 };
 use pulse_world::{AmbianceNode, LensNode};
 use std::{
@@ -125,6 +126,10 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
             let cache = home.join("cache").join("voice");
             hub.serve_cues(cache.clone());
             host(hub, VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?
+        }
+        "host-mic" => {
+            let mic = setup.config.mic.as_ref().ok_or("the host-mic node needs `command` under [mic]")?;
+            host(hub, HostMic::start(&mic.command, &setup.home)?).await?
         }
         "ambiance" => {
             let seed = pulse_hub::hub::now().unix_ms;

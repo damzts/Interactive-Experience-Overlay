@@ -324,6 +324,19 @@
       "title": "Cmd",
       "type": "object"
     },
+    "host.heard": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Heard",
+      "type": "object"
+    },
     "persona.done": {
       "$defs": {
         "Outcome": {

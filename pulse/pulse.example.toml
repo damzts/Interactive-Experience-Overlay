@@ -32,6 +32,10 @@ user_id = ""
 
 # A local password between the hub and the Twitch node, which both read it from this file.
 # Make one up. It is NOT your Twitch stream key: reading chat needs no Twitch key at all.
+# Your mic, when "host-mic" is in `nodes`. Hold the key and say "shush" or "clear chat".
+[mic]
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-Key", "F9"]
+
 # The Claude account for the recap and for replies. Using it costs money.
 [claude]
 # api_key = ""
@@ -59,15 +63,15 @@ say = ["twitch.**"]
 # A pass without a key can only be used by the hub's own in-process nodes.
 [[pass]]
 who = "chat-wall"
-say = ["stage.put"]
-hear = ["twitch.chat"]
+say = ["stage.put", "stage.clear"]
+hear = ["twitch.chat", "host.cmd"]
 
 
 # The persona. Only host-gate may say host.cmd, and only the mouth may commit a line.
 [[pass]]
 who = "host-gate"
 say = ["host.cmd"]
-hear = ["twitch.chat"]
+hear = ["twitch.chat", "host.heard"]
 
 [[pass]]
 who = "mouth"
@@ -122,3 +126,8 @@ hear = ["twitch.chat", "host.cmd"]
 who = "responder"
 say = ["persona.offer.reply", "responder.unavailable"]
 hear = ["twitch.chat"]
+
+[[pass]]
+who = "host-mic"
+say = ["host.heard"]
+hear = ["persona.speak", "persona.done"]
