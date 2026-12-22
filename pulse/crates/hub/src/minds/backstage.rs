@@ -97,7 +97,7 @@ impl Backstage {
             return;
         }
         let Some((id, title, note)) = thinker(work) else { return };
-        let props = CardProps { title: title.into(), text: text.into(), note: note.into(), tone: CardTone::Working };
+        let props = CardProps { title: title.into(), text: text.into(), note: note.into(), ..CardProps::default() };
         out.say(stage::PUT, card(id, props, THINKING_Z, Some(THINKING_MS)));
     }
 
@@ -109,8 +109,8 @@ impl Backstage {
         let props = CardProps {
             title: "Claude so far".into(),
             text: self.used.line(),
-            note: String::new(),
             tone: CardTone::Done,
+            ..CardProps::default()
         };
         out.say(stage::PUT, card("usage", props, USAGE_Z, None));
     }

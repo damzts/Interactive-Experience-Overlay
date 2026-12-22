@@ -205,7 +205,11 @@ pub struct Errand {
     /// Whether viewers see and hear the goal, the questions and the result.
     #[serde(default = "yes")]
     pub on_stream: bool,
-    /// How long the result stays on screen.
+    /// Whether viewers see the agent's whole report, and she knows it. Secrets are left out.
+    /// Nothing without `on_stream`.
+    #[serde(default = "yes")]
+    pub full_report: bool,
+    /// The least time the result stays on screen. A long report stays until it has been read.
     #[serde(default = "default_show_seconds")]
     pub show_seconds: u64,
     /// Who can be sent, by the name the host says.

@@ -1,7 +1,7 @@
 mod check;
 mod keep_log;
 
-use pulse_agents::{BanterNode, DigestNode, ErrandNode, Past, ResponderNode, budget::Budget};
+use pulse_agents::{BanterNode, DigestNode, ErrandNode, Known, Past, ResponderNode, budget::Budget};
 use pulse_core::{
     cast::Member,
     config::{Config, Mic, Voice},
@@ -188,6 +188,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now))).await?;
         }
         let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
+        let known = Known::new(past.clone());
         if let Some(digest) = &config.digest {
             if digest.ask {
                 let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
@@ -203,18 +204,19 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
         if let Some(responder) = &config.responder {
             let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
-            let (cast, past) = (cast.clone(), past.clone());
+            let (cast, known) = (cast.clone(), known.clone());
             host(hub(), move || {
                 let node = ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone());
-                Ok(node.watched(watched).at_desk(desk).remembering(past.clone()))
+                Ok(node.watched(watched).at_desk(desk).knowing(known.clone()))
             })
             .await?;
         }
         if let Some(banter) = &config.banter {
             let (client, budget) = (claude(setup)?, Budget::open(banter.max_usd, &setup.home, "banter"));
-            let cast = cast.clone();
+            let (cast, known) = (cast.clone(), known.clone());
             host(hub(), move || {
-                Ok(BanterNode::new(banter.clone(), &cast, client.clone(), budget.clone()).watched(watched))
+                let node = BanterNode::new(banter.clone(), &cast, client.clone(), budget.clone());
+                Ok(node.watched(watched).knowing(known.clone()))
             })
             .await?;
         }
@@ -222,7 +224,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let client = claude(setup)?;
             host(hub(), move || {
                 let node = ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?;
-                Ok(node.watched(watched).remembering(past.clone()))
+                Ok(node.watched(watched).knowing(known.clone()))
             })
             .await?;
         }

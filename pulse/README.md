@@ -144,8 +144,8 @@ chat messages. It is one small file that you can read, `cache/memory.json`, and 
 told her is in it only while `[mic] captions` are on. `remember = false` under `[digest]` turns it off, and `!forget` empties
 it.
 
-She also remembers how each errand ended, so you can ask "what did the coder do?" or "what do you think of it?". She knows
-only what viewers saw and heard of it, so an errand with `on_stream = false` leaves nothing.
+All your personas share this memory, in answers and in banter. It also keeps how each errand ended, so you can ask any of
+them "what did the coder do?" or "what do you think of it?". An errand with `on_stream = false` leaves nothing in it.
 
 Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
 name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
@@ -307,8 +307,15 @@ Recaps, answers and banter always need a key.
 end a little over, by one request. The hub's window prints what each one cost. A cheaper `model`, a lower `effort`
 and a lower `max_usd` can be set for each agent.
 
-**What viewers get.** The job, one sentence for each question, and one for the result. Links are left out, and
-nothing with a phrase from `deny` is shown or said. Set `on_stream = false` to keep all of it in the hub's window.
+**What viewers get.** The job, one sentence for each question, one for the result, and the agent's whole report, which
+scrolls by on the card. Pulse hides what looks like a key, a password, an email or network address, a phone number or a
+user's folder. It leaves out links and every line with a phrase from `deny`. It goes by how things look, so it can miss
+one, and it cannot know that an ordinary word is a secret. Add such words to `deny`. Set `full_report = false` to keep the report in the hub's window, or
+`on_stream = false` to keep all of it there.
+
+**What your personas know.** While an errand runs, you can ask any of them how it is going. They know the job, the step it is
+on, how long it has taken and, with a key, what it has cost so far. Anybody in chat can ask too. On a subscription nobody can
+tell the step or the cost. After it ends they know the report, until the next errand, a restart or `!forget`.
 
 The code and the full reports are printed in the hub's window, so keep that window off stream. The agent
 runs in Anthropic's cloud and cannot see your PC.

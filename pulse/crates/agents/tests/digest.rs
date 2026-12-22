@@ -4,7 +4,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use pulse_agents::{DigestNode, Past, ResponderNode, budget::Budget};
+use pulse_agents::{DigestNode, Known, Past, ResponderNode, budget::Budget};
 use pulse_core::{
     cast::{Cast, Member},
     config::{Digest, Model, Persona, Responder},
@@ -257,7 +257,7 @@ fn sent(api: &MockHttpClient) -> String {
 fn responder(api: &MockHttpClient, past: Past) -> ResponderNode {
     let cast = Cast::new(Member { id: "main".into(), names: vec![], who: persona() }, vec![]);
     let config = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
-    ResponderNode::new(config, &cast, Some(api.client()), budget(0.5)).remembering(Some(past))
+    ResponderNode::new(config, &cast, Some(api.client()), budget(0.5)).knowing(Known::new(Some(past)))
 }
 
 async fn talk_to(node: &mut ResponderNode, text: &str) {
