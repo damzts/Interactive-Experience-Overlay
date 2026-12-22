@@ -41,7 +41,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
 | `[vote]` | Chat votes on the weather or the theme, now and then or on `!vote` | nothing. For the weather, `[ambiance]` |
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
-| `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
+| `[digest]` | Recaps chat, on a timer or on `!digest`, and asks you what chat wants to know | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say her name | a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
@@ -116,6 +116,12 @@ With `[responder]` she remembers the last few things said to her, for ten minute
 Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
 name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
 line, so that it is written correctly.
+
+## Chat's questions
+
+With `[digest]` on, she keeps the questions that chat left open. When nobody has talked for some seconds she passes one on:
+"Chat wants to know: ...". Answer aloud or in chat, without saying her name, and she adds "That one was for Vee." She asks
+each question once, at most one in 4 minutes, and lets it go if you do not answer. `ask = false` under `[digest]` turns it off.
 
 ## Her voice
 

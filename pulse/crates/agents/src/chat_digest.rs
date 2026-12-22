@@ -9,7 +9,7 @@ use pulse_core::config::{Digest, Persona};
 use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
-    digest::{self, Ready, Unavailable},
+    digest::{self, Question, Ready, Unavailable},
     host::{self, Now},
     persona::{self, Offer},
     twitch::{self, Chat},
@@ -25,7 +25,8 @@ const MIN_GAP_MS: u64 = 60_000;
 
 struct Calling {
     reply: Receiver<Reply>,
-    covers: u32,
+    /// Who wrote each message, in the order of their numbers.
+    viewers: Vec<String>,
     /// The `!digest` that asked, if one did.
     re: Option<u64>,
 }
@@ -83,7 +84,7 @@ impl DigestNode {
         if self.window.fresh() == 0 {
             return Self::unavailable("chat has said nothing new", re, out);
         }
-        let (chat, covers) = self.window.take();
+        let (chat, viewers) = self.window.take();
         let block = on_now(&self.now) + &chat;
         let worst = request(self.config.model, &system(&self.persona), &block).worst_case();
         if !self.budget.reserve(worst) {
@@ -97,7 +98,7 @@ impl DigestNode {
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(reply);
         });
-        self.calling = Some(Calling { reply, covers, re });
+        self.calling = Some(Calling { reply, viewers, re });
     }
 
     fn finish(&mut self, out: &mut Out) {
@@ -110,14 +111,21 @@ impl DigestNode {
             }
             Ok(reply) => reply,
         };
-        let Some(Calling { covers, re, .. }) = self.calling.take() else { return };
+        let Some(Calling { viewers, re, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,
             Err(why) => return Self::unavailable(why, re, out),
         };
         self.made += 1;
-        let ready = json!(Ready { summary: summary.summary.clone(), questions: summary.questions, covers });
+        // Only here does a number become a name. A wrong one is nobody.
+        let asked_by = |n: &Value| viewers.get((n.as_u64()? as usize).checked_sub(1)?).cloned();
+        let questions = summary.questions.into_iter().map(|q| Question { viewer: asked_by(&q.n), text: q.text });
+        let ready = json!(Ready {
+            summary: summary.summary.clone(),
+            questions: questions.collect(),
+            covers: viewers.len() as u32
+        });
         let line = json!(Offer {
             line_id: format!("digest-{}", self.made),
             text: format!("Chat recap: {}", summary.summary),

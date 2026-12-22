@@ -4,8 +4,8 @@ use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_hub::minds::{chat_wall::ChatWall, recorder::Recorder};
 use pulse_link::{Grant, Node};
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, VoiceNode,
-    host_mic::HostMic,
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
+    VoiceNode, host_mic::HostMic,
 };
 use pulse_world::{AmbianceNode, LensNode, ThemeNode, VoteNode};
 use std::{fs, path::Path, path::PathBuf};
@@ -22,6 +22,7 @@ fn grants() -> Vec<(&'static str, Grant)> {
         grant::<HostGate>(),
         grant::<NowNode>(),
         grant::<DigestNode>(),
+        grant::<ChatAskerNode>(),
         grant::<ResponderNode>(),
         grant::<ChatReaderNode>(),
         grant::<IdleNode>(),

@@ -9,7 +9,8 @@ use pulse_hub::{
     replay::replay,
 };
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, VoiceNode,
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
+    VoiceNode,
     host_mic::HostMic,
     phrasebook::{self, Phrasebook},
     voice::{self, Synth},
@@ -173,6 +174,9 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now))).await?;
         }
         if let Some(digest) = &config.digest {
+            if digest.ask {
+                host(hub(), || Ok(ChatAskerNode::new(deny, config.host.user_id.clone()))).await?;
+            }
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
             host(hub(), move || Ok(DigestNode::new(digest.clone(), persona, client.clone(), budget.clone()))).await?;
         }

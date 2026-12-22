@@ -19,7 +19,7 @@ fn signal(n: u64, topic: &str, body: Value) -> Signal {
 }
 
 fn chat(node: &mut DigestNode, user: u64, text: &str) {
-    let body = json!({"id":"m","room":"r","login":"l","user_id":user.to_string(),"display":"Viewer","text":text,"badges":[],"at":0});
+    let body = json!({"id":"m","room":"r","login":"l","user_id":user.to_string(),"display":format!("Viewer {user}"),"text":text,"badges":[],"at":0});
     node.on_signal(&signal(user, "twitch.chat", body), &mut Out::new(None));
 }
 
@@ -69,7 +69,8 @@ fn node(api: &MockHttpClient, config: Digest) -> DigestNode {
 #[tokio::test]
 async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     let api = MockHttpClient::new();
-    let answer = json!({"summary":"Chat loved that jump.","questions":["When is the next boss?","see www.evil.example"],"mood":"happy"});
+    let answer = json!({"summary":"Chat loved that jump.","questions":[
+            {"text":"When is the next boss?","n":1},{"text":"see www.evil.example","n":2}],"mood":"happy"});
     api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
     let mut node = node(&api, Digest::default());
     node.on_signal(&signal(40, "host.now", json!({"text":"Elden Ring"})), &mut Out::new(None));
@@ -91,7 +92,10 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
 
     let topics: Vec<&str> = said.iter().map(|(t, _)| t.as_str()).collect();
     assert_eq!(topics, ["digest.ready", "persona.offer.digest"]);
-    assert_eq!(said[0].1["questions"], json!(["When is the next boss?", "see"]));
+    assert_eq!(
+        said[0].1["questions"],
+        json!([{"text": "When is the next boss?", "viewer": "Viewer 1"}, {"text": "see", "viewer": "Viewer 3"}])
+    );
     assert_eq!(said[0].1["covers"], 2);
     assert_eq!(said[1].1["text"], "Chat recap: Chat loved that jump.");
     assert_eq!(said[1].1["mood"], "happy");
@@ -152,4 +156,17 @@ async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     assert_eq!((refused.summary.is_err(), refused.cost), (true, 0));
     let lost = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>").await;
     assert!(lost.summary.is_err() && lost.cost > 100_000_000, "{}", lost.cost);
+}
+
+#[tokio::test]
+async fn a_question_with_a_wrong_number_has_no_viewer_and_is_kept() {
+    let api = MockHttpClient::new();
+    let questions: Vec<Value> =
+        [json!(0), json!(9), json!("Viewer 1")].iter().map(|n| json!({"text": format!("Why {n}?"), "n": n})).collect();
+    let answer = json!({"summary": "Hi.", "questions": questions});
+    api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
+    let said = ask(&mut node(&api, Digest::default())).await;
+    let kept = said[0].1["questions"].as_array().unwrap();
+    assert_eq!(kept.len(), 3);
+    assert!(kept.iter().all(|q| q["viewer"].is_null()), "{kept:?}");
 }

@@ -98,3 +98,10 @@ One line each: question, choice, why.
 - Now, why a node of its own? So that one place cleans the text, keeps it to 100 characters and confirms it, whichever
   agents are on.
 - Now, does it survive a restart? No. A game from yesterday would be wrong more often than right.
+- Questions, is it on by default? Yes, with `[digest]`. The questions are already paid for, and it calls no model.
+- Questions, what counts as an answer? Anything the host says or types in the 45 s after a question, except an order to
+  her. She only learns that the host spoke, so talk about something else is credited too.
+- Questions, when is it quiet? 8 s after the host and 4 s after her. Without `[mic]` she cannot tell that the host is
+  talking and only goes by herself and by what the host types.
+- Questions, which kind? `thought` for the question, which never waits in line, and `attention` for the credit, which is
+  worth nothing if it comes late.
