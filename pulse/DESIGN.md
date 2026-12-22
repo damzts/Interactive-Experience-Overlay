@@ -95,7 +95,7 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | one errand at a time | (later) |
-| `chat-wall` | Mind | `stage.put`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
+| `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `host.cmd` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard` | none | host types instead | (built) |
 

@@ -470,3 +470,19 @@ fn peeking_grants_nothing_beyond_itself() {
     let got = bodies(&mut bus, both);
     assert_eq!(got, [("twitch.ping".to_string(), json!(1)), ("twitch.chat".to_string(), Value::Null)]);
 }
+
+#[test]
+fn a_prop_keeps_its_area_and_an_unknown_one_is_refused() {
+    let mut bus = bus(Limits::NONE);
+    let node = join(&mut bus, "node", json!({}));
+    drain(&mut bus, node);
+    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","area":"chat"}));
+    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","props":{"text":"x"}}));
+    say(&mut bus, node, "stage.put", json!({"id":"b","kind":"text"}));
+    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","area":"cellar"}));
+    assert_eq!(drain(&mut bus, node).0.pop().unwrap()["code"], "bad_body");
+    let face = join(&mut bus, "face", json!({"hear":["stage.**"],"stage":true}));
+    let (frames, _) = drain(&mut bus, face);
+    let areas: Vec<_> = frames[1]["props"].as_array().unwrap().iter().map(|p| p["area"].clone()).collect();
+    assert_eq!(areas, ["chat", "world"]);
+}

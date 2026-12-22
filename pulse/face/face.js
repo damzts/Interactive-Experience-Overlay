@@ -1,11 +1,22 @@
 // @ts-check
 // A face is a read-only node: it hears the stage and says nothing. Load it in OBS as a
-// transparent browser source. `?who=&key=` uses a configured pass instead of a fetched one.
+// transparent browser source. `?area=chat` shows that area alone, so OBS can place it.
+// `?who=&key=` uses a configured pass instead of a fetched one.
 
 import { empty, expire, layers, reduce } from "./reduce.js";
 
-const root = /** @type {HTMLElement} */ (document.getElementById("stage"));
 const query = new URLSearchParams(location.search);
+/** The areas this page shows, by name. @type {Map<string, HTMLElement>} */
+const areas = new Map();
+for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".area"))) areas.set(el.id, el);
+const only = query.get("area");
+if (only) {
+  if (!areas.has(only)) console.warn(`no area ${only}: use ${[...areas.keys()].join(", ")}`);
+  for (const [name, el] of areas) {
+    if (name === only) el.classList.add("only");
+    else areas.delete(name) && el.remove();
+  }
+}
 /** @type {Map<string, HTMLElement>} */
 const shown = new Map();
 /** @type {Map<string, ((el: HTMLElement, props: any) => void) | null>} */
@@ -13,8 +24,10 @@ const kinds = new Map();
 let state = empty();
 let online = false;
 let retry = 500;
-/** Only one face may be heard: the one in OBS, or one opened with `?audio`. */
-const audible = "obsstudio" in window || query.has("audio");
+/** Only one face may be heard: the one in OBS that shows her, or one opened with `?audio`. */
+const audible = ("obsstudio" in window && areas.has("persona")) || query.has("audio");
+/** Props whose painter failed, each reported once. @type {Set<string>} */
+const broken = new Set();
 /** @type {{ line: string, audio: HTMLAudioElement } | null} */
 let playing = null;
 /** The hub's face code when this page first asked. */
@@ -48,7 +61,8 @@ function cue(topic, body) {
 function render() {
   const seen = new Set();
   layers(state).forEach((prop, order) => {
-    const paint = painter(prop.kind);
+    const area = areas.get(prop.area);
+    const paint = area && painter(prop.kind);
     if (!paint) return;
     let el = shown.get(prop.id);
     if (el?.dataset.kind !== prop.kind) {
@@ -56,15 +70,21 @@ function render() {
       el = document.createElement("div");
       el.className = `prop ${prop.kind}`;
       el.dataset.kind = prop.kind;
-      root.append(el);
       shown.set(prop.id, el);
     }
+    if (el.parentElement !== area) area.append(el);
     const p = /** @type {Record<string, any>} */ (prop.props);
     el.style.left = p.x === undefined ? "" : `${p.x}%`;
     el.style.top = p.y === undefined ? "" : `${p.y}%`;
-    // Stacking by z-index: moving nodes in the DOM would restart their animations.
-    el.style.zIndex = String(order);
-    paint(el, p);
+    // By style, not by moving nodes in the DOM, which would restart their animations.
+    el.style.zIndex = el.style.order = String(order);
+    try {
+      paint(el, p);
+    } catch (e) {
+      if (!broken.has(prop.id)) console.warn(`cannot draw ${prop.kind} ${prop.id}: ${e}`);
+      broken.add(prop.id);
+      return;
+    }
     seen.add(prop.id);
   });
   for (const [id, el] of shown) {

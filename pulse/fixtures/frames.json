@@ -8,11 +8,11 @@
     { "t": "ready", "who": "face#a1", "n": 2, "epoch": "e1", "oldest": 1, "hear": ["stage.**"], "denied": [] },
     { "t": "reset", "n": 2 },
     { "t": "stage", "n": 2, "props": [
-      { "id": "back", "kind": "text", "props": { "text": "under", "x": 1 }, "z": 0, "owner": "chat-wall", "expires_at": 9000 },
-      { "id": "front", "kind": "caption", "props": { "text": "over" }, "z": 5, "owner": "presenter" }
+      { "id": "back", "kind": "text", "area": "world", "props": { "text": "under", "x": 1 }, "z": 0, "owner": "chat-wall", "expires_at": 9000 },
+      { "id": "front", "kind": "caption", "area": "caption", "props": { "text": "over" }, "z": 5, "owner": "presenter" }
     ] },
     { "t": "signal", "n": 3, "at": 1000, "topic": "stage.put", "from": "chat-wall", "root": 3, "depth": 0,
-      "body": { "id": "new", "kind": "text", "props": { "text": "hi", "color": "#fff" }, "ttl_ms": 500 } },
+      "body": { "id": "new", "kind": "text", "area": "chat", "props": { "text": "hi", "color": "#fff" }, "ttl_ms": 500 } },
     { "t": "signal", "n": 4, "at": 1001, "topic": "stage.put", "from": "chat-wall", "re": 3, "root": 3, "depth": 1,
       "body": { "id": "back", "kind": "text", "props": { "x": null, "y": 2 } } },
     { "t": "signal", "n": 5, "at": 1002, "topic": "stage.remove", "from": "hub", "root": 5, "depth": 0, "body": { "id": "new" } },
@@ -20,8 +20,8 @@
     { "t": "ack", "ref": "r1", "n": 6 },
     { "t": "nope", "ref": "r2", "code": "throttled", "why": "more than 50/s" },
     { "t": "signal", "n": 7, "at": 1004, "topic": "stage.put", "from": "presenter", "re": 6, "root": 6, "depth": 1,
-      "body": { "id": "caption", "kind": "caption", "props": { "text": "hello", "tone": "attention" }, "z": 10, "ttl_ms": 2000 } },
+      "body": { "id": "caption", "kind": "caption", "area": "caption", "props": { "text": "hello", "tone": "attention" }, "z": 10, "ttl_ms": 2000 } },
     { "t": "signal", "n": 8, "at": 1005, "topic": "stage.put", "from": "presenter", "re": 6, "root": 6, "depth": 1,
-      "body": { "id": "avatar", "kind": "avatar", "props": { "mood": "neutral", "talking": true }, "z": 9, "ttl_ms": 2000 } }
+      "body": { "id": "avatar", "kind": "avatar", "area": "persona", "props": { "mood": "neutral", "talking": true }, "z": 9, "ttl_ms": 2000 } }
   ]
 }

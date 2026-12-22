@@ -2,7 +2,7 @@
 
 use pulse_wire::{
     persona::{Done, Mood, Outcome, Speak},
-    stage::{self, AvatarProps, CaptionProps},
+    stage::{self, Area, AvatarProps, CaptionProps},
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -15,12 +15,12 @@ const AVATAR: &str = "avatar";
 pub fn show(line: &Speak, pictures: &HashMap<Mood, String>) -> [(&'static str, Value); 2] {
     let picture = pictures.get(&line.mood).or_else(|| pictures.get(&Mood::Neutral));
     let src = picture.map(|file| format!("/media/{file}"));
-    let put = |kind: &str, z: i32, props: Value| {
-        (stage::PUT, json!({"id": kind, "kind": kind, "props": props, "z": z, "ttl_ms": line.est_ms}))
+    let put = |kind: &str, area: Area, props: Value| {
+        (stage::PUT, json!({"id": kind, "kind": kind, "area": area, "props": props, "ttl_ms": line.est_ms}))
     };
     [
-        put(AVATAR, 9, json!(AvatarProps { mood: line.mood, talking: true, src })),
-        put(CAPTION, 10, json!(CaptionProps { text: line.text.clone(), tone: line.kind })),
+        put(AVATAR, Area::Persona, json!(AvatarProps { mood: line.mood, talking: true, src })),
+        put(CAPTION, Area::Caption, json!(CaptionProps { text: line.text.clone(), tone: line.kind })),
     ]
 }
 

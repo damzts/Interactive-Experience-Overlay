@@ -1,12 +1,15 @@
-//! The simplest useful node: float recent Twitch chat across the stage for a few
-//! seconds. Also the reference for writing your own.
+//! The simplest useful node: show recent Twitch chat for a few seconds. Also the reference for writing your own.
 
 use pulse_link::{Grant, Node, Out};
-use pulse_wire::{Signal, host, stage, twitch};
+use pulse_wire::{
+    Signal, host,
+    stage::{self, Area},
+    twitch,
+};
 use serde_json::json;
 
-/// Messages on screen at once. A newer one takes over the oldest lane.
-const LANES: u64 = 8;
+/// Messages on screen at once. A newer one takes the oldest down.
+const LINES: u64 = 8;
 /// Longer messages are cut so they stay on screen.
 const MAX_SHOWN: usize = 80;
 const SHOWN_MS: u64 = 8_000;
@@ -18,7 +21,8 @@ pub struct ChatWall {
 
 impl Node for ChatWall {
     const WHO: &str = "chat-wall";
-    const MAY: Grant = Grant { say: &[stage::PUT, stage::CLEAR], hear: &[twitch::CHAT, host::CMD], ..Grant::NONE };
+    const MAY: Grant =
+        Grant { say: &[stage::PUT, stage::REMOVE, stage::CLEAR], hear: &[twitch::CHAT, host::CMD], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         // `!clear` from the host, typed or spoken. It removes only what the wall put up.
@@ -29,8 +33,6 @@ impl Node for ChatWall {
             return;
         }
         let Ok(chat) = serde_json::from_value::<twitch::Chat>(sig.body.clone()) else { return };
-        let lane = self.said % LANES;
-        self.said += 1;
         let mut text = format!("{}: {}", chat.display, chat.text);
         if let Some((cut, _)) = text.char_indices().nth(MAX_SHOWN) {
             text.truncate(cut);
@@ -39,17 +41,21 @@ impl Node for ChatWall {
         out.say(
             stage::PUT,
             json!({
-                "id": format!("chat-{lane}"),
+                "id": format!("chat-{}", self.said),
                 "kind": "text",
+                "area": Area::Chat,
                 "props": {
                     "text": text,
                     "color": chat.color.unwrap_or_else(|| "#ffffff".into()),
-                    "x": 4,
-                    "y": 8 + lane * 10,
                 },
                 "ttl_ms": SHOWN_MS,
             }),
         );
+        // A new id for each message, because a reused one would keep its old place in the column.
+        if let Some(oldest) = self.said.checked_sub(LINES) {
+            out.say(stage::REMOVE, json!({"id": format!("chat-{oldest}")}));
+        }
+        self.said += 1;
     }
 }
 
@@ -58,7 +64,7 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    fn hear(wall: &mut ChatWall, text: &str) -> Value {
+    fn hear(wall: &mut ChatWall, text: &str) -> Vec<(String, Value)> {
         let body = json!({"id":"m","room":"r","login":"v","user_id":"1","display":"V","text":text});
         let sig = Signal {
             n: 1,
@@ -72,15 +78,20 @@ mod tests {
         };
         let mut out = Out::new(Some(1));
         wall.on_signal(&sig, &mut out);
-        out.drain().remove(0).1
+        out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect()
     }
 
     #[test]
-    fn a_busy_chat_never_holds_more_than_its_lanes() {
-        let mut wall = ChatWall::default();
-        let ids: std::collections::BTreeSet<String> =
-            (0..50).map(|_| hear(&mut wall, "hi")["id"].as_str().unwrap().into()).collect();
-        assert_eq!(ids.len(), LANES as usize);
+    fn a_busy_chat_never_holds_more_than_its_lines_and_drops_the_oldest() {
+        let (mut wall, mut up) = (ChatWall::default(), vec![]);
+        for _ in 0..50 {
+            for (topic, body) in hear(&mut wall, "hi") {
+                let id = body["id"].as_str().unwrap().to_string();
+                if topic == stage::PUT { up.push(id) } else { assert_eq!(up.remove(0), id) }
+            }
+            assert!(up.len() <= LINES as usize);
+        }
+        assert_eq!((up[0].as_str(), up.len()), ("chat-42", LINES as usize));
     }
 
     #[test]
@@ -103,7 +114,7 @@ mod tests {
 
     #[test]
     fn a_long_message_is_cut_on_a_character() {
-        let put = hear(&mut ChatWall::default(), &"é".repeat(500));
+        let (_, put) = hear(&mut ChatWall::default(), &"é".repeat(500)).remove(0);
         let shown = put["props"]["text"].as_str().unwrap();
         assert_eq!((shown.chars().count(), shown.ends_with('…')), (MAX_SHOWN + 1, true));
     }

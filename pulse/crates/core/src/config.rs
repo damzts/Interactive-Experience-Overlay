@@ -148,7 +148,7 @@ pub struct Host {
     pub user_id: Option<String>,
 }
 
-/// What the `twitch` node reads, needed only when it is listed in `nodes`.
+/// The channel whose chat is read.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Twitch {
@@ -156,7 +156,7 @@ pub struct Twitch {
     pub channel: String,
 }
 
-/// The speech program the `voice` node runs, needed only when it is listed.
+/// The program that speaks her lines.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Voice {

@@ -15,6 +15,7 @@ const MAX_ID_BYTES: usize = 128;
 #[derive(Debug, Clone)]
 struct Prop {
     kind: String,
+    area: stage::Area,
     props: Map<String, Value>,
     z: i32,
     owner: String,
@@ -101,6 +102,7 @@ impl Stage {
         }
         let mut next = old.cloned().unwrap_or_else(|| Prop {
             kind: String::new(),
+            area: Default::default(),
             props: Map::new(),
             z: 0,
             owner: by.who.into(),
@@ -108,6 +110,7 @@ impl Stage {
             first: n,
         });
         next.kind = put.kind;
+        next.area = put.area.unwrap_or(next.area);
         for (key, value) in put.props {
             match value {
                 Value::Null => next.props.remove(&key),
@@ -153,6 +156,7 @@ impl Stage {
         let wire = props.into_iter().map(|(id, p)| stage::Prop {
             id: id.clone(),
             kind: p.kind.clone(),
+            area: p.area,
             props: p.props.clone(),
             z: p.z,
             owner: p.owner.clone(),

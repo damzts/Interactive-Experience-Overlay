@@ -6,15 +6,14 @@ use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Speak},
-    stage::{self, MoteProps},
+    stage::{self, Area, MoteProps},
     twitch,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
 
 fn mote(id: String, props: &MoteProps, ttl_ms: u64, out: &mut Out) {
-    // Below the default layer, so a mote never draws over anything being read.
-    out.say(stage::PUT, json!({"id": id, "kind": "mote", "props": props, "z": -1, "ttl_ms": ttl_ms}));
+    out.say(stage::PUT, json!({"id": id, "kind": "mote", "area": Area::World, "props": props, "ttl_ms": ttl_ms}));
 }
 
 pub struct AmbianceNode(Ambiance);

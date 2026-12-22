@@ -1,6 +1,6 @@
 //! The stage is what viewers see: a set of props keyed by id. These are the
 //! bodies of the reserved `stage.*` topics, the only topics the hub interprets.
-//! `x`, `y`, `w`, `h` in props are percent of the stage.
+//! A prop says which area it belongs to, and the face decides where that area is.
 
 use crate::persona::{Kind, Mood};
 use schemars::JsonSchema;
@@ -14,7 +14,21 @@ pub const CLEAR: &str = "stage.clear";
 /// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
 pub const KINDS: [&str; 5] = ["text", "caption", "image", "avatar", "mote"];
 
-/// Where a prop sits and how big it is, in percent of the stage. Unset leaves it to the face.
+/// The parts of the picture, back to front.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Area {
+    /// The whole stage, behind everything that is being read. The only area where a prop
+    /// chooses its own place.
+    #[default]
+    World,
+    /// Lines in a column, the newest last.
+    Chat,
+    Persona,
+    Caption,
+}
+
+/// Where a prop sits and how big it is, in percent of the `world` area.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Place {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,9 +96,12 @@ pub struct MoteProps {
 pub struct Put {
     pub id: String,
     pub kind: String,
+    /// Unset keeps what the prop had, and is `world` for a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<Area>,
     #[serde(default)]
     pub props: Map<String, Value>,
-    /// Higher draws on top. Unset keeps what the prop had.
+    /// Higher draws on top within its area, or later in a column. Unset keeps what the prop had.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub z: Option<i32>,
     /// The hub removes the prop after this many millis. Unset keeps the current
@@ -115,6 +132,8 @@ pub struct Clear {
 pub struct Prop {
     pub id: String,
     pub kind: String,
+    #[serde(default)]
+    pub area: Area,
     pub props: Map<String, Value>,
     pub z: i32,
     pub owner: String,

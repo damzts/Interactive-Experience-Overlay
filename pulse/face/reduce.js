@@ -3,7 +3,7 @@
 // tested against the golden frames with `node --test`.
 
 /**
- * @typedef {{ id: string, kind: string, props: Record<string, unknown>, z: number,
+ * @typedef {{ id: string, kind: string, area: string, props: Record<string, unknown>, z: number,
  *             seq: number, expires_at?: number }} Prop
  * @typedef {{ props: Map<string, Prop>, next: number }} State
  */
@@ -19,7 +19,7 @@ export function reduce(state, frame, now) {
   if (frame.t === "stage") {
     const props = new Map();
     frame.props.forEach((/** @type {any} */ p, /** @type {number} */ seq) => {
-      props.set(p.id, { id: p.id, kind: p.kind, props: p.props, z: p.z, seq, expires_at: p.expires_at });
+      props.set(p.id, { id: p.id, kind: p.kind, area: p.area, props: p.props, z: p.z, seq, expires_at: p.expires_at });
     });
     return { props, next: props.size };
   }
@@ -40,6 +40,7 @@ function put(state, body, now) {
   const next = {
     id: body.id,
     kind: body.kind,
+    area: body.area ?? old?.area ?? "world",
     props: merged,
     z: body.z ?? old?.z ?? 0,
     seq: old?.seq ?? state.next,
