@@ -1,13 +1,16 @@
 //! Twitch IRC line parsing. Pure functions, no I/O. Everything here is untrusted.
 
-use pulse_wire::twitch::Chat;
+use pulse_wire::twitch::{Chat, Event, Happening, User};
 
 /// Longer messages are cut. Twitch's own limit is 500 characters.
 pub const MAX_TEXT: usize = 500;
+/// Twitch's own account, which gives in the name of whoever wants to stay anonymous.
+const ANONYMOUS: &str = "274598607";
 
 #[derive(Debug, PartialEq)]
 pub enum Line {
     Chat(Chat),
+    Event(Event),
     /// Must be answered with `PONG <payload>` or Twitch drops the connection.
     Ping(String),
     /// Someone joined a channel; our own echo confirms our `JOIN`.
@@ -36,6 +39,11 @@ pub fn parse(line: &str) -> Line {
     }
     let (cmd, params) = rest.split_once(' ').unwrap_or((rest, ""));
     let nick = prefix.split('!').next().unwrap_or("");
+    let tag = |k: &str| {
+        tags.split(';')
+            .find_map(|kv| kv.split_once('=').filter(|(key, _)| *key == k).map(|(_, v)| clean(&unescape(v))))
+            .filter(|v| !v.is_empty())
+    };
     match cmd {
         "PING" => Line::Ping(clean(params.strip_prefix(':').unwrap_or(params))),
         "RECONNECT" => Line::Reconnect,
@@ -45,11 +53,6 @@ pub fn parse(line: &str) -> Line {
             let (text, action) = match text.strip_prefix("\u{1}ACTION ") {
                 Some(t) => (t, true),
                 None => (text, false),
-            };
-            let tag = |k: &str| {
-                tags.split(';')
-                    .find_map(|kv| kv.split_once('=').filter(|(key, _)| *key == k).map(|(_, v)| clean(&unescape(v))))
-                    .filter(|v| !v.is_empty())
             };
             let login = clean(nick);
             Line::Chat(Chat {
@@ -73,8 +76,45 @@ pub fn parse(line: &str) -> Line {
                 action,
             })
         }
+        "USERNOTICE" => match happening(tag) {
+            Some(what) => Line::Event(Event {
+                id: tag("id").unwrap_or_default(),
+                room: clean(params.split(' ').next().unwrap_or("").trim_start_matches('#')),
+                at: tag("tmi-sent-ts").and_then(|t| t.parse().ok()).unwrap_or(0),
+                what,
+            }),
+            None => Line::Other,
+        },
         _ => Line::Other,
     }
+}
+
+/// What a `USERNOTICE` announces. Nothing for a kind we do not use, and for one that lacks
+/// what it should say.
+fn happening(tag: impl Fn(&str) -> Option<String>) -> Option<Happening> {
+    let number = |k: &str| tag(k)?.parse::<u32>().ok();
+    let user = |id: &str, login: &str, display: &str| {
+        let login = tag(login).unwrap_or_default();
+        let display = tag(display).unwrap_or_else(|| login.clone());
+        (!display.is_empty()).then(|| User { user_id: tag(id).unwrap_or_default(), login, display })
+    };
+    let who = || user("user-id", "login", "display-name");
+    let anonymous = tag("user-id").as_deref() == Some(ANONYMOUS);
+    let giver = || if anonymous { Some(None) } else { who().map(Some) };
+    Some(match tag("msg-id")?.as_str() {
+        "sub" => Happening::Sub { who: who()? },
+        "resub" => Happening::Resub { who: who()?, months: number("msg-param-cumulative-months")? },
+        // Part of a gift bomb, which its `submysterygift` already told. A hundred of these at
+        // once would use up what this node may say, and chat would be lost with them.
+        "subgift" if tag("msg-param-community-gift-id").is_some() => return None,
+        "subgift" => Happening::Gift {
+            from: giver()?,
+            to: user("msg-param-recipient-id", "msg-param-recipient-user-name", "msg-param-recipient-display-name")?,
+        },
+        "submysterygift" => Happening::GiftBomb { from: giver()?, count: number("msg-param-mass-gift-count")? },
+        "raid" => Happening::Raid { from: who()?, viewers: number("msg-param-viewerCount")? },
+        _ => return None,
+    })
 }
 
 /// Drops control characters and the invisible ones that reorder text on screen.
@@ -172,10 +212,90 @@ mod tests {
         assert_eq!(parse(""), Line::Other);
     }
 
+    fn user(user_id: &str, login: &str, display: &str) -> User {
+        User { user_id: user_id.into(), login: login.into(), display: display.into() }
+    }
+
+    fn event(line: &str) -> Option<Event> {
+        match parse(line) {
+            Line::Event(e) => Some(e),
+            Line::Other => None,
+            other => panic!("not an event: {other:?}"),
+        }
+    }
+
+    /// The resub, gift and raid lines are the examples in Twitch's documentation. The others have
+    /// the tags that its chat sent to an anonymous connection in December 2026, with other names.
+    #[test]
+    fn usernotices_become_events() {
+        let resub = event(
+            "@badge-info=;badges=staff/1,broadcaster/1,turbo/1;color=#008000;display-name=ronni;emotes=;id=db25007f-7a18-43eb-9379-80131e44d633;login=ronni;mod=0;msg-id=resub;msg-param-cumulative-months=6;msg-param-streak-months=2;msg-param-should-share-streak=1;msg-param-sub-plan=Prime;msg-param-sub-plan-name=Prime;room-id=12345678;subscriber=1;system-msg=ronni\\shas\\ssubscribed\\sfor\\s6\\smonths!;tmi-sent-ts=1507246572675;turbo=1;user-id=87654321;user-type=staff :tmi.twitch.tv USERNOTICE #dallas :Great stream -- keep it up!",
+        );
+        let want = Event {
+            id: "db25007f-7a18-43eb-9379-80131e44d633".into(),
+            room: "dallas".into(),
+            at: 1_507_246_572_675,
+            what: Happening::Resub { who: user("87654321", "ronni", "ronni"), months: 6 },
+        };
+        assert_eq!(resub, Some(want));
+
+        let cases = [
+            (
+                "@display-name=Ana;id=1;login=ana;msg-id=sub;msg-param-cumulative-months=1;msg-param-months=0;msg-param-should-share-streak=0;msg-param-sub-plan=1000;system-msg=Ana\\ssubscribed\\sat\\sTier\\s1.;user-id=7 :tmi.twitch.tv USERNOTICE #r",
+                Happening::Sub { who: user("7", "ana", "Ana") },
+            ),
+            (
+                "@badge-info=;badges=staff/1,premium/1;color=#0000FF;display-name=TWW2;emotes=;id=e9176cd8;login=tww2;mod=0;msg-id=subgift;msg-param-months=1;msg-param-recipient-display-name=Mr_Woodchuck;msg-param-recipient-id=55554444;msg-param-recipient-user-name=mr_woodchuck;msg-param-sub-plan-name=House\\sof\\sNyoro~n;msg-param-sub-plan=1000;room-id=12345678;user-id=87654321;user-type=staff :tmi.twitch.tv USERNOTICE #forstycup",
+                Happening::Gift {
+                    from: Some(user("87654321", "tww2", "TWW2")),
+                    to: user("55554444", "mr_woodchuck", "Mr_Woodchuck"),
+                },
+            ),
+            (
+                "@display-name=AnAnonymousGifter;id=2;login=ananonymousgifter;msg-id=subgift;msg-param-months=2;msg-param-recipient-display-name=Bo;msg-param-recipient-id=8;msg-param-recipient-user-name=bo;msg-param-sub-plan=1000;user-id=274598607 :tmi.twitch.tv USERNOTICE #r",
+                Happening::Gift { from: None, to: user("8", "bo", "Bo") },
+            ),
+            (
+                "@display-name=Cy;id=3;login=cy;msg-id=submysterygift;msg-param-community-gift-id=99;msg-param-mass-gift-count=20;msg-param-origin-id=99;msg-param-sender-count=100;msg-param-sub-plan=1000;user-id=9 :tmi.twitch.tv USERNOTICE #r",
+                Happening::GiftBomb { from: Some(user("9", "cy", "Cy")), count: 20 },
+            ),
+            (
+                "@display-name=AnAnonymousGifter;id=4;login=ananonymousgifter;msg-id=submysterygift;msg-param-community-gift-id=98;msg-param-mass-gift-count=10;msg-param-sub-plan=1000;user-id=274598607 :tmi.twitch.tv USERNOTICE #r",
+                Happening::GiftBomb { from: None, count: 10 },
+            ),
+            (
+                "@badge-info=;badges=turbo/1;color=#9ACD32;display-name=TestChannel;emotes=;id=3d830f12-795c-447d-af3c-ea05e40fbddb;login=testchannel;mod=0;msg-id=raid;msg-param-displayName=TestChannel;msg-param-login=testchannel;msg-param-viewerCount=15;room-id=33332222;subscriber=0;system-msg=15\\sraiders\\sfrom\\sTestChannel\\shave\\sjoined\\n!;tmi-sent-ts=1507246572675;turbo=1;user-id=123456;user-type= :tmi.twitch.tv USERNOTICE #othertestchannel",
+                Happening::Raid { from: user("123456", "testchannel", "TestChannel"), viewers: 15 },
+            ),
+        ];
+        for (line, what) in cases {
+            assert_eq!(event(line).map(|e| e.what), Some(what));
+        }
+    }
+
+    #[test]
+    fn other_notices_are_ignored() {
+        let lines = [
+            // One of the gifts of a bomb.
+            "@display-name=Cy;id=5;login=cy;msg-id=subgift;msg-param-community-gift-id=99;msg-param-gift-months=1;msg-param-months=4;msg-param-origin-id=99;msg-param-recipient-display-name=Bo;msg-param-recipient-id=8;msg-param-recipient-user-name=bo;user-id=9 :x USERNOTICE #r",
+            "@display-name=Cy;login=cy;msg-id=announcement;user-id=9 :x USERNOTICE #r :hello",
+            // Another channel's sub, during a shared chat.
+            "@display-name=Cy;login=cy;msg-id=sharedchatnotice;source-msg-id=sub;user-id=9 :x USERNOTICE #r",
+            "@display-name=Cy;login=cy;msg-id=raid;msg-param-viewerCount=lots;user-id=9 :x USERNOTICE #r",
+            "@display-name=Cy;login=cy;msg-id=submysterygift;user-id=9 :x USERNOTICE #r",
+            "@msg-id=sub :x USERNOTICE #r",
+            ":x USERNOTICE #r",
+        ];
+        for line in lines {
+            assert_eq!(event(line), None, "{line}");
+        }
+    }
+
     proptest! {
         #[test]
         fn never_panics(line in "\\PC*|@?[ -~;=\\\\:#!\\x00-\\x1f]{0,80}( PRIVMSG #r :)?.*") {
             parse(&line);
+            parse(&format!("@msg-id=raid;{line} :x USERNOTICE #r"));
         }
     }
 }

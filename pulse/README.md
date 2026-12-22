@@ -37,6 +37,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[voice]` | She speaks aloud | nothing, or `setup-voice.ps1` for a natural voice |
 | `[reader]` | She reads chat when she is free | nothing |
 | `[idle]` | She says something when it is quiet | `phrasebook.toml` |
+| `[events]` | She thanks people for subs, gift subs and raids. A burst gets one line | `[twitch]` and `phrasebook.toml`, where you can write your own lines |
 | `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
 | `[vote]` | Chat votes on the weather or the theme, now and then or on `!vote` | nothing. For the weather, `[ambiance]` |
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |

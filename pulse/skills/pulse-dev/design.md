@@ -36,6 +36,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd` | persona doesn't answer chat | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
+| `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
 | `recorder` | Sense | none | `**` | no replay | (built) |
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
@@ -56,6 +57,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, vote, ambiance and lens (metadata) | (built) |
+| `twitch.event` | twitch | thanks | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, responder, theme, vote, errand-runner, doorman | (built) |
 | `host.heard` | host-mic | host-gate, host-caption | (built) |
@@ -82,11 +84,11 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What the persona is saying, and what waits | `mouth` | no |
 | Features, settings, keys, and who the host is | `pulse.toml`, read once at start | yes |
 | Defaults of a setting | the Rust struct of its table | yes |
-| Idle lines | `phrasebook.toml` | yes |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
+| Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 
 The name and character of the persona have no single owner yet. They are in `[responder] name`, `[mic] names`, and two
@@ -135,6 +137,9 @@ prompts in `responder.rs`.
 - A source chooses a kind, never a priority. The kind is in the topic, so a node can offer only the kinds in its `Grant`.
 - The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`. It drops a line
   and never rewrites it. `!shush` is the only thing that cuts one.
+- `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
+  waiting or playing at a time, and joins whatever happens meanwhile into the next.
+- `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `!say` is the host's own line. It skips the rate limits and not the `deny` list.
 - Every `persona.speak` ends in one `persona.done`.
 - The mouth paces on the length of the clip that `voice` reports. Without a clip it uses an estimate from the text.

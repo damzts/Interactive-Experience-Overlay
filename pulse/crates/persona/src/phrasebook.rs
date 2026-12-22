@@ -1,6 +1,7 @@
 //! Lines the host wrote for the persona, picked by mood weight. A line rests after it
 //! is said. The pick is seeded, so a logged seed replays the same choices.
 
+use crate::thanks::Lines;
 use pulse_link::rng::Rng;
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
@@ -24,6 +25,15 @@ struct File {
     weights: HashMap<Mood, u32>,
     #[serde(default, rename = "line")]
     lines: Vec<Phrase>,
+    #[serde(default)]
+    events: Lines,
+}
+
+/// The host's words for subs, gifts and raids, or her own where the file has none.
+pub fn events(text: &str) -> Result<Lines, String> {
+    let file: File = toml::from_str(text).map_err(|e| e.to_string())?;
+    file.events.check()?;
+    Ok(file.events)
 }
 
 fn half_hour() -> u64 {

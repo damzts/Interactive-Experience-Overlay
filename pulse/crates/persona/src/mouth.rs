@@ -8,7 +8,7 @@ use std::collections::HashMap;
 /// The source name of the host's own lines, which skip rate limits.
 pub const HOST: &str = "host";
 
-const MAX_CHARS: usize = 200;
+pub(crate) const MAX_CHARS: usize = 200;
 const MAX_QUEUED: usize = 16;
 const SOURCE_GAP_MS: u64 = 1_000;
 const REPEAT_MS: u64 = 60_000;

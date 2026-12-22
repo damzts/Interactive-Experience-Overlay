@@ -1,5 +1,5 @@
-//! Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub.
-//! Read-only for now (no OAuth), so there are no follows, subs or redemptions yet.
+//! Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub, and
+//! `twitch.event` for subs, gifts and raids. Read-only (no OAuth), so there are no follows or redemptions.
 //!
 //! The Twitch side and the hub side run separately, so losing one never drops the other.
 
@@ -119,6 +119,9 @@ impl Seen {
     }
 }
 
+/// A topic and its body.
+type Said = (&'static str, serde_json::Value);
+
 /// Runs for ever, retrying whichever side is down.
 pub async fn run(cfg: Config) {
     // `ring` is deprecated for lacking post-quantum key exchange; the alternative needs a
@@ -130,7 +133,7 @@ pub async fn run(cfg: Config) {
 }
 
 /// Twitch side: keeps a chat session open.
-async fn listen(cfg: &Config, chat: broadcast::Sender<serde_json::Value>) {
+async fn listen(cfg: &Config, chat: broadcast::Sender<Said>) {
     let mut backoff = Backoff::new(cfg.timing);
     let mut seen = Seen::default();
     loop {
@@ -143,7 +146,7 @@ async fn listen(cfg: &Config, chat: broadcast::Sender<serde_json::Value>) {
 
 async fn chat_session(
     cfg: &Config,
-    chat: &broadcast::Sender<serde_json::Value>,
+    chat: &broadcast::Sender<Said>,
     seen: &mut Seen,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
@@ -177,18 +180,21 @@ async fn chat_session(
                 }
                 Line::Chat(message) if seen.first_time(&message.id) => {
                     // Fails only when the publisher is gone, and `run` holds both.
-                    let _ = chat.send(serde_json::to_value(message)?);
+                    let _ = chat.send((twitch::CHAT, serde_json::to_value(message)?));
+                }
+                Line::Event(event) if seen.first_time(&event.id) => {
+                    let _ = chat.send((twitch::EVENT, serde_json::to_value(event)?));
                 }
                 Line::Ping(p) => tw.send(Message::text(format!("PONG :{p}"))).await?,
                 Line::Reconnect => return Ok(()),
-                Line::Chat(_) | Line::Joined { .. } | Line::Other => {}
+                Line::Chat(_) | Line::Event(_) | Line::Joined { .. } | Line::Other => {}
             }
         }
     }
 }
 
 /// Hub side: keeps a link open and drains queued chat into it.
-async fn publish(cfg: &Config, mut queued: broadcast::Receiver<serde_json::Value>) {
+async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>) {
     let mut backoff = Backoff::new(cfg.timing);
     let mut pending = None;
     loop {
@@ -201,8 +207,8 @@ async fn publish(cfg: &Config, mut queued: broadcast::Receiver<serde_json::Value
 
 async fn hub_session(
     cfg: &Config,
-    queued: &mut broadcast::Receiver<serde_json::Value>,
-    pending: &mut Option<serde_json::Value>,
+    queued: &mut broadcast::Receiver<Said>,
+    pending: &mut Option<Said>,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
     let join = Join { who: WHO.into(), key: cfg.hub_key.clone(), ..Default::default() };
@@ -212,8 +218,8 @@ async fn hub_session(
         other => return Err(format!("hub refused join: {other:?}").into()),
     }
     loop {
-        if let Some(body) = pending.as_ref() {
-            hub.say(twitch::CHAT, body.clone()).await?;
+        if let Some((topic, body)) = pending.as_ref() {
+            hub.say(topic, body.clone()).await?;
             *pending = None;
         }
         // Reading is what answers the hub's pings.
@@ -223,8 +229,8 @@ async fn hub_session(
                 Some(_) => {}
                 None => return Ok(()),
             },
-            body = queued.recv() => match body {
-                Ok(body) => *pending = Some(body),
+            said = queued.recv() => match said {
+                Ok(said) => *pending = Some(said),
                 Err(broadcast::error::RecvError::Lagged(n)) => tracing::warn!(dropped = n, "chat backlog overflowed"),
                 Err(broadcast::error::RecvError::Closed) => return Ok(()),
             },

@@ -1297,6 +1297,7 @@ dependencies = [
  "pulse-core",
  "pulse-hub",
  "pulse-link",
+ "pulse-persona",
  "pulse-wire",
  "rustls",
  "serde_json",
