@@ -7,6 +7,7 @@ pub mod irc;
 
 use futures_util::{SinkExt, StreamExt};
 use irc::Line;
+use pulse_core::{Pass, rate::Rate};
 use pulse_link::{Error, Join, Link};
 use pulse_wire::{Down, twitch};
 use std::{
@@ -26,6 +27,21 @@ const REMEMBERED: usize = 1024;
 /// Its name on the bus, and all it may say. It hears nothing.
 pub const WHO: &str = "twitch";
 pub const SAYS: [&str; 1] = ["twitch.**"];
+
+/// Three times a raid of 100 messages a second. One second's worth is also more than
+/// [`BACKLOG`], so chat held while the hub was away is not refused when it comes back.
+const RATE: Rate = Rate(300);
+
+/// The pass of the reader that the hub starts.
+pub fn pass(key: &str) -> Pass {
+    Pass {
+        who: WHO.into(),
+        key: Some(key.to_string().into()),
+        rate: Some(RATE),
+        say: SAYS.map(String::from).to_vec(),
+        ..Default::default()
+    }
+}
 
 pub struct Config {
     pub hub_url: String,

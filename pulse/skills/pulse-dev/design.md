@@ -97,7 +97,8 @@ prompts in `responder.rs`.
 7. Each connection has its own bounded queue, filtered before it fills. A face that falls behind gets a fresh snapshot. Any
    other node gets `nope lagged` and is closed.
 8. Nothing starts a built-in node again after it lags or panics. It is gone until the hub restarts.
-9. The publisher is throttled, never the listener.
+9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
+   that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
 10. `re` must be in the log. A chain deeper than 8, or more than 64 descendants of one cause in 10 seconds, is refused. A
     timer starts a new cause, so a source that reacts to `persona.done` must do it from `on_tick`.
 
@@ -106,6 +107,8 @@ prompts in `responder.rs`.
 - Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
 - `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
 - A prop names an area: `world`, `chat`, `persona`, `caption`, or `board`. Only `world` props choose their place.
+- `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest 8
+  messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
 - Prop kinds are a closed list, in `stage::KINDS`. Add one only when a stream needs it.
 
