@@ -38,3 +38,11 @@ Your `pulse.toml` needs the `[persona]` section, the three persona nodes in `nod
 - [ ] Type `!say hello`. A caption and the avatar appear, then clear by themselves.
 - [ ] Type a long `!say`, then `!shush`. Both vanish at once.
 - [ ] A viewer (not you) types `!say hi`. Nothing speaks. It still shows on the chat wall.
+
+## M3 exit check (on a stream)
+
+- [ ] Leave chat quiet for 90 s. The persona says a line from `phrasebook.toml`.
+- [ ] After a viewer writes, type `!read`. Their line is said, without links or @mentions.
+- [ ] Over a whole stream the persona never answers itself or repeats in a loop.
+
+The plan says to stop here and use the foundation for several streams before M4.
