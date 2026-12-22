@@ -17,7 +17,7 @@ Write the answers into `DESIGN.md` section 9.
 - [ ] OBS remote DevTools can attach to the source and the console has no errors.
 - [ ] A test `<audio>` element autoplays in the Browser Source (needed before M4).
 
-## New overlay and configuration (`pulse/refactor`)
+## New overlay and configuration
 
 - [ ] The hub starts with your converted `pulse.toml`. The old one is in `cache/pulse.toml.before-tables`.
 - [ ] Chat is a column on the left with the newest line last, and a long caption never covers it.

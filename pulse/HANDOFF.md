@@ -5,9 +5,8 @@
 ## Where things stand (2026-12-21)
 
 - Hub, Twitch, persona, overlay, voice, world, digest, responder, mic and errands are built.
-- `develop` holds the state before the refactor. `pulse/refactor` holds the new configuration and overlay, which
-  the owner has checked in OBS. `pulse/errand-agents` builds on it: the owner's own agents, their costs, and
-  results on stream (`DESIGN.md` section 7.4). It has not run against the real service yet.
+- `develop` holds everything, including the refactor, which the owner has checked in OBS, and the owner's own
+  errand agents (`DESIGN.md` section 7.4). Those have not run against the real service yet.
 - The owner runs it on Windows with a model key, the responder, the mic and whisper.cpp.
 - Not verified: Linux (CI cannot run, billing lock), and the open boxes in `docs/CHECKS.md`.
 - `pulse.toml` holds the owner's keys and is git-ignored. Never print or commit it. `phrasebook.toml` may

@@ -1,7 +1,7 @@
 # Pulse: refactor the overlay and the configuration, and retire the old project
 
-Status, 2026-12-21: approved by the owner. PRs 1 and 2 are on `develop`. PRs 3 to 7 are on `pulse/refactor`
-and wait for the owner's look in OBS. PR 8 is not built.
+Status, 2026-12-21: approved by the owner. PRs 1 to 7 are on `develop`.
+PR 8 is not built.
 
 **What changes for you.** `pulse.toml` shrinks to what you decide: one table for each feature, and no
 passes. A mistake in it stops the hub with a clear message that never shows a key. The overlay looks
@@ -224,7 +224,7 @@ Files: `wire/src/stage.rs`, `core/src/stage.rs`, `fixtures/*`, `face/*`, `chat_w
 - [x] Live: with eight long messages and a three-line caption, no chat line overlaps the caption at 720p.
 - [x] Live: two pages, `?area=chat` and `?area=persona`, split the picture. That only one has sound follows from the code and is not checked in OBS.
 - [x] Size: the face stays under its limit of 1,000 lines.
-- [ ] Owner: check it in OBS.
+- [x] Owner: check it in OBS.
 
 ### PR 8: `look.css`
 
