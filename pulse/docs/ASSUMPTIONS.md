@@ -32,7 +32,7 @@ One line each: question, choice, why.
 - When does a recap happen by itself? Every 10 minutes, if at least 8 new fit messages arrived.
 - Where does the key come from? Only `pulse.toml`. An `ANTHROPIC_API_KEY` in the environment is ignored,
   so nothing is billed without a choice made for Pulse.
-- Which messages does `responder` answer? Only ones that say `ene`. Asking the model about every message
+- Which messages does `responder` answer? Only ones that say her name. Asking the model about every message
   would cost far more.
 - Is `responder` on by default? No. It can spend much more than the recap, so turning it on is a choice.
 - Does it remember the conversation? No, each reply sees one message.
@@ -85,3 +85,8 @@ One line each: question, choice, why.
   stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
 - Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
   and resume, and it keeps no position on disk: a program that is started again begins from now.
+- Persona, does an old `[responder] name` keep working? No, the hub stops and names the new place. Two places for one
+  name is what this change removes, and the fix is one line.
+- Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
+  words as before. The recap now has her character too.
+- Persona, does `languages` set the recognizer's language? No. `-Language` belongs to the program in `[mic] server`.

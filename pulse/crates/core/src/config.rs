@@ -93,13 +93,20 @@ pub struct Mic {
     pub server: Option<Vec<String>>,
     /// Gets that path as its last argument, or in place of `{wav}`, and prints what was said.
     pub transcribe: Vec<String>,
-    /// What to call her when the mic is always open, spelled as the transcriber hears it.
-    /// Other lines are not for her. Empty means every line is, for a mic behind a key.
+    /// What to call her when the mic is always open, as the transcriber may spell it, besides
+    /// her own name. Other lines are not for her. Empty means every line is, for a mic behind a key.
     #[serde(default)]
     pub names: Vec<String>,
     /// Whether viewers see what the host says.
     #[serde(default = "yes")]
     pub captions: bool,
+}
+
+impl Mic {
+    /// Every way to call her, or none when each line is hers.
+    pub fn names_with(&self, name: &str) -> Vec<String> {
+        if self.names.is_empty() { vec![] } else { [&[name.to_string()], &self.names[..]].concat() }
+    }
 }
 
 /// Jobs the host hands to cloud agents, which work on one GitHub repository.
@@ -230,8 +237,8 @@ pub struct Claude {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Responder {
-    /// The word a viewer uses to speak to her.
-    pub name: String,
+    /// Moved to `[persona]`. Read only to say so.
+    pub name: Option<String>,
     pub model: Model,
     /// The least time between two calls.
     pub gap_seconds: u64,
@@ -243,7 +250,7 @@ pub struct Responder {
 
 impl Default for Responder {
     fn default() -> Self {
-        Self { name: "ene".into(), model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
+        Self { name: None, model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
     }
 }
 
@@ -307,16 +314,35 @@ pub struct Voice {
     pub server: Vec<String>,
 }
 
-/// Her words and looks: host commands, one line at a time, and the caption and avatar.
-#[derive(Debug, Default, Deserialize)]
+/// Who she is, her words and looks: host commands, one line at a time, and the caption and avatar.
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Persona {
+    /// What she calls herself, and what viewers and an open mic call her.
+    pub name: String,
+    /// Finishes the sentence "You are <name>, ...". More sentences may follow.
+    pub character: String,
+    /// The languages she may use, best first. Empty means the one she is spoken to in.
+    pub languages: Vec<String>,
     /// A line containing any of these, ignoring case, is never said.
     pub deny: Vec<String>,
     /// Folder of pictures, relative to this file.
     pub media: Option<String>,
     /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
     pub avatar: HashMap<Mood, String>,
+}
+
+impl Default for Persona {
+    fn default() -> Self {
+        Self {
+            name: "Ene".into(),
+            character: "a cheerful, slightly teasing companion on screen during a livestream.".into(),
+            languages: vec![],
+            deny: vec![],
+            media: None,
+            avatar: HashMap::new(),
+        }
+    }
 }
 
 /// She reads chat aloud when she is free.
@@ -418,6 +444,12 @@ impl Config {
         if self.twitch.as_ref().is_some_and(|t| t.channel.is_empty()) {
             return Err("set `channel` under [twitch]".into());
         }
+        if self.persona.as_ref().is_some_and(|p| !p.name.contains(char::is_alphanumeric)) {
+            return Err("[persona] `name` needs a letter or a number, so that she can be called".into());
+        }
+        if self.responder.as_ref().is_some_and(|r| r.name.is_some()) {
+            return Err("[responder] `name` has moved: delete it, and set `name` under [persona]".into());
+        }
         if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
         }
@@ -509,6 +541,8 @@ mod tests {
         };
         assert_eq!((mic("").names.len(), mic("").captions), (0, true));
         assert!(!mic("captions = false").captions);
+        assert!(mic("").names_with("Ene").is_empty(), "every line is hers");
+        assert_eq!(mic("names = ['eny']").names_with("Ene"), ["Ene", "eny"]);
     }
 
     #[test]
@@ -523,6 +557,8 @@ mod tests {
             ("[persona]\n[responder]", "[responder] needs `api_key`"),
             ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
             ("[persona]\navatar = { neutral = 'x.png' }", "media"),
+            ("[persona]\nname = ' !'", "[persona] `name`"),
+            ("[persona]\n[responder]\nname = 'ene'\n[claude]\napi_key = 'k'", "`name` under [persona]"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
             (
