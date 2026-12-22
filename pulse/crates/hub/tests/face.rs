@@ -3,7 +3,10 @@
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
-use pulse_wire::{Code, Down, stage::Theme};
+use pulse_wire::{
+    Code, Down,
+    stage::{Area, KINDS, Theme},
+};
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -72,6 +75,19 @@ async fn every_theme_but_plain_has_a_stylesheet_and_no_stylesheet_lacks_a_theme(
     }
     let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../face/themes")).unwrap();
     assert_eq!(files.count(), Theme::ALL.len() - 1);
+}
+
+#[tokio::test]
+async fn every_kind_has_a_painter_and_every_area_a_place() {
+    let addr = serve(Limits::default()).await;
+    for kind in KINDS {
+        assert!(get(&addr, &format!("/kinds/{kind}.js"), &addr).await.contains("200 OK"), "{kind}");
+    }
+    let page = get(&addr, "/", &addr).await;
+    for area in [Area::World, Area::Chat, Area::Persona, Area::Caption, Area::Board, Area::Desk] {
+        let name = serde_json::json!(area);
+        assert!(page.contains(&format!("id={name}")), "{name}");
+    }
 }
 
 #[tokio::test]

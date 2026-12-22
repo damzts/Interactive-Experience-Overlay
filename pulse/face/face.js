@@ -31,10 +31,11 @@ if (only) {
 const shown = new Map();
 /** @type {Map<string, ((el: HTMLElement, props: any) => void) | null>} */
 const kinds = new Map();
-/** Avatars that fade out, and the timer that ends it. The time is also in face.css.
+/** What does not go at once, and the timer that ends it. The times are also in face.css.
  * @type {Map<string, ReturnType<typeof setTimeout>>} */
 const fading = new Map();
-const FADE_MS = 1500;
+/** @type {Record<string, number>} */
+const LEAVE_MS = { avatar: 1500, window: 700 };
 let state = empty();
 let online = false;
 let retry = 500;
@@ -104,7 +105,8 @@ function render() {
   });
   for (const [id, el] of shown) {
     if (seen.has(id) || fading.has(id)) continue;
-    if (el.dataset.kind === "avatar") leave(id, el);
+    const ms = LEAVE_MS[el.dataset.kind ?? ""];
+    if (ms) leave(id, el, ms);
     else drop(id, el);
   }
 }
@@ -116,10 +118,10 @@ function drop(id, el) {
   shown.delete(id);
 }
 
-/** @param {string} id @param {HTMLElement} el */
-function leave(id, el) {
+/** @param {string} id @param {HTMLElement} el @param {number} ms */
+function leave(id, el, ms) {
   el.toggleAttribute("data-leaving", true);
-  fading.set(id, setTimeout(() => drop(id, el), FADE_MS));
+  fading.set(id, setTimeout(() => drop(id, el), ms));
 }
 
 /** @param {string} id @param {HTMLElement} el */

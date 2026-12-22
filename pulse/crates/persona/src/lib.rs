@@ -3,6 +3,7 @@
 
 pub mod chat_asker;
 pub mod chat_reader;
+pub mod desk;
 pub mod host_caption;
 pub mod host_gate;
 pub mod host_mic;
@@ -17,6 +18,7 @@ pub mod thanks;
 pub mod voice;
 
 pub use chat_asker::ChatAskerNode;
+pub use desk::DeskNode;
 pub use host_caption::HostCaption;
 pub use host_gate::Names;
 pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode};

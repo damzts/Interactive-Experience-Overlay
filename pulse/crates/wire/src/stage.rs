@@ -12,7 +12,7 @@ pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
 /// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
-pub const KINDS: [&str; 7] = ["text", "caption", "image", "avatar", "mote", "card", "theme"];
+pub const KINDS: [&str; 8] = ["text", "caption", "image", "avatar", "mote", "card", "window", "theme"];
 
 /// The parts of the picture, back to front.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +28,8 @@ pub enum Area {
     Caption,
     /// News that stays up for a while, such as an errand and its result.
     Board,
+    /// The window she has open.
+    Desk,
 }
 
 /// Where a prop sits and how big it is, in percent of the `world` area.
@@ -48,6 +50,9 @@ pub struct TextProps {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// The chat message it shows, so that a window about it can point there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
     #[serde(flatten)]
     pub place: Place,
 }
@@ -95,6 +100,19 @@ pub struct CardProps {
     pub text: String,
     pub note: String,
     pub tone: CardTone,
+}
+
+/// Something she has open, for as long as she works on it. It holds text and nothing else.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WindowProps {
+    pub title: String,
+    pub text: String,
+    /// What she is doing with it now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The chat message it is about. If a line with it is on screen, her cursor picks that first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

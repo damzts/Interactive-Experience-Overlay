@@ -13,8 +13,8 @@ use pulse_hub::{
     unheard,
 };
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Names, NowNode, Presenter, ThanksNode,
-    VoiceNode,
+    ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, Names, NowNode, Presenter,
+    ThanksNode, VoiceNode,
     host_mic::HostMic,
     phrasebook::{self, Phrasebook},
     presenter::Pictures,
@@ -127,9 +127,12 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         tracing::info!(seed = now, "ties in a vote are seeded");
         host(hub(), move || Ok(VoteNode::new(vote.clone(), now))).await?;
     }
-    let watched = config.backstage.is_some();
+    let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
     if watched {
-        host(hub(), || Ok(Backstage::default())).await?;
+        host(hub(), move || Ok(Backstage::default().beside_desk(desk))).await?;
+    }
+    if desk {
+        host(hub(), || Ok(DeskNode::default())).await?;
     }
     // Everything here speaks through the persona, so `Config` refuses it without one.
     if let (Some(persona), Some(cast)) = (&config.persona, config.cast()) {
@@ -197,7 +200,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let cast = cast.clone();
             host(hub(), move || {
                 let node = ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone());
-                Ok(node.watched(watched).remembering(past.clone()))
+                Ok(node.watched(watched).at_desk(desk).remembering(past.clone()))
             })
             .await?;
         }

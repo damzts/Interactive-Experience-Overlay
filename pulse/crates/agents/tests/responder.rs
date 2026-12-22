@@ -563,3 +563,21 @@ async fn a_reply_that_hangs_is_given_up_and_the_viewer_may_ask_again() {
         assert_eq!(out.drain()[0].1["text"], "Vee, Hi!", "watched: {watched}");
     }
 }
+
+#[tokio::test]
+async fn at_a_desk_the_question_is_told_before_the_answer_unless_the_name_is_denied() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Yes."));
+    let said =
+        hear(&mut node(&api, Responder::default()).at_desk(true), "@bob ene do ducks dream? https://evil.example")
+            .await;
+    let told: Vec<_> = said.iter().filter(|(topic, _)| topic == "responder.asked").collect();
+    let want =
+        json!({"line_id":"reply-7","viewer":"Vee","text":"ene do ducks dream?","about":{"id":"m","user_id":"7"}});
+    assert_eq!((told.len(), &told[0].1), (1, &want), "{said:?}");
+
+    api.push_json(200, reply("Yes."));
+    let shy = alone(Persona { deny: vec!["vee".into()], ..Default::default() });
+    let mut node = ResponderNode::new(Responder::default(), &shy, Some(api.client()), budget(0.5)).at_desk(true);
+    assert!(hear(&mut node, "ene hi").await.iter().all(|(topic, _)| topic != "responder.asked"));
+}

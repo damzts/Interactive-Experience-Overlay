@@ -146,3 +146,7 @@ One line each: question, choice, why.
 - Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
 - Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
 - Memory, does the banter use it? Not yet.
+- Desk, is it on by default? No, `[desk]` turns it on, because it puts viewers' words over the game in a new place.
+- Desk, does what the host says get a window? No. Captions already show it, and the scene is about viewers.
+- Desk, what does it show with Haiku? Mostly "thinking", because an answer takes about a second. The window stays while she speaks.
+- Desk, does the cursor wait for the message? 0.3 seconds, because the wall draws every 0.2. After that it goes without it.

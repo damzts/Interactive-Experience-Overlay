@@ -128,7 +128,7 @@ impl Node for ChatWall {
                     "id": format!("chat-{up}"),
                     "kind": "text",
                     "area": Area::Chat,
-                    "props": {"text": line.text, "color": line.color},
+                    "props": {"text": line.text, "color": line.color, "about": line.from.id},
                     "ttl_ms": SHOWN_MS,
                 }),
             );

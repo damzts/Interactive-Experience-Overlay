@@ -20,6 +20,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 #world { inset: 0; }
 #chat { left: 4%; top: 8%; width: 56%; height: 66%; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
 #board { right: 2%; top: 4%; width: 32%; height: 36%; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
+#desk { left: 31%; top: 4%; width: 33%; height: 26%; }
 #persona { right: 1%; bottom: 0; width: 24%; height: 58%; }
 #caption { left: 8%; bottom: 6%; width: 66%; height: 18%; display: flex; flex-direction: column; justify-content: flex-end; }
 
@@ -28,6 +29,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .only { inset: 0 !important; width: auto !important; height: auto !important; }
 #chat.only { --u: calc(1vh / 0.66); font-size: calc(2.6 * var(--u)); }
 #board.only { --u: calc(1vh / 0.36); font-size: calc(2.6 * var(--u)); }
+#desk.only { --u: calc(1vh / 0.26); font-size: calc(2.6 * var(--u)); }
 #persona.only { --u: calc(1vh / 0.58); }
 #caption.only { --u: calc(1vh / 0.18); }
 
@@ -62,6 +64,37 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .card[data-id="usage"] p { margin: 0; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
+/* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the
+   window opens. When the prop goes, it clicks the cross. window.js measures, and the motion is only here. */
+.window { position: absolute; inset: 0 0 auto; animation: none; font-size: 0.85em; line-height: 1.35; }
+.window > div { opacity: 0; transform-origin: 0 100%; overflow: hidden; border: solid var(--accent); border-width: var(--frame);
+  border-radius: var(--corner); background: var(--panel); box-shadow: var(--glow) var(--accent); }
+.window header { display: flex; justify-content: space-between; gap: 1em; padding: 0.2em 0.7em; font-size: 0.9em; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.window header b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.window header b::after { content: "\200b"; }
+.window header i { font-style: normal; }
+.window p { margin: 0.5em 0.9em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.window small { display: block; margin: 0 1.1em 0.6em; min-height: 1.35em; font-size: 0.85em; color: var(--asks); animation: wait 1.2s ease-in-out infinite alternate; }
+.window svg { position: absolute; width: calc(4.4 * var(--u)); opacity: 0; fill: var(--accent); stroke: #06080d; stroke-width: 1.4;
+  filter: drop-shadow(0 0 calc(0.8 * var(--u)) var(--accent)); }
+.window[data-open] > div { opacity: 1; animation: open 0.25s 0.7s ease-out backwards; }
+.window[data-open] svg { left: 97%; top: 104%; opacity: 1; animation: pick 1.5s ease-in-out; }
+.window[data-open][data-leaving] > div { animation: shut 0.2s 0.5s ease-in forwards; }
+.window[data-open][data-leaving] svg { animation: cross 0.7s ease-in-out forwards; }
+.text[data-picked] { width: fit-content; border-radius: var(--corner); animation: picked 0.2s 0.55s forwards; }
+@keyframes open { from { opacity: 0; transform: translate(-30%, 60%) scale(0.15); } }
+@keyframes shut { to { opacity: 0; transform: translate(-30%, 60%) scale(0.15); } }
+@keyframes pick {
+  0% { left: var(--hand-x); top: var(--hand-y); opacity: 0; } 8% { opacity: 1; }
+  35% { left: var(--pick-x); top: var(--pick-y); scale: 1; } 40% { scale: 0.8; } 47%, 60% { left: var(--pick-x); top: var(--pick-y); scale: 1; }
+}
+@keyframes cross {
+  55% { left: calc(100% - 1.3em); top: 0.7em; scale: 1; } 65% { scale: 0.8; } 75% { opacity: 1; }
+  100% { left: calc(100% - 1.3em); top: 0.7em; scale: 1; opacity: 0; }
+}
+@keyframes picked { to { outline: 0.1em solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+
 /* Ene: the host's picture, or a face drawn here when there is none. */
 .avatar { position: absolute; left: 50%; bottom: 10%; width: calc(16 * var(--u)); aspect-ratio: 1; margin-left: calc(-8 * var(--u));
   border-radius: 50%; background: var(--skin); box-shadow: 0 0.2em 0.6em #0008; }
@@ -72,7 +105,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
   background: center bottom / contain no-repeat; filter: drop-shadow(0 0.2em 0.5em #0008); }
 .avatar[data-picture][data-talking] { animation: enter 0.25s, bob 0.5s ease-in-out infinite alternate; }
 @keyframes bob { to { translate: 0 calc(-0.6 * var(--u)); } }
-/* Whoever stops talking fades out, as long as FADE_MS in face.js, behind the next one. */
+/* Whoever stops talking fades out, as long as LEAVE_MS in face.js, behind the next one. */
 .avatar[data-leaving], .avatar[data-picture][data-leaving] { opacity: 0; transition: opacity 1.5s ease-in; animation: none; }
 .avatar i, .avatar b { position: absolute; background: #fff; border-radius: 50%; }
 .avatar i { top: 34%; left: 28%; width: 12%; height: 15%; }

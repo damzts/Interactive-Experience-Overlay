@@ -1,0 +1,235 @@
+//! Her desk: one window, with the viewer's question that she is working on. It opens because she took
+//! the question and closes when her answer ends. The face only draws it and never reports back.
+
+use crate::nodes::body;
+use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_wire::{
+    Signal,
+    claude::{self, Thinking, Work},
+    persona::{self, Speak},
+    responder::{self, Asked},
+    stage::{self, Area, WindowProps},
+    twitch::{self, Origin, Removed},
+};
+use serde_json::{Value, json};
+
+/// The longest an answer may be made (20 s) and then wait for the mouth (30 s), and some more.
+const WAITING_MS: u64 = 60_000;
+/// The longest a line may be on, with its clip.
+const SPEAKING_MS: u64 = 45_000;
+
+struct Open {
+    /// Of the prop. New for each question, so that one can close while the next one opens.
+    id: String,
+    line_id: String,
+    from: Origin,
+    /// The chat message, which is also the cause of a failure.
+    re: Option<u64>,
+    /// Whether what Claude thinks about is still this question.
+    thinking: bool,
+    /// When the hub takes the window down, whatever was missed here.
+    until: u64,
+}
+
+impl Open {
+    fn put(&self, props: Value, ttl_ms: u64) -> (&'static str, Value) {
+        (stage::PUT, json!({"id": self.id, "kind": "window", "area": Area::Desk, "props": props, "ttl_ms": ttl_ms}))
+    }
+}
+
+type Said = Vec<(&'static str, Value)>;
+
+/// Which question has the window. It reads no clock.
+#[derive(Default)]
+pub struct Desk {
+    open: Option<Open>,
+}
+
+impl Desk {
+    /// A question that comes while a window is open gets none. It never waits for one.
+    fn asked(&mut self, asked: Asked, n: u64, re: Option<u64>, now: u64) -> Said {
+        if self.open.as_ref().is_some_and(|open| now < open.until) {
+            return vec![];
+        }
+        let props = WindowProps {
+            title: format!("{} asked", asked.viewer),
+            text: asked.text,
+            note: Some("thinking".into()),
+            about: Some(asked.about.id.clone()),
+        };
+        let (id, until) = (format!("window-{n}"), now + WAITING_MS);
+        let open = Open { id, line_id: asked.line_id, from: asked.about, re, thinking: true, until };
+        let said = vec![open.put(json!(props), WAITING_MS)];
+        self.open = Some(open);
+        said
+    }
+
+    fn thought(&self, title: &str, now: u64) -> Said {
+        let open = self.open.iter().filter(|open| open.thinking && now < open.until);
+        open.map(|open| open.put(json!({"note": title}), open.until - now)).collect()
+    }
+
+    /// The call ended. A later one is about something else.
+    fn thought_out(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.thinking = false;
+        }
+    }
+
+    /// The answer is in the caption, so the window keeps only the question.
+    fn speaking(&mut self, line_id: &str, now: u64) -> Said {
+        let Some(open) = self.open.as_mut().filter(|open| open.line_id == line_id && now < open.until) else {
+            return vec![];
+        };
+        open.thinking = false;
+        open.until = now + SPEAKING_MS;
+        vec![open.put(json!({"note": null}), SPEAKING_MS)]
+    }
+
+    fn close(&mut self, which: impl FnOnce(&Open) -> bool) -> Said {
+        let open = self.open.take_if(|open| which(open));
+        open.map(|open| (stage::REMOVE, json!({"id": open.id}))).into_iter().collect()
+    }
+
+    /// What a moderator removed must not be read while the window closes.
+    fn forget(&mut self, removed: &Removed) -> Said {
+        let covered = self.open.iter().filter(|open| removed.covers(&open.from));
+        let mut said: Said =
+            covered.map(|open| open.put(json!({"title": "", "text": "", "note": null}), 1_000)).collect();
+        said.extend(self.close(|open| removed.covers(&open.from)));
+        said
+    }
+}
+
+#[derive(Default)]
+pub struct DeskNode {
+    desk: Desk,
+}
+
+impl Node for DeskNode {
+    const WHO: &str = "desk";
+    const MAY: Grant = Grant {
+        say: &[stage::PUT, stage::REMOVE],
+        hear: &[
+            responder::ASKED,
+            responder::UNAVAILABLE,
+            claude::THINKING,
+            claude::DONE,
+            persona::SPEAK,
+            persona::DONE,
+            twitch::REMOVED,
+        ],
+        ..Grant::NONE
+    };
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        let (desk, now) = (&mut self.desk, steady_ms());
+        let said = match sig.topic.as_str() {
+            responder::ASKED => body(sig).map(|asked| desk.asked(asked, sig.n, sig.re, now)),
+            responder::UNAVAILABLE => sig.re.map(|re| desk.close(|open| open.re == Some(re))),
+            claude::THINKING => {
+                body::<Thinking>(sig).filter(|t| t.work == Work::Reply).map(|t| desk.thought(&t.title, now))
+            }
+            claude::DONE => {
+                if body::<claude::Done>(sig).is_some_and(|done| done.work == Work::Reply) {
+                    desk.thought_out();
+                }
+                None
+            }
+            persona::SPEAK => body::<Speak>(sig).map(|speak| desk.speaking(&speak.line_id, now)),
+            persona::DONE => body::<persona::Done>(sig).map(|done| desk.close(|open| open.line_id == done.line_id)),
+            _ => body(sig).map(|removed| desk.forget(&removed)),
+        };
+        for (topic, body) in said.into_iter().flatten() {
+            out.say(topic, body);
+        }
+    }
+
+    /// The end of a line may be among what was missed.
+    fn on_reset(&mut self, out: &mut Out) {
+        for (topic, body) in self.desk.close(|_| true) {
+            out.say(topic, body);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked(n: u64) -> Asked {
+        Asked {
+            line_id: format!("reply-{n}"),
+            viewer: "Vee".into(),
+            text: "do ducks dream?".into(),
+            about: Origin { id: format!("m{n}"), user_id: "7".into() },
+        }
+    }
+
+    /// A desk with the window of message 1 open since 0, as `window-2`.
+    fn open() -> Desk {
+        let mut desk = Desk::default();
+        assert_eq!(desk.asked(asked(1), 2, Some(1), 0).len(), 1);
+        desk
+    }
+
+    fn gone(id: &str) -> Said {
+        vec![(stage::REMOVE, json!({"id": id}))]
+    }
+
+    #[test]
+    fn a_question_has_a_window_from_the_thinking_to_the_end_of_the_answer() {
+        let mut desk = Desk::default();
+        let (topic, put) = desk.asked(asked(1), 2, Some(1), 0).remove(0);
+        assert_eq!(
+            (topic, &put["id"], &put["kind"], &put["area"]),
+            (stage::PUT, &json!("window-2"), &json!("window"), &json!("desk"))
+        );
+        assert_eq!(
+            put["props"],
+            json!({"title": "Vee asked", "text": "do ducks dream?", "note": "thinking", "about": "m1"})
+        );
+        let (_, put) = desk.thought("Counting ducks", 1_000).remove(0);
+        assert_eq!((&put["props"], &put["ttl_ms"]), (&json!({"note": "Counting ducks"}), &json!(WAITING_MS - 1_000)));
+        assert!(desk.speaking("idle-1", 2_000).is_empty(), "another line");
+        assert_eq!(desk.speaking("reply-1", 2_000)[0].1["props"], json!({"note": null}), "the caption has the answer");
+        assert!(desk.close(|open| open.line_id == "idle-1").is_empty());
+        assert_eq!(desk.close(|open| open.line_id == "reply-1"), gone("window-2"));
+    }
+
+    #[test]
+    fn there_is_one_window_and_nobody_waits_for_it() {
+        let mut desk = open();
+        assert!(desk.asked(asked(3), 4, Some(3), 1_000).is_empty());
+        assert_eq!(desk.close(|open| open.re == Some(1)), gone("window-2"));
+        assert_eq!(desk.asked(asked(5), 6, Some(5), 2_000)[0].1["id"], "window-6");
+    }
+
+    #[test]
+    fn an_end_that_was_missed_does_not_keep_the_desk_busy() {
+        let mut desk = open();
+        assert!(
+            desk.thought("late", WAITING_MS).is_empty(),
+            "the hub has taken it down, so a put would bring back half"
+        );
+        assert!(desk.speaking("reply-1", WAITING_MS).is_empty());
+        assert_eq!(desk.asked(asked(3), 4, Some(3), WAITING_MS).len(), 1);
+    }
+
+    #[test]
+    fn thoughts_about_the_next_question_stay_out_of_this_window() {
+        let mut desk = open();
+        desk.thought_out();
+        assert!(desk.thought("Something else", 1_000).is_empty());
+    }
+
+    #[test]
+    fn a_removed_question_is_blank_before_the_window_closes() {
+        let mut desk = open();
+        assert!(desk.forget(&Removed::Message { id: "m9".into() }).is_empty());
+        let said = desk.forget(&Removed::Viewer { user_id: "7".into() });
+        assert_eq!(said[0].1["props"], json!({"title": "", "text": "", "note": null}));
+        assert_eq!(said[1..], gone("window-2"));
+        assert!(desk.speaking("reply-1", 0).is_empty(), "the answer may still be said, without a window");
+    }
+}
