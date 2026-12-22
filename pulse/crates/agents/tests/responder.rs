@@ -160,6 +160,10 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
 /// A streamed reply that thinks first, with an empty delta between the titles as the API sends.
 fn streamed(api: &MockHttpClient, titles: &[&str], text: &str) {
     let usage = json!({"input_tokens":300,"output_tokens":50,"output_tokens_details":{"thinking_tokens":30}});
+    streamed_using(api, titles, text, usage);
+}
+
+fn streamed_using(api: &MockHttpClient, titles: &[&str], text: &str, usage: Value) {
     let mut events = vec![
         json!({"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-opus-5-6",
             "stop_reason":null,"stop_sequence":null,"content":[],"usage":{"input_tokens":300,"output_tokens":1}}}),
@@ -227,7 +231,7 @@ async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what
     let api = MockHttpClient::new();
     api.push_json(200, reply("Lost.")).push_json(200, reply("Hi!"));
     // Enough for one call at its worst, and not for two.
-    let budget = budget(0.08);
+    let budget = budget(0.15);
     let build = || ResponderNode::new(Responder::default(), &persona(), Some(api.client()), budget.clone());
     build().on_signal(&chat(7, "ene hi"), &mut Out::new(Some(7)));
     let mut again = build();
@@ -321,7 +325,7 @@ async fn what_she_remembers_counts_against_the_cap() {
     let bytes = |v: &Value| v.as_str().or(v[0]["text"].as_str()).unwrap().len() as u64;
     let prompt = bytes(&request["system"]) + bytes(&request["messages"][0]["content"]);
     // One reply, and the same question again if nothing were remembered.
-    let enough = budget::cost(Model::Opus, true, 300, 50) + budget::worst_case(Model::Opus, prompt, 2_000) + 1_000;
+    let enough = budget::cost(Some(Model::Opus), 300, 50) + budget::worst_case(Model::Opus, prompt, 2_000) + 1_000;
     for (said, calls) in [(false, 2), (true, 1)] {
         let api = MockHttpClient::new();
         api.push_json(200, reply("Hi.")).push_json(200, reply("Hi."));
@@ -463,4 +467,33 @@ async fn viewers_do_not_see_her_think_about_a_removed_message() {
     let topics: Vec<&str> = said.iter().map(|(topic, ..)| topic.as_str()).collect();
     assert_eq!(topics, ["claude.start", "claude.thinking", "claude.done"], "{said:?}");
     assert_eq!(said[1].1["title"], "thinking");
+}
+
+#[tokio::test]
+async fn every_model_that_worked_on_a_reply_is_paid_for() {
+    let usage = json!({"input_tokens": 1_000, "output_tokens": 200, "iterations": [
+        {"type": "message", "model": "claude-opus-5-6", "input_tokens": 1_000, "output_tokens": 2_000},
+        {"type": "fallback_message", "model": "claude-opus-4-8", "input_tokens": 1_000, "output_tokens": 200},
+    ]});
+    // 1,000 in and 2,000 out of Opus 5.6, and then 1,000 in and 200 out of the dearer model.
+    let usd = 0.004 + 0.04 + 0.005 + 0.005;
+    for watched in [false, true] {
+        let api = MockHttpClient::new();
+        if watched {
+            streamed_using(&api, &[], "Hi!", usage.clone());
+        } else {
+            let mut answered: Value = serde_json::from_str(&reply("Hi!")).unwrap();
+            answered["model"] = json!("claude-opus-4-8");
+            answered["usage"] = usage.clone();
+            api.push_json(200, answered.to_string());
+        }
+        let (config, spent) = (Responder { model: Model::Opus, ..Default::default() }, budget(0.5));
+        let mut node = ResponderNode::new(config, &persona(), Some(api.client()), spent.clone()).watched(watched);
+        let said = hear(&mut node, "ene hi").await;
+        assert!((spent.spent_usd() - usd).abs() < 1e-9, "{watched}: {}", spent.spent_usd());
+        if let Some((_, done)) = said.iter().find(|(topic, _)| topic == "claude.done") {
+            assert_eq!((&done["input_tokens"], &done["output_tokens"]), (&json!(2_000), &json!(2_200)));
+            assert!((done["usd"].as_f64().unwrap() - usd).abs() < 1e-9, "{done}");
+        }
+    }
 }

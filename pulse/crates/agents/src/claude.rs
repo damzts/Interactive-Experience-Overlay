@@ -116,10 +116,7 @@ pub(crate) async fn ask<T: DeserializeOwned>(
             return (Err(format!("the model call failed: {why}")), cost);
         }
     };
-    let served = message.model == model_id(ask.model);
-    let input = message.usage.input_tokens.max(0) as u64;
-    let output = message.usage.output_tokens.max(0) as u64;
-    let cost = budget::cost(ask.model, served, input, output);
+    let (input, output, cost) = used(&message);
     let thought = message.usage.output_tokens_details.as_ref().map_or(0, |d| d.thinking_tokens.max(0) as u64);
     teller.used(message.model.as_str(), [input, output, thought], cost);
     let reply = match message.stop_reason {
@@ -140,6 +137,25 @@ pub(crate) async fn ask<T: DeserializeOwned>(
         other => Err(format!("the model stopped early: {other:?}")),
     };
     (reply, cost)
+}
+
+/// Tokens in and out, and the cost, of every model that worked on a reply. The totals of a reply
+/// count only the one that finished it.
+fn used(message: &BetaMessage) -> (u64, u64, u64) {
+    let count = |tokens: i64| tokens.max(0) as u64;
+    let one = |model: &str, input: i64, output: i64| {
+        let known = [Model::Opus, Model::Sonnet, Model::Haiku].into_iter().find(|m| model_id(*m) == model);
+        (count(input), count(output), budget::cost(known, count(input), count(output)))
+    };
+    let usage = &message.usage;
+    let last = one(message.model.as_str(), usage.input_tokens, usage.output_tokens);
+    let attempts = usage.iterations.iter().flatten().filter_map(|attempt| {
+        let model = attempt.model().map(|model| model.as_str().to_string()).unwrap_or_default();
+        Some(one(&model, attempt.input_tokens()?, attempt.output_tokens()?))
+    });
+    let all = attempts.reduce(|a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2));
+    // Never less than the reply itself says.
+    all.filter(|all| all.2 >= last.2).unwrap_or(last)
 }
 
 /// The moods that a reply's schema allows.
