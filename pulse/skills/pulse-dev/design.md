@@ -110,8 +110,10 @@ prompts in `responder.rs`.
    never given up. The new node hears only what is said from then on. Only the first start stops the hub when it fails.
 9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
    that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
-10. `re` must be in the log. A chain deeper than 8, or more than 64 descendants of one cause in 10 seconds, is refused. A
-    timer starts a new cause, so a source that reacts to `persona.done` must do it from `on_tick`.
+10. `re` must be one of the last 131,072 signals. Their root and depth are remembered long after their bodies have left
+    the log, so a slow model can still answer. A chain deeper than 8, or more than 64 descendants of one cause
+    in 10 seconds, is refused. A timer starts a new cause, so a source that reacts to `persona.done` must do it from
+    `on_tick`.
 
 ## Stage
 

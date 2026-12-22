@@ -11,13 +11,25 @@ use serde_json::Value;
 use std::collections::VecDeque;
 
 const LOG_CAP: usize = 4096;
+/// Causes are remembered for far longer than bodies, because a model may take minutes to answer.
+/// Two calls of 60 seconds in a row, at 1,000 signals a second, fit in this and in 2 MB.
+const CAUSE_CAP: usize = 128 * 1024;
 /// The hub's own name, on the signals it publishes itself.
 pub const HUB: &str = "hub";
+
+/// What the loop limits need to know of a signal that is answered.
+#[derive(Clone, Copy)]
+struct Cause {
+    root: u64,
+    depth: u8,
+}
 
 #[derive(Default)]
 pub struct Log {
     n: u64,
     entries: VecDeque<Signal>,
+    /// Of the newest signals, up to `n`, without a gap.
+    causes: VecDeque<Cause>,
     stage: Stage,
     causal: CausalBudget,
 }
@@ -62,7 +74,16 @@ impl Log {
             self.entries.pop_front();
         }
         self.entries.push_back(sig.clone());
+        if self.causes.len() == CAUSE_CAP {
+            self.causes.pop_front();
+        }
+        self.causes.push_back(Cause { root: sig.root, depth: sig.depth });
         sig
+    }
+
+    fn cause(&self, n: u64) -> Option<Cause> {
+        let back = usize::try_from(self.n.checked_sub(n)?).ok()?;
+        self.causes.get(self.causes.len().checked_sub(back + 1)?).copied()
     }
 
     pub fn since(&self, n: u64) -> impl Iterator<Item = &Signal> {
@@ -77,9 +98,8 @@ impl Log {
         let cause = match re {
             None => None,
             Some(r) => Some(
-                r.checked_sub(self.oldest())
-                    .and_then(|i| self.entries.get(usize::try_from(i).ok()?))
-                    .ok_or_else(|| Refusal::new(Code::BadRef, format!("re {r} is not in the log")))?,
+                self.cause(r)
+                    .ok_or_else(|| Refusal::new(Code::BadRef, format!("re {r} is unknown or too long ago")))?,
             ),
         };
         let (root, depth) = cause.map_or((self.n + 1, 0), |c| (c.root, c.depth + 1));
