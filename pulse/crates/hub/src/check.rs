@@ -32,7 +32,6 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         ("chat", config.chat.is_some()),
         ("ambiance", config.ambiance.is_some()),
         ("lens", config.lens.is_some()),
-        ("recorder", config.recorder.is_some()),
         ("reader", config.reader.is_some()),
     ] {
         if on {

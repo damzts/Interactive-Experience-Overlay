@@ -47,7 +47,6 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[banter]` | Your characters talk to each other when it is quiet | a table under `[cast]` and a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[backstage]` | Shows viewers what Claude is thinking about, and its calls, tokens and cost since the hub started | one of the three above, or it shows nothing |
-| `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
 If something is missing or misspelled, the hub does not start and says what to fix.
 

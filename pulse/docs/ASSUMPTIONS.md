@@ -12,7 +12,6 @@ One line each: question, choice, why.
 - Which node says idle lines? A new `idle` node, so the phrasebook stays out of the mouth.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
-- What does a replay play? Only `stage.*`, which is what viewers saw, so no node has to run again.
 - Does `--check` try the voice or the mic? No, it only looks for the program, its script and what our own scripts load.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
@@ -64,7 +63,7 @@ One line each: question, choice, why.
 - M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
-- Refactor, where does a prop without an area go? `world`, so recordings made before areas still replay.
+- Refactor, where does a prop without an area go? `world`, so a node that names none still shows.
 - Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
 - Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
@@ -87,7 +86,7 @@ One line each: question, choice, why.
 - Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, bots and the host included.
 - Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
 - Votes, which kind of line announces one? `reply`. A `read` would nearly always lose to the chat reader's own lines.
-- Votes, are names or votes kept? Only in memory until the vote closes. `recorder` keeps the chat they came from.
+- Votes, are names or votes kept? Only in memory until the vote closes.
 - Events, which ones? Subs, resubs, gift subs and raids. Follows and channel points need a Twitch login, which Pulse does not have.
 - Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
 - Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.

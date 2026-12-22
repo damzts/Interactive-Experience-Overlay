@@ -41,7 +41,6 @@ Every node is optional. Saying something that nobody hears is valid.
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
-| `recorder` | Sense | none | `**` | no replay | (built) |
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop` | `persona.speak`, `persona.done` | captions only | (built) |
@@ -86,7 +85,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 | Fact | Owner | Survives a restart |
 |---|---|---|
-| The ordered log of signals | hub, in memory | no, but `recorder` writes a file |
+| The ordered log of signals | hub, in memory | no. Chat is never recorded |
 | What is on screen, its order, and when it leaves | hub stage | no |
 | What a node may say and hear | the node's `Grant`, or `[[pass]]` for a program outside the hub | yes |
 | What the persona is saying, and what waits | `mouth` | no |
