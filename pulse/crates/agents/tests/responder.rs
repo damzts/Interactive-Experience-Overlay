@@ -1,4 +1,7 @@
-use anthropic::transport::mock::MockHttpClient;
+use anthropic::{
+    RequestOptions,
+    transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
+};
 use pulse_agents::{
     ResponderNode,
     budget::{self, Budget},
@@ -253,4 +256,24 @@ async fn she_knows_what_is_on_until_the_host_clears_it() {
         let sent = sent(&api);
         assert_eq!((sent.contains("Elden Ring"), sent.matches("</now>").count()), (told, told as usize), "{sent}");
     }
+}
+
+#[tokio::test]
+async fn an_outage_costs_nothing_and_she_answers_after_it() {
+    let api = MockHttpClient::new();
+    for kind in [TransportErrorKind::Connect, TransportErrorKind::ConnectTimeout].repeat(5) {
+        api.push_error(TransportError::new(kind, "no internet"));
+    }
+    api.push_json(200, reply("Hi!"));
+    let config = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
+    // No retries, as the hub builds it.
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    let spent = budget(config.max_usd);
+    let mut node = ResponderNode::new(config, &persona(), Some(client), spent.clone());
+    for i in 0..10 {
+        let said = hear(&mut node, "ene hi").await;
+        assert!(said[0].1["why"].as_str().unwrap().contains("call failed"), "{i}: {said:?}");
+    }
+    assert_eq!(spent.spent_usd(), 0.0);
+    assert_eq!(hear(&mut node, "ene hi").await[0].1["text"], "Vee, Hi!");
 }

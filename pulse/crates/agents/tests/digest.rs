@@ -2,7 +2,7 @@
 
 use anthropic::{
     RequestOptions,
-    transport::{TransportError, mock::MockHttpClient},
+    transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
 use pulse_agents::{DigestNode, budget::Budget, summarize::summarize};
 use pulse_core::config::{Digest, Model, Persona};
@@ -149,7 +149,7 @@ async fn the_timer_waits_for_time_and_for_chat_to_move() {
 async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     let api = MockHttpClient::new();
     let body = json!({"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}});
-    api.push_json(401, body.to_string()).push_error(TransportError::connect("reset"));
+    api.push_json(401, body.to_string()).push_error(TransportError::new(TransportErrorKind::Io, "reset"));
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
     let refused = summarize(&client, Model::Opus, &persona(), "<chat>[]</chat>").await;

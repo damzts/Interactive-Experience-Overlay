@@ -70,8 +70,15 @@ pub(crate) async fn ask<T: DeserializeOwned>(client: &Client, ask: Ask<'_>) -> (
     let message = match client.beta().messages().create(params).await {
         Ok(message) => message,
         Err(e) => {
-            // An error reply is not billed. Without a reply it is unknown, so it counts.
-            let cost = if matches!(e, CallError::Api(_)) { 0 } else { worst };
+            // An error reply is not billed, and neither is a request that never left. If the reply
+            // was lost it is unknown, so it counts. This needs a client that does not retry.
+            let free = match &e {
+                CallError::Api(_) => true,
+                CallError::Connection(e) => e.is_connect(),
+                CallError::Timeout(e) => e.is_connect(),
+                _ => false,
+            };
+            let cost = if free { 0 } else { worst };
             return (Err(format!("the model call failed: {e}")), cost);
         }
     };
