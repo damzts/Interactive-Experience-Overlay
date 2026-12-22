@@ -33,6 +33,7 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         ("ambiance", config.ambiance.is_some()),
         ("lens", config.lens.is_some()),
         ("reader", config.reader.is_some()),
+        ("desk", config.desk.is_some()),
     ] {
         if on {
             add(format!("[{name}]"), Ok(()));
