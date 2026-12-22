@@ -1,7 +1,7 @@
 //! The three nodes: each parses what it hears, asks its pure half, and says the result.
 
 use crate::{
-    gate,
+    host_gate,
     mouth::{Act, HOST, Line, Mouth},
     presenter,
 };
@@ -38,7 +38,7 @@ impl Node for HostGate {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Some(cmd) = body(sig).and_then(|chat| gate::command(&chat, self.host_id.as_deref())) {
+        if let Some(cmd) = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref())) {
             out.say(host::CMD, json!(cmd));
         }
     }

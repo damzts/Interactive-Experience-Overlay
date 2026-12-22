@@ -29,3 +29,12 @@ Write the answers into `DESIGN.v2.md` section 9.
 ## M0 exit check
 
 - [ ] Push the branch and confirm `.github/workflows` is green on Linux and Windows.
+
+
+## M2 exit check (on a stream, after M1 passes)
+
+Your `pulse.toml` needs the `[persona]` section, the three persona nodes in `nodes` and their passes. Copy them from `pulse.example.toml`.
+
+- [ ] Type `!say hello`. A caption and the avatar appear, then clear by themselves.
+- [ ] Type a long `!say`, then `!shush`. Both vanish at once.
+- [ ] A viewer (not you) types `!say hi`. Nothing speaks. It still shows on the chat wall.

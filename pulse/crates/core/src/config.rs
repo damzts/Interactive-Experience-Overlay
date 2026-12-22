@@ -24,6 +24,8 @@ pub struct Config {
     pub host: Host,
     #[serde(default)]
     pub twitch: Option<Twitch>,
+    #[serde(default)]
+    pub persona: Persona,
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
 }
@@ -43,6 +45,14 @@ pub struct Host {
 pub struct Twitch {
     /// Channel login, without `#`.
     pub channel: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Persona {
+    /// A line containing any of these, ignoring case, is never said.
+    #[serde(default)]
+    pub deny: Vec<String>,
 }
 
 fn default_bind() -> String {

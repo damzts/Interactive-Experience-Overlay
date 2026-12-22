@@ -12,6 +12,7 @@ pulse-wire.workspace = true
 pulse-core.workspace = true
 pulse-link.workspace = true
 pulse-twitch = { path = "../twitch" }
+pulse-persona = { path = "../persona" }
 serde.workspace = true
 serde_json.workspace = true
 parking_lot = "0.12"

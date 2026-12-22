@@ -1,10 +1,13 @@
 use pulse_core::config::{Config, DEFAULT_BIND};
 use pulse_hub::{Hub, Passes, gate, host, minds::chat_wall::ChatWall};
+use pulse_persona::{HostGate, MouthNode, Presenter};
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     process::exit,
 };
 
+/// There is one persona; its id travels in the body until there is a second.
+const PERSONA: &str = "main";
 const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open]";
 
 struct Setup {
@@ -14,6 +17,8 @@ struct Setup {
     origins: Vec<String>,
     /// Channel and hub password for the `twitch` node, when it is listed.
     twitch: Option<(String, String)>,
+    host_id: Option<String>,
+    deny: Vec<String>,
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
@@ -26,8 +31,9 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
             _ => return Err(USAGE.into()),
         }
     }
-    let (configured_bind, passes, nodes, origins, twitch) = if open {
-        (DEFAULT_BIND.to_string(), Passes::open(), vec!["chat-wall".into()], vec![], None)
+    let (configured_bind, passes, nodes, origins, twitch, host_id, deny) = if open {
+        let nodes = ["chat-wall", "host-gate", "mouth", "presenter"].map(String::from).into();
+        (DEFAULT_BIND.to_string(), Passes::open(), nodes, vec![], None, None, vec![])
     } else {
         let path = path.unwrap_or_else(|| "pulse.toml".into());
         let text = std::fs::read_to_string(&path).map_err(|e| {
@@ -35,13 +41,14 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
         })?;
         let config = Config::parse(&text).map_err(|e| format!("{path}: {e}"))?;
         let twitch = config.twitch.as_ref().zip(config.key("twitch")).map(|(t, key)| (t.channel.clone(), key.into()));
-        (config.bind.clone(), config.passes(), config.nodes, config.origins, twitch)
+        let (bind, passes) = (config.bind.clone(), config.passes());
+        (bind, passes, config.nodes, config.origins, twitch, config.host.user_id, config.persona.deny)
     };
     let bind: SocketAddr = bind.unwrap_or(configured_bind).parse().map_err(|e| format!("bad bind address: {e}"))?;
     if open && !bind.ip().is_loopback() {
         return Err("--dev-open only binds a loopback address".into());
     }
-    Ok(Setup { bind, passes, nodes, origins, twitch })
+    Ok(Setup { bind, passes, nodes, origins, twitch, host_id, deny })
 }
 
 /// Where a node in this process reaches the hub. A wildcard bind is reached on loopback.
@@ -76,6 +83,9 @@ async fn main() {
     for node in &setup.nodes {
         let started = match node.as_str() {
             "chat-wall" => host(hub.clone(), ChatWall::default()).await,
+            "host-gate" => host(hub.clone(), HostGate::new(setup.host_id.clone())).await,
+            "mouth" => host(hub.clone(), MouthNode::new(PERSONA, &setup.deny)).await,
+            "presenter" => host(hub.clone(), Presenter::default()).await,
             "twitch" => match setup.twitch.clone() {
                 Some((channel, key)) => Ok(tokio::spawn(pulse_twitch::run(pulse_twitch::Config {
                     hub_url: local_ws(setup.bind),

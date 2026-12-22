@@ -4,4 +4,15 @@ html, body { margin: 0; background: transparent; overflow: hidden; font: 600 28p
 .text { white-space: nowrap; }
 .caption { left: 10%; bottom: 8%; width: 80%; text-align: center; font-size: 36px; }
 .image { background: center / contain no-repeat; }
+[data-tone="thought"] { font-style: italic; opacity: 0.75; }
+.avatar { left: 3%; bottom: 6%; width: 120px; height: 120px; border-radius: 50%; background: #5b6cff; box-shadow: 0 4px 14px #0008; }
+.avatar[data-mood="happy"] { background: #2fae66; }
+.avatar[data-mood="sad"] { background: #5a6b85; }
+.avatar[data-mood="excited"] { background: #e8663d; }
+.avatar i, .avatar b { position: absolute; background: #fff; border-radius: 50%; }
+.avatar i { top: 34%; left: 28%; width: 14px; height: 18px; }
+.avatar i + i { left: auto; right: 28%; }
+.avatar b { left: 38%; top: 66%; width: 24%; height: 7%; }
+.avatar[data-talking] b { animation: talk 0.28s ease-in-out infinite alternate; }
+@keyframes talk { to { height: 18%; } }
 @keyframes enter { from { opacity: 0; translate: 0 8px; } }

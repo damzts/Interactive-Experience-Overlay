@@ -3,10 +3,14 @@
 bind = "127.0.0.1:7777"
 # The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
 # here and run `cargo run -p pulse-twitch -- <channel>`.
-nodes = ["chat-wall", "twitch"]
+nodes = ["chat-wall", "host-gate", "mouth", "presenter", "twitch"]
 
 [twitch]
 channel = "your_channel"
+
+[persona]
+# Lines containing any of these are never said.
+deny = []
 
 [host]
 # Your Twitch user_id (a number), used to recognise your commands.
@@ -24,3 +28,20 @@ say = ["twitch.**"]
 who = "chat-wall"
 say = ["stage.put"]
 hear = ["twitch.chat"]
+
+
+# The persona. Only host-gate may say host.cmd, and only the mouth may commit a line.
+[[pass]]
+who = "host-gate"
+say = ["host.cmd"]
+hear = ["twitch.chat"]
+
+[[pass]]
+who = "mouth"
+say = ["persona.speak", "persona.done"]
+hear = ["persona.offer.*", "host.cmd", "persona.speak"]
+
+[[pass]]
+who = "presenter"
+say = ["stage.put", "stage.remove"]
+hear = ["persona.speak", "persona.done"]

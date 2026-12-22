@@ -736,6 +736,7 @@ dependencies = [
  "parking_lot",
  "pulse-core",
  "pulse-link",
+ "pulse-persona",
  "pulse-twitch",
  "pulse-wire",
  "rust-embed",

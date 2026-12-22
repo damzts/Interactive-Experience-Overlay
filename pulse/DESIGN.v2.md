@@ -135,7 +135,7 @@ Timer-driven emits start a fresh root.
 - The hub publishes `stage.clear` with `{ids}`, the props it actually removed, so a face need not know who owns what.
 - Caps: 256 props, 16 KiB per prop body. Over the cap is `nope bad_body`.
 - Units are fixed: `x`, `y`, `w`, `h` are percent of the stage in both axes. `image.src` must be a hub-relative path (`/media/...`, `/cue/...`).
-- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (planned M2), with JSON Schemas in `wire` (planned M2). Unknown `kind` is stored, shown by no face, and logged once.
+- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (built), with JSON Schemas in `fixtures/schema.json` (built). Unknown `kind` is stored, shown by no face, and logged once.
 
 ### 5.4 Security
 
@@ -182,7 +182,7 @@ source-side filters), `ambiance`, `lens` (metadata-only subscription, first cons
 - Identity is `user_id` and the `broadcaster` badge, never the login alone.
 - Anonymous read-only connection first; an OAuth token only when sending is needed (later).
 
-## 8. Persona (planned M2-M3)
+## 8. Persona (`host-gate`, `mouth`, `presenter` built; `chat-reader` and phrasebook planned M3)
 
 A persona is configuration plus four small nodes in one crate. Identity: one persona,
 its id is a body field (`persona`), not part of topic names, until a second persona exists.
@@ -196,11 +196,12 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 
 ### 8.1 Mouth contract
 
-- `persona.offer {line_id, text, kind, mood?}`. Sources choose a kind, never a priority. Kind is part of the topic (`persona.offer.<kind>`) so a pass can allow `attention` to one node only.
+- `persona.offer.<kind> {line_id, text, mood?}`. Sources choose a kind, never a priority. Kind is part of the topic (`persona.offer.<kind>`) so a pass can allow `attention` to one node only.
 - Kinds, highest priority first: `attention`, `reply`, `read`, `thought`. (`digest` joins when that feature exists.)
 - `persona.speak {line_id, text, kind, mood, est_ms}` is the commit. `persona.done {line_id, outcome: spoken|dropped, why?}` follows, with `re` set to the speak.
 - In the foundation, speech is captions. `done` fires after `est_ms`, computed from text length. When `voice` arrives it answers `speak` with `{line_id, url, duration_ms}` read from the WAV header, and the mouth paces on that real duration. The face still publishes nothing and no render-ack is needed.
 - Policy, all in one pure struct: one line at a time, never cut mid-line, per-kind max age, per-kind and per-source rate limits, de-duplication, a drop filter (deny-list and max length: it drops, never rewrites), `thought` plays only in silence.
+- `!say <text>` (host only) is an `attention` line from the source `host`, which skips rate limits. The avatar shows only while a line is up.
 - `!shush` (host only) flushes the queue and clears the caption. `host.cmd` from a mic never carries destructive commands.
 - The mouth restarts empty. It never reads state back from the stage.
 
@@ -210,7 +211,7 @@ Anything derived from chat that the persona says is bounded in its source node b
 the offer: length cap, URL and @-mention stripping, blocklist, per-user cooldown. The
 mouth applies a final max length. Phrasebook lines are host-written and need no filter.
 
-## 9. Overlay (built for M1; `avatar` planned M2, OBS spike pending, see `docs/CHECKS.md`)
+## 9. Overlay (built, OBS spike pending, see `docs/CHECKS.md`)
 
 A static page served by the hub and loaded as an OBS Browser Source. It is a projection:
 `stage` snapshot plus `stage.put/remove/clear` become DOM; later `cue.audio` becomes
@@ -222,7 +223,7 @@ an `<audio>` element. It owns no state worth keeping and publishes nothing (no
 - One file per prop kind in `kinds/`; adding a kind never edits the reducer.
 - Reconnect: on `reset` or epoch change, rebuild from the snapshot with a keyed diff (no wipe and redraw, so no flicker).
 - Motion with CSS and the Web Animations API. A canvas layer is allowed only when a feature needs it.
-- Types (planned M2): JSON Schema generated from `wire`, checked with `// @ts-check` and JSDoc. Not WASM.
+- Types: JSON Schema generated from `wire`, checked with `// @ts-check` and JSDoc. Not WASM.
 - Served from disk in dev (edit, refresh); embedded with `rust-embed` in release.
 - Rejected for now: Rust to WASM, native window capture, NDI/Spout, Godot, Tauri. A native face remains possible later as another subscriber behind the same contract.
 - Verify OBS alpha, audio, and autoplay behaviour on the target OS in a one-hour spike during M1 before relying on them.

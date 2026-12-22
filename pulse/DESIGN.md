@@ -82,12 +82,12 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | Node | Role | Publishes | Subscribes | If absent | Status |
 |---|---|---|---|---|---|
 | `twitch` | Sense | `twitch.chat` | Twitch | no chat | (built) |
-| `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (planned M2) |
+| `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries | (later) |
 | `responder` | Agent | offer (`reply`) | `twitch.chat` | persona doesn't answer chat | (later) |
 | `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat | (planned M3) |
-| `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (planned M2) |
-| `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (planned M2) |
+| `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (built) |
+| `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (built) |
 | `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (planned M4) |
 | `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (later) |
 | `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (later) |
@@ -215,11 +215,11 @@ own business.
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-wall, ambiance and lens (metadata) | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (planned M2) |
+| `host.cmd` | host-gate | chat-digest, chat-reader, errand-runner, doorman | (built) |
 | `host.heard` | host-mic | host-gate | (later) |
 | `digest.ready/unavailable` | chat-digest | anyone | (later) |
-| `persona.offer.attention/reply/read/thought` | sources | mouth | (planned M2) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (planned M2) |
+| `persona.offer.attention/reply/read/thought` | sources | mouth | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
 | `cue.audio` | voice | overlay | (planned M4) |
 | `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) | (later) |
 | `attention.request/resolve` | doorman | errand-runner | (later) |

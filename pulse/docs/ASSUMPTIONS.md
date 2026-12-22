@@ -8,3 +8,6 @@ One line each: question, choice, why.
 - `insta` snapshots or shared fixtures for golden frames? `fixtures/frames.json`, because Rust and the face read the same file.
 - Is the face pass injected into the page or fetched? Fetched before each join, so a restarted hub needs no page reload.
 - Do persona topics carry an id, and must a reserved topic have a sayer? No id, and at most one sayer.
+- What kind is the host's `!say`? `attention` from source `host`, with no rate limit, because the host's own words come first.
+- Is the avatar always visible? No, only while a line is up, so nothing can stay stuck on screen.
+- Should the chat wall hide `!commands`? Not decided, so they still show, as before.
