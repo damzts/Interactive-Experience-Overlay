@@ -69,6 +69,10 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # viewer_gap_seconds = 120
 # max_usd = 0.5         # for each run of the hub
 
+# Shows viewers what Claude is thinking about, and how many calls, tokens and dollars the features
+# here have used since the hub started. Without this table none of it is on stream.
+# [backstage]
+
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
 # [errand]
 # github_token = ""         # for this repository only

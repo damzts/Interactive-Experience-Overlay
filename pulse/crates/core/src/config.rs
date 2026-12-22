@@ -39,6 +39,8 @@ pub struct Config {
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
     pub errand: Option<Errand>,
+    /// Viewers see what the model features think about and use.
+    pub backstage: Option<Plain>,
 
     /// Programs outside the hub that may join it, each with a key.
     #[serde(default, rename = "pass")]
@@ -350,6 +352,7 @@ impl Config {
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
             ("errand", self.errand.is_some(), she, key),
+            ("backstage", self.backstage.is_some(), true, true),
         ];
         for (name, on, persona, key) in features {
             if on && !persona {
@@ -438,6 +441,14 @@ mod tests {
         let idle = c.idle.unwrap();
         assert_eq!((idle.phrasebook.as_str(), idle.seconds), ("phrasebook.toml", 5));
         assert!(c.voice.is_none() && c.chat.is_none());
+    }
+
+    #[test]
+    fn claude_stays_off_the_stream_unless_backstage_is_on() {
+        assert!(Config::parse("[chat]").unwrap().backstage.is_none());
+        assert!(Config::open().backstage.is_none());
+        assert!(Config::parse("[backstage]").unwrap().backstage.is_some(), "it needs nothing else");
+        assert!(Config::parse("[backstage]\nmoney = false").unwrap_err().contains("money"));
     }
 
     #[test]
