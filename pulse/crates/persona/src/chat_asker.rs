@@ -17,8 +17,6 @@ use std::{collections::VecDeque, time::Duration};
 const HOST_QUIET_MS: u64 = 8_000;
 /// How long she must have been silent herself.
 const HER_QUIET_MS: u64 = 4_000;
-/// Between two questions.
-const GAP_MS: u64 = 4 * 60_000;
 /// Chat has moved on from an older question.
 const STALE_MS: u64 = 10 * 60_000;
 /// What the host says within this after a question answers it.
@@ -51,6 +49,8 @@ enum Turn {
 
 #[derive(Default)]
 pub struct Asker {
+    /// Between two questions.
+    gap_ms: u64,
     deny: Vec<String>,
     waiting: VecDeque<Waiting>,
     /// Never asked again.
@@ -65,8 +65,8 @@ pub struct Asker {
 }
 
 impl Asker {
-    pub fn new(deny: &[String]) -> Self {
-        Self { deny: deny.to_vec(), ..Default::default() }
+    pub fn new(gap_ms: u64, deny: &[String]) -> Self {
+        Self { gap_ms, deny: deny.to_vec(), ..Default::default() }
     }
 
     pub fn recap(&mut self, questions: Vec<Question>, now: u64) {
@@ -171,7 +171,7 @@ impl Asker {
         let quiet = self.saying.is_none()
             && waited(self.she_spoke, HER_QUIET_MS)
             && waited(self.host_spoke, HOST_QUIET_MS)
-            && waited(self.last_asked, GAP_MS);
+            && waited(self.last_asked, self.gap_ms);
         let what = if quiet { self.waiting.pop_front()? } else { return None };
         let line = self.line(format!("Chat wants to know: {}", what.question.text), what.question.about.clone());
         self.turn = Turn::Offered { line_id: line.line_id.clone(), what, at: now };
@@ -190,8 +190,8 @@ pub struct ChatAskerNode {
 }
 
 impl ChatAskerNode {
-    pub fn new(deny: &[String], host_id: Option<String>) -> Self {
-        Self { asker: Asker::new(deny), host_id }
+    pub fn new(gap_ms: u64, deny: &[String], host_id: Option<String>) -> Self {
+        Self { asker: Asker::new(gap_ms, deny), host_id }
     }
 }
 
@@ -257,6 +257,8 @@ impl Node for ChatAskerNode {
 mod tests {
     use super::*;
 
+    const GAP_MS: u64 = 4 * 60_000;
+
     fn question(text: &str, viewer: Option<&str>) -> Question {
         Question {
             text: text.into(),
@@ -274,7 +276,7 @@ mod tests {
     }
 
     fn asked_at_zero(viewer: Option<&str>) -> Asker {
-        let mut asker = Asker::default();
+        let mut asker = Asker::new(GAP_MS, &[]);
         asker.recap(vec![question("When is the boss?", viewer)], 0);
         assert_eq!(says(&mut asker, 0).as_deref(), Some("Chat wants to know: When is the boss?"));
         asker
@@ -282,7 +284,7 @@ mod tests {
 
     #[test]
     fn a_question_waits_until_nobody_is_talking() {
-        let mut asker = Asker::default();
+        let mut asker = Asker::new(GAP_MS, &[]);
         asker.speaking("recap", 0);
         asker.recap(vec![question("Why?", None)], 0);
         assert!(asker.due(20_000).is_none(), "she is talking");
@@ -308,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_question_that_the_mouth_dropped_is_tried_again() {
-        let mut asker = Asker::default();
+        let mut asker = Asker::new(GAP_MS, &[]);
         asker.recap(vec![question("Why?", None)], 0);
         let (_, line) = asker.due(0).unwrap();
         asker.finished(&line.line_id, Outcome::Dropped, 100);
@@ -334,12 +336,12 @@ mod tests {
     #[test]
     fn a_question_of_a_banned_viewer_is_neither_asked_nor_credited() {
         let ban = Removed::Viewer { user_id: "Vee".into() };
-        let mut waiting = Asker::default();
+        let mut waiting = Asker::new(GAP_MS, &[]);
         waiting.recap(vec![question("Slur?", Some("Vee")), question("Why?", Some("Bo"))], 0);
         waiting.forget(&ban);
         assert_eq!(says(&mut waiting, 0).as_deref(), Some("Chat wants to know: Why?"));
 
-        let mut offered = Asker::default();
+        let mut offered = Asker::new(GAP_MS, &[]);
         offered.recap(vec![question("Slur?", Some("Vee"))], 0);
         let (_, line) = offered.due(0).unwrap();
         assert!(ban.covers(line.about.as_ref().unwrap()), "so the mouth drops it");

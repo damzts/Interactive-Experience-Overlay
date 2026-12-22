@@ -74,7 +74,7 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     host(hub.clone(), move || Ok(AmbianceNode::new(1))).await.unwrap();
     host(hub.clone(), move || Ok(LensNode::default())).await.unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
-    host(hub.clone(), move || Ok(ChatReaderNode::new(1, &[], None))).await.unwrap();
+    host(hub.clone(), move || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], None))).await.unwrap();
     let budget = Budget::open(0.0, &home, "raid");
     let spent = budget.clone();
     let cast = Config::parse("[persona]").unwrap().cast().unwrap();

@@ -152,3 +152,8 @@ One line each: question, choice, why.
 - Desk, does what the host says get a window? No. Captions already show it, and the scene is about viewers.
 - Desk, what does it show with Haiku? Mostly "thinking", because an answer takes about a second. The window stays while she speaks.
 - Desk, does the cursor wait for the message? 0.3 seconds, because the wall draws every 0.2. After that it goes without it.
+- Desk, from when does the cooldown count? From the end of a window, also if a moderator or a failed answer ended it.
+- Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
+  The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
+- Settings, why none for `[lens]`, `[ambiance]`, `[events]` and `[backstage]`? Their look is the theme's, and the lines for
+  events are in `phrasebook.toml`.

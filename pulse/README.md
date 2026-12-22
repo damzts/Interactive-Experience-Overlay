@@ -48,7 +48,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[banter]` | Your characters talk to each other when it is quiet | a table under `[cast]` and a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[backstage]` | Shows viewers what Claude is thinking about, and its calls, tokens and cost since the hub started | one of the three above, or it shows nothing |
-| `[desk]` | Opens a window with a viewer's question while she thinks and answers. Her cursor picks the message in chat | `[responder]` |
+| `[desk]` | Opens a window with a viewer's question while she thinks and answers. Her cursor picks the message in chat. `cooldown_seconds` makes windows rarer, and she still answers | `[responder]` |
 
 If something is missing or misspelled, the hub does not start and says what to fix.
 
@@ -175,7 +175,7 @@ each its own `server` with another `-Port`, and use that port in `command`. Each
 
 With `[digest]` on, she keeps the questions that chat left open. When nobody has talked for some seconds she passes one on:
 "Chat wants to know: ...". Answer aloud or in chat, without saying her name, and she adds "That one was for Vee." She asks
-each question once, at most one in 4 minutes, and lets it go if you do not answer. `ask = false` under `[digest]` turns it off.
+each question once, at most one in 4 minutes (`ask_every_minutes`), and lets it go if you do not answer. `ask = false` under `[digest]` turns it off.
 
 ## Her voice
 

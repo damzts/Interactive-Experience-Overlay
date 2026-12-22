@@ -43,12 +43,22 @@ type Said = Vec<(&'static str, Value)>;
 #[derive(Default)]
 pub struct Desk {
     open: Option<Open>,
+    /// From the end of one window to the next.
+    cooldown_ms: u64,
+    /// When the last window that closed has rested.
+    rested_at: u64,
 }
 
 impl Desk {
-    /// A question that comes while a window is open gets none. It never waits for one.
+    fn new(cooldown_ms: u64) -> Self {
+        Self { cooldown_ms, ..Self::default() }
+    }
+
+    /// A question that comes while a window is open or rests gets none. It never waits for one.
     fn asked(&mut self, asked: Asked, n: u64, re: Option<u64>, now: u64) -> Said {
-        if self.open.as_ref().is_some_and(|open| now < open.until) {
+        // The hub took down a window whose end was missed, and it rests from then.
+        let free_at = self.open.as_ref().map_or(self.rested_at, |open| open.until.saturating_add(self.cooldown_ms));
+        if now < free_at {
             return vec![];
         }
         let props = WindowProps {
@@ -86,17 +96,20 @@ impl Desk {
         vec![open.put(json!({"note": null}), SPEAKING_MS)]
     }
 
-    fn close(&mut self, which: impl FnOnce(&Open) -> bool) -> Said {
+    fn close(&mut self, now: u64, which: impl FnOnce(&Open) -> bool) -> Said {
         let open = self.open.take_if(|open| which(open));
+        if let Some(open) = &open {
+            self.rested_at = now.min(open.until).saturating_add(self.cooldown_ms);
+        }
         open.map(|open| (stage::REMOVE, json!({"id": open.id}))).into_iter().collect()
     }
 
     /// What a moderator removed must not be read while the window closes.
-    fn forget(&mut self, removed: &Removed) -> Said {
+    fn forget(&mut self, removed: &Removed, now: u64) -> Said {
         let covered = self.open.iter().filter(|open| removed.covers(&open.from));
         let mut said: Said =
             covered.map(|open| open.put(json!({"title": "", "text": "", "note": null}), 1_000)).collect();
-        said.extend(self.close(|open| removed.covers(&open.from)));
+        said.extend(self.close(now, |open| removed.covers(&open.from)));
         said
     }
 }
@@ -104,6 +117,12 @@ impl Desk {
 #[derive(Default)]
 pub struct DeskNode {
     desk: Desk,
+}
+
+impl DeskNode {
+    pub fn new(cooldown_ms: u64) -> Self {
+        Self { desk: Desk::new(cooldown_ms) }
+    }
 }
 
 impl Node for DeskNode {
@@ -126,7 +145,7 @@ impl Node for DeskNode {
         let (desk, now) = (&mut self.desk, steady_ms());
         let said = match sig.topic.as_str() {
             responder::ASKED => body(sig).map(|asked| desk.asked(asked, sig.n, sig.re, now)),
-            responder::UNAVAILABLE => sig.re.map(|re| desk.close(|open| open.re == Some(re))),
+            responder::UNAVAILABLE => sig.re.map(|re| desk.close(now, |open| open.re == Some(re))),
             claude::THINKING => {
                 body::<Thinking>(sig).filter(|t| t.work == Work::Reply).map(|t| desk.thought(&t.title, now))
             }
@@ -137,8 +156,10 @@ impl Node for DeskNode {
                 None
             }
             persona::SPEAK => body::<Speak>(sig).map(|speak| desk.speaking(&speak.line_id, now)),
-            persona::DONE => body::<persona::Done>(sig).map(|done| desk.close(|open| open.line_id == done.line_id)),
-            _ => body(sig).map(|removed| desk.forget(&removed)),
+            persona::DONE => {
+                body::<persona::Done>(sig).map(|done| desk.close(now, |open| open.line_id == done.line_id))
+            }
+            _ => body(sig).map(|removed| desk.forget(&removed, now)),
         };
         for (topic, body) in said.into_iter().flatten() {
             out.say(topic, body);
@@ -147,7 +168,7 @@ impl Node for DeskNode {
 
     /// The end of a line may be among what was missed.
     fn on_reset(&mut self, out: &mut Out) {
-        for (topic, body) in self.desk.close(|_| true) {
+        for (topic, body) in self.desk.close(steady_ms(), |_| true) {
             out.say(topic, body);
         }
     }
@@ -193,15 +214,15 @@ mod tests {
         assert_eq!((&put["props"], &put["ttl_ms"]), (&json!({"note": "Counting ducks"}), &json!(WAITING_MS - 1_000)));
         assert!(desk.speaking("idle-1", 2_000).is_empty(), "another line");
         assert_eq!(desk.speaking("reply-1", 2_000)[0].1["props"], json!({"note": null}), "the caption has the answer");
-        assert!(desk.close(|open| open.line_id == "idle-1").is_empty());
-        assert_eq!(desk.close(|open| open.line_id == "reply-1"), gone("window-2"));
+        assert!(desk.close(1_000, |open| open.line_id == "idle-1").is_empty());
+        assert_eq!(desk.close(1_000, |open| open.line_id == "reply-1"), gone("window-2"));
     }
 
     #[test]
     fn there_is_one_window_and_nobody_waits_for_it() {
         let mut desk = open();
         assert!(desk.asked(asked(3), 4, Some(3), 1_000).is_empty());
-        assert_eq!(desk.close(|open| open.re == Some(1)), gone("window-2"));
+        assert_eq!(desk.close(1_000, |open| open.re == Some(1)), gone("window-2"));
         assert_eq!(desk.asked(asked(5), 6, Some(5), 2_000)[0].1["id"], "window-6");
     }
 
@@ -217,6 +238,18 @@ mod tests {
     }
 
     #[test]
+    fn a_desk_rests_from_the_end_of_a_window_even_one_that_was_missed() {
+        let mut desk = Desk::new(90_000);
+        assert_eq!(desk.asked(asked(1), 2, Some(1), 0).len(), 1, "the first one has nothing to rest from");
+        assert_eq!(desk.close(5_000, |_| true), gone("window-2"));
+        assert!(desk.asked(asked(3), 4, Some(3), 94_999).is_empty());
+        assert_eq!(desk.asked(asked(5), 6, Some(5), 95_000).len(), 1);
+        let taken_down = 95_000 + WAITING_MS;
+        assert!(desk.asked(asked(7), 8, Some(7), taken_down + 89_999).is_empty());
+        assert_eq!(desk.asked(asked(9), 10, Some(9), taken_down + 90_000).len(), 1);
+    }
+
+    #[test]
     fn thoughts_about_the_next_question_stay_out_of_this_window() {
         let mut desk = open();
         desk.thought_out();
@@ -226,8 +259,8 @@ mod tests {
     #[test]
     fn a_removed_question_is_blank_before_the_window_closes() {
         let mut desk = open();
-        assert!(desk.forget(&Removed::Message { id: "m9".into() }).is_empty());
-        let said = desk.forget(&Removed::Viewer { user_id: "7".into() });
+        assert!(desk.forget(&Removed::Message { id: "m9".into() }, 0).is_empty());
+        let said = desk.forget(&Removed::Viewer { user_id: "7".into() }, 0);
         assert_eq!(said[0].1["props"], json!({"title": "", "text": "", "note": null}));
         assert_eq!(said[1..], gone("window-2"));
         assert!(desk.speaking("reply-1", 0).is_empty(), "the answer may still be said, without a window");
