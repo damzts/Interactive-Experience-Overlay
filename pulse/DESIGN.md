@@ -85,7 +85,9 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `chat-digest` | Agent | `digest.ready`, offer (`digest`) | `twitch.chat`, `host.cmd` | no summaries | (later) |
 | `responder` | Agent | offer (`reply`) | `twitch.chat` | persona doesn't answer chat | (later) |
-| `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat | (planned M3) |
+| `chat-reader` | Mind | offer (`read`) | `twitch.chat`, `host.cmd` | persona doesn't read chat | (built) |
+| `idle` | Mind | offer (`thought`) | `persona.speak`, `persona.done` | silent when quiet | (built) |
+| `recorder` | Sense | none | `**` | no replay | (built) |
 | `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (built) |
 | `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (planned M4) |

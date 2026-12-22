@@ -5,6 +5,7 @@ pub mod gate;
 pub mod host;
 pub mod hub;
 pub mod minds;
+pub mod replay;
 pub mod session;
 
 pub use host::host;

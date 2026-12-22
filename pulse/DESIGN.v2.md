@@ -47,7 +47,7 @@ pure decision code with unit tests, status-honest docs.
 
 | Fact | Owner | Survives restart |
 |---|---|---|
-| Ordered log of signals | hub (in-memory ring, `LOG_CAP`) | no; the optional `recorder` node (later) writes NDJSON |
+| Ordered log of signals | hub (in-memory ring, `LOG_CAP`) | no; the optional `recorder` node writes NDJSON |
 | What is on screen (props, z, expiry) | hub stage, a pure projection of `stage.*` | no; nodes re-publish on join |
 | Who may say/hear what | `pulse.toml` passes, loaded once | yes (file) |
 | What the persona is saying / queued | persona mouth | no |
@@ -150,7 +150,7 @@ Timer-driven emits start a fresh root.
 
 `tracing` with one span per session. `pulse-link --example tail` stays a first-class
 tool. A `/healthz` route returns epoch, `n`, node list and queue depths. The optional
-`recorder` node (later) writes NDJSON; a `replay` tool feeds a file into a fresh hub,
+`recorder` node writes NDJSON; `pulse --replay` feeds a file's `stage.*` into a fresh hub,
 which gives deterministic reproduction of a bad stream in CI.
 
 ## 6. Extension seam: how features hook in
@@ -182,9 +182,9 @@ source-side filters), `ambiance`, `lens` (metadata-only subscription, first cons
 - Identity is `user_id` and the `broadcaster` badge, never the login alone.
 - Anonymous read-only connection first; an OAuth token only when sending is needed (later).
 
-## 8. Persona (`host-gate`, `mouth`, `presenter` built; `chat-reader` and phrasebook planned M3)
+## 8. Persona (built)
 
-A persona is configuration plus four small nodes in one crate. Identity: one persona,
+A persona is configuration plus five small nodes in one crate. Identity: one persona,
 its id is a body field (`persona`), not part of topic names, until a second persona exists.
 
 | Node | Says | Hears | Notes |
@@ -192,6 +192,7 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 | `host-gate` | `host.cmd {cmd, args}` | `twitch.chat` | The only `host.cmd` sayer. Matches host `user_id` (or broadcaster badge) and the `!` prefix. Everyone else's chat is data |
 | `chat-reader` | `persona.offer` kind `read` | `twitch.chat`, `host.cmd` | Rules only: `!read`, every Nth message. Filters in the source (section 8.2) |
 | `mouth` | `persona.speak`, `persona.done` | `persona.offer`, `host.cmd` | Pure priority scheduler, section 8.1 |
+| `idle` | `persona.offer` kind `thought` | `persona.speak`, `persona.done` | Picks a phrasebook line after a quiet gap. Seeded, and a line rests after use |
 | `presenter` | `stage.put/remove` | `persona.speak` | Caption and avatar props, styled by kind and mood |
 
 ### 8.1 Mouth contract

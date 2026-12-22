@@ -2,3 +2,4 @@
 /.audit
 /pulse.toml
 *.ndjson
+/recordings

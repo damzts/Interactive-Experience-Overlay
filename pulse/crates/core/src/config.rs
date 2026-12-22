@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     /// Loopback unless the owner asks for LAN access.
@@ -61,6 +61,19 @@ pub struct Persona {
     /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
     #[serde(default)]
     pub avatar: HashMap<Mood, String>,
+    /// The host-written lines the `idle` node picks from, relative to this file.
+    #[serde(default)]
+    pub phrasebook: Option<String>,
+    /// How long the persona is quiet before it says one. Zero is never.
+    #[serde(default = "default_idle_seconds")]
+    pub idle_seconds: u64,
+    /// Read every Nth fit chat message unasked. Zero is only on `!read`.
+    #[serde(default)]
+    pub read_every: u64,
+}
+
+fn default_idle_seconds() -> u64 {
+    90
 }
 
 fn default_bind() -> String {
@@ -68,6 +81,11 @@ fn default_bind() -> String {
 }
 
 impl Config {
+    /// What an open hub runs without a file. It has no passes: the hub is given open ones.
+    pub fn open(nodes: &[&str]) -> Self {
+        Self { bind: DEFAULT_BIND.into(), nodes: nodes.iter().map(|n| n.to_string()).collect(), ..Default::default() }
+    }
+
     pub fn parse(text: &str) -> Result<Self, String> {
         let config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         if config.passes.is_empty() {

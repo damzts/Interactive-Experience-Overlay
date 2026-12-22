@@ -3,7 +3,7 @@
 bind = "127.0.0.1:7777"
 # The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
 # here and run `cargo run -p pulse-twitch -- <channel>`.
-nodes = ["chat-wall", "host-gate", "mouth", "presenter", "twitch"]
+nodes = ["chat-wall", "host-gate", "mouth", "presenter", "chat-reader", "idle", "twitch"]
 
 [twitch]
 channel = "your_channel"
@@ -14,6 +14,11 @@ media = "persona"
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
 # Lines containing any of these are never said.
 deny = []
+# Lines for quiet moments, and how many quiet seconds before one (0 is never).
+phrasebook = "phrasebook.toml"
+idle_seconds = 90
+# Read every Nth chat message unasked. 0 means only when you type !read.
+read_every = 0
 
 [host]
 # Your Twitch user_id (a number), used to recognise your commands.
@@ -48,3 +53,18 @@ hear = ["persona.offer.*", "host.cmd", "persona.speak"]
 who = "presenter"
 say = ["stage.put", "stage.remove"]
 hear = ["persona.speak", "persona.done"]
+
+[[pass]]
+who = "chat-reader"
+say = ["persona.offer.read"]
+hear = ["twitch.chat", "host.cmd"]
+
+[[pass]]
+who = "idle"
+say = ["persona.offer.thought"]
+hear = ["persona.speak", "persona.done"]
+
+# Optional: add "recorder" to `nodes` to keep every signal in recordings/, chat included.
+[[pass]]
+who = "recorder"
+hear = ["**"]

@@ -1,0 +1,35 @@
+# Lines the persona says when the stream is quiet. Edit freely, then restart the hub.
+# mood: neutral (default), happy, sad or excited. The mood picks the picture.
+
+# A line is not repeated within this many minutes.
+cooldown_minutes = 30
+# How often each mood comes up. 0 silences a mood.
+weights = { neutral = 4, happy = 2, excited = 1, sad = 1 }
+
+[[line]]
+text = "Still here. Watching the packets go by."
+
+[[line]]
+text = "Say something, chat. I can only count pixels for so long."
+
+[[line]]
+text = "Running smoothly. Suspiciously smoothly."
+
+[[line]]
+text = "If anything breaks, I was asleep."
+
+[[line]]
+text = "I like it when you're all here."
+mood = "happy"
+
+[[line]]
+text = "That was a good one. Do it again!"
+mood = "happy"
+
+[[line]]
+text = "Oh! Oh! Something is about to happen. I can feel it!"
+mood = "excited"
+
+[[line]]
+text = "It got very quiet in here..."
+mood = "sad"

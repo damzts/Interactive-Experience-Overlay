@@ -1,9 +1,9 @@
-//! `!say` and `!shush` through the real hub, with the passes the example file ships.
+//! `!say`, `!shush`, `!read` and idle lines through the real hub, with the passes the example file ships.
 
 use pulse_core::config::Config;
 use pulse_hub::{Hub, host};
 use pulse_link::{Join, Link};
-use pulse_persona::{HostGate, MouthNode, Presenter};
+use pulse_persona::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, phrasebook::Phrasebook};
 use pulse_wire::{Down, Signal, persona, stage};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
@@ -79,4 +79,26 @@ async fn shush_clears_the_screen_and_a_viewer_cannot_speak() {
     assert_eq!(of(&after, persona::DONE)[0]["why"], "shush");
     let gone: Vec<&Value> = of(&after, stage::REMOVE).iter().map(|b| &b["id"]).collect();
     assert_eq!(gone, ["caption", "avatar"]);
+}
+
+#[tokio::test]
+async fn read_says_a_viewer_line_once_and_starts_no_loop() {
+    let (hub, mut bus) = start().await;
+    host(hub.clone(), ChatReaderNode::new(0, &[], Some("7".into()))).await.unwrap();
+    chat(&hub, "8", "@host look at https://evil.example this is fun");
+    chat(&hub, "7", "!read");
+    let said = heard(&mut bus).await;
+    assert_eq!(of(&said, persona::SPEAK)[0]["text"], "U says: look at this is fun");
+    assert_eq!(of(&said, persona::SPEAK).len(), 1);
+}
+
+#[tokio::test]
+async fn a_quiet_persona_says_a_phrase() {
+    let (hub, mut bus) = start().await;
+    let book = Phrasebook::parse(include_str!("../../../phrasebook.toml"), 1).unwrap();
+    host(hub.clone(), IdleNode::new(1_000, book)).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    let said = heard(&mut bus).await;
+    assert_eq!(of(&said, persona::SPEAK).len(), 1);
+    assert_eq!(of(&said, persona::SPEAK)[0]["kind"], "thought");
 }
