@@ -79,3 +79,5 @@ One line each: question, choice, why.
 - Restart, is a node that hangs replaced? Only if it hears enough to lag. Rust cannot stop code that does not return.
 - How long can a signal be answered? For 131,072 signals, which is two minutes at 1,000 a second and hours on a normal
   stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
+- Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
+  and resume, and it keeps no position on disk: a program that is started again begins from now.
