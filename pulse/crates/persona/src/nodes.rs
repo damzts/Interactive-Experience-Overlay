@@ -1,8 +1,11 @@
 //! The three nodes: each parses what it hears, asks its pure half, and says the result.
 
 use crate::{
+    chat_reader::ChatReader,
     host_gate,
+    idle::Idle,
     mouth::{Act, HOST, Line, Mouth},
+    phrasebook::Phrasebook,
     presenter,
 };
 use pulse_link::{Node, Out, now_ms};
@@ -139,6 +142,90 @@ impl Node for Presenter {
             for (topic, remove) in presenter::hide(&done, self.showing.as_deref()) {
                 out.say(topic, remove);
             }
+        }
+    }
+}
+
+pub struct ChatReaderNode {
+    reader: ChatReader,
+    host_id: Option<String>,
+}
+
+impl ChatReaderNode {
+    pub fn new(every: u64, deny: &[String], host_id: Option<String>) -> Self {
+        Self { reader: ChatReader::new(every, deny), host_id }
+    }
+}
+
+fn offer(topic: &str, id: String, text: String, mood: Mood, out: &mut Out) {
+    out.say(topic, json!(Offer { line_id: id, text, mood }));
+}
+
+impl Node for ChatReaderNode {
+    fn who(&self) -> &'static str {
+        "chat-reader"
+    }
+
+    fn hears(&self) -> &'static [&'static str] {
+        &[twitch::CHAT, host::CMD]
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        let line = if sig.topic == host::CMD {
+            body::<host::Cmd>(sig).filter(|c| c.cmd == "read").and_then(|_| self.reader.read(now_ms()))
+        } else {
+            // The host's own chatter is not something to read back.
+            body::<twitch::Chat>(sig)
+                .filter(|c| !host_gate::is_host(c, self.host_id.as_deref()))
+                .and_then(|c| self.reader.hear(&c, now_ms()))
+        };
+        if let Some(text) = line {
+            offer(persona::OFFER_READ, format!("read-{}", sig.n), text, Mood::Neutral, out);
+        }
+    }
+}
+
+/// Offers a phrase when the persona has been quiet for a while.
+pub struct IdleNode {
+    idle: Idle,
+    book: Phrasebook,
+    said: u64,
+}
+
+impl IdleNode {
+    pub fn new(gap_ms: u64, book: Phrasebook) -> Self {
+        Self { idle: Idle::new(gap_ms), book, said: 0 }
+    }
+}
+
+impl Node for IdleNode {
+    fn who(&self) -> &'static str {
+        "idle"
+    }
+
+    fn hears(&self) -> &'static [&'static str] {
+        &[persona::SPEAK, persona::DONE]
+    }
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+        if let Some(speak) = body::<Speak>(sig).filter(|_| sig.topic == persona::SPEAK) {
+            self.idle.speaking(now_ms(), speak.est_ms);
+        } else if body::<Done>(sig).is_some_and(|d| d.why.as_deref() == Some("shush")) {
+            self.idle.cut(now_ms());
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if self.idle.due(now)
+            && let Some(phrase) = self.book.pick(now)
+        {
+            self.said += 1;
+            let id = format!("idle-{}", self.said);
+            offer(persona::OFFER_THOUGHT, id, phrase.text, phrase.mood, out);
         }
     }
 }

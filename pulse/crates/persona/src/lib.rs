@@ -1,9 +1,12 @@
 //! The persona: who may command it, what it says next, and how that looks. Each rule
 //! is a pure piece with a thin node around it (`nodes`).
 
+pub mod chat_reader;
 pub mod host_gate;
+pub mod idle;
 pub mod mouth;
 pub mod nodes;
+pub mod phrasebook;
 pub mod presenter;
 
-pub use nodes::{HostGate, MouthNode, Presenter};
+pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter};

@@ -3,7 +3,7 @@
 use pulse_wire::{host::Cmd, twitch::Chat};
 
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
-fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
+pub fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
     chat.badges.iter().any(|b| b == "broadcaster") || host_id.is_some_and(|id| !id.is_empty() && id == chat.user_id)
 }
 
