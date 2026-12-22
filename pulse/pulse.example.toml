@@ -72,14 +72,14 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
 # min_messages = 8
-# max_usd = 0.5         # for each run of the hub
+# max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say her name
 # name = "ene"
 # model = "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120
-# max_usd = 0.5         # for each run of the hub
+# max_usd = 0.5         # in any 24 hours
 
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
 # [errand]

@@ -4,7 +4,7 @@
 //! One errand at a time, so there is never a queue of requests for the host's attention.
 
 use crate::{
-    budget::worst_case,
+    budget::{Spent, load, save, worst_case},
     claude::{Ask, ask, quoted},
     cloud::{self, Made, Progress},
 };
@@ -39,7 +39,6 @@ const GOAL_CHARS: usize = 1_000;
 const CARD_MS: u64 = 60_000;
 /// What fits on the card, and in a line of hers with the agent's name before it.
 const PUBLIC_CHARS: usize = 160;
-const DAY_MS: u64 = 24 * 60 * 60_000;
 const PICK_TOKENS: u64 = 2_000;
 /// With less than this left for the day an errand would stop before doing anything.
 const LEAST_USD: f64 = 0.10;
@@ -96,21 +95,6 @@ struct Kept {
     made: Made,
     job: Option<Job>,
     spent: Spent,
-}
-
-/// What errands cost and when, for the daily limit.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct Spent(Vec<(u64, f64)>);
-
-impl Spent {
-    fn add(&mut self, now: u64, usd: f64) {
-        self.0.retain(|(at, _)| now.saturating_sub(*at) < DAY_MS);
-        self.0.push((now, usd));
-    }
-
-    fn today(&self, now: u64) -> f64 {
-        self.0.iter().filter(|(at, _)| now.saturating_sub(*at) < DAY_MS).map(|(_, usd)| usd).sum()
-    }
 }
 
 #[derive(Deserialize)]
@@ -187,15 +171,21 @@ impl ErrandNode {
     /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
     pub fn new(config: Errand, deny: &[String], client: Option<Client>, home: &Path) -> Result<Self, String> {
         cloud::check_skills(&config, home)?;
-        let kept = std::fs::read(home.join(KEPT)).ok();
-        let mut kept: Kept = kept.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let mut cut_off = false;
+        let read = load::<Kept>(&home.join(KEPT));
+        // Spending found out only now, which is written down at once.
+        let mut found = read.is_err();
+        let mut kept = read.map(Option::unwrap_or_default).unwrap_or_else(|why| {
+            tracing::warn!("{why}");
+            let mut kept = Kept::default();
+            kept.spent.add(now_ms(), config.max_usd_per_day);
+            kept
+        });
         let state = match kept.job {
             // Its session may exist all the same, and then it may spend all it was allowed.
             Some(job) if job.session.is_none() => {
                 tracing::warn!("errand {} was cut off while starting: check the Console", job.id);
                 kept.spent.add(now_ms(), job.max_usd);
-                cut_off = true;
+                found = true;
                 State::Free
             }
             Some(job) => {
@@ -217,7 +207,7 @@ impl ErrandNode {
             said: 0,
             new_code: code,
         };
-        if cut_off {
+        if found {
             node.keep();
         }
         node.set_card(CardTone::Working, "", "working");
@@ -237,11 +227,7 @@ impl ErrandNode {
             _ => None,
         };
         let kept = Kept { made: self.made.clone(), job, spent: self.spent.clone() };
-        let file = self.home.join(KEPT);
-        let written = file
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&file, serde_json::to_vec(&kept).unwrap_or_default()));
+        let written = save(&self.home.join(KEPT), &kept);
         if let Err(e) = &written {
             tracing::warn!(%e, "the errand and its cost will be forgotten if the hub restarts");
         }
@@ -656,14 +642,5 @@ mod tests {
         assert!(node.public(&"word ".repeat(100)).unwrap().chars().count() <= PUBLIC_CHARS);
         node.config.on_stream = false;
         assert_eq!(node.public("fine"), None);
-    }
-
-    #[test]
-    fn spending_counts_for_a_day() {
-        let mut spent = Spent::default();
-        spent.add(1_000, 2.0);
-        spent.add(2_000, 1.5);
-        assert_eq!(spent.today(3_000), 3.5);
-        assert_eq!(spent.today(1_500 + DAY_MS), 1.5);
     }
 }

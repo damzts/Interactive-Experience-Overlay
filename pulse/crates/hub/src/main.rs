@@ -164,11 +164,11 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now))).await?;
         }
         if let Some(digest) = &config.digest {
-            let (client, budget) = (claude(setup)?, Budget::new(digest.max_usd));
+            let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
             host(hub(), move || Ok(DigestNode::new(digest.clone(), deny, client.clone(), budget.clone()))).await?;
         }
         if let Some(responder) = &config.responder {
-            let (client, budget) = (claude(setup)?, Budget::new(responder.max_usd));
+            let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
             host(hub(), move || Ok(ResponderNode::new(responder.clone(), deny, client.clone(), budget.clone())))
                 .await?;
         }
