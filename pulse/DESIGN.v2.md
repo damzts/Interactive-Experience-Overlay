@@ -226,6 +226,7 @@ an `<audio>` element. It owns no state worth keeping and publishes nothing (no
 - Served from disk in dev (edit, refresh); embedded with `rust-embed` in release.
 - Rejected for now: Rust to WASM, native window capture, NDI/Spout, Godot, Tauri. A native face remains possible later as another subscriber behind the same contract.
 - Verify OBS alpha, audio, and autoplay behaviour on the target OS in a one-hour spike during M1 before relying on them.
+  Result so far (Windows): alpha works, confirmed by the owner. Refresh, DevTools and audio autoplay are not yet checked.
 
 ## 10. Quality rules (apply to every milestone)
 

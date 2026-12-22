@@ -12,7 +12,7 @@ These need OBS or a real stream. M2 does not start until the M1 exit check passe
 
 Write the answers into `DESIGN.v2.md` section 9.
 
-- [ ] The background is transparent over a game or camera source.
+- [x] The background is transparent over a game or camera source.
 - [ ] "Refresh cache of current page" brings the wall back.
 - [ ] OBS remote DevTools can attach to the source and the console has no errors.
 - [ ] A test `<audio>` element autoplays in the Browser Source (needed before M4).
