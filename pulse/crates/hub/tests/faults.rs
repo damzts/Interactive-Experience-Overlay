@@ -5,9 +5,10 @@ use futures_util::{SinkExt, StreamExt};
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{
     Hub, Passes, gate,
-    host::{host, keep_up},
+    host::{host, keep_program, keep_up},
 };
 use pulse_link::{Error, Grant, Node, Out};
+use pulse_persona::{host_mic::HostMic, program::keep};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
@@ -292,4 +293,32 @@ async fn a_node_with_a_link_of_its_own_is_kept_up_too() {
         async move { assert!(n % 2 == 1, "a bug") }
     });
     until("a third run", || runs.load(SeqCst) >= 3).await;
+}
+
+/// A command line of the system's shell.
+fn shell(line: &str) -> Vec<String> {
+    let shell = if cfg!(windows) { ["cmd", "/c"] } else { ["sh", "-c"] };
+    shell.into_iter().chain([line]).map(String::from).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_recorder_that_ends_is_started_again() {
+    let hub = Hub::with_limits(Passes::default(), quick());
+    let home = std::env::temp_dir();
+    // It records one thing and ends, as if the mic was unplugged. The transcriber prints the name.
+    let make = move || Ok(HostMic::start(&shell("echo hello"), &shell("echo {wav}"), &home)?);
+    host(hub.clone(), make).await.unwrap();
+    let heard = || hub.bus().recent().filter(|s| s.topic == "host.heard" && s.body["text"] == "hello").count();
+    until("a third recorder", || heard() >= 3).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_ends_is_started_again() {
+    let home = std::env::temp_dir().join(format!("pulse-server-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let server = shell("echo up>> starts");
+    let (folder, log) = (home.clone(), home.join("starts"));
+    keep_program("server", quick(), move || keep(&server, &folder)).unwrap();
+    until("a third start", || std::fs::read_to_string(&log).is_ok_and(|s| s.lines().count() >= 3)).await;
+    assert!(keep_program("none", quick(), || keep(&["no-such-program".into()], &std::env::temp_dir())).is_err());
 }

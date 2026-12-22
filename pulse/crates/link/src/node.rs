@@ -36,11 +36,12 @@ pub trait Node: Send + 'static {
 pub struct Out {
     re: Option<u64>,
     said: Vec<(String, Value, Option<u64>)>,
+    broken: Option<String>,
 }
 
 impl Out {
     pub fn new(re: Option<u64>) -> Self {
-        Self { re, said: vec![] }
+        Self { re, said: vec![], broken: None }
     }
 
     pub fn say(&mut self, topic: &str, body: Value) {
@@ -50,6 +51,11 @@ impl Out {
     /// Say something caused by signal `re` rather than by the one being handled.
     pub fn answer(&mut self, re: u64, topic: &str, body: Value) {
         self.said.push((topic.into(), body, Some(re)));
+    }
+
+    /// The node cannot go on. What it said is still sent, and the hub starts another one.
+    pub fn fail(&mut self, why: impl Into<String>) {
+        self.broken = Some(why.into());
     }
 
     /// What has been said, as `(topic, body, re)`.
@@ -131,6 +137,9 @@ async fn drive<N: Node>(mut link: Link, node: &mut N, last: &mut u64) -> Result<
         }
         for (topic, body, re) in out.drain() {
             link.send_say(topic, body, re, None).await?;
+        }
+        if let Some(why) = out.broken {
+            return Err(why.into());
         }
     }
 }

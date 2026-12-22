@@ -135,3 +135,6 @@ One line each: question, choice, why.
 - Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.
 - Deny, is a letter that only looks like another one the same? No. Only what nobody can see is ignored. A list of lookalikes
   would never be complete, and the host can add a spelling.
+- Programs, does a server start again with the recorder? No. Without a mic the recorder is tried every 30 seconds for as long
+  as it takes, and loading a model each time would take the processor from the game.
+- Programs, is a server that hangs replaced? Not yet. Only one that ends. Each line or recording gives up on it in time.

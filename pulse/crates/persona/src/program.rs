@@ -2,7 +2,7 @@
 
 use std::{
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     time::{Duration, Instant},
 };
 
@@ -12,6 +12,31 @@ const GRACE: Duration = Duration::from_secs(5);
 /// A program that runs for as long as this is held. It ends itself when its input closes.
 /// Dropping this blocks until it is gone, so that the next one finds the port and the mic free.
 pub struct Running(pub Child);
+
+impl Running {
+    /// How it ended, if it did.
+    pub fn ended(&mut self) -> Option<String> {
+        match self.0.try_wait() {
+            Ok(None) => None,
+            Ok(Some(status)) => Some(status.to_string()),
+            Err(why) => Some(why.to_string()),
+        }
+    }
+}
+
+/// Waits for a program to end. One that takes longer than `limit` is stopped, and gives nothing.
+pub fn finish(child: &mut Child, limit: Duration) -> std::io::Result<Option<ExitStatus>> {
+    let started = Instant::now();
+    while started.elapsed() < limit {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    child.kill()?;
+    child.wait()?;
+    Ok(None)
+}
 
 impl Drop for Running {
     fn drop(&mut self) {
