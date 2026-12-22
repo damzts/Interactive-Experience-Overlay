@@ -82,3 +82,12 @@ The plan says to stop here and use the foundation for several streams before M4.
 - [ ] Hold F9, ask her something, release. She answers (needs "responder" and a key).
 - [ ] Talk without holding F9. Nothing happens.
 - [ ] F9 works while your game has the focus.
+
+## M9: errands (not run against the real service)
+
+1. Set `[errand]` in `pulse.toml`, protect the main branches, restart the hub.
+2. Type `!errand add a line to pulse/README.md saying errands work`. Ene says it is ready, and the
+   hub's window shows the goal and a code. Nothing has started.
+3. Type `!confirm <code>`. The window shows a link to the session.
+4. A pull request from `errand/...` appears, and Ene says the errand is done.
+5. Start another and `!cancel` it.

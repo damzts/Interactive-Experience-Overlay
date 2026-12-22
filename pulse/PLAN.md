@@ -4,8 +4,8 @@ Start with `HANDOFF.md` if you have no prior context. Companion to `DESIGN.v2.md
 not start milestone N+1 before N is done and its exit check passed. Section numbers
 refer to `DESIGN.v2.md`.
 
-**Status, 2026-12-21.** M0 to M8 are built. M9 is cut: it lets a command start programs on the
-streamer's PC, and the confirmation and sandbox it requires are not built. The exit checks that need a
+**Status, 2026-12-21.** M0 to M9 are built. M9 runs errands in Anthropic's cloud rather than on the
+streamer's PC. The exit checks that need a
 real stream are listed in `docs/CHECKS.md`. CI has not run, because the GitHub account is locked for
 billing, so nothing is verified on Linux.
 
@@ -102,7 +102,7 @@ Order is by value per risk. Start the next only after the previous ran on stream
 | M6 | `digest` (first model call) | spend cap, chat as a delimited data block, source-side filter, `digest.unavailable` without a key |
 | M7 | `responder` | same limits; mouth arbitrates |
 | M8 | `host-mic` push-to-talk | allow-list commands only; muted while any `speak` is open |
-| M9 | errands (**cut**) | only with confirmation code shown off-stream, sandboxed process, restricted pass; otherwise cut |
+| M9 | errands | only with confirmation code shown off-stream, sandboxed process, restricted pass; otherwise cut |
 
 ## Risk register (watch during the build)
 

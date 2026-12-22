@@ -31,6 +31,8 @@ pub struct Config {
     #[serde(default)]
     pub mic: Option<Mic>,
     #[serde(default)]
+    pub errand: Option<Errand>,
+    #[serde(default)]
     pub digest: Digest,
     #[serde(default)]
     pub responder: Responder,
@@ -78,6 +80,35 @@ pub struct Mic {
     pub record: Vec<String>,
     /// Gets that path as its last argument and prints what was said.
     pub transcribe: Vec<String>,
+}
+
+/// Jobs the host hands to a cloud agent, which works on one GitHub repository.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Errand {
+    /// A fine-grained token for that repository only.
+    #[serde(default)]
+    pub github_token: String,
+    /// `https://github.com/owner/name`
+    pub repo: String,
+    /// The branch it starts from, and opens pull requests into.
+    pub base: String,
+    #[serde(default)]
+    pub model: Model,
+    /// The most one errand may spend.
+    #[serde(default = "default_errand_usd")]
+    pub max_usd: f64,
+}
+
+// Not derived: the token must not reach a log.
+impl std::fmt::Debug for Errand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Errand").field("repo", &self.repo).field("base", &self.base).finish_non_exhaustive()
+    }
+}
+
+fn default_errand_usd() -> f64 {
+    5.0
 }
 
 /// The account the model features use.

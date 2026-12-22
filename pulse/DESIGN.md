@@ -93,8 +93,8 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (built) |
 | `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (built) |
 | `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (built) |
-| `errand-runner` | Agent | `errand.<id>.*` | `host.cmd`, `attention.resolve` | no errands | (later) |
-| `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | errands wait | (later) |
+| `errand-runner` | Agent | `errand.*`, offer (`attention`) | `host.cmd` | no errands | (built) |
+| `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put` | `twitch.chat` | no wall | (built) |
 | `overlay` | Face | none | `stage.**`, `cue.audio` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard` | microphone | host types instead | (built) |
@@ -193,23 +193,24 @@ the mouth. Without a model key it publishes `digest.unavailable`.
 offers a `reply`. `chat-reader` (rule-based: `!read`, subscribers, every Nth message)
 offers a `read`. They are unaware of each other; the mouth arbitrates.
 
-**Errands.** An errand is a long-running job the persona delegates to a detached Claude
-session, modelled as an asynchronous task with a request-for-attention callback.
+**Errands.** An errand is a job the persona hands to a Claude agent in Anthropic's cloud
+(Managed Agents), which works on a clone of one GitHub repository and opens a pull request
+or an issue. It sees nothing of the streamer's computer.
 
-1. `!errand <goal>` produces `host.cmd`; only the host can start one.
-2. `errand-runner` publishes `errand.<id>.start` and periodic `progress`.
-3. When blocked it publishes `errand.<id>.need {why, options?}`.
-4. The **doorman** is the single arbiter of these requests: it queues, de-duplicates,
-   and interrupts at most one at a time, never mid-line. It publishes
-   `attention.request` and offers a short, generic `attention` line ("the coding agent
-   needs you"). Detail stays in the session on the host's screen, because anything the
-   persona says is public.
-5. The host resolves in the session or with `!approve` / `!deny`; the doorman publishes
-   `attention.resolve` and the errand continues, ending with `errand.<id>.done`.
+1. `!errand <goal>` or saying "errand ..." produces `host.cmd`; only the host can.
+2. `errand-runner` prints the goal and a four-digit code in its log, which is not on stream.
+   Nothing is sent until the host repeats the code (`!confirm`), within five minutes and
+   three tries.
+3. It publishes `errand.start {id}`. When the agent needs a decision it publishes
+   `errand.need {id}` and Ene says "The coding agent needs you". The question is in the log,
+   because anything she says is public. `!answer <text>` replies.
+4. It ends with `errand.done {id}` or `errand.failed {id}`. `!cancel` stops it.
 
-Today the runner is a stub that fakes steps 2, 3 and 6 with timers to exercise the
-round trip. Only the `errand.<id>.*` topics are contract; supervision is the runner's
-own business.
+One errand runs at a time, so no doorman is needed to queue requests. Limits: a spend cap
+for each errand, no web access, only package registries and GitHub, and on GitHub only
+pushing, opening pull requests and writing issues. It is not given the tools that read
+issues, which strangers can write. Keeping it off the main branches is the job of branch
+protection on GitHub; the instructions alone do not enforce it.
 
 ## 6. Topic map
 
@@ -224,8 +225,8 @@ own business.
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
-| `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) | (later) |
-| `attention.request/resolve` | doorman | errand-runner | (later) |
+| `errand.start/need/done/failed` | errand-runner | anyone | (built) |
+| `attention.request/resolve` | doorman | anyone | (later) |
 | `hub.join/leave` | hub | anyone | (later) |
 
 Passes encode the rules: only `host-gate` may publish `host.cmd`; only the mouth may

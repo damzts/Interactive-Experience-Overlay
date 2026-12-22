@@ -42,3 +42,6 @@ One line each: question, choice, why.
   A transcriber that loads a large model loads it again at each press.
 - Which Whisper setup? CPU build, so it does not compete with a game for the graphics card, the
   multilingual `base` model, and a voice detector. Without the detector it wrote words for noise.
+- M9, where do errands run? Anthropic's cloud (owner's choice), with their API key and a cap of 5 USD each.
+- M9, is a separate doorman needed? No. With one errand at a time there is nothing to queue.
+- M9, may the agent read issues? No. The repository is public, so issues are strangers' text.

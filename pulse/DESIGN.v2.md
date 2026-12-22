@@ -17,7 +17,7 @@ vision and stays untouched. This file is the contract for the first build.
 | **overlay** | the only face: a dumb projection of the stage in OBS | `face/` |
 
 **Out (decided, do not reopen before M4 is used live):** video/screen/camera/WebRTC,
-accounts/OAuth/cloud, admin SPA, auto-updater/installer, database, errands, TTS, STT,
+accounts/OAuth/cloud, admin SPA, auto-updater/installer, database, TTS, STT,
 LLM calls, lens/ambiance. Each of these is a *feature*, hooked in later through the
 seam in section 6. None may require a hub or wire change except by adding a topic constant.
 
@@ -172,7 +172,7 @@ Recipe (this is the review checklist for every future feature):
 Planned hooks, none built in the foundation: `voice` (local TTS as a subprocess, returns a
 clip URL and its exact duration), `digest` and `responder` (model calls with spend caps and
 source-side filters), `ambiance`, `lens` (metadata-only subscription, first consumer),
-`recorder`, `host-mic`, `errand-runner` (needs confirmation and isolation first).
+`recorder`, `host-mic`, `errand-runner` (built, `DESIGN.md` section 5: confirmation code in the hub's log, cloud sandbox).
 
 `ambiance` and `lens` are built in `crates/world`. Both only `peek` at `twitch.chat`. `ambiance` draws
 motes at a seeded pace set by a calm, busy or glitch weather, and `lens` pulses once per message.
@@ -265,6 +265,6 @@ an `<audio>` element. It owns no state worth keeping and publishes nothing (no
 
 1. Target OS for the streaming PC. Default: Windows streamer, Linux dev; rustls and no native deps.
 2. Voice commands from a mic: default is allow-list `!shush`, `!clear` only.
-3. Errands: default is out of scope; revisit with confirmation and isolation after M4.
+3. Errands: decided. They run in Anthropic's cloud, behind a code the host repeats (M9).
 4. Persistence: default is none; the NDJSON recorder is the only durable artifact.
 5. Node supervision: default is none in the hub; `pulse.toml` lists in-process nodes, `xtask up` starts external ones.

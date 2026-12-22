@@ -4,8 +4,8 @@
 
 ## Where things stand (2026-12-21)
 
-- The plan is finished: M0 to M8 built, M9 cut. Branches `pulse/foundation` to `pulse/m8` are stacked,
-  `pulse/m8` holds everything, and none is merged into `develop`.
+- The plan is finished: M0 to M9 built. Branches `pulse/foundation` to `pulse/m9` are stacked,
+  `pulse/m9` holds everything, and none is merged into `develop`.
 - The owner runs it on Windows with a model key, `responder`, `host-mic` and whisper.cpp.
 - Not verified: Linux (CI cannot run, billing lock), and the live checks in `docs/CHECKS.md`.
 - Crates: `wire`, `core`, `hub`, `link`, `twitch`, `persona`, `world`, `agents`. `agents` is the only
@@ -41,7 +41,7 @@ hub (`DESIGN.v2.md` section 6).
    same commit. Never push to or force-modify main. No `slop` or `savepoint` commits.
 4. Keep `DESIGN.v2.md` truthful. If you change a rule, edit the design in the same commit and
    update its status tag. If the design is wrong, fix the design first, then the code.
-5. Do not add scope: no video, accounts, database, admin UI or errands. No actor frameworks, DI macros, or game engines. Prefer concrete types.
+5. Do not add scope: no video, accounts, database or admin UI. No actor frameworks, DI macros, or game engines. Prefer concrete types.
 6. The face is plain ES modules served by the hub: no bundler, no framework, no npm install,
    at most 1,000 lines. It publishes nothing to the bus.
 7. Security defaults are not optional: closed by default, loopback bind, `Origin` check,
@@ -53,7 +53,7 @@ Hub carries no media. One persona, id in the body not the topic. Hub owns stage 
 reaper node). Stage props are closed kinds `text`, `caption`, `image`, `avatar`, units in
 percent. Speech is captions only until M4; the mouth paces on `est_ms`, later on real clip
 duration. Host identity is the Twitch `user_id` or broadcaster badge, never the login alone.
-Errands are out of scope. Persistence is only the optional NDJSON recorder.
+Errands run only in the cloud, never on the host's PC. Persistence is only the optional NDJSON recorder.
 
 ## When you are blocked or unsure
 

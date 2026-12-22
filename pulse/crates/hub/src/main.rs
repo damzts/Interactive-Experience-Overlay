@@ -1,4 +1,4 @@
-use pulse_agents::{DigestNode, ResponderNode};
+use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_core::{Limits, config::Config, rate::Rate};
 use pulse_hub::{
     Hub, Passes, gate, host,
@@ -141,6 +141,11 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
         "chat-digest" => {
             let client = claude(setup)?;
             host(hub, DigestNode::new(setup.config.digest.clone(), &persona.deny, client)).await?
+        }
+        "errand-runner" => {
+            let config = setup.config.errand.clone().ok_or("the errand-runner node needs [errand]")?;
+            let file = setup.home.join("cache").join("errand.json");
+            host(hub, ErrandNode::new(config, claude(setup)?, file)).await?
         }
         "responder" => {
             let client = claude(setup)?;

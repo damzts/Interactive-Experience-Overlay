@@ -20,13 +20,33 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         "clear chat" | "clear the screen" => cmd("clear", ""),
         "read chat" => cmd("read", ""),
         "chat recap" => cmd("digest", ""),
-        _ => match text.split_once(' ') {
-            // Some recognizers punctuate: "Say, hello".
-            Some((first, rest)) if first.trim_end_matches([',', ':']).eq_ignore_ascii_case("say") => {
-                cmd("say", rest.trim())
-            }
-            _ => cmd("talk", text),
-        },
+        "cancel errand" | "cancel the errand" => cmd("cancel", ""),
+        _ => Some(phrase(text)),
+    }
+}
+
+/// A spoken command with words after it, or else talk.
+fn phrase(text: &str) -> Cmd {
+    let cmd = |cmd: &str, args: &str| Cmd { cmd: cmd.into(), args: args.trim().into() };
+    let after = |start: &str| {
+        let head = text.get(..start.len())?;
+        let rest = &text[start.len()..];
+        // Some recognizers punctuate: "Say, hello".
+        let whole = rest.starts_with([' ', ',', ':', '.']);
+        (head.eq_ignore_ascii_case(start) && whole).then(|| rest.trim_start_matches([' ', ',', ':', '.']))
+    };
+    // A code is digits and nothing else, so "confirm my order" stays talk.
+    let code = |rest: &&str| !rest.chars().any(char::is_alphabetic) && rest.chars().any(|c| c.is_ascii_digit());
+    if let Some(rest) = after("say") {
+        cmd("say", rest)
+    } else if let Some(goal) = after("errand") {
+        cmd("errand", goal)
+    } else if let Some(rest) = after("tell the agent") {
+        cmd("answer", rest)
+    } else if let Some(rest) = after("confirm").filter(code) {
+        cmd("confirm", rest)
+    } else {
+        cmd("talk", text)
     }
 }
 
@@ -72,6 +92,12 @@ mod tests {
         assert_eq!(heard("Say hello everyone"), is("say", "hello everyone"));
         assert_eq!(heard("Say, hello!"), is("say", "hello!"));
         assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
+        assert_eq!(heard("Errand, fix the README."), is("errand", "fix the README."));
+        assert_eq!(heard("Confirm 1 2 3 4."), is("confirm", "1 2 3 4."));
+        assert_eq!(heard("confirm the order"), is("talk", "confirm the order"));
+        assert_eq!(heard("Tell the agent, use tabs"), is("answer", "use tabs"));
+        assert_eq!(heard("Cancel the errand."), is("cancel", ""));
+        assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(spoken(&"a ".repeat(200)), None);
     }

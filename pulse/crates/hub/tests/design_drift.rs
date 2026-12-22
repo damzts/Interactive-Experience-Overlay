@@ -119,8 +119,8 @@ fn design_matches_the_code() {
 fn a_wrong_tag_is_caught() {
     let wrong = design().replace("| nothing visible | (built) |", "| nothing visible | (done) |");
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
-    let early = design().replace("no errands | (later) |", "no errands | (built) |");
-    assert!(problems(&early).iter().any(|p| p.contains("errand-runner is tagged built")));
+    let early = design().replace("one errand at a time | (later) |", "one errand at a time | (built) |");
+    assert!(problems(&early).iter().any(|p| p.contains("doorman is tagged built")));
     let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
     assert!(problems(&gone).iter().any(|p| p.contains("omits")));
 }

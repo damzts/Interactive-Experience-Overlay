@@ -54,6 +54,18 @@ transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
 # min_messages = 8
 # max_usd = 0.5         # per run of the hub
 
+# Errands, when "errand-runner" is in `nodes`: a Claude agent in Anthropic's cloud works on a
+# GitHub repository and opens a pull request or an issue. It needs api_key under [claude].
+# Say "errand ..." or type !errand, then confirm with the code printed in this window.
+# [errand]
+# A fine-grained token for this repository only, with Contents, Pull requests and Issues
+# set to "Read and write". Protect your main branches: the token can push to them.
+# github_token = ""
+# repo = "https://github.com/you/your_repo"
+# base = "main"         # the branch it starts from and opens pull requests into
+# model = "opus"        # or "sonnet" or "haiku" (cheaper, weaker)
+# max_usd = 5.0         # the most one errand may spend
+
 # Replies to viewers, when "responder" is in `nodes`.
 [responder]
 # name = "ene"          # viewers say this to speak to her
@@ -137,3 +149,9 @@ hear = ["twitch.chat", "host.cmd"]
 [[pass]]
 who = "host-mic"
 say = ["host.heard"]
+
+# Errands for a cloud agent. What it is asked and what it answers stay out of the bus.
+[[pass]]
+who = "errand-runner"
+say = ["persona.offer.attention", "errand.*"]
+hear = ["host.cmd"]

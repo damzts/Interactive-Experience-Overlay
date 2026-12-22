@@ -2,6 +2,7 @@
 
 pub mod cue;
 pub mod digest;
+pub mod errand;
 pub mod frame;
 pub mod host;
 pub mod persona;
