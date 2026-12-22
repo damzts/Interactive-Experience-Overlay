@@ -69,6 +69,10 @@ One line each: question, choice, why.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
 - Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
+- Errands, key or subscription? The key if there is one, else the subscription. Not both, so it is always clear who pays.
+- Errands, why a routine for the subscription? `claude --cloud` starts sessions only from a terminal with a person at it, and
+  running Claude on the host's PC would let an errand see it.
+- Errands, how long may one on a subscription take? Two hours, because nothing says that it failed.
 - Errands, does the card show the cost? Only with `[backstage]`. Otherwise money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.

@@ -50,7 +50,7 @@ const ASK: &str = "ask_owner";
 /// Starts the last line of a report, the only part of it that viewers get.
 const ON_STREAM: &str = "ON STREAM:";
 /// Skills Anthropic hosts. Any other name is a folder.
-const PREBUILT: [&str; 4] = ["pdf", "docx", "xlsx", "pptx"];
+pub const PREBUILT: [&str; 4] = ["pdf", "docx", "xlsx", "pptx"];
 
 /// What every agent is told after its own description and instructions.
 const SYSTEM: &str = "You do one errand for the owner of the repository cloned at /workspace/repo. Its default \

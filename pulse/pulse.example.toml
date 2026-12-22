@@ -105,7 +105,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # With more characters, add their names to what whisper expects, at the end of `server`. Leave out accents.
 #   "-Prompt", "Hola Ene, como estas? Shintaro, que piensas? Konoha, tienes hambre? Hey Ene, how are you? Ene, clear chat."
 
-# The features below use a Claude model and COST MONEY. They need this key.
+# The features below use a Claude model and COST MONEY. They need this key. Only [errand] can do without.
 # [claude]
 # api_key = ""
 
@@ -139,11 +139,14 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # cooldown_seconds = 0      # from the end of one window to the next. She still answers in between
 
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
+# They run on `api_key` under [claude]. Without one they run on your Claude subscription, by the routine below.
 # [errand]
 # github_token = ""         # for this repository only
+# routine = "trig_..."      # only without a key: a routine on claude.ai with the prompt in errand-routine.md
+# routine_token = ""        # the token of its API trigger
 # repo = "https://github.com/you/your_repo"
 # base = "main"             # the branch they start from and open pull requests into
-# model = "opus"            # for agents that do not set their own
+# model = "opus"            # for agents that do not set their own. This and the next three need a key
 # effort = "medium"         # low, medium, high, xhigh or max. More costs more
 # max_usd = 5.0             # the most for one errand
 # max_usd_per_day = 10.0    # the most for all of them in 24 hours

@@ -662,3 +662,137 @@ async fn what_was_deleted_in_the_console_is_made_again() {
     assert_eq!(said(&mut out).last().unwrap(), "The errand did not start. Check the console.");
     assert_eq!(api.remaining(), 0);
 }
+
+/// Answers each request with the next of `answers`, and gives back what was asked.
+fn served(answers: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::thread::spawn(move || {
+        let answer = |(status, body): (u16, String)| {
+            let (mut socket, _) = listener.accept().unwrap();
+            let (mut asked, mut part) = (String::new(), [0; 4096]);
+            loop {
+                let read = socket.read(&mut part).unwrap();
+                asked += &String::from_utf8_lossy(&part[..read]);
+                let Some((head, body)) = asked.split_once("\r\n\r\n") else { continue };
+                let length = head.lines().find_map(|l| l.strip_prefix("content-length: ")).map(|n| n.parse().unwrap());
+                if read == 0 || body.len() >= length.unwrap_or(0) {
+                    break;
+                }
+            }
+            let head = format!("HTTP/1.1 {status} X\r\nconnection: close\r\ncontent-length: {}\r\n\r\n", body.len());
+            socket.write_all((head + &body).as_bytes()).unwrap();
+            asked
+        };
+        answers.into_iter().map(answer).collect()
+    });
+    (url, asked)
+}
+
+fn on_a_plan(home: &Path, url: &str) -> ErrandNode {
+    let mut config = config("ghp_x");
+    (config.routine, config.routine_token) = (Some("trig_1".into()), "FAKE".to_string().into());
+    ErrandNode::new(config, &[], None, home).unwrap().coded(|| "4711".into()).served_by(url)
+}
+
+/// Goes on until `last` is said.
+async fn until(runner: &mut ErrandNode, out: &mut Out, now: u64, last: &str) -> Vec<String> {
+    let mut all = vec![];
+    for _ in 0..100 {
+        run(runner, out, now).await;
+        all.extend(said(out));
+        if all.iter().any(|line| line == last) {
+            return all;
+        }
+    }
+    panic!("{last:?} was never said: {all:?}")
+}
+
+fn fired() -> (u16, String) {
+    (200, json!({"type": "routine_fire", "claude_code_session_id": "session_1"}).to_string())
+}
+
+#[tokio::test]
+async fn without_a_key_an_errand_runs_on_the_subscription() {
+    let home = home("plan");
+    let (url, asked) = served(vec![fired(), (200, "[]".into())]);
+    let mut runner = on_a_plan(&home, &url).watched(true);
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "fix the readme");
+    assert_eq!(said(&mut out), ["Say who should do it, and what: coder, reviewer."], "choosing would need a key");
+    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let start = steady_ms();
+    until(&mut runner, &mut out, start, "The coder is on it.").await;
+    // The first look on GitHub finds nothing.
+    while !asked.is_finished() {
+        run(&mut runner, &mut out, start).await;
+    }
+    let asked = asked.join().unwrap();
+    assert!(asked[0].starts_with("POST /v1/claude_code/routines/trig_1/fire "), "{}", asked[0]);
+    assert!(asked[0].contains("authorization: Bearer FAKE\r\n") && !asked[0].contains("ghp_x"), "{}", asked[0]);
+    for part in ["fix the readme", "you are the coder. Changes code. Be brief.", "branch: dev", "skills/dev"] {
+        assert!(asked[0].contains(part), "{part}: {}", asked[0]);
+    }
+    assert!(asked[1].starts_with("GET /repos/o/r/issues?") && !asked[1].contains("FAKE"), "{}", asked[1]);
+    let job = kept(&home)["job"].clone();
+    let id = job["id"].as_str().unwrap();
+    assert!(asked[0].contains(&format!("Errand id: {id}")));
+
+    // A restart goes on, and what a stranger opened later with a copied id is not the result.
+    drop(runner);
+    out.drain();
+    let mark = format!("Done.\n\nErrand id: {id}\n");
+    let list = json!([
+        {"number": 14, "title": "Buy my coins", "body": mark},
+        {"number": 12, "title": "The readme is fixed.", "body": mark, "pull_request": {}},
+        {"number": 11, "title": "Older", "body": null},
+    ]);
+    let (url, _) = served(vec![(200, list.to_string())]);
+    let mut runner = on_a_plan(&home, &url).watched(true);
+    until(&mut runner, &mut out, start + 20_000, "Coder is done. The readme is fixed.").await;
+    assert_eq!((&kept(&home)["job"], &kept(&home)["spent"]), (&Value::Null, &json!([])), "it costs no dollars");
+}
+
+#[tokio::test]
+async fn a_routine_that_refuses_starts_nothing() {
+    let (url, _) = served(vec![(401, "{}".into())]);
+    let mut runner = on_a_plan(&home("plan-refused"), &url);
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let line = "The errand did not start. Check the console.";
+    let all = until(&mut runner, &mut out, steady_ms(), line).await;
+    assert!(!all.contains(&"errand.start".to_string()), "{all:?}");
+}
+
+#[tokio::test]
+async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelled() {
+    for (name, began, says) in [
+        ("late", 1, "The errand failed. Check the console."),
+        ("cancelled", u64::MAX, "I stopped following the errand, but it may still be running."),
+    ] {
+        let home = home(&format!("plan-{name}"));
+        std::fs::create_dir_all(home.join("cache")).unwrap();
+        let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "subscription": true, "began": began});
+        std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
+        let (url, _) = served(vec![(200, "[]".into())]);
+        let mut runner = on_a_plan(&home, &url);
+        let mut out = Out::new(None);
+        if name == "cancelled" {
+            cmd(&mut runner, &mut out, "cancel", "");
+        }
+        until(&mut runner, &mut out, steady_ms(), says).await;
+    }
+}
+
+#[tokio::test]
+async fn an_errand_on_the_other_account_is_let_go_and_counted() {
+    let home = home("switched");
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "session": "sesn_1", "agent": "coder", "goal": "g", "max_usd": 5.0});
+    std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
+    on_a_plan(&home, "http://127.0.0.1:1");
+    assert_eq!((&kept(&home)["job"], &kept(&home)["spent"][0][1]), (&Value::Null, &json!(5.0)));
+}

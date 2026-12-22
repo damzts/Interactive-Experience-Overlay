@@ -46,7 +46,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[digest]` | Recaps chat, on a timer or on `!digest`, and asks you what chat wants to know | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say her name or a guest's | a key under `[claude]`, **costs money** |
 | `[banter]` | Your characters talk to each other when it is quiet | a table under `[cast]` and a key under `[claude]`, **costs money** |
-| `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
+| `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a GitHub token, and a key, which **costs money**, or a routine on your Claude subscription |
 | `[backstage]` | Shows viewers what Claude is thinking about, and its calls, tokens and cost since the hub started | one of the three above, or it shows nothing |
 | `[desk]` | Opens a window with a viewer's question while she thinks and answers. Her cursor picks the message in chat. `cooldown_seconds` makes windows rarer, and she still answers | `[responder]` |
 
@@ -278,7 +278,29 @@ If she does not react to her name, look for `mic heard` in the hub's window and 
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
 agent something new, write a folder like `skills/pulse-dev` and add it to the list.
 
-**Cost.** Each errand stops at `max_usd`, and all of them together at `max_usd_per_day` in any 24 hours. Both can
+**Key or subscription.** With `api_key` under `[claude]`, errands run on that key. Without one they run on your Claude
+subscription (Pro, Max, Ultra, Team or Enterprise), by a routine that you make once:
+
+1. On [claude.ai/code/routines](https://claude.ai/code/routines), make a routine. Paste all of `errand-routine.md` as its
+   prompt, and choose your repository and a model.
+2. Add an API trigger to it and generate its token, which is shown once.
+3. Under `[errand]`, set `routine` to the id in the trigger's address, `trig_...`, and `routine_token` to the token.
+   `github_token` is still needed, because Pulse looks on GitHub for the result.
+
+On a subscription some things differ:
+
+- It uses your plan's limits. `max_usd`, `max_usd_per_day`, `model` and `effort` do nothing. The routine has the model.
+- Say which agent you want, as in "errand coder, ...". Choosing by description needs a key.
+- An agent does not ask you things. If it is stuck, it says so in the pull request or issue that it opens.
+- `!cancel` only stops following it. Stop it on its page. The hub's window prints the link.
+- An errand that opens nothing in two hours counts as failed.
+- Skills are read from the repository, so a folder that is only on your PC does nothing.
+- It acts on GitHub as you, not by `github_token`. `opens` and "never merge" are only instructions there, so
+  protect your main branches with rules that you cannot bypass either.
+
+Recaps, answers and banter always need a key.
+
+**Cost with a key.** Each errand stops at `max_usd`, and all of them together at `max_usd_per_day` in any 24 hours. Both can
 end a little over, by one request. The hub's window prints what each one cost. A cheaper `model`, a lower `effort`
 and a lower `max_usd` can be set for each agent.
 
