@@ -187,6 +187,60 @@ fn an_unknown_cause_is_refused_not_ignored() {
     assert_eq!(bus.n(), 1);
 }
 
+/// Signals enough to push every body before them out of the log.
+fn flood(bus: &mut Bus, id: SessionId, count: usize) {
+    for _ in 0..count {
+        say(bus, id, "other.x", json!({}));
+    }
+    drain(bus, id);
+}
+
+const FAST: Limits = Limits { rate: Rate(1_000_000), ..Limits::NONE };
+
+#[test]
+fn an_answer_to_a_signal_that_left_the_log_keeps_its_root_and_depth() {
+    let mut bus = bus(FAST);
+    let id = talker(&mut bus);
+    assert_eq!(answer(&mut bus, id, 1, 0)["t"], "ack");
+    let ear = join(&mut bus, "quiet", json!({"hear":["quiet.**"]}));
+    // Two minutes at 1,000 a second: a model call that waited for another one.
+    flood(&mut bus, id, 120_000);
+    drain(&mut bus, ear);
+    assert_eq!(answer(&mut bus, id, 2, 120_000)["t"], "ack");
+    let late = &drain(&mut bus, ear).0[0];
+    assert_eq!((&late["re"], &late["root"], &late["depth"]), (&json!(2), &json!(1), &json!(2)));
+}
+
+#[test]
+fn the_loop_limits_hold_for_a_cause_that_left_the_log() {
+    let mut deep = bus(FAST);
+    let id = talker(&mut deep);
+    for re in 1..=8 {
+        answer(&mut deep, id, re, 0);
+    }
+    flood(&mut deep, id, 5_000);
+    assert_eq!(answer(&mut deep, id, 9, 0)["code"], "loop");
+
+    let mut wide = bus(FAST);
+    let id = talker(&mut wide);
+    flood(&mut wide, id, 5_000);
+    for _ in 0..64 {
+        assert_eq!(answer(&mut wide, id, 1, 0)["t"], "ack");
+    }
+    assert_eq!(answer(&mut wide, id, 1, 0)["code"], "loop");
+}
+
+#[test]
+fn what_is_remembered_of_a_cause_is_bounded_and_resume_needs_the_body() {
+    let mut bus = bus(FAST);
+    let id = talker(&mut bus);
+    flood(&mut bus, id, 5_000);
+    let late = join(&mut bus, "quiet", json!({"hear":["quiet.**"],"resume":{"epoch":"boot-1","n":0}}));
+    assert_eq!(types(&drain(&mut bus, late).0), ["ready", "reset"]);
+    flood(&mut bus, id, 135_000);
+    assert_eq!(answer(&mut bus, id, 1, 0)["code"], "bad_ref");
+}
+
 #[test]
 fn an_echo_chain_is_cut_after_eight_replies() {
     let mut bus = bus(Limits::default());

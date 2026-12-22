@@ -77,3 +77,5 @@ One line each: question, choice, why.
   chat is worse than a gap. The recording goes on in the same file, with that gap.
 - Restart, what does an errand cost that was cut off while starting? Its whole limit, because its session may be running.
 - Restart, is a node that hangs replaced? Only if it hears enough to lag. Rust cannot stop code that does not return.
+- How long can a signal be answered? For 131,072 signals, which is two minutes at 1,000 a second and hours on a normal
+  stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
