@@ -1,6 +1,7 @@
 //! The host's mic, as two programs any recognizer can be fitted into. The recorder
 //! prints the path of one WAV file for each thing said, after `held ` if a key was held to
-//! say it to her, and after `part ` if it is not finished. The transcriber is given that path
+//! say it to her, and after `part ` if it is not finished. A sentence can come in several files: all
+//! but the last follow `more `, and `end` or `drop` can take the place of the last. The transcriber is given that path
 //! and prints what was said, which this node reports as `host.heard`, or as `host.hearing`
 //! when unfinished. A third program may stay up for the transcriber to ask. It cannot command anything itself: the host gate decides what a heard
 //! line means.
@@ -26,10 +27,46 @@ enum Take {
     Said,
     /// Said with the key held.
     Held,
+    /// The sentence goes on in the next recording.
+    More,
+    /// Nothing followed the last recording.
+    End,
+    /// The sentence that was begun is to be forgotten.
+    Drop,
+}
+
+/// Enough for any command. Of a longer sentence the end is kept, because her name may be in it.
+const MOST_BEFORE: usize = 40;
+
+/// Puts together the sentences that the recorder cut.
+#[derive(Default)]
+struct Sentence {
+    before: Vec<String>,
+}
+
+impl Sentence {
+    /// What to report for a finished recording.
+    fn hear(&mut self, take: Take, text: String) -> Option<Heard> {
+        if take == Take::Drop {
+            self.before.clear();
+            return None;
+        }
+        let more = take == Take::More;
+        if more && !text.is_empty() {
+            self.before.push(text.clone());
+            if self.before.len() > MOST_BEFORE {
+                self.before.remove(0);
+            }
+        }
+        let before = if more { vec![] } else { std::mem::take(&mut self.before) };
+        let heard = Heard { text, held: take == Take::Held, more, before };
+        (!heard.text.is_empty() || !heard.before.is_empty()).then_some(heard)
+    }
 }
 
 pub struct HostMic {
     lines: Receiver<(Take, String)>,
+    sentence: Sentence,
     /// The recorder and the server.
     _running: Vec<Running>,
     gone: bool,
@@ -68,21 +105,34 @@ impl HostMic {
                     forget(&home, wav);
                     continue;
                 }
-                let text = run_transcriber(&transcribe, &home, wav, take);
+                let text = match take {
+                    Take::End | Take::Drop => String::new(),
+                    _ => run_transcriber(&transcribe, &home, wav, take),
+                };
                 if send.send((take, text)).is_err() {
                     break;
                 }
             }
         });
-        Ok(Self { lines, _running: server.into_iter().chain([Running(child)]).collect(), gone: false })
+        Ok(Self {
+            lines,
+            sentence: Sentence::default(),
+            _running: server.into_iter().chain([Running(child)]).collect(),
+            gone: false,
+        })
     }
 }
 
 /// The recording a line of the recorder names, and what it is of.
 fn recorded(line: &str) -> (Take, &str) {
     let line = line.trim();
-    let marked = |mark, take| line.strip_prefix(mark).map(|wav| (take, wav));
-    marked("held ", Take::Held).or_else(|| marked("part ", Take::Part)).unwrap_or((Take::Said, line))
+    match line {
+        "end" => return (Take::End, ""),
+        "drop" => return (Take::Drop, ""),
+        _ => {}
+    }
+    let marks = [("held ", Take::Held), ("part ", Take::Part), ("more ", Take::More)];
+    marks.into_iter().find_map(|(mark, take)| Some((take, line.strip_prefix(mark)?))).unwrap_or((Take::Said, line))
 }
 
 /// The recording is the host's voice and is not kept.
@@ -131,9 +181,13 @@ impl Node for HostMic {
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
         loop {
             match self.lines.try_recv() {
-                Ok((_, text)) if text.is_empty() => {}
+                Ok((Take::Part, text)) if text.is_empty() => {}
                 Ok((Take::Part, text)) => out.say(host::HEARING, json!(Hearing { text })),
-                Ok((take, text)) => out.say(host::HEARD, json!(Heard { text, held: take == Take::Held })),
+                Ok((take, text)) => {
+                    if let Some(heard) = self.sentence.hear(take, text) {
+                        out.say(host::HEARD, json!(heard));
+                    }
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     if !std::mem::replace(&mut self.gone, true) {
@@ -159,6 +213,32 @@ mod tests {
         assert_eq!(recorded("part 3.wav"), (Take::Part, "3.wav"));
         assert_eq!(recorded("held C:\\my mic\\1.wav\r"), (Take::Held, "C:\\my mic\\1.wav"));
         assert_eq!(recorded("cache/mic/2.wav"), (Take::Said, "cache/mic/2.wav"));
+        assert_eq!(recorded("more 4.wav"), (Take::More, "4.wav"));
+        assert_eq!(recorded("end\r"), (Take::End, ""));
+        assert_eq!(recorded("drop"), (Take::Drop, ""));
+    }
+
+    #[test]
+    fn a_cut_sentence_is_shown_at_once_and_whole_at_its_end() {
+        let mut sentence = Sentence::default();
+        let mut hear =
+            |take, text: &str| sentence.hear(take, text.into()).map(|h| (h.text, h.more, h.before.join("|")));
+        let is = |text: &str, more, before: &str| Some((text.to_string(), more, before.to_string()));
+        assert_eq!(hear(Take::More, "one"), is("one", true, ""));
+        assert_eq!(hear(Take::More, ""), None, "nothing was recognized");
+        assert_eq!(hear(Take::More, "two"), is("two", true, ""));
+        assert_eq!(hear(Take::Said, "three"), is("three", false, "one|two"));
+        assert_eq!(hear(Take::Said, "new"), is("new", false, ""), "after a real pause");
+        assert_eq!(hear(Take::More, "one"), is("one", true, ""));
+        assert_eq!(hear(Take::End, ""), is("", false, "one"));
+        assert_eq!(hear(Take::More, "one"), is("one", true, ""));
+        assert_eq!(hear(Take::Drop, ""), None);
+        assert_eq!(hear(Take::Said, "new"), is("new", false, ""), "the mic was closed in between");
+        for n in 0..100 {
+            hear(Take::More, &n.to_string());
+        }
+        let (_, _, before) = hear(Take::End, "").unwrap();
+        assert!(before.starts_with("60|") && before.ends_with("|99"), "{before}");
     }
 
     #[test]

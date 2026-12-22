@@ -1,9 +1,14 @@
 //! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
 
-use pulse_wire::{host::Cmd, stage::Theme, twitch::Chat};
+use pulse_wire::{
+    host::{Cmd, Heard},
+    stage::Theme,
+    twitch::Chat,
+};
 
-/// Spoken lines longer than this are a mic left open, not somebody talking to her.
-const MAX_SPOKEN: usize = 300;
+/// Spoken lines longer than this are a mic left open, not somebody talking to her. An errand may
+/// have 1,000, and needs a few words before it.
+const MAX_SPOKEN: usize = 1_100;
 
 /// Words that may come before her name, in English and Spanish, as recognizers spell them.
 const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye", "ey", "oy", "y", "e", "and"];
@@ -41,6 +46,15 @@ pub fn meant_for(text: &str, held: bool, names: &Names) -> Option<Meant> {
 }
 
 fn called(text: &str, names: &Names) -> Option<Meant> {
+    called_at(text, names).map(|(meant, _)| meant)
+}
+
+fn starts_with_a_name(text: &str, names: &Names) -> bool {
+    called_at(text, names).is_some_and(|(_, first)| first)
+}
+
+/// Also whether the name came first.
+fn called_at(text: &str, names: &Names) -> Option<(Meant, bool)> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let fold = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
     let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
@@ -59,66 +73,140 @@ fn called(text: &str, names: &Names) -> Option<Meant> {
     if let Some((to, name, at)) = names.iter().find_map(|(to, name)| Some((to, name, starts(name)?))) {
         let rest = words[at + name.len()..].join(" ");
         // Only a name is still something to answer.
-        return Some(Meant { to: to.cloned(), text: if rest.is_empty() { text.into() } else { rest } });
+        return Some((Meant { to: to.cloned(), text: if rest.is_empty() { text.into() } else { rest } }, true));
     }
     let (to, _) = names.iter().find(|(_, name)| heard.ends_with(name))?;
-    Some(Meant { to: to.cloned(), text: text.into() })
+    Some((Meant { to: to.cloned(), text: text.into() }, false))
 }
 
-/// What the host said into the mic. A known phrase is that command, `say ...` makes her
-/// say the rest, and anything else is talk for her to answer. Nothing here does more than
-/// a typed command could, and the worst a misheard word does is one of these.
+/// What becomes of the words after a phrase.
+enum Rest {
+    /// There must be none. The command gets these words instead.
+    Fixed(&'static str),
+    /// They go with the command, if they fit it.
+    Told(fn(&str) -> bool),
+}
+use Rest::{Fixed, Told};
+
+fn any(_: &str) -> bool {
+    true
+}
+
+/// Digits and nothing else, so "confirm my order" stays talk.
+fn code(rest: &str) -> bool {
+    !rest.chars().any(char::is_alphabetic) && rest.chars().any(|c| c.is_ascii_digit())
+}
+
+fn theme(rest: &str) -> bool {
+    Theme::named(rest).is_some()
+}
+
+/// Everything that is a command when it is said: the command, what goes with it, and the phrases for
+/// it in English and Spanish. The phrases have no capitals, accents or punctuation, see [`fold`].
+#[rustfmt::skip]
+const PHRASES: &[(&str, Rest, &[&str])] = &[
+    ("shush", Fixed(""), &[
+        "shush", "be quiet", "stop talking",
+        "callate", "callate ya", "ya callate", "silencio", "guarda silencio", "deja de hablar", "para de hablar",
+    ]),
+    ("clear", Fixed(""), &[
+        "clear chat", "clear the screen",
+        "limpia el chat", "borra el chat", "limpia la pantalla", "borra la pantalla",
+    ]),
+    ("read", Fixed(""), &["read chat", "lee el chat"]),
+    ("digest", Fixed(""), &["chat recap", "resumen del chat", "resume el chat"]),
+    ("banter", Fixed(""), &["talk to each other", "hablen entre ustedes", "hablad entre vosotros"]),
+    ("banter", Told(any), &[
+        "talk to each other about", "hablen entre ustedes sobre", "hablen entre ustedes de",
+        "hablad entre vosotros sobre", "hablad entre vosotros de",
+    ]),
+    ("vote", Fixed(""), &["start a vote", "empieza una votacion", "inicia una votacion", "abre una votacion"]),
+    ("vote", Fixed("weather"), &["vote on the weather", "voten el clima", "voten por el clima", "votad el clima"]),
+    ("vote", Fixed("theme"), &["vote on the theme", "voten el tema", "voten por el tema", "votad el tema"]),
+    ("now", Fixed(""), &["now playing", "now playing nothing", "ahora jugando", "ahora jugando nada", "ahora jugando a nada"]),
+    ("now", Told(any), &["now playing", "ahora jugando", "ahora jugando a"]),
+    ("theme", Told(theme), &["theme", "tema"]),
+    ("say", Told(any), &["say", "di"]),
+    ("errand", Told(any), &["errand", "encargo", "recado"]),
+    ("confirm", Told(code), &["confirm", "confirma", "confirmo"]),
+    ("answer", Told(any), &["tell the agent", "dile al agente"]),
+    ("cancel", Fixed(""), &[
+        "cancel errand", "cancel the errand",
+        "cancela encargo", "cancela el encargo", "cancela recado", "cancela el recado",
+    ]),
+];
+
+/// A word without what recognizers write in different ways: capitals, accents and punctuation.
+fn fold(word: &str) -> String {
+    let plain = |c: char| match c {
+        'á' => 'a',
+        'é' => 'e',
+        'í' => 'i',
+        'ó' => 'o',
+        'ú' | 'ü' => 'u',
+        _ => c,
+    };
+    word.to_lowercase().chars().filter(|c| c.is_alphanumeric()).map(plain).collect()
+}
+
+/// What the host said into the mic. A phrase of the table is that command, and anything else is
+/// talk for her to answer. Nothing here does more than a typed command could, and the worst a
+/// misheard word does is one of these.
 pub fn spoken(text: &str) -> Option<Cmd> {
     let text = text.trim();
-    if !text.chars().any(char::is_alphanumeric) || text.chars().count() > MAX_SPOKEN {
+    if !text.chars().any(char::is_alphanumeric) {
         return None;
     }
-    let words = text.trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
-    let cmd = |cmd: &str, args: &str| Some(Cmd { cmd: cmd.into(), args: args.into(), to: None });
-    match words.as_str() {
-        "shush" | "be quiet" | "stop talking" => cmd("shush", ""),
-        "clear chat" | "clear the screen" => cmd("clear", ""),
-        "read chat" => cmd("read", ""),
-        "chat recap" => cmd("digest", ""),
-        "talk to each other" => cmd("banter", ""),
-        "start a vote" => cmd("vote", ""),
-        "vote on the weather" => cmd("vote", "weather"),
-        "vote on the theme" => cmd("vote", "theme"),
-        "now playing" | "now playing nothing" => cmd("now", ""),
-        "cancel errand" | "cancel the errand" => cmd("cancel", ""),
-        _ => Some(phrase(text)),
+    let length = text.chars().count();
+    if length > MAX_SPOKEN {
+        tracing::warn!(length, most = MAX_SPOKEN, "what you said to her was too long, so she did nothing");
+        return None;
     }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    // "¡Cállate!" is one word, and a lone "-" is none.
+    let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
+    let mut best: Option<((bool, usize), Cmd)> = None;
+    for (cmd, rest, phrases) in PHRASES {
+        for phrase in *phrases {
+            let phrase: Vec<&str> = phrase.split(' ').collect();
+            if heard.len() < phrase.len() || heard.iter().zip(&phrase).any(|(h, p)| h != p) {
+                continue;
+            }
+            let after = words[phrase.len()..].join(" ");
+            let args = match rest {
+                Fixed(args) if after.is_empty() => args.to_string(),
+                Told(fits) if !after.is_empty() && fits(&after) => after,
+                _ => continue,
+            };
+            // The whole line goes before a start of it, and a longer start before a shorter one.
+            let rank = (matches!(rest, Fixed(_)), phrase.len());
+            if best.as_ref().is_none_or(|(than, _)| rank > *than) {
+                best = Some((rank, Cmd { cmd: (*cmd).into(), args, to: None }));
+            }
+        }
+    }
+    Some(best.map_or_else(|| Cmd { cmd: "talk".into(), args: text.into(), to: None }, |(_, cmd)| cmd))
 }
 
-/// A spoken command with words after it, or else talk.
-fn phrase(text: &str) -> Cmd {
-    let cmd = |cmd: &str, args: &str| Cmd { cmd: cmd.into(), args: args.trim().into(), to: None };
-    let after = |start: &str| {
-        let head = text.get(..start.len())?;
-        let rest = &text[start.len()..];
-        // Some recognizers punctuate: "Say, hello".
-        let whole = rest.starts_with([' ', ',', ':', '.']);
-        (head.eq_ignore_ascii_case(start) && whole).then(|| rest.trim_start_matches([' ', ',', ':', '.']))
-    };
-    // A code is digits and nothing else, so "confirm my order" stays talk.
-    let code = |rest: &&str| !rest.chars().any(char::is_alphabetic) && rest.chars().any(|c| c.is_ascii_digit());
-    if let Some(rest) = after("say") {
-        cmd("say", rest)
-    } else if let Some(goal) = after("errand") {
-        cmd("errand", goal)
-    } else if let Some(topic) = after("talk to each other about") {
-        cmd("banter", topic)
-    } else if let Some(on) = after("now playing") {
-        cmd("now", on)
-    } else if let Some(rest) = after("tell the agent") {
-        cmd("answer", rest)
-    } else if let Some(rest) = after("confirm").filter(code) {
-        cmd("confirm", rest)
-    } else if let Some(name) = after("theme").filter(|rest| Theme::named(rest).is_some()) {
-        cmd("theme", name)
-    } else {
-        cmd("talk", text)
+/// What a line from the mic asks for, and of whom. Nothing if it is for nobody here.
+pub fn asked(text: &str, held: bool, names: &Names) -> Option<Cmd> {
+    let Meant { to, text: said } = meant_for(text, held, names)?;
+    let cmd = spoken(&said)?;
+    // Her name is part of talk that needed no name, but "Ene, shush" is still a command.
+    let named = called(text, names).filter(|meant| cmd.cmd == "talk" && meant.to == to);
+    let cmd = named.and_then(|meant| spoken(&meant.text)).filter(|c| c.cmd != "talk").unwrap_or(cmd);
+    Some(Cmd { to, ..cmd })
+}
+
+/// As [`asked`], for a sentence that may have been cut into recordings. It is for whoever is named
+/// first at the start of one of them, because a name can follow a breath: "... anyway. Ene, shush".
+pub fn asked_in(heard: &Heard, names: &Names) -> Option<Cmd> {
+    if heard.more {
+        return None;
     }
+    let parts: Vec<&str> = heard.before.iter().chain([&heard.text]).map(|part| part.trim()).collect();
+    let from = parts.iter().position(|part| starts_with_a_name(part, names)).unwrap_or(0);
+    asked(parts[from..].join(" ").trim(), heard.held, names)
 }
 
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
@@ -179,7 +267,100 @@ mod tests {
         assert_eq!(heard("now what do we do"), is("talk", "now what do we do"));
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
-        assert_eq!(spoken(&"a ".repeat(200)), None);
+        assert_eq!(heard("say"), is("talk", "say"));
+        assert!(spoken(&format!("errand coder {}", "a".repeat(1_000))).is_some(), "as long as an errand may be");
+        assert_eq!(spoken(&"a ".repeat(600)), None);
+    }
+
+    #[test]
+    fn commands_can_be_spoken_in_spanish() {
+        for (text, cmd, args) in [
+            ("Cállate.", "shush", ""),
+            ("¡Callate!", "shush", ""),
+            ("Ca\u{301}llate ya", "shush", ""),
+            ("Silencio", "shush", ""),
+            ("Deja de hablar.", "shush", ""),
+            ("Limpia el chat.", "clear", ""),
+            ("Borra la pantalla", "clear", ""),
+            ("Lee el chat.", "read", ""),
+            ("Resumen del chat.", "digest", ""),
+            ("Hablen entre ustedes.", "banter", ""),
+            ("Hablen entre ustedes sobre el jefe.", "banter", "el jefe."),
+            ("Empieza una votación.", "vote", ""),
+            ("Voten por el clima.", "vote", "weather"),
+            ("Voten el tema.", "vote", "theme"),
+            ("Ahora jugando a Elden Ring.", "now", "Elden Ring."),
+            ("Ahora jugando nada.", "now", ""),
+            ("Tema amber terminal.", "theme", "amber terminal."),
+            ("Di hola a todos", "say", "hola a todos"),
+            ("Encargo, arregla el README.", "errand", "arregla el README."),
+            ("Confirma 1 2 3 4.", "confirm", "1 2 3 4."),
+            ("Dile al agente que use tabs", "answer", "que use tabs"),
+            ("Cancela el encargo.", "cancel", ""),
+        ] {
+            let got = spoken(text).unwrap();
+            assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
+        }
+        for text in [
+            "mi hermano nunca se calla",
+            "cállate la boca le dije a mi hermano",
+            "había silencio en la sala",
+            "deja de hablar de eso y mira",
+            "¿lees el chat?",
+            "el tema de hoy es difícil",
+            "tema difícil",
+            "confirma la cita",
+            "ahora vamos a jugar",
+            "diciembre es frío",
+        ] {
+            assert_eq!(spoken(text).unwrap().cmd, "talk", "{text:?}");
+        }
+    }
+
+    #[test]
+    fn every_phrase_is_written_as_it_is_compared() {
+        for phrase in PHRASES.iter().flat_map(|(_, _, phrases)| *phrases) {
+            let folded = phrase.split(' ').map(fold).collect::<Vec<_>>().join(" ");
+            assert_eq!(folded, *phrase, "it would never match");
+        }
+    }
+
+    #[test]
+    fn her_name_before_a_command_never_makes_it_talk() {
+        for (held, needed) in [(true, true), (true, false), (false, false), (false, true)] {
+            let names = Names { lead: vec!["Ene".into()], needed, guests: vec![] };
+            for text in ["Ene, cállate.", "Oye Ene, shush"] {
+                assert_eq!(asked(text, held, &names).unwrap().cmd, "shush", "{text:?} {held} {needed}");
+            }
+        }
+        let names = Names { lead: vec!["Ene".into()], ..Default::default() };
+        assert_eq!(asked("Ene, how are you?", true, &names).unwrap().args, "Ene, how are you?");
+    }
+
+    #[test]
+    fn a_sentence_that_was_cut_is_one_command() {
+        let kaz = ("kaz".to_string(), vec!["Kaz".to_string()]);
+        let names = Names { lead: vec!["Ene".into()], needed: true, guests: vec![kaz] };
+        let heard = |parts: &[&str]| {
+            let (text, before) = parts.split_last().unwrap();
+            let before = before.iter().map(|part| part.to_string()).collect();
+            asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, &names)
+                .map(|c| (c.cmd, c.args, c.to))
+        };
+        let is = |cmd: &str, args: &str, to: Option<&str>| Some((cmd.into(), args.into(), to.map(String::from)));
+        assert_eq!(
+            heard(&["Ene, errand coder, fix the README so it", "explains the breath,", "then open a pull request."]),
+            is("errand", "coder, fix the README so it explains the breath, then open a pull request.", None)
+        );
+        assert_eq!(heard(&["Ene, clear chat.", ""]), is("clear", "", None), "nothing followed");
+        assert_eq!(heard(&["This boss is so hard, anyway.", "Ene, shush."]), is("shush", "", None));
+        assert_eq!(
+            heard(&["So I went there,", "what do you think, Kaz?"]),
+            is("talk", "So I went there, what do you think, Kaz?", Some("kaz"))
+        );
+        assert_eq!(heard(&["This boss is", "so hard."]), None);
+        let first = Heard { text: "Ene, clear chat.".into(), more: true, ..Default::default() };
+        assert_eq!(asked_in(&first, &names), None, "it goes on");
     }
 
     #[test]

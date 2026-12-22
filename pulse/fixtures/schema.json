@@ -572,12 +572,24 @@
     "host.heard": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "before": {
+          "description": "How the sentence began, if it was cut. Each of these was already heard with `more`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "held": {
           "default": false,
           "description": "Said while holding the key to talk to her, so it needs no name.",
           "type": "boolean"
         },
+        "more": {
+          "description": "The sentence goes on in the next one, so this is only shown.",
+          "type": "boolean"
+        },
         "text": {
+          "description": "Empty if nothing followed `before`.",
           "type": "string"
         }
       },
