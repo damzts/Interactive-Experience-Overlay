@@ -2,9 +2,12 @@
 //! ever held, let alone sent. What is sent has a number for each message and no names.
 
 use crate::claude::quoted;
-use pulse_persona::chat_reader::clean;
-use pulse_wire::twitch::{Chat, Origin, Removed};
-use serde_json::json;
+use pulse_persona::chat_reader::{clean, shortened};
+use pulse_wire::{
+    persona::Offer,
+    twitch::{Chat, Origin, Removed},
+};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 
 const MAX_MESSAGES: usize = 100;
@@ -67,6 +70,69 @@ impl Window {
         let viewers = self.lines.drain(..).map(|line| (line.from, line.display)).collect();
         self.fresh = 0;
         (format!("<chat>[{block}]</chat>"), viewers)
+    }
+}
+
+/// Things said to her, and her answers, since the last recap.
+const MAX_TALK: usize = 20;
+
+/// What a recap covers besides chat. The names that answers begin with are left out.
+#[derive(Default)]
+pub struct Talk {
+    /// Answers the mouth has not begun yet, by line id.
+    offered: VecDeque<(String, Option<Origin>, Value)>,
+    said: VecDeque<(Option<Origin>, Value)>,
+}
+
+fn push<T>(list: &mut VecDeque<T>, new: T) {
+    list.push_back(new);
+    if list.len() > MAX_TALK {
+        list.pop_front();
+    }
+}
+
+impl Talk {
+    pub fn host(&mut self, text: &str, deny: &[String]) {
+        if let Ok(text) = shortened(text, deny, MAX_CHARS) {
+            push(&mut self.said, (None, json!({"host": text})));
+        }
+    }
+
+    pub fn offered(&mut self, offer: Offer) {
+        // An answer to a viewer begins with their name.
+        let text = match (&offer.about, offer.text.split_once(", ")) {
+            (Some(_), Some((_, answer))) => answer.to_string(),
+            (Some(_), None) => return,
+            (None, _) => offer.text,
+        };
+        let said = match offer.persona {
+            None => json!({"you": text}),
+            Some(by) => json!({"by": by, "said": text}),
+        };
+        push(&mut self.offered, (offer.line_id, offer.about, said));
+    }
+
+    /// The mouth says this line now. Only then did it happen.
+    pub fn spoken(&mut self, line_id: &str) {
+        let Some(at) = self.offered.iter().position(|(id, ..)| id == line_id) else { return };
+        if let Some((_, about, said)) = self.offered.remove(at) {
+            push(&mut self.said, (about, said));
+        }
+    }
+
+    pub fn forget(&mut self, removed: &Removed) {
+        let kept = |about: &Option<Origin>| !about.as_ref().is_some_and(|from| removed.covers(from));
+        self.offered.retain(|(_, about, _)| kept(about));
+        self.said.retain(|(about, _)| kept(about));
+    }
+
+    /// All of it, oldest first, and the messages that were answered. Empties it.
+    pub fn take(&mut self) -> (String, Vec<Origin>) {
+        if self.said.is_empty() {
+            return Default::default();
+        }
+        let (about, said): (Vec<_>, Vec<_>) = self.said.drain(..).unzip();
+        (format!("<talk>{}</talk>", quoted(said)), about.into_iter().flatten().collect())
     }
 }
 

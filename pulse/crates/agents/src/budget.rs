@@ -83,7 +83,7 @@ pub(crate) fn load<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String
 pub(crate) fn save(file: &Path, kept: &impl Serialize) -> std::io::Result<()> {
     std::fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
     let part = file.with_extension("part");
-    std::fs::write(&part, serde_json::to_vec(kept)?)?;
+    std::fs::write(&part, serde_json::to_vec_pretty(kept)?)?;
     std::fs::rename(part, file)
 }
 

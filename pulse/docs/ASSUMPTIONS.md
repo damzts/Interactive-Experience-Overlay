@@ -139,3 +139,10 @@ One line each: question, choice, why.
 - Programs, is a server that hangs replaced? Not yet. Only one that ends. Each line or recording gives up on it in time.
 - Replies, how long may one take? 20 seconds. This is reasoned and not measured: a line waits up to 30 seconds more to be
   said, and chat has moved on by then. The log now has the time of each call, so the owner can set a better one.
+- Memory, are the recaps in it the ones she says aloud? No. The same call also writes a note to herself, so it costs little
+  more, and the spoken recap stays about chat.
+- Memory, does she remember what the host told her when captions are off? No, only her answers. She could tell viewers.
+- Memory, what if a moderator removes a message after its recap was made? It stays. A recap does not say who it came from.
+- Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
+- Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
+- Memory, does the banter use it? Not yet.

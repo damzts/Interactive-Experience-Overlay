@@ -115,6 +115,7 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ]),
     ("read", Fixed(""), &["read chat", "lee el chat"]),
     ("digest", Fixed(""), &["chat recap", "resumen del chat", "resume el chat"]),
+    ("forget", Fixed(""), &["forget everything", "olvida todo", "olvidalo todo"]),
     ("banter", Fixed(""), &["talk to each other", "hablen entre ustedes", "hablad entre vosotros"]),
     ("banter", Told(any), &[
         "talk to each other about", "hablen entre ustedes sobre", "hablen entre ustedes de",
@@ -249,6 +250,8 @@ mod tests {
         let is = |cmd: &str, args: &str| Some((cmd.to_string(), args.to_string()));
         assert_eq!(heard("Clear chat."), is("clear", ""));
         assert_eq!(heard("chat recap"), is("digest", ""));
+        assert_eq!(heard("Forget everything."), is("forget", ""));
+        assert_eq!(heard("forget everything I said about him"), is("talk", "forget everything I said about him"));
         assert_eq!(heard("Say hello everyone"), is("say", "hello everyone"));
         assert_eq!(heard("Say, hello!"), is("say", "hello!"));
         assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
@@ -284,6 +287,7 @@ mod tests {
             ("Borra la pantalla", "clear", ""),
             ("Lee el chat.", "read", ""),
             ("Resumen del chat.", "digest", ""),
+            ("Olvídalo todo.", "forget", ""),
             ("Hablen entre ustedes.", "banter", ""),
             ("Hablen entre ustedes sobre el jefe.", "banter", "el jefe."),
             ("Empieza una votación.", "vote", ""),
