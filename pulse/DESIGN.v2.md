@@ -219,8 +219,10 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 - `!say <text>` (host only) is an `attention` line from the source `host`, which skips rate limits. The avatar shows only while a line is up.
 - `!shush` (host only) flushes the queue and clears the caption. `!clear` wipes the chat wall.
 - The mic is `host-mic` running a program (`[mic] command`, by default `listen.ps1`) that listens while a
-  key is held. It publishes `host.heard {text}`, and `host-gate` turns only `shush` and `clear` into
-  `host.cmd`. While the persona speaks only `shush` is reported, so that she can be interrupted.
+  key is held and prints what was said. It publishes `host.heard {text}`, and `host-gate` alone reads
+  it. A known phrase (`shush`, `clear chat`, `read chat`, `chat recap`, `say ...`) becomes that
+  command; anything else becomes `host.cmd {cmd: "talk"}`, which `responder` answers without the
+  name, the gap or the per-viewer wait. The key is the only guard against her own voice.
 - The mouth restarts empty. It never reads state back from the stage.
 
 ### 8.2 Public-line safety

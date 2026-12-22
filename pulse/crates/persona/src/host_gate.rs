@@ -2,12 +2,29 @@
 
 use pulse_wire::{host::Cmd, twitch::Chat};
 
-/// All a spoken word may do. Speech recognition can be wrong, so nothing here is worse
-/// than silencing her or wiping the screen.
-pub const MIC_COMMANDS: [&str; 2] = ["shush", "clear"];
+/// Spoken lines longer than this are a mic left open, not somebody talking to her.
+const MAX_SPOKEN: usize = 300;
 
+/// What the host said into the mic. A known phrase is that command, `say ...` makes her
+/// say the rest, and anything else is talk for her to answer. Nothing here does more than
+/// a typed command could, and the worst a misheard word does is one of these.
 pub fn spoken(text: &str) -> Option<Cmd> {
-    MIC_COMMANDS.contains(&text).then(|| Cmd { cmd: text.into(), args: String::new() })
+    let text = text.trim();
+    if !text.chars().any(char::is_alphanumeric) || text.chars().count() > MAX_SPOKEN {
+        return None;
+    }
+    let words = text.trim_end_matches(['.', '!', '?']).to_ascii_lowercase();
+    let cmd = |cmd: &str, args: &str| Some(Cmd { cmd: cmd.into(), args: args.into() });
+    match words.as_str() {
+        "shush" | "be quiet" | "stop talking" => cmd("shush", ""),
+        "clear chat" | "clear the screen" => cmd("clear", ""),
+        "read chat" => cmd("read", ""),
+        "chat recap" => cmd("digest", ""),
+        _ => match text.split_once(' ') {
+            Some((first, rest)) if first.eq_ignore_ascii_case("say") => cmd("say", rest.trim()),
+            _ => cmd("talk", text),
+        },
+    }
 }
 
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
@@ -41,6 +58,18 @@ mod tests {
         let say = Some(Cmd { cmd: "say".into(), args: "hello there".into() });
         assert_eq!(command(&chat("7", "x", "", "!Say  hello there "), Some("7")), say);
         assert_eq!(command(&chat("9", "x", "broadcaster", "!say hello there"), None), say);
+    }
+
+    #[test]
+    fn speech_is_a_command_only_when_it_is_the_whole_phrase() {
+        let heard = |text| spoken(text).map(|c| (c.cmd, c.args));
+        let is = |cmd: &str, args: &str| Some((cmd.to_string(), args.to_string()));
+        assert_eq!(heard("Clear chat."), is("clear", ""));
+        assert_eq!(heard("chat recap"), is("digest", ""));
+        assert_eq!(heard("Say hello everyone"), is("say", "hello everyone"));
+        assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
+        assert_eq!(heard("  "), None);
+        assert_eq!(spoken(&"a ".repeat(200)), None);
     }
 
     #[test]

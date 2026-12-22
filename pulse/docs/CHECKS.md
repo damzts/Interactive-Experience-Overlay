@@ -78,5 +78,6 @@ The plan says to stop here and use the foundation for several streams before M4.
 - [ ] Add `"host-mic"` to `nodes` in `pulse.toml` and restart. The log says `hold F9 and speak`.
 - [ ] While Ene is talking, hold F9 and say "shush". She stops.
 - [ ] Hold F9 and say "clear chat". The chat lines disappear.
+- [ ] Hold F9, ask her something, release. She answers (needs "responder" and a key).
 - [ ] Talk without holding F9. Nothing happens.
 - [ ] F9 works while your game has the focus.

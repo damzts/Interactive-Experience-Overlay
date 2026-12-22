@@ -33,7 +33,8 @@ One line each: question, choice, why.
   would cost far more.
 - Is `responder` on by default? No. It can spend much more than the recap, so turning it on is a choice.
 - Does it remember the conversation? No, each reply sees one message.
-- Is the mic muted while she speaks, as the plan says? All but "shush". Muting that too would leave no
-  way to stop her by voice, and the worst her own voice can do is silence herself while you hold the key.
+- Is the mic muted while she speaks, as the plan says? No. You talk to her whenever you hold the key, and
+  muting would drop what you said while she was reading chat. Use headphones so she is not heard back.
 - Why "clear chat" and not "clear"? Longer phrases are harder to hear by mistake.
+- Can free talk be typed? Yes, `!talk how are you` in chat does the same as saying it.
 - Which key? F9. Change it in the `[mic]` command.

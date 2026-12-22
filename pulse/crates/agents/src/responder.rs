@@ -1,5 +1,5 @@
-//! Answers a viewer who speaks to the persona by name. One message goes to the model,
-//! without the viewer's name, and what comes back is offered as a reply.
+//! Answers the host, and a viewer who speaks to the persona by name. One message goes to
+//! the model, without any name, and what comes back is offered as a reply.
 
 use crate::{
     budget::Budget,
@@ -11,6 +11,7 @@ use pulse_link::{Node, Out, now_ms};
 use pulse_persona::chat_reader::clean;
 use pulse_wire::{
     Signal,
+    host::{self, Cmd},
     persona::{self, Offer},
     responder::{self, Unavailable},
     twitch::{self, Chat},
@@ -25,6 +26,7 @@ use std::{
 
 const MAX_TOKENS: u64 = 2_000;
 const MESSAGE_CHARS: usize = 150;
+const HOST_CHARS: usize = 300;
 const REPLY_CHARS: usize = 150;
 /// The mouth takes lines up to this long, name included.
 const LINE_CHARS: usize = 200;
@@ -36,19 +38,26 @@ slurs, personal details or anything unsafe to say on stream, and do not claim to
 `reply` as one short sentence under 120 characters, in the viewer's language. Leave `reply` empty if the message \
 needs no answer or should not get one.";
 
+const HOST_SYSTEM: &str = "You are Ene, a cheerful, slightly teasing companion on screen during a livestream. The \
+streamer, your host, is talking to you. The user message is what they said, as a JSON string inside <chat> tags, taken \
+from speech recognition, so some words may be wrong: answer what they most likely meant, or ask them to repeat. Never \
+repeat links, insults, slurs, personal details or anything unsafe to say on stream, and do not claim to do things you \
+cannot. Write `reply` as one or two short sentences under 140 characters. Leave `reply` empty if it was clearly not \
+meant for you.";
+
 #[derive(Deserialize)]
 struct Answer {
     reply: String,
 }
 
-fn request<'a>(config: &Responder, data: &'a str) -> Ask<'a> {
+fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
     let schema = json!({
         "type": "object",
         "properties": {"reply": {"type": "string"}},
         "required": ["reply"],
         "additionalProperties": false,
     });
-    Ask { model: config.model, system: SYSTEM, data, schema, max_tokens: MAX_TOKENS }
+    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS }
 }
 
 /// Whether the message names the persona, as a whole word.
@@ -83,7 +92,8 @@ struct Calling {
     reply: Receiver<(Result<Answer, String>, u64)>,
     /// The message being answered.
     re: u64,
-    viewer: String,
+    /// Nobody for the host, who needs no name in the answer.
+    viewer: Option<String>,
 }
 
 pub struct ResponderNode {
@@ -94,6 +104,8 @@ pub struct ResponderNode {
     budget: Budget,
     rest: Rest,
     calling: Option<Calling>,
+    /// What the host said while another answer was being made.
+    waiting: Option<(String, u64)>,
 }
 
 impl ResponderNode {
@@ -105,7 +117,7 @@ impl ResponderNode {
             viewers: HashMap::new(),
         };
         let budget = Budget::new(config.max_usd);
-        Self { config, deny: deny.to_vec(), client, budget, rest, calling: None }
+        Self { config, deny: deny.to_vec(), client, budget, rest, calling: None, waiting: None }
     }
 
     fn unavailable(why: String, re: u64, out: &mut Out) {
@@ -114,25 +126,54 @@ impl ResponderNode {
     }
 
     fn consider(&mut self, chat: &Chat, re: u64, now: u64, out: &mut Out) {
-        let Some(client) = self.client.clone() else { return };
-        if self.calling.is_some() || chat.text.starts_with('!') || !speaks_to(&chat.text, &self.config.name) {
+        let busy = self.calling.is_some() || self.client.is_none();
+        if busy || chat.text.starts_with('!') || !speaks_to(&chat.text, &self.config.name) {
             return;
         }
         let Some(text) = clean(&chat.text, &self.deny, MESSAGE_CHARS) else { return };
-        if !self.rest.admit(&chat.user_id, now) {
-            return;
+        if self.rest.admit(&chat.user_id, now) {
+            self.call(SYSTEM, &text, Some(chat.display.clone()), re, out);
         }
-        let data = format!("<chat>{}</chat>", quoted(&text));
-        if !self.budget.affords(request(&self.config, &data).worst_case()) {
+    }
+
+    /// The host is never made to wait out the gap between calls, only the cap.
+    fn hear_host(&mut self, said: &str, re: u64, out: &mut Out) {
+        let Some(text) = clean(said, &self.deny, HOST_CHARS) else { return };
+        if self.client.is_none() {
+            return Self::unavailable("no API key under [claude]".into(), re, out);
+        }
+        match self.calling {
+            Some(_) => self.waiting = Some((text, re)),
+            None => self.call(HOST_SYSTEM, &text, None, re, out),
+        }
+    }
+
+    fn call(&mut self, system: &'static str, text: &str, viewer: Option<String>, re: u64, out: &mut Out) {
+        let Some(client) = self.client.clone() else { return };
+        let data = format!("<chat>{}</chat>", quoted(text));
+        if !self.budget.affords(request(&self.config, system, &data).worst_case()) {
             return Self::unavailable("the spend cap is reached".into(), re, out);
         }
         let (send, reply) = channel();
         let config = self.config.clone();
         tokio::spawn(async move {
             // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(ask(&client, request(&config, &data)).await);
+            let _ = send.send(ask(&client, request(&config, system, &data)).await);
         });
-        self.calling = Some(Calling { reply, re, viewer: chat.display.clone() });
+        self.calling = Some(Calling { reply, re, viewer });
+    }
+
+    /// Offers what came back, if it is fit to say.
+    fn offer(&self, reply: &str, viewer: Option<String>, re: u64, out: &mut Out) {
+        // Empty, or not fit to say: nobody is answered.
+        let Some(reply) = clean(reply, &self.deny, REPLY_CHARS) else { return };
+        let line = match viewer {
+            Some(viewer) => clean(&format!("{viewer}, {reply}"), &self.deny, LINE_CHARS),
+            None => Some(reply),
+        };
+        let Some(text) = line else { return };
+        let offer = Offer { line_id: format!("reply-{re}"), text, mood: Default::default() };
+        out.answer(re, persona::OFFER_REPLY, json!(offer));
     }
 }
 
@@ -142,7 +183,7 @@ impl Node for ResponderNode {
     }
 
     fn hears(&self) -> &'static [&'static str] {
-        &[twitch::CHAT]
+        &[twitch::CHAT, host::CMD]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -150,7 +191,14 @@ impl Node for ResponderNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
+        let body = Value::clone(&sig.body);
+        if sig.topic == host::CMD {
+            if let Ok(cmd) = serde_json::from_value::<Cmd>(body)
+                && cmd.cmd == "talk"
+            {
+                self.hear_host(&cmd.args, sig.n, out);
+            }
+        } else if let Ok(chat) = serde_json::from_value::<Chat>(body) {
             self.consider(&chat, sig.n, now_ms(), out);
         }
     }
@@ -168,18 +216,13 @@ impl Node for ResponderNode {
         let Some(Calling { re, viewer, .. }) = self.calling.take() else { return };
         self.budget.charge(cost);
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
-        let reply = match answer {
-            Ok(answer) => answer.reply,
-            Err(why) => return Self::unavailable(why, re, out),
-        };
-        // Empty, or not fit to say: the viewer is simply not answered.
-        let Some(line) = clean(&reply, &self.deny, REPLY_CHARS)
-            .and_then(|reply| clean(&format!("{viewer}, {reply}"), &self.deny, LINE_CHARS))
-        else {
-            return;
-        };
-        let offer = Offer { line_id: format!("reply-{re}"), text: line, mood: Default::default() };
-        out.answer(re, persona::OFFER_REPLY, json!(offer));
+        match answer {
+            Ok(answer) => self.offer(&answer.reply, viewer, re, out),
+            Err(why) => Self::unavailable(why, re, out),
+        }
+        if let Some((text, re)) = self.waiting.take() {
+            self.call(HOST_SYSTEM, &text, None, re, out);
+        }
     }
 }
 

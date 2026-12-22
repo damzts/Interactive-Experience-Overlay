@@ -70,3 +70,30 @@ async fn an_empty_or_unfit_reply_is_not_said() {
         assert_eq!(said.iter().map(|s| s.1["text"].as_str().unwrap()).collect::<Vec<_>>(), want, "{text}");
     }
 }
+
+#[tokio::test]
+async fn the_host_is_answered_without_a_name_or_a_wait() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Hi boss!")).push_json(200, reply("Still here."));
+    let mut node = node(&api, Responder::default());
+    let talk = |n, text: &str| Signal {
+        n,
+        at: 0,
+        topic: "host.cmd".into(),
+        from: "host-gate".into(),
+        re: None,
+        root: n,
+        depth: 0,
+        body: json!({"cmd":"talk","args":text}),
+    };
+    let mut out = Out::new(None);
+    node.on_signal(&talk(1, "how are you"), &mut out);
+    node.on_signal(&talk(2, "you there"), &mut out);
+    for _ in 0..80 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        node.on_tick(0, &mut out);
+    }
+    let said: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["text"].clone()).collect();
+    assert_eq!(said, [json!("Hi boss!"), json!("Still here.")]);
+    assert!(api.last_request().json()["system"].to_string().contains("your host"));
+}

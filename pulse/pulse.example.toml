@@ -32,7 +32,8 @@ user_id = ""
 
 # A local password between the hub and the Twitch node, which both read it from this file.
 # Make one up. It is NOT your Twitch stream key: reading chat needs no Twitch key at all.
-# Your mic, when "host-mic" is in `nodes`. Hold the key and say "shush" or "clear chat".
+# Your mic, when "host-mic" is in `nodes`. Hold the key and talk to her, or say "shush",
+# "clear chat", "read chat", "chat recap" or "say ...".
 [mic]
 command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-Key", "F9"]
 
@@ -125,9 +126,8 @@ hear = ["twitch.chat", "host.cmd"]
 [[pass]]
 who = "responder"
 say = ["persona.offer.reply", "responder.unavailable"]
-hear = ["twitch.chat"]
+hear = ["twitch.chat", "host.cmd"]
 
 [[pass]]
 who = "host-mic"
 say = ["host.heard"]
-hear = ["persona.speak", "persona.done"]
