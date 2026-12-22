@@ -28,6 +28,8 @@ pub struct Config {
     pub twitch: Option<Twitch>,
     #[serde(default)]
     pub persona: Persona,
+    #[serde(default)]
+    pub voice: Option<Voice>,
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
 }
@@ -47,6 +49,14 @@ pub struct Host {
 pub struct Twitch {
     /// Channel login, without `#`.
     pub channel: String,
+}
+
+/// The speech program the `voice` node runs, needed only when it is listed.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voice {
+    /// Program and arguments; `{out}` becomes the WAV file to write. The line is on stdin.
+    pub command: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

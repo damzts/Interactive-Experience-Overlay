@@ -3,7 +3,7 @@
 bind = "127.0.0.1:7777"
 # The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
 # here and run `cargo run -p pulse-twitch -- <channel>`.
-nodes = ["chat-wall", "host-gate", "mouth", "presenter", "chat-reader", "idle", "twitch"]
+nodes = ["chat-wall", "host-gate", "mouth", "presenter", "voice", "chat-reader", "idle", "twitch"]
 
 [twitch]
 channel = "your_channel"
@@ -19,6 +19,12 @@ phrasebook = "phrasebook.toml"
 idle_seconds = 90
 # She reads chat by herself when free, once this many new messages arrived. 0 is only on !read.
 read_every = 1
+
+# The voice. Any program that reads the line on stdin and writes a WAV file to {out} will
+# do. voice.ps1 uses Windows speech: change -Voice or -Rate (-10 to 10) to taste.
+[voice]
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
+  "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
 
 [host]
 # Your Twitch user_id (a number), used to recognise your commands.
@@ -47,11 +53,16 @@ hear = ["twitch.chat"]
 [[pass]]
 who = "mouth"
 say = ["persona.speak", "persona.done"]
-hear = ["persona.offer.*", "host.cmd", "persona.speak"]
+hear = ["persona.offer.*", "host.cmd", "persona.speak", "cue.audio"]
 
 [[pass]]
 who = "presenter"
 say = ["stage.put", "stage.remove"]
+hear = ["persona.speak", "persona.done", "cue.audio"]
+
+[[pass]]
+who = "voice"
+say = ["cue.audio", "cue.stop"]
 hear = ["persona.speak", "persona.done"]
 
 [[pass]]

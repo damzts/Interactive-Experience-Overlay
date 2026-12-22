@@ -133,3 +133,12 @@ proptest! {
         prop_assert_eq!(ended.into_keys().collect::<HashSet<_>>(), offered);
     }
 }
+
+#[test]
+fn a_voiced_line_lasts_as_long_as_its_clip() {
+    let mut m = Mouth::new("main", &[]);
+    m.offer(line("a", Kind::Attention, HOST, "hi"), 0);
+    m.voiced("a", 500, 6_000);
+    assert_eq!(log(m.tick(6_799)), [""; 0]);
+    assert_eq!(log(m.tick(6_800)), ["a"]);
+}

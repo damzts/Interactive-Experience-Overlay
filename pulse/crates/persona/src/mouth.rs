@@ -12,6 +12,9 @@ const MAX_CHARS: usize = 200;
 const MAX_QUEUED: usize = 16;
 const SOURCE_GAP_MS: u64 = 1_000;
 const REPEAT_MS: u64 = 60_000;
+/// Silence after a voiced line, and the longest a clip may hold the mouth.
+const VOICE_TAIL_MS: u64 = 300;
+const MAX_CLIP_MS: u64 = 30_000;
 
 /// A queued line older than this is no longer worth saying.
 fn max_age_ms(kind: Kind) -> u64 {
@@ -190,6 +193,13 @@ impl Mouth {
     pub fn committed(&mut self, line_id: &str, n: u64) {
         if let Some(p) = self.playing.as_mut().filter(|p| p.line.id == line_id) {
             p.n = Some(n);
+        }
+    }
+
+    /// The voice has the clip: pace on its real length instead of the estimate.
+    pub fn voiced(&mut self, line_id: &str, now: u64, duration_ms: u64) {
+        if let Some(p) = self.playing.as_mut().filter(|p| p.line.id == line_id) {
+            p.until = now.saturating_add(duration_ms.min(MAX_CLIP_MS) + VOICE_TAIL_MS);
         }
     }
 

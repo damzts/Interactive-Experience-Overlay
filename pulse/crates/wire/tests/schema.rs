@@ -1,7 +1,7 @@
 //! `fixtures/schema.json` is what non-Rust nodes and the face code against.
 //! Regenerate it with `BLESS=1 cargo test -p pulse-wire --test schema`.
 
-use pulse_wire::{host, persona, stage, twitch};
+use pulse_wire::{cue, host, persona, stage, twitch};
 use schemars::schema_for;
 use serde_json::{Value, json};
 
@@ -15,6 +15,8 @@ fn current() -> Value {
             "persona.offer": schema_for!(persona::Offer),
             "persona.speak": schema_for!(persona::Speak),
             "persona.done": schema_for!(persona::Done),
+            "cue.audio": schema_for!(cue::Audio),
+            "cue.stop": schema_for!(cue::Stop),
         },
         "props": {
             "text": schema_for!(stage::TextProps),

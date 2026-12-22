@@ -28,6 +28,7 @@ pub struct Hub {
     bus: Mutex<Bus>,
     origins: OnceLock<Vec<String>>,
     media: OnceLock<PathBuf>,
+    cues: OnceLock<PathBuf>,
 }
 
 /// How often the hub looks for props whose time is up.
@@ -44,6 +45,7 @@ impl Hub {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),
             media: OnceLock::new(),
+            cues: OnceLock::new(),
         });
         tokio::spawn(expire(Arc::downgrade(&hub)));
         hub
@@ -65,6 +67,15 @@ impl Hub {
 
     pub fn media(&self) -> Option<&Path> {
         self.media.get().map(PathBuf::as_path)
+    }
+
+    /// The folder of generated clips, served at `/cue/`.
+    pub fn serve_cues(&self, dir: PathBuf) {
+        let _ = self.cues.set(dir);
+    }
+
+    pub fn cues(&self) -> Option<&Path> {
+        self.cues.get().map(PathBuf::as_path)
     }
 
     pub fn bus(&self) -> parking_lot::MutexGuard<'_, Bus> {

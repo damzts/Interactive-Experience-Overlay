@@ -167,6 +167,45 @@
     }
   },
   "topics": {
+    "cue.audio": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The sound of a line, ready to play.",
+      "properties": {
+        "duration_ms": {
+          "description": "Read from the file itself, so whoever paces on it is exact.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "line_id": {
+          "type": "string"
+        },
+        "url": {
+          "description": "A path under `/cue/` on the hub.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "url",
+        "duration_ms"
+      ],
+      "title": "Audio",
+      "type": "object"
+    },
+    "cue.stop": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id"
+      ],
+      "title": "Stop",
+      "type": "object"
+    },
     "host.cmd": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "`!say hello there` is `cmd: \"say\"`, `args: \"hello there\"`.",

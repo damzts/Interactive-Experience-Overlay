@@ -3,22 +3,31 @@
 use pulse_core::config::Config;
 use pulse_hub::{Hub, host};
 use pulse_link::{Join, Link};
-use pulse_persona::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, phrasebook::Phrasebook};
-use pulse_wire::{Down, Signal, persona, stage};
+use pulse_persona::{
+    ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode,
+    phrasebook::Phrasebook,
+    voice::{Synth, clip_name},
+};
+use pulse_wire::{Down, Signal, cue, persona, stage};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
 const EXAMPLE: &str = include_str!("../../../pulse.example.toml");
 
 async fn start() -> (Arc<Hub>, Link) {
+    start_hearing("'stage.**', 'persona.**'").await
+}
+
+async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
     // The example's passes, plus one for this test to watch the bus with.
-    let config = format!("{EXAMPLE}\n[[pass]]\nwho = 'tester'\nhear = ['stage.**', 'persona.**']\n");
+    let config = format!("{EXAMPLE}\n[[pass]]\nwho = 'tester'\nhear = [{topics}]\n");
     let hub = Hub::new(Config::parse(&config).unwrap().passes());
     host(hub.clone(), HostGate::new(Some("7".into()))).await.unwrap();
     host(hub.clone(), MouthNode::new("main", &[])).await.unwrap();
     host(hub.clone(), Presenter::default()).await.unwrap();
     // A second look at the bus from inside, with the face's eyes plus the persona's.
-    let join = Join { who: "tester".into(), hear: vec!["stage.**".into(), "persona.**".into()], ..Default::default() };
+    let hear = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
+    let join = Join { who: "tester".into(), hear, ..Default::default() };
     let (mut link, end) = Link::local(join).await.unwrap();
     tokio::spawn(pulse_hub::session::serve(end, hub.clone(), pulse_core::Trust::InProcess));
     assert!(matches!(next(&mut link).await, Some(Down::Ready { .. })));
@@ -112,4 +121,49 @@ async fn a_viewer_line_is_read_without_being_asked() {
     let said = heard(&mut bus).await;
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
     assert_eq!(of(&said, persona::SPEAK)[0]["text"], "U says: what game is this?");
+}
+
+/// A voice whose clip for `text` is already cached, so no speech program has to run.
+fn voiced(test: &str, text: &str, ms: u32) -> (VoiceNode, String) {
+    let cache = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
+    std::fs::create_dir_all(&cache).unwrap();
+    let command = vec!["no-such-program".to_string()];
+    let name = clip_name(&command, text);
+    // 1000 bytes a second, so the data length is the duration in millis.
+    let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+    for word in [16u32, 0x0001_0001, 500, 1_000, 0x0010_0002] {
+        wav.extend(word.to_le_bytes());
+    }
+    wav.extend(b"data");
+    wav.extend(ms.to_le_bytes());
+    wav.extend(vec![0; ms as usize]);
+    std::fs::write(cache.join(&name), wav).unwrap();
+    (VoiceNode::new(Synth { command, home: cache.clone(), cache }), format!("/cue/{name}"))
+}
+
+#[tokio::test]
+async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
+    let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
+    let (voice, url) = voiced("voice-long", "hi", 3_000);
+    host(hub.clone(), voice).await.unwrap();
+    chat(&hub, "7", "!say hi");
+    let first = heard(&mut bus).await;
+    let cue = of(&first, cue::AUDIO)[0];
+    assert_eq!((cue["url"].as_str(), cue["duration_ms"].as_u64()), (Some(url.as_str()), Some(3_000)));
+    // The estimate for "hi" is 2 s; the clip is 3 s, and both line and caption wait for it.
+    tokio::time::sleep(Duration::from_millis(1_600)).await;
+    let early = heard(&mut bus).await;
+    assert!(of(&early, persona::DONE).is_empty() && of(&early, stage::REMOVE).is_empty(), "{early:?}");
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert_eq!(of(&heard(&mut bus).await, persona::DONE)[0]["outcome"], "spoken");
+}
+
+#[tokio::test]
+async fn shush_stops_the_sound() {
+    let (hub, mut bus) = start_hearing("'persona.**', 'cue.**'").await;
+    host(hub.clone(), voiced("voice-shush", "hi", 3_000).0).await.unwrap();
+    chat(&hub, "7", "!say hi");
+    heard(&mut bus).await;
+    chat(&hub, "7", "!shush");
+    assert_eq!(of(&heard(&mut bus).await, cue::STOP).len(), 1);
 }

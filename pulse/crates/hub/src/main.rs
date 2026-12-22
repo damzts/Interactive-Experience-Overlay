@@ -4,7 +4,9 @@ use pulse_hub::{
     minds::{chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
-use pulse_persona::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, phrasebook::Phrasebook};
+use pulse_persona::{
+    ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, phrasebook::Phrasebook, voice::Synth,
+};
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
@@ -101,6 +103,15 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
         "recorder" => {
             let recorder = Recorder::create(&setup.home.join("recordings"), pulse_hub::hub::now().unix_ms)?;
             host(hub, recorder).await?
+        }
+        "voice" => {
+            let voice = setup.config.voice.as_ref().ok_or("the voice node needs `command` under [voice]")?;
+            // Absolute, because the program runs in the config's folder.
+            let here = if setup.home.as_os_str().is_empty() { Path::new(".") } else { &setup.home };
+            let home = std::path::absolute(here)?;
+            let cache = home.join("cache").join("voice");
+            hub.serve_cues(cache.clone());
+            host(hub, VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?
         }
         "twitch" => {
             let (channel, key) = setup

@@ -31,3 +31,8 @@ pub fn hide(done: &Done, showing: Option<&str>) -> Vec<(&'static str, Value)> {
     }
     [CAPTION, AVATAR].map(|id| (stage::REMOVE, json!({"id": id}))).into()
 }
+
+/// A voiced line stays up as long as it is heard. Only the deadline changes.
+pub fn extend(ms: u64) -> [(&'static str, Value); 2] {
+    [AVATAR, CAPTION].map(|id| (stage::PUT, json!({"id": id, "kind": id, "ttl_ms": ms})))
+}

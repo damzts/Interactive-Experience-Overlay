@@ -46,3 +46,11 @@ Your `pulse.toml` needs the `[persona]` section, the three persona nodes in `nod
 - [ ] Over a whole stream the persona never answers itself or repeats in a loop.
 
 The plan says to stop here and use the foundation for several streams before M4.
+
+## M4 check (voice, in OBS)
+
+- [ ] In the Browser Source properties tick "Control audio via OBS", then refresh the source.
+- [ ] In Advanced Audio Properties set it to "Monitor and Output" so you hear it too.
+- [ ] `!say hello`. You hear it, and it is in the recording or stream audio.
+- [ ] `!shush` in the middle of a long line stops the sound at once.
+- [ ] Words you never want spoken are in `[persona] deny`.

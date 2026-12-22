@@ -8,5 +8,6 @@ pub mod mouth;
 pub mod nodes;
 pub mod phrasebook;
 pub mod presenter;
+pub mod voice;
 
-pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter};
+pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode};

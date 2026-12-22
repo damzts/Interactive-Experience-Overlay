@@ -13,6 +13,10 @@ const kinds = new Map();
 let state = empty();
 let online = false;
 let retry = 500;
+/** Only one face may be heard: the one in OBS, or one opened with `?audio`. */
+const audible = "obsstudio" in window || query.has("audio");
+/** @type {{ line: string, audio: HTMLAudioElement } | null} */
+let playing = null;
 /** The hub's face code when this page first asked. */
 let build = "";
 
@@ -27,6 +31,17 @@ function painter(kind) {
     );
   }
   return kinds.get(kind);
+}
+
+/** Plays or stops a line. Cues are live only, so there is nothing to restore.
+ * @param {string} topic @param {any} body */
+function cue(topic, body) {
+  if (topic === "cue.stop" && playing?.line !== body.line_id) return;
+  playing?.audio.pause();
+  playing = null;
+  if (topic !== "cue.audio" || !String(body.url).startsWith("/cue/")) return;
+  playing = { line: body.line_id, audio: new Audio(body.url) };
+  playing.audio.play().catch((e) => console.warn(`cannot play: ${e.message}`));
 }
 
 /** Updates elements in place, keyed by id, so a fresh snapshot never flickers. */
@@ -78,11 +93,12 @@ async function connect() {
     return later();
   }
   const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ t: "join", v: 1, ...pass, hear: ["stage.**"], stage: true }));
+  ws.onopen = () => ws.send(JSON.stringify({ t: "join", v: 1, ...pass, hear: audible ? ["stage.**", "cue.**"] : ["stage.**"], stage: true }));
   ws.onmessage = ({ data }) => {
     const frame = JSON.parse(data);
     if (frame.t === "ready") [online, retry] = [true, 500];
     if (frame.t === "nope") console.warn(`${frame.code}: ${frame.why}`);
+    if (frame.t === "signal" && frame.topic.startsWith("cue.")) return cue(frame.topic, frame.body);
     state = reduce(state, frame, Date.now());
     render();
   };

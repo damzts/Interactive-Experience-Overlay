@@ -90,7 +90,7 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `recorder` | Sense | none | `**` | no replay | (built) |
 | `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (built) |
-| `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (planned M4) |
+| `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (built) |
 | `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (later) |
 | `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (later) |
 | `errand-runner` | Agent | `errand.<id>.*` | `host.cmd`, `attention.resolve` | no errands | (later) |
@@ -222,7 +222,7 @@ own business.
 | `digest.ready/unavailable` | chat-digest | anyone | (later) |
 | `persona.offer.attention/reply/read/thought` | sources | mouth | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
-| `cue.audio` | voice | overlay | (planned M4) |
+| `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `errand.<id>.start/progress/need/done` | errand-runner | doorman, ambiance (metadata) | (later) |
 | `attention.request/resolve` | doorman | errand-runner | (later) |
 | `hub.join/leave` | hub | anyone | (later) |

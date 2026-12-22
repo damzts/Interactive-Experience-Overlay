@@ -13,7 +13,7 @@ use axum::{
     routing::get,
 };
 use pulse_core::Trust;
-use std::sync::Arc;
+use std::{path::Path as FsPath, sync::Arc};
 
 pub fn router(hub: Arc<Hub>) -> Router {
     Router::new()
@@ -22,6 +22,7 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .route("/face/pass", get(face_pass))
         .route("/", get(page))
         .route("/media/{*path}", get(media))
+        .route("/cue/{*path}", get(cue))
         .route("/{*path}", get(asset))
         .with_state(hub)
 }
@@ -84,24 +85,33 @@ async fn asset(Path(path): Path<String>, headers: HeaderMap, State(hub): State<A
     file(&path, &headers, &hub)
 }
 
-/// A picture from the media folder. Only plain names below it, and only image types.
+/// A picture from the media folder.
 async fn media(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
-    if !own_host(&headers, hub.origins()) {
+    let kind = match path.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("webp") => Some("image/webp"),
+        Some("png") => Some("image/png"),
+        Some("jpg" | "jpeg") => Some("image/jpeg"),
+        Some("gif") => Some("image/gif"),
+        _ => None,
+    };
+    served(&path, kind, hub.media(), &headers, &hub).await
+}
+
+/// A generated clip.
+async fn cue(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    let kind = path.ends_with(".wav").then_some("audio/wav");
+    served(&path, kind, hub.cues(), &headers, &hub).await
+}
+
+/// Only plain names below `dir`, and only the types the route names.
+async fn served(path: &str, kind: Option<&str>, dir: Option<&FsPath>, headers: &HeaderMap, hub: &Hub) -> Response {
+    if !own_host(headers, hub.origins()) {
         return (StatusCode::FORBIDDEN, "unknown host").into_response();
     }
-    let kind = match path.rsplit_once('.').map(|(_, ext)| ext) {
-        Some("webp") => "image/webp",
-        Some("png") => "image/png",
-        Some("jpg" | "jpeg") => "image/jpeg",
-        Some("gif") => "image/gif",
-        _ => return StatusCode::NOT_FOUND.into_response(),
-    };
     // A backslash or drive letter would let Windows step outside the folder.
     let plain = !path.contains(['\\', ':']) && path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
-    let Some(file) = hub.media().filter(|_| plain).map(|dir| dir.join(&path)) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    match tokio::fs::read(file).await {
+    let (Some(kind), Some(dir), true) = (kind, dir, plain) else { return StatusCode::NOT_FOUND.into_response() };
+    match tokio::fs::read(dir.join(path)).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),
     }

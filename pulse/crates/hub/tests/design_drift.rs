@@ -119,8 +119,8 @@ fn design_matches_the_code() {
 fn a_wrong_tag_is_caught() {
     let wrong = design().replace("| nothing visible | (built) |", "| nothing visible | (done) |");
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
-    let early = design().replace("captions only | (planned M4) |", "captions only | (built) |");
-    assert!(problems(&early).iter().any(|p| p.contains("voice is tagged built")));
+    let early = design().replace("still world | (later) |", "still world | (built) |");
+    assert!(problems(&early).iter().any(|p| p.contains("ambiance is tagged built")));
     let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
     assert!(problems(&gone).iter().any(|p| p.contains("omits")));
 }

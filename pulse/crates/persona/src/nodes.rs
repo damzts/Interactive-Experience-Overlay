@@ -7,15 +7,20 @@ use crate::{
     mouth::{Act, HOST, Line, Mouth},
     phrasebook::Phrasebook,
     presenter,
+    voice::Synth,
 };
 use pulse_link::{Node, Out, now_ms};
 use pulse_wire::{
-    Signal, host,
-    persona::{self, Done, Kind, Mood, Offer, Speak},
+    Signal, cue, host,
+    persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
     twitch,
 };
 use serde_json::{Value, json};
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::mpsc::{Receiver, TryRecvError, channel},
+    time::Duration,
+};
 
 fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
     serde_json::from_value::<T>(Value::clone(&sig.body)).ok()
@@ -73,7 +78,7 @@ impl Node for MouthNode {
     }
 
     fn hears(&self) -> &'static [&'static str] {
-        &["persona.offer.*", host::CMD, persona::SPEAK]
+        &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -89,6 +94,10 @@ impl Node for MouthNode {
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
                 self.mouth.committed(&speak.line_id, sig.n);
+            }
+        } else if sig.topic == cue::AUDIO {
+            if let Some(audio) = body::<cue::Audio>(sig) {
+                self.mouth.voiced(&audio.line_id, now_ms(), audio.duration_ms);
             }
         } else if let Some(cmd) = body::<host::Cmd>(sig) {
             match cmd.cmd.as_str() {
@@ -112,12 +121,14 @@ impl Node for MouthNode {
 #[derive(Default)]
 pub struct Presenter {
     showing: Option<String>,
+    /// When the hub takes the current line down.
+    until: u64,
     pictures: HashMap<Mood, String>,
 }
 
 impl Presenter {
     pub fn new(pictures: HashMap<Mood, String>) -> Self {
-        Self { showing: None, pictures }
+        Self { showing: None, until: 0, pictures }
     }
 }
 
@@ -127,15 +138,27 @@ impl Node for Presenter {
     }
 
     fn hears(&self) -> &'static [&'static str] {
-        &[persona::SPEAK, persona::DONE]
+        &[persona::SPEAK, persona::DONE, cue::AUDIO]
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if sig.topic == persona::SPEAK {
+        if sig.topic == cue::AUDIO {
+            // A clip that arrives after the line left the screen changes nothing.
+            if let Some(audio) = body::<cue::Audio>(sig)
+                && self.showing.as_ref() == Some(&audio.line_id)
+                && now_ms() < self.until
+            {
+                self.until = now_ms() + audio.duration_ms + 300;
+                for (topic, put) in presenter::extend(audio.duration_ms + 300) {
+                    out.say(topic, put);
+                }
+            }
+        } else if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
                 for (topic, put) in presenter::show(&speak, &self.pictures) {
                     out.say(topic, put);
                 }
+                self.until = now_ms() + speak.est_ms;
                 self.showing = Some(speak.line_id);
             }
         } else if let Some(done) = body::<Done>(sig) {
@@ -247,5 +270,71 @@ impl Node for IdleNode {
             let id = format!("idle-{}", self.said);
             offer(persona::OFFER_THOUGHT, id, phrase.text, phrase.mood, out);
         }
+    }
+}
+
+/// Speaks each line aloud. The program runs on its own thread, so a slow voice never
+/// holds up the bus, and the caption is already on screen while it works.
+pub struct VoiceNode {
+    synth: Synth,
+    making: Vec<Making>,
+}
+
+/// A line whose clip is being made.
+struct Making {
+    line_id: String,
+    /// The `n` of its `speak`.
+    speak: u64,
+    ready: Receiver<Result<(String, u64), String>>,
+}
+
+impl VoiceNode {
+    pub fn new(synth: Synth) -> Self {
+        Self { synth, making: vec![] }
+    }
+}
+
+impl Node for VoiceNode {
+    fn who(&self) -> &'static str {
+        "voice"
+    }
+
+    fn hears(&self) -> &'static [&'static str] {
+        &[persona::SPEAK, persona::DONE]
+    }
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(30))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        if sig.topic == persona::SPEAK {
+            if let Some(speak) = body::<Speak>(sig) {
+                let (send, ready) = channel();
+                let synth = self.synth.clone();
+                std::thread::spawn(move || send.send(synth.clip(&speak.text)));
+                self.making.push(Making { line_id: speak.line_id, speak: sig.n, ready });
+            }
+        } else if let Some(done) = body::<Done>(sig).filter(|d| d.outcome == Outcome::Dropped) {
+            // Cut before or during playback: never start it, and stop it if it did.
+            self.making.retain(|m| m.line_id != done.line_id);
+            out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
+        }
+    }
+
+    fn on_tick(&mut self, _now: u64, out: &mut Out) {
+        self.making.retain(|Making { line_id, speak, ready }| match ready.try_recv() {
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => false,
+            Ok(Err(why)) => {
+                tracing::warn!(%why, "a line was not voiced");
+                false
+            }
+            Ok(Ok((file, duration_ms))) => {
+                let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };
+                out.answer(*speak, cue::AUDIO, json!(audio));
+                false
+            }
+        });
     }
 }
