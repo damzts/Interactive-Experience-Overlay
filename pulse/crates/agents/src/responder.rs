@@ -11,7 +11,7 @@ use crate::{
 use anthropic::Client;
 use pulse_core::{
     cast::{Cast, Member},
-    config::Responder,
+    config::{Model, Responder},
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_persona::chat_reader::{denied, shortened};
@@ -32,8 +32,6 @@ use std::{
 };
 
 const MAX_TOKENS: u64 = 2_000;
-/// How long a reply may take. A later one would answer something that the stream has moved on from.
-const LIMIT: Duration = Duration::from_secs(20);
 const MESSAGE_CHARS: usize = 150;
 const HOST_CHARS: usize = 300;
 const REPLY_CHARS: usize = 150;
@@ -63,6 +61,17 @@ struct Answer {
     mood: Mood,
 }
 
+/// How long a reply may take. A later one would answer something that the stream has moved on from.
+/// `examples/reply_times.rs` measures it.
+fn limit(model: Model) -> Duration {
+    match model {
+        // Four times the longest of 90 replies.
+        Model::Haiku => Duration::from_secs(5),
+        // Not measured.
+        Model::Sonnet | Model::Opus => Duration::from_secs(20),
+    }
+}
+
 fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
     let schema = json!({
         "type": "object",
@@ -70,7 +79,7 @@ fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
         "required": ["reply", "mood"],
         "additionalProperties": false,
     });
-    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: LIMIT }
+    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: limit(config.model) }
 }
 
 /// Who else is on stream, ahead of the rules. Nothing for somebody who is alone.
