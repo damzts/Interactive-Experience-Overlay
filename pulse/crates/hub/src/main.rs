@@ -174,18 +174,18 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
         if let Some(digest) = &config.digest {
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
-            host(hub(), move || Ok(DigestNode::new(digest.clone(), deny, client.clone(), budget.clone()))).await?;
+            host(hub(), move || Ok(DigestNode::new(digest.clone(), persona, client.clone(), budget.clone()))).await?;
         }
         if let Some(responder) = &config.responder {
             let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
-            host(hub(), move || Ok(ResponderNode::new(responder.clone(), deny, client.clone(), budget.clone())))
+            host(hub(), move || Ok(ResponderNode::new(responder.clone(), persona, client.clone(), budget.clone())))
                 .await?;
         }
         if let Some(errand) = &config.errand {
             let client = claude(setup)?;
             host(hub(), move || Ok(ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?)).await?;
         }
-        let names = config.mic.as_ref().map(|mic| mic.names.clone()).unwrap_or_default();
+        let names = config.mic.as_ref().map(|mic| mic.names_with(&persona.name)).unwrap_or_default();
         host(hub(), move || Ok(HostGate::new(config.host.user_id.clone(), names.clone()))).await?;
         if let Some(mic) = &config.mic {
             if mic.captions {

@@ -42,7 +42,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[vote]` | Chat votes on the weather or the theme, now and then or on `!vote` | nothing. For the weather, `[ambiance]` |
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
 | `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
-| `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
+| `[responder]` | Answers you, and viewers who say her name | a key under `[claude]`, **costs money** |
 | `[errand]` | Hands a job on your GitHub repository to one of your Claude agents | a key and a GitHub token, **costs money** |
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
@@ -98,6 +98,20 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!answer <text>` | "tell the agent ..." | Answers its question |
 | `!cancel` | "cancel errand" | Stops it |
 
+## Who she is
+
+Set these under `[persona]` in `pulse.toml` and restart the hub:
+
+| Setting | At first | Does |
+|---|---|---|
+| `name` | `"Ene"` | What she calls herself, and what viewers and you call her |
+| `character` | a cheerful, slightly teasing companion | How the replies and the recap sound. It finishes "You are Ene, ...", and more sentences may follow |
+| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language she is spoken to in |
+
+Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
+name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
+line, so that it is written correctly.
+
 ## Her voice
 
 | | Windows speech, `voice.ps1` | Natural voice, `neural-voice.ps1` |
@@ -147,7 +161,8 @@ load, start it with `server` and let `command` ask it.
 `[mic] record` picks how she listens:
 
 - `listen.ps1` keeps the mic open, whichever window has the focus. Your words appear above hers on the
-  overlay while you speak, and a word can still change until you pause. She only acts on a line that starts or ends with one of `names`.
+  overlay while you speak, and a word can still change until you pause. She only acts on a line that starts or ends with her name
+  or one of `names`, which are other spellings of it. Without `names` she acts on every line.
 - `record.ps1` has no open mic, only a key to hold (`-Key`). Leave out `names`.
 
 `listen.ps1` has two keys. Change them in the `record` line, then restart the hub:

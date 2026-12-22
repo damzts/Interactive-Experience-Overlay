@@ -147,7 +147,7 @@ $speaker = New-Object Pulse.Speaker($lib, $model, $Threads)
 if ($Voice -lt 0 -or $Voice -ge $speaker.Voices) { throw "there is no voice $Voice, use 0 to $($speaker.Voices - 1)" }
 if ($Samples) {
     $folder = (New-Item -ItemType Directory -Force $Samples).FullName
-    $lines = @{ es = "$([char]0xa1)Hola, soy Ene! $([char]0xbf)Listos para el stream de hoy? Creo que este jefe nos va a ganar otra vez."; en = "Hi, I'm Ene! Ready for today's stream? I think this boss is going to beat us again." }
+    $lines = @{ es = "$([char]0xa1)Hola! $([char]0xbf)Listos para el stream de hoy? Creo que este jefe nos va a ganar otra vez."; en = "Hi! Ready for today's stream? I think this boss is going to beat us again." }
     foreach ($number in 0..($speaker.Voices - 1)) {
         foreach ($language in "es", "en") {
             [IO.File]::WriteAllBytes("$folder\voice-$number-$language.wav", $speaker.Say($lines[$language], $language, $number, $Speed, $Steps, $Pitch, $Robot))

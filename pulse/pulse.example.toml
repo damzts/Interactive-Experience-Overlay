@@ -25,6 +25,10 @@ user_id = ""
 
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
+# Who she is. The replies and the recap are written as her.
+# name = "Ene"          # what she answers to, in chat and by mic
+# character = "a cheerful, slightly teasing companion on screen during a livestream."  # finishes "You are Ene, ..."
+# languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in
 # A folder next to this file, and one picture in it for each mood.
 media = "persona"
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
@@ -55,7 +59,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # to start with the mic closed.
 # [mic]
 # captions = true       # false hides your words from viewers
-# names = ["ene", "eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # as the transcriber spells it
+# names = ["ene", "eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # other spellings the transcriber writes for her name
 # record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1",
 #   "-HoldKey", "F9", "-OpenKey", "F10"]
 # transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
@@ -75,7 +79,6 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say her name
-# name = "ene"
 # model = "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120

@@ -8,7 +8,7 @@ use anthropic::{
         BetaOutputConfig, BetaStopReason, MessageCreateParams,
     },
 };
-use pulse_core::config::Model;
+use pulse_core::config::{Model, Persona};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -25,6 +25,20 @@ impl Ask<'_> {
     pub fn worst_case(&self) -> u64 {
         budget::worst_case(self.model, (self.system.len() + self.data.len()) as u64, self.max_tokens)
     }
+}
+
+/// Who she is, and then the rules of the task, which the owner's text cannot leave out.
+pub(crate) fn speaking_as(persona: &Persona, rules: &str) -> String {
+    let who = format!("You are {}, {}", persona.name.trim(), persona.character.trim());
+    let stop = if who.ends_with(['.', '!', '?']) { "" } else { "." };
+    let languages = match persona.languages.first() {
+        Some(first) => format!(
+            " Write only in these languages: {}. If what you got is in none of them, write in {first}.",
+            persona.languages.join(", ")
+        ),
+        None => String::new(),
+    };
+    format!("{who}{stop} {rules}{languages}")
 }
 
 pub(crate) fn model_id(model: Model) -> &'static str {

@@ -1,10 +1,10 @@
 use crate::{
     budget::Budget,
-    summarize::{Reply, request, summarize},
+    summarize::{Reply, request, summarize, system},
     window::Window,
 };
 use anthropic::Client;
-use pulse_core::config::Digest;
+use pulse_core::config::{Digest, Persona};
 use pulse_link::{Grant, Node, Out, now_ms};
 use pulse_wire::{
     Signal,
@@ -31,7 +31,7 @@ struct Calling {
 
 pub struct DigestNode {
     config: Digest,
-    deny: Vec<String>,
+    persona: Persona,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
     budget: Budget,
@@ -43,10 +43,10 @@ pub struct DigestNode {
 }
 
 impl DigestNode {
-    pub fn new(config: Digest, deny: &[String], client: Option<Client>, budget: Budget) -> Self {
+    pub fn new(config: Digest, persona: &Persona, client: Option<Client>, budget: Budget) -> Self {
         Self {
             config,
-            deny: deny.to_vec(),
+            persona: persona.clone(),
             client,
             budget,
             window: Window::default(),
@@ -80,14 +80,14 @@ impl DigestNode {
             return Self::unavailable("chat has said nothing new", re, out);
         }
         let (block, covers) = self.window.take();
-        let worst = request(self.config.model, &block).worst_case();
+        let worst = request(self.config.model, &system(&self.persona), &block).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();
-        let (model, deny, budget) = (self.config.model, self.deny.clone(), self.budget.clone());
+        let (model, persona, budget) = (self.config.model, self.persona.clone(), self.budget.clone());
         tokio::spawn(async move {
-            let reply = summarize(&client, model, &block, &deny).await;
+            let reply = summarize(&client, model, &persona, &block).await;
             budget.settle(worst, reply.cost);
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(reply);
@@ -146,7 +146,7 @@ impl Node for DigestNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == twitch::CHAT {
             if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
-                self.window.hear(&chat, &self.deny);
+                self.window.hear(&chat, &self.persona.deny);
             }
         } else if sig.body["cmd"] == "digest" {
             let now = now_ms();

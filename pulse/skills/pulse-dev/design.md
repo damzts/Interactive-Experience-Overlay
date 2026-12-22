@@ -84,6 +84,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What the persona is saying, and what waits | `mouth` | no |
 | Features, settings, keys, and who the host is | `pulse.toml`, read once at start | yes |
 | Defaults of a setting | the Rust struct of its table | yes |
+| Her name, character and languages | `[persona]` in `pulse.toml` | yes |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
@@ -92,8 +93,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 | What recaps and replies cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json` and `cache/spent-responder.json` | yes |
 
-The name and character of the persona have no single owner yet. They are in `[responder] name`, `[mic] names`, and two
-prompts in `responder.rs`.
+`[mic] names` are other spellings that a recognizer writes for her name, not a second name.
 
 ## Hub
 
@@ -155,7 +155,7 @@ prompts in `responder.rs`.
   applied. Phrasebook lines are the host's and need no cleaning.
 - Clips are kept in `cache/voice`, and used again for the same line. At start the oldest go until 200 MB are left.
 - `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
-- With `[mic] names` set, an open mic acts only on a line that starts or ends with a name. A held key needs no name.
+- With `[mic] names` set, an open mic acts only on a line that starts or ends with one of them or with her own name. A held key needs no name.
 
 ## Votes
 
@@ -167,6 +167,8 @@ prompts in `responder.rs`.
 ## Models
 
 - Only `crates/agents` calls a model, with the key under `[claude]`.
+- The owner's `character` goes first in the system prompt. The rules on data, links, insults, personal details and length
+  are in code and follow it.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
 - A call is made only if its worst case fits under the cap. There are no retries.
 - `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a

@@ -2,7 +2,10 @@
 
 use futures_util::{SinkExt, StreamExt};
 use pulse_agents::{DigestNode, ResponderNode, budget::Budget};
-use pulse_core::{Limits, config::Config};
+use pulse_core::{
+    Limits,
+    config::{Config, Persona},
+};
 use pulse_hub::{
     Hub, Pass, Passes, gate,
     host::host,
@@ -80,8 +83,12 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     host(hub.clone(), move || Ok(ChatReaderNode::new(1, &[], None))).await.unwrap();
     let budget = Budget::open(0.0, &recordings, "raid");
     let spent = budget.clone();
-    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &[], None, spent.clone()))).await.unwrap();
-    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &[], None, budget.clone()))).await.unwrap();
+    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &Persona::default(), None, spent.clone())))
+        .await
+        .unwrap();
+    host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &Persona::default(), None, budget.clone())))
+        .await
+        .unwrap();
     host(hub.clone(), move || Ok(HostGate::new(None, vec![]))).await.unwrap();
     (hub, url)
 }
