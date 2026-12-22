@@ -7,7 +7,6 @@ use crate::{
     mouth::{Act, Line, Mouth},
     phrasebook::Phrasebook,
     presenter::{self, Pictures},
-    program::{Running, keep},
     thanks::{Lines, Thanks},
     voice::Synth,
 };
@@ -369,7 +368,6 @@ pub struct VoiceNode {
     lead: Synth,
     /// The voices of the guests who have their own, by id.
     guests: HashMap<String, Synth>,
-    _servers: Vec<Running>,
     making: Vec<Making>,
 }
 
@@ -382,12 +380,9 @@ struct Making {
 }
 
 impl VoiceNode {
-    /// Starts the server of each voice that has one.
-    pub fn start(lead: Synth, guests: HashMap<String, Synth>) -> std::io::Result<Self> {
-        let voices = std::iter::once(&lead).chain(guests.values());
-        let servers = voices.filter(|v| !v.server.is_empty()).map(|v| keep(&v.server, &v.home));
-        let servers = servers.collect::<Result<_, _>>()?;
-        Ok(Self { lead, guests, _servers: servers, making: vec![] })
+    /// The servers that the voices ask are not its own, so they stay up when it does not.
+    pub fn new(lead: Synth, guests: HashMap<String, Synth>) -> Self {
+        Self { lead, guests, making: vec![] }
     }
 }
 

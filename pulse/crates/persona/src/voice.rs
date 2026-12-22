@@ -1,11 +1,12 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
+use crate::program::{self, finish};
 use std::{
     io::Write,
     path::{Path, PathBuf},
     process::Stdio,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -92,26 +93,19 @@ impl Synth {
     fn run(&self, text: &str, out: &Path) -> Result<(), String> {
         let out = out.to_string_lossy();
         let command: Vec<String> = self.command.iter().map(|p| p.replace("{out}", &out)).collect();
-        let program = command.first().ok_or("the voice command is empty")?;
-        let mut child = crate::program::program(&command, &self.home)
+        let name = command.first().ok_or("the voice command is empty")?;
+        let mut child = program::program(&command, &self.home)
             .map_err(|e| e.to_string())?
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
-            .map_err(|e| format!("cannot run {program}: {e}"))?;
+            .map_err(|e| format!("cannot run {name}: {e}"))?;
         // Dropping stdin after the write ends the input.
         child.stdin.take().ok_or("no stdin")?.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-        let started = Instant::now();
-        loop {
-            match child.try_wait().map_err(|e| e.to_string())? {
-                Some(status) if status.success() => return Ok(()),
-                Some(status) => return Err(format!("{program} failed: {status}")),
-                None if started.elapsed() > TIMEOUT => {
-                    let _ = child.kill();
-                    return Err(format!("{program} took too long"));
-                }
-                None => std::thread::sleep(Duration::from_millis(20)),
-            }
+        match finish(&mut child, TIMEOUT).map_err(|e| e.to_string())? {
+            Some(status) if status.success() => Ok(()),
+            Some(status) => Err(format!("{name} failed: {status}")),
+            None => Err(format!("{name} took too long")),
         }
     }
 

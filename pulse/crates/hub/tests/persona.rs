@@ -207,7 +207,7 @@ fn voiced(test: &str, text: &str, ms: u32) -> (Synth, String) {
 async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let (voice, url) = voiced("voice-long", "hi", 3_000);
-    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::new(voice.clone(), HashMap::new()))).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;
     let cue = of(&first, cue::AUDIO)[0];
@@ -230,7 +230,7 @@ async fn a_guest_the_host_calls_speaks_with_its_own_voice_and_picture() {
     let clip = clip_name(&own.command, &[], "hello");
     std::fs::copy(hers.cache.join(clip_name(&hers.command, &[], "hello")), own.cache.join(&clip)).unwrap();
     let guests = HashMap::from([("kaz".to_string(), own)]);
-    host(hub.clone(), move || Ok(VoiceNode::start(hers.clone(), guests.clone())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::new(hers.clone(), guests.clone()))).await.unwrap();
 
     let say = |text: &str| hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
     say("Ene, say hello");
@@ -264,7 +264,7 @@ async fn a_guest_the_host_calls_speaks_with_its_own_voice_and_picture() {
 async fn shush_stops_the_sound() {
     let (hub, mut bus) = start_hearing("'persona.**', 'cue.**'").await;
     let voice = voiced("voice-shush", "hi", 3_000).0;
-    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::new(voice.clone(), HashMap::new()))).await.unwrap();
     chat(&hub, "7", "!say hi");
     heard(&mut bus).await;
     chat(&hub, "7", "!shush");
@@ -295,7 +295,7 @@ async fn a_message_that_is_removed_while_she_speaks_is_never_said() {
 
 #[tokio::test]
 async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
-    let mut voice = VoiceNode::start(voiced("voice-late", "slow", 3_000).0, HashMap::new()).unwrap();
+    let mut voice = VoiceNode::new(voiced("voice-late", "slow", 3_000).0, HashMap::new());
     let mut out = Out::new(None);
     let signal = |n, topic: &str, body| Signal {
         n,
@@ -326,7 +326,7 @@ async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
 async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let voice = voiced("voice-crash", "hi", 3_000).0;
-    host(hub.clone(), move || Ok(VoiceNode::start(voice.clone(), HashMap::new())?)).await.unwrap();
+    host(hub.clone(), move || Ok(VoiceNode::new(voice.clone(), HashMap::new()))).await.unwrap();
     host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;

@@ -10,7 +10,7 @@ use pulse_core::{
 };
 use pulse_hub::{
     Hub, Passes, gate,
-    host::{host, keep_up},
+    host::{host, keep_program, keep_up},
     minds::{backstage::Backstage, chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
@@ -20,6 +20,7 @@ use pulse_persona::{
     host_mic::HostMic,
     phrasebook::{self, Phrasebook},
     presenter::Pictures,
+    program::keep,
     voice::{self, Synth},
 };
 use pulse_wire::{persona::LEAD, vote::Subject};
@@ -174,7 +175,11 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             };
             let own = config.cast.iter().filter_map(|(id, guest)| Some((id.clone(), synth(guest.voice.as_ref()?))));
             let (lead, guests) = (synth(voice), own.collect::<HashMap<_, _>>());
-            host(hub(), move || Ok(VoiceNode::start(lead.clone(), guests.clone())?)).await?;
+            for voice in std::iter::once(&lead).chain(guests.values()).filter(|v| !v.server.is_empty()) {
+                let (server, home) = (voice.server.clone(), voice.home.clone());
+                keep_program("voice server", hub().bus().limits(), move || keep(&server, &home))?;
+            }
+            host(hub(), move || Ok(VoiceNode::new(lead.clone(), guests.clone()))).await?;
         }
         let bus = hub();
         host(hub(), move || Ok(MouthNode::new(LEAD, deny).after(bus.bus().recent()))).await?;
@@ -236,8 +241,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if mic.captions {
                 host(hub(), || Ok(HostCaption::new(deny))).await?;
             }
-            let start = || Ok(HostMic::start(&mic.record, mic.server.as_deref(), &mic.transcribe, &setup.home)?);
-            host(hub(), start).await?;
+            if let Some(server) = &mic.server {
+                keep_program("mic server", hub().bus().limits(), || keep(server, &setup.home))?;
+            }
+            host(hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
         }
     }
     if let Some(twitch) = &config.twitch {

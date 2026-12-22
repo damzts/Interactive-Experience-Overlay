@@ -125,6 +125,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 8. A built-in node that lags, panics or fails is replaced by a new one, once its name, its programs and its props are
    gone. The wait before that is 1 second and doubles to 30, and a node that ran for 30 seconds starts at 1 again. It is
    never given up. The new node hears only what is said from then on. Only the first start stops the hub when it fails.
+   `host-mic` fails when its recorder ends. The servers of `[voice]` and `[mic]` belong to no node, and are started again
+   in the same way. The transcriber gets 30 seconds for a recording and a voice 15 for a line.
 9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
    that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
 10. `re` must be one of the last 131,072 signals. Their root and depth are remembered long after their bodies have left

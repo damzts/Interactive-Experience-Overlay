@@ -3,12 +3,13 @@
 //! A node that lags or panics is replaced by a new one that hears only what is said from then
 //! on: a replay could bring back the very signal that broke it. The wait before that doubles
 //! while it keeps failing, up to a maximum, and it is never given up, because a stream lasts for
-//! hours. The other nodes run on meanwhile.
+//! hours. The other nodes run on meanwhile. The same holds for a program that a node only asks.
 
 use crate::{hub::Hub, session::serve};
 use futures_util::FutureExt;
 use pulse_core::{Limits, Pass, Trust};
 use pulse_link::{Backoff, Error, Join, Link, Node, node::run};
+use pulse_persona::program::Running;
 use pulse_wire::{Down, stage};
 use serde_json::json;
 use std::{
@@ -106,6 +107,40 @@ where
     });
 }
 
+/// How often a program is looked at.
+const LOOK: Duration = Duration::from_millis(250);
+
+/// Keeps a program up that others ask, such as a voice that stays loaded. `start` runs it, and
+/// only the first time can fail.
+pub fn keep_program<F>(who: &'static str, limits: Limits, mut start: F) -> std::io::Result<()>
+where
+    F: FnMut() -> std::io::Result<Running> + Send + 'static,
+{
+    let mut running = start()?;
+    tokio::spawn(async move {
+        let mut waits = Waits::new(limits);
+        loop {
+            let started = Instant::now();
+            let mut why = loop {
+                match running.ended() {
+                    Some(why) => break why,
+                    None => tokio::time::sleep(LOOK).await,
+                }
+            };
+            let mut ran = started.elapsed();
+            running = loop {
+                waits.next(who, &why, ran).await;
+                ran = Duration::ZERO;
+                match start() {
+                    Ok(again) => break again,
+                    Err(e) => why = e.to_string(),
+                }
+            };
+        }
+    });
+    Ok(())
+}
+
 /// Waits for `work`. Says what went wrong, if something did.
 async fn ended(work: impl Future<Output = Result<(), Error>>) -> Option<String> {
     match AssertUnwindSafe(work).catch_unwind().await {
@@ -134,7 +169,7 @@ impl Waits {
             self.backoff.reset();
         }
         let wait = self.backoff.step();
-        tracing::error!(who, %why, wait_ms = wait.as_millis() as u64, "node stopped, starting it again");
+        tracing::error!(who, %why, wait_ms = wait.as_millis() as u64, "stopped, starting it again");
         tokio::time::sleep(wait).await;
     }
 }
