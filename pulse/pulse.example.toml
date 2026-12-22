@@ -35,7 +35,11 @@ user_id = ""
 # Your mic, when "host-mic" is in `nodes`. Hold the key and talk to her, or say "shush",
 # "clear chat", "read chat", "chat recap" or "say ...".
 [mic]
-command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-Key", "F9"]
+# Records while the key is held and prints the path of a WAV file.
+record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "record.ps1", "-Key", "F9"]
+# Gets that path as its last argument and prints what was said. Swap in any recognizer, for
+# example whisper.cpp: ["whisper-cli", "-m", "models/ggml-base.en.bin", "-nt", "-np", "-f"]
+transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
 
 # The Claude account for the recap and for replies. Using it costs money.
 [claude]

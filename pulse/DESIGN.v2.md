@@ -218,8 +218,10 @@ its id is a body field (`persona`), not part of topic names, until a second pers
 - Policy, all in one pure struct: one line at a time, never cut mid-line, per-kind max age, per-kind and per-source rate limits, de-duplication, a drop filter (deny-list and max length: it drops, never rewrites), `thought` plays only in silence.
 - `!say <text>` (host only) is an `attention` line from the source `host`, which skips rate limits. The avatar shows only while a line is up.
 - `!shush` (host only) flushes the queue and clears the caption. `!clear` wipes the chat wall.
-- The mic is `host-mic` running a program (`[mic] command`, by default `listen.ps1`) that listens while a
-  key is held and prints what was said. It publishes `host.heard {text}`, and `host-gate` alone reads
+- The mic is `host-mic` running two programs from `[mic]`. `record` (by default `record.ps1`) records
+  while a key is held and prints the path of a WAV file. `transcribe` (by default `transcribe.ps1`,
+  Windows speech recognition) gets that path as its last argument and prints what was said, so another
+  recognizer is a config change. The recording is deleted once read. It publishes `host.heard {text}`, and `host-gate` alone reads
   it. A known phrase (`shush`, `clear chat`, `read chat`, `chat recap`, `say ...`) becomes that
   command; anything else becomes `host.cmd {cmd: "talk"}`, which `responder` answers without the
   name, the gap or the per-viewer wait. The key is the only guard against her own voice.

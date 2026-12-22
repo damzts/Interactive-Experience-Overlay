@@ -21,7 +21,10 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         "read chat" => cmd("read", ""),
         "chat recap" => cmd("digest", ""),
         _ => match text.split_once(' ') {
-            Some((first, rest)) if first.eq_ignore_ascii_case("say") => cmd("say", rest.trim()),
+            // Some recognizers punctuate: "Say, hello".
+            Some((first, rest)) if first.trim_end_matches([',', ':']).eq_ignore_ascii_case("say") => {
+                cmd("say", rest.trim())
+            }
             _ => cmd("talk", text),
         },
     }
@@ -67,6 +70,7 @@ mod tests {
         assert_eq!(heard("Clear chat."), is("clear", ""));
         assert_eq!(heard("chat recap"), is("digest", ""));
         assert_eq!(heard("Say hello everyone"), is("say", "hello everyone"));
+        assert_eq!(heard("Say, hello!"), is("say", "hello!"));
         assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
         assert_eq!(heard("  "), None);
         assert_eq!(spoken(&"a ".repeat(200)), None);

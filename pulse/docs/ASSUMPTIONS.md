@@ -37,4 +37,6 @@ One line each: question, choice, why.
   muting would drop what you said while she was reading chat. Use headphones so she is not heard back.
 - Why "clear chat" and not "clear"? Longer phrases are harder to hear by mistake.
 - Can free talk be typed? Yes, `!talk how are you` in chat does the same as saying it.
-- Which key? F9. Change it in the `[mic]` command.
+- Which key? F9. Change it in `[mic] record`.
+- Why two programs? So that changing the recognizer does not mean rewriting push-to-talk and recording.
+  A transcriber that loads a large model loads it again at each press.

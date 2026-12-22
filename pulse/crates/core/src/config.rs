@@ -70,12 +70,14 @@ impl Default for Digest {
     }
 }
 
-/// The program that listens to the host.
+/// The programs that listen to the host. Each is a program and its arguments.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mic {
-    /// Program and arguments. It prints one command word per line.
-    pub command: Vec<String>,
+    /// Prints the path of a WAV file for each thing said.
+    pub record: Vec<String>,
+    /// Gets that path as its last argument and prints what was said.
+    pub transcribe: Vec<String>,
 }
 
 /// The account the model features use.

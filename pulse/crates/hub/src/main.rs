@@ -128,8 +128,9 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
             host(hub, VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?
         }
         "host-mic" => {
-            let mic = setup.config.mic.as_ref().ok_or("the host-mic node needs `command` under [mic]")?;
-            host(hub, HostMic::start(&mic.command, &setup.home)?).await?
+            let mic =
+                setup.config.mic.as_ref().ok_or("the host-mic node needs `record` and `transcribe` under [mic]")?;
+            host(hub, HostMic::start(&mic.record, &mic.transcribe, &setup.home)?).await?
         }
         "ambiance" => {
             let seed = pulse_hub::hub::now().unix_ms;
