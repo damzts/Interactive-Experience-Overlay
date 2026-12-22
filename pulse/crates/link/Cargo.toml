@@ -10,3 +10,6 @@ futures-util.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tokio-tungstenite = "0.30"
+
+[dev-dependencies]
+tracing-subscriber.workspace = true

@@ -100,7 +100,9 @@ prompts in `responder.rs`.
 2. Built-in nodes and remote nodes use the same `Session` and the same pass check.
 3. The hub carries no media and never calls a model.
 4. A connection that resumes with another `epoch`, or from an `n` the log cannot answer, gets `reset` and a snapshot. It
-   never gets a silent empty replay.
+   never gets a silent empty replay. A node that runs as its own program with `node::remote` joins again by itself, with
+   the same wait as rule 8, and resumes. `on_reset` tells it that signals were missed. `twitch` hears nothing, so it only
+   joins again.
 5. Replay never contains `cue.*`. A snapshot replaces the replay of `stage.*` only.
 6. A pass may `peek`. The node learns that a signal happened, and `body` is `null`.
 7. Each connection has its own bounded queue, filtered before it fills. A face that falls behind gets a fresh snapshot. Any

@@ -1,8 +1,8 @@
 //! A node is a small state machine: it hears signals and says new ones. The same code
 //! runs inside the hub or as its own process, because both arrive as a [`Link`].
 
-use crate::{Error, Link, now_ms};
-use pulse_wire::{Down, Signal};
+use crate::{Backoff, Error, Join, Link, now_ms};
+use pulse_wire::{Down, Resume, Signal};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -27,6 +27,8 @@ pub trait Node: Send + 'static {
     }
     fn on_signal(&mut self, _sig: &Signal, _out: &mut Out) {}
     fn on_tick(&mut self, _now: u64, _out: &mut Out) {}
+    /// Signals were missed and will not come: the hub has restarted, or its log is too short.
+    fn on_reset(&mut self, _out: &mut Out) {}
 }
 
 /// Outbox handed to a node. Anything said during `on_signal` answers that signal
@@ -56,8 +58,50 @@ impl Out {
     }
 }
 
+/// Runs a node as a program of its own. It joins over a socket, joins again whenever that ends,
+/// and then first hears what it missed.
+pub async fn remote<N: Node>(url: &str, key: Option<String>, mut node: N) -> ! {
+    let mut backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(30));
+    let mut resume = None;
+    loop {
+        match session(url, &key, &mut node, &mut resume, &mut backoff).await {
+            Ok(()) => tracing::warn!(who = N::WHO, "the hub closed the link"),
+            Err(e) => tracing::warn!(who = N::WHO, error = %e, "hub link ended"),
+        }
+        backoff.wait().await;
+    }
+}
+
+async fn session<N: Node>(
+    url: &str,
+    key: &Option<String>,
+    node: &mut N,
+    resume: &mut Option<Resume>,
+    backoff: &mut Backoff,
+) -> Result<(), Error> {
+    let hear = [N::MAY.hear, N::MAY.peek].concat().into_iter().map(String::from).collect();
+    let join = Join { who: N::WHO.into(), key: key.clone(), hear, resume: resume.clone(), stage: false };
+    let mut link = Link::join(url, join).await?;
+    let (epoch, n) = match link.recv().await? {
+        Some(Down::Ready { epoch, n, .. }) => (epoch, n),
+        other => return Err(format!("the hub refused the join: {other:?}").into()),
+    };
+    backoff.reset();
+    let last = resume.get_or_insert(Resume { epoch: epoch.clone(), n });
+    if last.epoch != epoch {
+        // `n` was of another boot. Until the `reset` arrives, ask for an `n` that brings one.
+        *last = Resume { epoch, n: u64::MAX };
+    }
+    drive(link, node, &mut last.n).await
+}
+
 /// Drives a node over a link that has already been accepted, until the link closes.
-pub async fn run<N: Node>(mut link: Link, node: &mut N) -> Result<(), Error> {
+pub async fn run<N: Node>(link: Link, node: &mut N) -> Result<(), Error> {
+    drive(link, node, &mut 0).await
+}
+
+/// `last` is the `n` of the last signal the node handled.
+async fn drive<N: Node>(mut link: Link, node: &mut N, last: &mut u64) -> Result<(), Error> {
     let mut tick = node.tick_every().map(tokio::time::interval);
     loop {
         let mut out;
@@ -66,6 +110,12 @@ pub async fn run<N: Node>(mut link: Link, node: &mut N) -> Result<(), Error> {
                 Some(Down::Signal(sig)) => {
                     out = Out::new(Some(sig.n));
                     node.on_signal(&sig, &mut out);
+                    *last = sig.n;
+                }
+                Some(Down::Reset { n }) => {
+                    out = Out::new(None);
+                    node.on_reset(&mut out);
+                    *last = n;
                 }
                 Some(Down::Nope { code, why, .. }) => {
                     tracing::warn!(who = N::WHO, ?code, %why, "node refused");
