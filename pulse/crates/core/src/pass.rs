@@ -1,4 +1,4 @@
-use crate::rate::Rate;
+use crate::{rate::Rate, secret::Secret};
 use serde::Deserialize;
 use subtle::ConstantTimeEq;
 
@@ -21,7 +21,7 @@ pub struct Pass {
     #[serde(default)]
     pub role: Role,
     #[serde(default)]
-    pub key: Option<String>,
+    pub key: Option<Secret>,
     /// How fast this node may publish. Unset means [`crate::Limits::rate`].
     #[serde(default)]
     pub rate: Option<Rate>,
@@ -91,7 +91,9 @@ impl Passes {
             });
         }
         let key = key?;
-        let matches = |p: &&Pass| p.key.as_ref().is_some_and(|k| k.as_bytes().ct_eq(key.as_bytes()).into());
+        let matches = |p: &&Pass| {
+            p.key.as_ref().and_then(Secret::reveal).is_some_and(|k| k.as_bytes().ct_eq(key.as_bytes()).into())
+        };
         self.passes.iter().filter(|p| p.who == who).find(matches).cloned()
     }
 }

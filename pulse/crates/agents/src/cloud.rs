@@ -89,7 +89,7 @@ fn model_id(model: Model) -> &'static str {
 
 fn fingerprint(config: &Errand) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (model_id(config.model), &config.github_token, SYSTEM, GITHUB_TOOLS).hash(&mut hasher);
+    (model_id(config.model), config.github_token.reveal(), SYSTEM, GITHUB_TOOLS).hash(&mut hasher);
     hasher.finish()
 }
 
@@ -143,7 +143,7 @@ pub async fn provision(client: &Client, config: &Errand, have: Option<Made>) -> 
     let vault = beta.vaults().create(VaultCreateParams::new("pulse-errands"));
     let vault = vault.await.map_err(fail("making the token vault"))?.id;
     let token = BetaManagedAgentsStaticBearerCreateParams::builder()
-        .token(&config.github_token)
+        .token(config.github_token.reveal().unwrap_or_default())
         .mcp_server_url(GITHUB_MCP)
         .build();
     let credential = CredentialCreateParams::builder().vault_id(&vault).auth(token).build();
@@ -156,7 +156,7 @@ pub async fn start(client: &Client, config: &Errand, made: &Made, id: &str, goal
     let cents = (config.max_usd * 100.0).round().max(1.0) as u64;
     let cap = BetaMonetaryAmount::builder().amount(cents.to_string()).currency(BetaCurrency::Usd).build();
     let repo = BetaManagedAgentsGitHubRepositoryResourceParams::new(&config.repo)
-        .authorization_token(config.github_token.clone())
+        .authorization_token(config.github_token.reveal().unwrap_or_default().to_string())
         .checkout(BetaManagedAgentsBranchCheckout::new(&config.base))
         .mount_path("/workspace/repo".to_string());
     let task = format!("Errand id: {id}\nThe owner asks: {goal}");

@@ -145,7 +145,7 @@ impl ErrandNode {
     }
 
     fn ask(&mut self, goal: &str, re: u64, now: u64, out: &mut Out) {
-        if self.client.is_none() || self.config.github_token.is_empty() {
+        if self.client.is_none() || self.config.github_token.reveal().is_none() {
             tracing::warn!("an errand needs `api_key` under [claude] and `github_token` under [errand]");
             return self.announce("I can't run errands yet. Check the console.", Some(re), out);
         }

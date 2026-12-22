@@ -3,6 +3,7 @@
 use crate::{
     lint::lint,
     pass::{Pass, Passes},
+    secret::{Secret, explain},
 };
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
@@ -83,12 +84,12 @@ pub struct Mic {
 }
 
 /// Jobs the host hands to a cloud agent, which works on one GitHub repository.
-#[derive(Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Errand {
     /// A fine-grained token for that repository only.
     #[serde(default)]
-    pub github_token: String,
+    pub github_token: Secret,
     /// `https://github.com/owner/name`
     pub repo: String,
     /// The branch it starts from, and opens pull requests into.
@@ -100,13 +101,6 @@ pub struct Errand {
     pub max_usd: f64,
 }
 
-// Not derived: the token must not reach a log.
-impl std::fmt::Debug for Errand {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Errand").field("repo", &self.repo).field("base", &self.base).finish_non_exhaustive()
-    }
-}
-
 fn default_errand_usd() -> f64 {
     5.0
 }
@@ -116,7 +110,7 @@ fn default_errand_usd() -> f64 {
 #[serde(default, deny_unknown_fields)]
 pub struct Claude {
     /// Without one, nothing is ever sent.
-    pub api_key: Option<String>,
+    pub api_key: Secret,
 }
 
 /// Answering viewers who speak to the persona.
@@ -207,11 +201,11 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        let config: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        let config: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
         if config.passes.is_empty() {
             return Err("no [[pass]] entries: the hub is closed by default".into());
         }
-        if config.passes.iter().any(|p| p.key.as_deref() == Some("")) {
+        if config.passes.iter().any(|p| p.key.as_ref().is_some_and(|k| k.reveal().is_none())) {
             return Err("a pass has an empty key".into());
         }
         lint(&config.passes)?;
@@ -231,7 +225,7 @@ impl Config {
 
     /// The password a separate node process presents when it joins as `who`.
     pub fn key(&self, who: &str) -> Option<&str> {
-        self.passes.iter().find(|p| p.who == who)?.key.as_deref()
+        self.passes.iter().find(|p| p.who == who)?.key.as_ref()?.reveal()
     }
 
     pub fn passes(&self) -> Passes {
@@ -253,6 +247,34 @@ mod tests {
         assert!(c.passes().check("twitch", Some("other")).is_none());
         assert!(c.passes().check("twitch", None).is_none());
         assert_eq!((c.key("twitch"), c.key("nobody")), (Some("k"), None));
+    }
+
+    #[test]
+    fn a_broken_file_never_shows_a_key() {
+        let broken = [
+            ("a missing quote", "[claude]\napi_key = \"FAKE-KEY\n", "line 2"),
+            ("no quotes", "[claude]\napi_key = FAKE-KEY\n", "line 2"),
+            ("a misspelled field", "[claude]\napi_kye = \"FAKE-KEY\"\n", "api_kye"),
+            ("the wrong field", "[responder]\nmax_usd = \"FAKE-KEY\"\n", "line 2: expected"),
+            ("a closed list", "[responder]\nmodel = \"FAKE-KEY\"\n", "opus"),
+            ("the wrong place", "claude = \"FAKE-KEY\"\n", "line 1: expected"),
+            ("a rate", "[[pass]]\nwho = \"x\"\nrate = \"FAKE-KEY\"\n", "20/s"),
+            ("a trailing word", "[claude]\napi_key = \"FAKE-KEY\" x\n", "line 2"),
+            ("twice", "[claude]\napi_key = \"FAKE-KEY\"\napi_key = \"FAKE-KEY\"\n", "line 3"),
+        ];
+        for (what, text, says) in broken {
+            let why = Config::parse(text).unwrap_err();
+            assert!(!why.contains("FAKE") && why.contains(says), "{what}: {why}");
+        }
+    }
+
+    #[test]
+    fn printing_a_config_shows_no_key() {
+        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\n\
+                    pass = [{ who = 'x', key = 'FAKE-3' }]";
+        let config = Config::parse(text).unwrap();
+        assert_eq!(config.claude.api_key.reveal(), Some("FAKE-1"));
+        assert!(!format!("{config:?}").contains("FAKE"));
     }
 
     #[test]

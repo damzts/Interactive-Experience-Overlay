@@ -13,7 +13,7 @@ impl<'de> Deserialize<'de> for Rate {
             .and_then(|n| n.parse().ok())
             .filter(|n| *n > 0)
             .map(Rate)
-            .ok_or_else(|| D::Error::custom(format!("rate {text:?} is not like \"20/s\"")))
+            .ok_or_else(|| D::Error::custom("a rate is written like \"20/s\""))
     }
 }
 

@@ -94,7 +94,7 @@ fn phrasebook(setup: &Setup) -> Result<Phrasebook, String> {
 
 /// The model account, if a key was given.
 fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigError> {
-    let Some(key) = setup.config.claude.api_key.as_deref().filter(|key| !key.is_empty()) else {
+    let Some(key) = setup.config.claude.api_key.reveal() else {
         tracing::info!("model features are off: no api_key under [claude]");
         return Ok(None);
     };

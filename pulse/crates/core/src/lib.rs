@@ -12,6 +12,7 @@ pub mod log;
 pub mod pass;
 pub mod rate;
 pub mod refusal;
+pub mod secret;
 pub mod session;
 pub mod stage;
 
@@ -20,5 +21,6 @@ pub use clock::Now;
 pub use log::Log;
 pub use pass::{Pass, Passes, Role};
 pub use refusal::Refusal;
+pub use secret::Secret;
 pub use session::Session;
 pub use stage::By;
