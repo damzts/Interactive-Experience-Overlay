@@ -1,7 +1,7 @@
 use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
 use pulse_core::{Limits, config::Config, rate::Rate};
 use pulse_hub::{
-    Hub, Pass, Passes, gate, host,
+    Hub, Passes, gate, host,
     minds::{chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
@@ -162,9 +162,7 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
     if let Some(twitch) = &config.twitch {
         // It joins over the socket, so it gets a key made for this run.
         let key = pulse_hub::hub::random_hex();
-        let say = pulse_twitch::SAYS.map(String::from).to_vec();
-        let pass = Pass { who: pulse_twitch::WHO.into(), key: Some(key.clone().into()), say, ..Default::default() };
-        hub().bus().admit(pass)?;
+        hub().bus().admit(pulse_twitch::pass(&key))?;
         tokio::spawn(pulse_twitch::run(pulse_twitch::Config {
             hub_url: local_ws(setup.bind),
             hub_key: Some(key),

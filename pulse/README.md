@@ -32,7 +32,7 @@ restart the hub. `pulse.example.toml` shows every setting.
 | Table | What it does | Needs |
 |---|---|---|
 | `[twitch]` | Reads your chat | your channel's name |
-| `[chat]` | Shows chat on screen | `[twitch]` |
+| `[chat]` | Shows chat on screen, and only the newest lines when it is too fast to read | `[twitch]` |
 | `[persona]` | Ene: your commands, her captions and picture | nothing |
 | `[voice]` | She speaks aloud | nothing, or `setup-voice.ps1` for a natural voice |
 | `[reader]` | She reads chat when she is free | nothing |

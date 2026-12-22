@@ -57,3 +57,5 @@ One line each: question, choice, why.
 - Errands, does the card show the cost? No. Money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.
+- Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
+- Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
