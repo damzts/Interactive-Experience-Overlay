@@ -1,6 +1,9 @@
 use anthropic::transport::mock::MockHttpClient;
-use pulse_agents::{ResponderNode, budget::Budget};
-use pulse_core::config::{Persona, Responder};
+use pulse_agents::{
+    ResponderNode,
+    budget::{self, Budget},
+};
+use pulse_core::config::{Model, Persona, Responder};
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
@@ -46,8 +49,12 @@ fn node(api: &MockHttpClient, config: Responder) -> ResponderNode {
 
 /// Hands the node one message and collects what it says while the call runs.
 async fn hear(node: &mut ResponderNode, text: &str) -> Vec<(String, Value)> {
-    let mut out = Out::new(Some(7));
-    node.on_signal(&chat(7, text), &mut out);
+    hear_nth(node, 7, text).await
+}
+
+async fn hear_nth(node: &mut ResponderNode, n: u64, text: &str) -> Vec<(String, Value)> {
+    let mut out = Out::new(Some(n));
+    node.on_signal(&chat(n, text), &mut out);
     for _ in 0..40 {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         node.on_tick(0, &mut out);
@@ -178,4 +185,58 @@ async fn she_makes_the_face_the_model_chose_and_never_loses_a_line_to_it() {
     let api = MockHttpClient::new();
     api.push_json(200, reply("Oh!"));
     assert_eq!(hear(&mut node(&api, Responder::default()), "ene hi").await[0].1["mood"], "neutral");
+}
+
+/// The mouth starts to say the reply to signal `n`.
+fn speaks(node: &mut ResponderNode, n: u64) {
+    let body = json!({"persona":"main","line_id":format!("reply-{n}"),"text":"x","kind":"reply","mood":"neutral","est_ms":2000});
+    let sig = Signal { body, topic: "persona.speak".into(), from: "mouth".into(), ..chat(8, "") };
+    node.on_signal(&sig, &mut Out::new(None));
+}
+
+fn sent(api: &MockHttpClient) -> String {
+    api.last_request().json()["messages"][0]["content"].to_string()
+}
+
+#[tokio::test]
+async fn she_remembers_what_was_said_aloud_as_data_without_names() {
+    let api = MockHttpClient::new();
+    for text in ["The red one.", "Because it is faster.", "Yes."] {
+        api.push_json(200, reply(text));
+    }
+    let eager = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
+    let mut node = node(&api, eager);
+    hear_nth(&mut node, 1, "ene which car?").await;
+    hear_nth(&mut node, 2, "ene why?").await;
+    assert!(!sent(&api).contains("red one"), "the mouth has not said it");
+    speaks(&mut node, 2);
+    hear(&mut node, "ene sure?").await;
+    let sent = sent(&api);
+    assert!(sent.contains("why?") && sent.contains("Because it is faster.") && !sent.contains("Vee"), "{sent}");
+    assert!(!sent.contains("red one"), "that answer was dropped: {sent}");
+    assert!(!api.last_request().json()["system"].to_string().contains("faster"));
+}
+
+#[tokio::test]
+async fn what_she_remembers_counts_against_the_cap() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Hi."));
+    hear(&mut node(&api, Responder::default()), "ene hi").await;
+    let request = api.last_request().json();
+    let bytes = |v: &Value| v.as_str().or(v[0]["text"].as_str()).unwrap().len() as u64;
+    let prompt = bytes(&request["system"]) + bytes(&request["messages"][0]["content"]);
+    // One reply, and the same question again if nothing were remembered.
+    let enough = budget::cost(Model::Opus, true, 300, 50) + budget::worst_case(Model::Opus, prompt, 2_000) + 1_000;
+    for (said, calls) in [(false, 2), (true, 1)] {
+        let api = MockHttpClient::new();
+        api.push_json(200, reply("Hi.")).push_json(200, reply("Hi."));
+        let max_usd = enough as f64 / 1e9;
+        let mut node = node(&api, Responder { gap_seconds: 0, viewer_gap_seconds: 0, max_usd, ..Default::default() });
+        hear(&mut node, "ene hi").await;
+        if said {
+            speaks(&mut node, 7);
+        }
+        hear(&mut node, "ene hi").await;
+        assert_eq!(api.requests().len(), calls, "remembered: {said}");
+    }
 }

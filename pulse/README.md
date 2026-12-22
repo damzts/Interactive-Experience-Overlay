@@ -110,6 +110,8 @@ Set these under `[persona]` in `pulse.toml` and restart the hub:
 
 Claude also picks her mood for each reply and recap, which picks the picture from `avatar`.
 
+With `[responder]` she remembers the last few things said to her, for ten minutes or until the hub stops.
+
 Her rules on links, insults and personal details are built in, so nothing you write in `character` removes them. With a new
 name, also change `[mic] names` to spellings of it, and add `"-Prompt", "Hey Kaz, how are you?"` to a `whisper-server.ps1`
 line, so that it is written correctly.

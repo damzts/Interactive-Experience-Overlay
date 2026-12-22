@@ -33,7 +33,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch` | Sense | `twitch.**` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest` | `twitch.chat`, `host.cmd` | no summaries | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd` | persona doesn't answer chat | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.unavailable` | `twitch.chat`, `host.cmd`, `persona.speak` | persona doesn't answer chat | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
@@ -65,7 +65,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `digest.ready/unavailable` | chat-digest | anyone | (built) |
 | `responder.unavailable` | responder | anyone | (built) |
 | `persona.offer.attention/digest/reply/read/thought` | sources | mouth | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, sources | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
@@ -84,6 +84,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What the persona is saying, and what waits | `mouth` | no |
 | Features, settings, keys, and who the host is | `pulse.toml`, read once at start | yes |
 | Defaults of a setting | the Rust struct of its table | yes |
+| What was said to her lately, and her answers | `responder`, in memory | no |
 | Her name, character and languages | `[persona]` in `pulse.toml` | yes |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
@@ -171,6 +172,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
   are in code and follow it.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
 - The model picks one of the moods in `persona::Mood` with each reply and recap. Any other answer is neutral.
+- `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
+  age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
 - A call is made only if its worst case fits under the cap. There are no retries.
 - `max_usd` of `[digest]` and `[responder]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
