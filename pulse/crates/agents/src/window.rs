@@ -45,7 +45,7 @@ impl Window {
         let mut kept: Vec<String> = vec![];
         let mut bytes = 0;
         for (_, text) in self.lines.iter().rev() {
-            let line = quoted(text);
+            let line = quoted(text.as_str());
             bytes += line.len() + 1;
             if bytes > MAX_BYTES {
                 break;

@@ -6,6 +6,7 @@ pub mod chat_digest;
 mod claude;
 mod cloud;
 pub mod errand_runner;
+mod memory;
 pub mod responder;
 pub mod summarize;
 pub mod window;

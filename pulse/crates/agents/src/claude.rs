@@ -102,7 +102,7 @@ pub(crate) fn mood<'de, D: Deserializer<'de>>(from: D) -> Result<Mood, D::Error>
     Ok(serde_json::from_value(Value::deserialize(from)?).unwrap_or_default())
 }
 
-/// A viewer's words as a JSON string that cannot look like anything else.
-pub(crate) fn quoted(text: &str) -> String {
-    Value::from(text).to_string().replace('<', "\\u003c")
+/// A viewer's words as JSON that cannot look like anything else.
+pub(crate) fn quoted(words: impl Into<Value>) -> String {
+    words.into().to_string().replace('<', "\\u003c")
 }

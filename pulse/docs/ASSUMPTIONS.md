@@ -35,7 +35,12 @@ One line each: question, choice, why.
 - Which messages does `responder` answer? Only ones that say her name. Asking the model about every message
   would cost far more.
 - Is `responder` on by default? No. It can spend much more than the recap, so turning it on is a choice.
-- Does it remember the conversation? No, each reply sees one message.
+- Does it remember the conversation? Yes, the last 6 exchanges of the last 10 minutes, at most 2,000 bytes.
+- Memory, may a viewer's exchange be seen when she answers somebody else? Yes, by other viewers and the host. It was
+  public already, in chat and in her voice, and there is one persona with one shared view. It carries no name.
+- Memory, may a viewer's answer draw on the host's words? No, only on what she answered aloud, because
+  `captions = false` hides what the host said.
+- Memory, is a line that `!shush` cut remembered? Yes, because she had begun to say it. One that was dropped is not.
 - Is the mic muted while she speaks, as the plan says? No. You talk to her whenever you hold the key, and
   muting would drop what you said while she was reading chat. Use headphones so she is not heard back.
 - With an open mic, what is meant for her? Only lines that start or end with her name. Each answer costs money,
