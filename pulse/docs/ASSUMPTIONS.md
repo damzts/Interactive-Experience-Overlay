@@ -2,9 +2,7 @@
 
 One line each: question, choice, why.
 
-- Which commit trailer? Claude, not the Copilot line in `HANDOFF.md`, because Copilot did not write the code.
 - What line width? `max_width = 120` in `rustfmt.toml`, so the scaffold passed its own format gate.
-- Which step first, 1.1 or 1.4? 1.4, because per-session queues are what 1.1 to 1.7 attach to.
 - `insta` snapshots or shared fixtures for golden frames? `fixtures/frames.json`, because Rust and the face read the same file.
 - Is the face pass injected into the page or fetched? Fetched before each join, so a restarted hub needs no page reload.
 - Do persona topics carry an id, and must a reserved topic have a sayer? No id, and at most one sayer.
@@ -18,7 +16,6 @@ One line each: question, choice, why.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
 - Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? No. `cache/voice` grows until the owner clears it.
-- Was M4 started before several streams on the foundation? Yes, because the owner asked to continue.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
 - Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
 - Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
@@ -45,3 +42,7 @@ One line each: question, choice, why.
 - M9, where do errands run? Anthropic's cloud (owner's choice), with their API key and a cap of 5 USD each.
 - M9, is a separate doorman needed? No. With one errand at a time there is nothing to queue.
 - M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
+- Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
+- Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
+- Refactor, where does a prop without an area go? `world`, so recordings made before areas still replay.
+- Refactor, is `look.css` built? No. `?area=` moves things, and nobody asked for other colours yet.

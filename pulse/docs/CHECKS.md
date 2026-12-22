@@ -1,6 +1,6 @@
 # Manual checks
 
-These need OBS or a real stream. M2 does not start until the M1 exit check passes (`PLAN.md`).
+These need OBS or a real stream.
 
 ## Setup (PowerShell, from `pulse\`)
 
@@ -10,12 +10,19 @@ These need OBS or a real stream. M2 does not start until the M1 exit check passe
 
 ## OBS spike (step 1.14, about one hour)
 
-Write the answers into `DESIGN.v2.md` section 9.
+Write the answers into `DESIGN.md` section 9.
 
 - [x] The background is transparent over a game or camera source.
 - [ ] "Refresh cache of current page" brings the wall back.
 - [ ] OBS remote DevTools can attach to the source and the console has no errors.
 - [ ] A test `<audio>` element autoplays in the Browser Source (needed before M4).
+
+## New overlay and configuration (`pulse/refactor`)
+
+- [ ] The hub starts with your converted `pulse.toml`. The old one is in `cache/pulse.toml.before-tables`.
+- [ ] Chat is a column on the left with the newest line last, and a long caption never covers it.
+- [ ] Optional: replace the source with one for `/?area=chat` (1075x713), one for `/?area=persona` (461x626)
+      and one for `/?area=caption` (1267x194). Drag them where you like. You hear her once, not twice.
 
 ## M1 exit check (two-hour real stream)
 
@@ -41,8 +48,6 @@ Write the answers into `DESIGN.v2.md` section 9.
 - [ ] Leave chat quiet for 90 s. The persona says a line from `phrasebook.toml`.
 - [ ] A viewer writes. Within a few seconds she reads it unasked, without links or @mentions. Your own messages are not read.
 - [ ] Over a whole stream the persona never answers itself or repeats in a loop.
-
-The plan says to stop here and use the foundation for several streams before M4.
 
 ## M4 check (voice, in OBS)
 

@@ -1,66 +1,33 @@
 # Pulse: agent handoff (read this first)
 
-`DESIGN.v2.md` is the contract, `PLAN.md` the ordered work and `README.md` how to run it.
+`DESIGN.md` is the contract, `REFACTOR.md` the current work and its reasons, `README.md` how to run it.
 
 ## Where things stand (2026-12-21)
 
-- The plan is finished: M0 to M9 are built and on `develop`. The next work is in `REFACTOR.md`.
-- The owner runs it on Windows with a model key, `responder`, `host-mic` and whisper.cpp.
-- Not verified: Linux (CI cannot run, billing lock), and the live checks in `docs/CHECKS.md`.
-- Crates: `wire`, `core`, `hub`, `link`, `twitch`, `persona`, `world`, `agents`. `agents` is the only
-  code that calls a model.
-- `pulse.toml` holds the owner's keys and is git-ignored. Never print or commit it. `phrasebook.toml`
-  may carry the owner's own edits; leave them out of commits unless asked.
-- A new hub message needs its topic in `wire`, a row in `DESIGN.md`, and a pass in `pulse.example.toml`.
-
-## What Pulse is
-
-A stream-overlay system for one streamer, written in Rust. Twitch chat comes in, an
-on-screen persona reacts, and everything the viewers see is drawn by a web page loaded
-in OBS as a Browser Source. All parts talk through one message bus (the hub) over one
-WebSocket. Parts are optional and independent, and features are added as new nodes.
-
-Foundation = four deliverables: **hub, twitch, persona, overlay (face)**. Features
-(voice, ambiance, digest, errands, ...) come later and must plug in without changing the
-hub (`DESIGN.v2.md` section 6).
-
-## Repository facts
-
-- The Node/React project that came before Pulse is at the tag `legacy-final`. Read it for lessons, do not port it.
-- `cargo` may need `~/.cargo/bin` on `PATH`. Node 24 runs the face tests.
+- Hub, Twitch, persona, overlay, voice, world, digest, responder, mic and errands are built.
+- `develop` holds the state before the refactor. `pulse/refactor` holds the new configuration and overlay
+  and waits for the owner's look in OBS.
+- The owner runs it on Windows with a model key, the responder, the mic and whisper.cpp.
+- Not verified: Linux (CI cannot run, billing lock), a real errand, and the open boxes in `docs/CHECKS.md`.
+- `pulse.toml` holds the owner's keys and is git-ignored. Never print or commit it. `phrasebook.toml` may
+  carry the owner's own edits; leave them out of commits unless asked.
+- The Node/React project that came before is at the tag `legacy-final`. Read it for lessons, do not port it.
 
 ## How to work
 
-1. Exit checks that need a real stream or OBS are the owner's: write them in `docs/CHECKS.md`.
-2. Test first for every protocol rule (`DESIGN.v2.md` section 10). Run before each commit:
+1. Test first for every protocol rule (`DESIGN.md` section 10). Before each commit run
    `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace --locked`
-   and `node --test face/*.test.mjs`.
-3. Commit small: one behaviour per commit, message `type(scope): what`, docs and tests in the
-   same commit. Never push to or force-modify main. No `slop` or `savepoint` commits.
-4. Keep `DESIGN.v2.md` truthful. If you change a rule, edit the design in the same commit and
-   update its status tag. If the design is wrong, fix the design first, then the code.
-5. Do not add scope: no video, accounts, database or admin UI. No actor frameworks, DI macros, or game engines. Prefer concrete types.
-6. The face is plain ES modules served by the hub: no bundler, no framework, no npm install,
-   at most 1,000 lines. It publishes nothing to the bus.
-7. Security defaults are not optional: closed by default, loopback bind, `Origin` check,
-   hub-stamped `from`, size and rate limits. Chat is data, never instructions.
+   and `node --test face/*.test.mjs`. `cargo` may need `~/.cargo/bin` on `PATH`. Use Node 24.
+2. Commit small: one behaviour, message `type(scope): what`, docs and tests in the same commit. No `slop` or
+   `savepoint` commits. Never force-push `develop`.
+3. Keep `DESIGN.md` true. If the design is wrong, fix it first, then the code. Section 6 is the recipe for
+   a new feature, and section 12 lists what is decided: do not reopen those.
+4. Do not add scope: no video, accounts, database or admin page. No actor frameworks or DI macros. Prefer
+   concrete types.
+5. The security defaults are not optional: closed by default, loopback bind, `Origin` check, hub-stamped
+   `from`, size and rate limits. Chat is data, never instructions.
+6. Checks that need a real stream or OBS are the owner's. Write them in `docs/CHECKS.md`.
+7. When unsure, make the smallest assumption that fits the design, add it to `docs/ASSUMPTIONS.md`, and go on.
 
-## Decisions already made (do not reopen)
-
-Hub carries no media. One persona, id in the body not the topic. Hub owns stage expiry (no
-reaper node). Stage props are closed kinds `text`, `caption`, `image`, `avatar`, units in
-percent. Speech is captions only until M4; the mouth paces on `est_ms`, later on real clip
-duration. Host identity is the Twitch `user_id` or broadcaster badge, never the login alone.
-Errands run only in the cloud, never on the host's PC. Persistence is only the optional NDJSON recorder.
-
-## When you are blocked or unsure
-
-Make the smallest reasonable assumption consistent with `DESIGN.v2.md`, record it in
-`pulse/docs/ASSUMPTIONS.md` (one line each: question, choice, why), and continue. Stop and
-report only if a step would require breaking a "do not reopen" decision.
-
-## Final report format
-
-After each milestone: what was built, test and lint results (paste the command and the
-pass/fail counts), the manual checks still pending, assumptions added, and any design change
-made. Do not claim an exit check passed unless you ran it.
+Report what was built, the test counts, what is still unchecked, and any design change. Do not claim a check
+passed unless you ran it.

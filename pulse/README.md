@@ -14,6 +14,15 @@ You need Rust. From this folder:
 
 `pulse.toml` holds your keys and is not committed.
 
+To place Ene and the chat yourself, add one Browser Source for each part instead, then drag them in OBS:
+
+| Address | Shows | Size on a 1080p canvas |
+|---|---|---|
+| `http://127.0.0.1:7777/?area=chat` | chat | 1075 x 713 |
+| `http://127.0.0.1:7777/?area=persona` | Ene, and her voice | 461 x 626 |
+| `http://127.0.0.1:7777/?area=caption` | what she says | 1267 x 194 |
+| `http://127.0.0.1:7777/?area=world` | motes and pulses | the whole canvas |
+
 ## What you can turn on
 
 Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it to turn it off, then
@@ -66,4 +75,4 @@ runs in Anthropic's cloud and cannot see your PC. Each errand stops at `max_usd`
 
 ## For developers
 
-See `HANDOFF.md`. `DESIGN.v2.md` is the contract and `docs/CHECKS.md` lists what to check on a stream.
+See `HANDOFF.md`. `DESIGN.md` is the contract and `docs/CHECKS.md` lists what to check on a stream.

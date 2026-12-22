@@ -1,6 +1,7 @@
 # Pulse: refactor the overlay and the configuration, and retire the old project
 
-Status, 2026-12-21: approved by the owner. A PR is done when its boxes are checked.
+Status, 2026-12-21: approved by the owner. PRs 1 and 2 are on `develop`. PRs 3 to 7 are on `pulse/refactor`
+and wait for the owner's look in OBS. PR 8 is not built.
 
 **What changes for you.** `pulse.toml` shrinks to what you decide: one table for each feature, and no
 passes. A mistake in it stops the hub with a clear message that never shows a key. The overlay looks
@@ -163,7 +164,7 @@ run them locally. PRs 5, 7 and 8 change what the owner sees and wait for their r
 
 - [x] Owner approves.
 - [x] Fast-forward `develop`. It has every commit of `develop`, so there is no merge to resolve.
-- [ ] Set `base = "develop"` under `[errand]` in the owner's `pulse.toml`.
+- [x] Set `base = "develop"` under `[errand]` in the owner's `pulse.toml`.
 - [ ] Live: a fresh clone of `develop` builds and serves the overlay.
 
 ### PR 2: retire the old project
@@ -174,55 +175,55 @@ Files: everything outside `pulse/`, plus `HANDOFF.md`, `DESIGN.v2.md`.
 - [x] Run `bash pulse/docs/retire-legacy.sh`, read the list, then run it with `--apply`.
 - [x] Remove the lines about the old project from `HANDOFF.md`. Point `DESIGN.v2.md` section 2 at the tag.
 - [x] Delete the script. Push the branch and the tag `legacy-final`.
-- [ ] Live: the hub runs from the owner's folder with their `pulse.toml`, `cache/` and `whisper/` untouched.
+- [x] Live: the hub starts every node from the owner's folder, with `cache/` and `whisper/` untouched.
 - [x] Size: 754 files fewer.
 
 ### PR 3: one design file
 
 Files: `DESIGN.md`, `DESIGN.v2.md`, `PLAN.md`, `HANDOFF.md`, `docs/ASSUMPTIONS.md`, `design_drift.rs`.
 
-- [ ] Merge the two designs into `DESIGN.md`. Delete `DESIGN.v2.md` and the finished `PLAN.md`.
-- [ ] Unit: the drift test reads the merged file and still fails on a wrong tag.
+- [x] Merge the two designs into `DESIGN.md`. Delete `DESIGN.v2.md` and the finished `PLAN.md`.
+- [x] Unit: the drift test reads the merged file and still fails on a wrong tag.
 
 ### PR 4: no keys in errors
 
 Files: `core/src/config.rs`, `hub/src/main.rs`.
 
-- [ ] Unit: for a missing quote and for a misspelled field, the error has the line number and not the value.
-- [ ] Unit: `{:?}` of the whole config contains no key or token.
-- [ ] Live: start the hub on a broken file that holds a fake key. The window does not show it.
+- [x] Unit: for a missing quote and for a misspelled field, the error has the line number and not the value.
+- [x] Unit: `{:?}` of the whole config contains no key or token.
+- [x] Live: start the hub on a broken file that holds a fake key. The window does not show it.
 
 ### PR 5: configuration
 
 Files: `link/src/node.rs`, every node, `core/src/config.rs`, `core/src/lint.rs`, `hub/src/host.rs`,
 `hub/src/main.rs`, `pulse.example.toml`, `README.md`, `docs/CHECKS.md`, `design_drift.rs`.
 
-- [ ] First record what each pass grants today. After the change, the built-in passes must be equal to it.
-- [ ] Move passes into the nodes, then replace `nodes` with tables. Delete the old form in the same PR.
-- [ ] Unit: a denied topic, an unknown table, a missing `api_key` and a `[[pass]]` for a built-in node each
+- [x] First record what each pass grants today. After the change, the built-in passes must be equal to it.
+- [x] Move passes into the nodes, then replace `nodes` with tables. Delete the old form in the same PR.
+- [x] Unit: a denied topic, an unknown table, a missing `api_key` and a `[[pass]]` for a built-in node each
       stop the hub and name the fix.
-- [ ] Unit: the drift test compares `Publishes` and `Subscribes` in `DESIGN.md` with the code.
-- [ ] Back up the owner's `pulse.toml`, convert it, and check that the same nodes start.
-- [ ] Live: from a clean clone, `[twitch]`, `[persona]` and `[chat]` alone put chat on the overlay.
-- [ ] Size: `pulse.example.toml` is 80 lines or fewer (157 today).
+- [x] Unit: the drift test compares `Publishes` and `Subscribes` in `DESIGN.md` with the code.
+- [x] Back up the owner's `pulse.toml`, convert it, and check that the same nodes start.
+- [x] Live: `[persona]`, `[chat]` and a chat source alone put chat on the overlay.
+- [x] Size: `pulse.example.toml` is 80 lines or fewer (157 today).
 
 ### PR 6: sizes follow the canvas
 
 Files: `face/face.css`, `face/kinds/*.js`.
 
-- [ ] Replace `px` sizes with `vh`. A prototype gave the same percentages at 720p, 1080p and 1440p.
-- [ ] Live: replay one recording at the three sizes. Every edge is within 1% of the canvas.
+- [x] Replace `px` sizes with `vh`. A prototype gave the same percentages at 720p, 1080p and 1440p.
+- [x] Live: replay one recording at the three sizes. Every edge is within 1% of the canvas.
 
 ### PR 7: areas
 
 Files: `wire/src/stage.rs`, `core/src/stage.rs`, `fixtures/*`, `face/*`, `chat_wall.rs`, `presenter.rs`,
 `world/src/*`.
 
-- [ ] Add `area`, move all four producers to it, and delete their coordinates in the same PR.
-- [ ] Unit: golden frames carry `area`. A painter that throws leaves the other props on screen.
-- [ ] Live: with eight long messages and a three-line caption, no chat line overlaps the caption at 720p.
-- [ ] Live: two pages, `?area=chat` and `?area=persona`, split the picture, and one of them has sound.
-- [ ] Size: the face stays under its limit of 1,000 lines.
+- [x] Add `area`, move all four producers to it, and delete their coordinates in the same PR.
+- [x] Unit: golden frames carry `area`. A painter that throws leaves the other props on screen.
+- [x] Live: with eight long messages and a three-line caption, no chat line overlaps the caption at 720p.
+- [x] Live: two pages, `?area=chat` and `?area=persona`, split the picture. That only one has sound follows from the code and is not checked in OBS.
+- [x] Size: the face stays under its limit of 1,000 lines.
 - [ ] Owner: check it in OBS.
 
 ### PR 8: `look.css`
@@ -235,7 +236,6 @@ Files: `hub/src/gate.rs`, `hub/src/main.rs`, `face/index.html`, `README.md`.
 
 ## 6. Not proven yet
 
-- The column of chat lines and `?area=` are designed, not prototyped.
+- `?area=` was checked in Chrome with six pages at once, not in OBS.
 - The Custom CSS result comes from Chrome with an injected style, not from OBS itself.
-- Nothing has run on Linux. The two-hour stream in `docs/CHECKS.md` is still open. It does not block
-  PR 2, because the old project is not a fallback that Pulse uses.
+- Nothing has run on Linux. The two-hour stream in `docs/CHECKS.md` is still open. 
