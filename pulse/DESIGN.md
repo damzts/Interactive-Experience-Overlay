@@ -91,8 +91,8 @@ degrades gracefully, which keeps the system loosely coupled and independently te
 | `mouth` | Mind | `persona.*.speak`, `persona.*.done` | `persona.*.offer` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put` (avatar, caption) | `persona.*.speak` | audio only | (built) |
 | `voice` | Mind | `cue.audio` | `persona.*.speak` | captions only | (built) |
-| `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (later) |
-| `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (later) |
+| `ambiance` | Mind | offer (`thought`), `stage.put` (`amb-*`) | speak/done, chat and errand metadata | still world | (built) |
+| `lens` | Mind | `stage.put` (`lens-*`) | metadata of any topic | static world | (built) |
 | `errand-runner` | Agent | `errand.<id>.*` | `host.cmd`, `attention.resolve` | no errands | (later) |
 | `doorman` | Mind | `attention.*`, offer (`attention`) | `errand.*.need`, `host.cmd` | errands wait | (later) |
 | `chat-wall` | Mind | `stage.put` | `twitch.chat` | no wall | (built) |

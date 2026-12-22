@@ -117,6 +117,58 @@
       "title": "ImageProps",
       "type": "object"
     },
+    "mote": {
+      "$defs": {
+        "MoteStyle": {
+          "enum": [
+            "drift",
+            "flicker",
+            "pulse"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A speck of ambient world. `w` is its size.",
+      "properties": {
+        "h": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/MoteStyle"
+        },
+        "w": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "x": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "y": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "style"
+      ],
+      "title": "MoteProps",
+      "type": "object"
+    },
     "text": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "Where a prop sits and how big it is, in percent of the stage. Unset leaves it to the face.",

@@ -1,0 +1,9 @@
+[package]
+name = "pulse-world"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pulse-wire.workspace = true
+pulse-link.workspace = true
+serde_json.workspace = true

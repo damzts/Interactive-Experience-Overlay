@@ -1,6 +1,7 @@
 //! Lines the host wrote for the persona, picked by mood weight. A line rests after it
 //! is said. The pick is seeded, so a logged seed replays the same choices.
 
+use pulse_link::rng::Rng;
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -33,7 +34,7 @@ pub struct Phrasebook {
     lines: Vec<(Phrase, u32)>,
     said: Vec<Option<u64>>,
     cooldown_ms: u64,
-    state: u64,
+    rng: Rng,
 }
 
 impl Phrasebook {
@@ -44,7 +45,12 @@ impl Phrasebook {
             (p, weight)
         };
         let lines: Vec<_> = file.lines.into_iter().map(weigh).collect();
-        Ok(Self { said: vec![None; lines.len()], lines, cooldown_ms: file.cooldown_minutes * 60_000, state: seed })
+        Ok(Self {
+            said: vec![None; lines.len()],
+            lines,
+            cooldown_ms: file.cooldown_minutes * 60_000,
+            rng: Rng::new(seed),
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -53,15 +59,6 @@ impl Phrasebook {
 
     pub fn is_empty(&self) -> bool {
         self.lines.is_empty()
-    }
-
-    /// SplitMix64: small, seeded, and good enough to choose a phrase.
-    fn random(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
     }
 
     /// A rested line, or nothing when every line is still resting.
@@ -73,7 +70,7 @@ impl Phrasebook {
         if total == 0 {
             return None;
         }
-        let mut roll = self.random() % total;
+        let mut roll = self.rng.range(0, total);
         let (i, _) = ready.into_iter().find(|&(_, w)| roll.checked_sub(w).map(|rest| roll = rest).is_none())?;
         self.said[i] = Some(now);
         Some(self.lines[i].0.clone())

@@ -9,6 +9,7 @@ use pulse_persona::{
     voice::{Synth, clip_name},
 };
 use pulse_wire::{Down, Signal, cue, persona, stage};
+use pulse_world::{AmbianceNode, LensNode};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
@@ -166,4 +167,16 @@ async fn shush_stops_the_sound() {
     heard(&mut bus).await;
     chat(&hub, "7", "!shush");
     assert_eq!(of(&heard(&mut bus).await, cue::STOP).len(), 1);
+}
+
+#[tokio::test]
+async fn the_world_draws_motes_without_ever_being_shown_a_message() {
+    let (hub, mut bus) = start_hearing("'stage.**'").await;
+    host(hub.clone(), LensNode::default()).await.unwrap();
+    host(hub.clone(), AmbianceNode::new(1)).await.unwrap();
+    chat(&hub, "8", "a secret nobody should draw");
+    let seen = heard(&mut bus).await;
+    let kinds: Vec<&Value> = of(&seen, stage::PUT).iter().map(|b| &b["kind"]).collect();
+    assert!(kinds.len() >= 2 && kinds.iter().all(|k| *k == "mote"), "{kinds:?}");
+    assert!(seen.iter().all(|s| !s.body.to_string().contains("secret")));
 }

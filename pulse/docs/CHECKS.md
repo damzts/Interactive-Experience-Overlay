@@ -54,3 +54,9 @@ The plan says to stop here and use the foundation for several streams before M4.
 - [ ] `!say hello`. You hear it, and it is in the recording or stream audio.
 - [ ] `!shush` in the middle of a long line stops the sound at once.
 - [ ] Words you never want spoken are in `[persona] deny`.
+
+## M5 check (world, on a stream)
+
+- [ ] Motes drift over the game without getting in the way, and more of them when chat is lively.
+- [ ] Each chat message gives a small pulse on the right edge.
+- [ ] Too much? Remove `ambiance` or `lens` from `nodes` and restart.

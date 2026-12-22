@@ -1,6 +1,7 @@
 //! Client SDK: how a node (adapter, agent, test) talks to a hub.
 
 pub mod node;
+pub mod rng;
 
 pub use node::{Node, Out};
 

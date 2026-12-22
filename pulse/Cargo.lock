@@ -739,6 +739,7 @@ dependencies = [
  "pulse-persona",
  "pulse-twitch",
  "pulse-wire",
+ "pulse-world",
  "rust-embed",
  "serde",
  "serde_json",
@@ -799,6 +800,15 @@ dependencies = [
  "proptest",
  "schemars",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "pulse-world"
+version = "0.1.0"
+dependencies = [
+ "pulse-link",
+ "pulse-wire",
  "serde_json",
 ]
 

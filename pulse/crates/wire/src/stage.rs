@@ -12,7 +12,7 @@ pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
 /// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
-pub const KINDS: [&str; 4] = ["text", "caption", "image", "avatar"];
+pub const KINDS: [&str; 5] = ["text", "caption", "image", "avatar", "mote"];
 
 /// Where a prop sits and how big it is, in percent of the stage. Unset leaves it to the face.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -59,6 +59,22 @@ pub struct AvatarProps {
     /// A picture under `/media/`. Without one the face draws its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MoteStyle {
+    Drift,
+    Flicker,
+    Pulse,
+}
+
+/// A speck of ambient world. `w` is its size.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct MoteProps {
+    pub style: MoteStyle,
+    #[serde(flatten)]
+    pub place: Place,
 }
 
 /// Create or update a prop. Props merge: send only what changed, and `null` unsets a key.

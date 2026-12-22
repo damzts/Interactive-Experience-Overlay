@@ -136,7 +136,7 @@ Timer-driven emits start a fresh root.
 - The hub publishes `stage.clear` with `{ids}`, the props it actually removed, so a face need not know who owns what.
 - Caps: 256 props, 16 KiB per prop body. Over the cap is `nope bad_body`.
 - Units are fixed: `x`, `y`, `w`, `h` are percent of the stage in both axes. `image.src` must be a hub-relative path (`/media/...`, `/cue/...`).
-- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (built), with JSON Schemas in `fixtures/schema.json` (built). Unknown `kind` is stored, shown by no face, and logged once.
+- Prop vocabulary is a closed list: `text`, `caption`, `image` (built), `avatar` (built), `mote` (built, ambient decoration on layer -1), with JSON Schemas in `fixtures/schema.json` (built). Unknown `kind` is stored, shown by no face, and logged once.
 
 ### 5.4 Security
 
@@ -173,6 +173,9 @@ Planned hooks, none built in the foundation: `voice` (local TTS as a subprocess,
 clip URL and its exact duration), `digest` and `responder` (model calls with spend caps and
 source-side filters), `ambiance`, `lens` (metadata-only subscription, first consumer),
 `recorder`, `host-mic`, `errand-runner` (needs confirmation and isolation first).
+
+`ambiance` and `lens` are built in `crates/world`. Both only `peek` at `twitch.chat`. `ambiance` draws
+motes at a seeded pace set by a calm, busy or glitch weather, and `lens` pulses once per message.
 
 ## 7. Twitch node (built)
 

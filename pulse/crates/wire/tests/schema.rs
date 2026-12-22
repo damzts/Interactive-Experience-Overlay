@@ -23,6 +23,7 @@ fn current() -> Value {
             "caption": schema_for!(stage::CaptionProps),
             "image": schema_for!(stage::ImageProps),
             "avatar": schema_for!(stage::AvatarProps),
+            "mote": schema_for!(stage::MoteProps),
         },
     })
 }

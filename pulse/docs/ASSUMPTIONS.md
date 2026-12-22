@@ -19,3 +19,6 @@ One line each: question, choice, why.
 - Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? No. `cache/voice` grows until the owner clears it.
 - Was M4 started before several streams on the foundation? Yes, because the owner asked to continue.
+- Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
+- Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
+- Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.

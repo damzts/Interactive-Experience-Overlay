@@ -7,6 +7,7 @@ use pulse_hub::{
 use pulse_persona::{
     ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, phrasebook::Phrasebook, voice::Synth,
 };
+use pulse_world::{AmbianceNode, LensNode};
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
@@ -113,6 +114,12 @@ async fn start(node: &str, hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_li
             hub.serve_cues(cache.clone());
             host(hub, VoiceNode::new(Synth { command: voice.command.clone(), home, cache })).await?
         }
+        "ambiance" => {
+            let seed = pulse_hub::hub::now().unix_ms;
+            tracing::info!(seed, "the ambient world is seeded");
+            host(hub, AmbianceNode::new(seed)).await?
+        }
+        "lens" => host(hub, LensNode::default()).await?,
         "twitch" => {
             let (channel, key) = setup
                 .config

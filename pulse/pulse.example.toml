@@ -3,7 +3,7 @@
 bind = "127.0.0.1:7777"
 # The hub starts these itself. To run Twitch as its own process instead, remove "twitch"
 # here and run `cargo run -p pulse-twitch -- <channel>`.
-nodes = ["chat-wall", "host-gate", "mouth", "presenter", "voice", "chat-reader", "idle", "twitch"]
+nodes = ["chat-wall", "host-gate", "mouth", "presenter", "voice", "chat-reader", "idle", "ambiance", "lens", "twitch"]
 
 [twitch]
 channel = "your_channel"
@@ -79,3 +79,15 @@ hear = ["persona.speak", "persona.done"]
 [[pass]]
 who = "recorder"
 hear = ["**"]
+
+# The world. Both only peek at chat: they learn that a message came, never what it said.
+[[pass]]
+who = "ambiance"
+say = ["stage.put"]
+hear = ["persona.speak", "persona.done"]
+peek = ["twitch.chat"]
+
+[[pass]]
+who = "lens"
+say = ["stage.put"]
+peek = ["twitch.chat"]
