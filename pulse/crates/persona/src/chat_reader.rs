@@ -1,7 +1,7 @@
 //! Which chat line the persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
-use pulse_wire::twitch::Chat;
+use pulse_wire::twitch::{Chat, Origin, Removed};
 use std::collections::HashMap;
 
 const MAX_CHARS: usize = 150;
@@ -51,7 +51,7 @@ pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
 }
 
 struct Candidate {
-    user: String,
+    from: Origin,
     line: String,
     at: u64,
 }
@@ -79,8 +79,14 @@ impl ChatReader {
 
     pub fn hear(&mut self, chat: &Chat, now: u64) {
         if let Some(line) = public_line(chat, &self.deny) {
-            self.latest = Some(Candidate { user: chat.user_id.clone(), line, at: now });
+            self.latest = Some(Candidate { from: chat.origin(), line, at: now });
             self.unread += 1;
+        }
+    }
+
+    pub fn forget(&mut self, removed: &Removed) {
+        if self.latest.take_if(|c| removed.covers(&c.from)).is_some() {
+            self.unread = self.unread.saturating_sub(1);
         }
     }
 
@@ -96,17 +102,17 @@ impl ChatReader {
     }
 
     /// The newest fit line, once. This is also what `!read` asks for.
-    pub fn read(&mut self, now: u64) -> Option<String> {
+    pub fn read(&mut self, now: u64) -> Option<(String, Origin)> {
         let next = self.latest.take()?;
         self.unread = 0;
         self.last_read = Some(now);
         self.read_at.retain(|_, at| now.saturating_sub(*at) < USER_REST_MS);
-        self.read_at.insert(next.user, now);
-        Some(next.line)
+        self.read_at.insert(next.from.user_id.clone(), now);
+        Some((next.line, next.from))
     }
 
     /// A line to read unasked, if this is the moment for one.
-    pub fn due(&mut self, now: u64) -> Option<String> {
+    pub fn due(&mut self, now: u64) -> Option<(String, Origin)> {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
         let next = self.latest.as_ref()?;
         let free = self.busy.as_ref().is_none_or(|(_, until)| now >= *until);
@@ -115,7 +121,7 @@ impl ChatReader {
             && free
             && waited(self.free_since, PAUSE_MS)
             && waited(self.last_read, READ_GAP_MS)
-            && waited(self.read_at.get(&next.user).copied(), USER_REST_MS)
+            && waited(self.read_at.get(&next.from.user_id).copied(), USER_REST_MS)
             && now.saturating_sub(next.at) < STALE_MS;
         if ready { self.read(now) } else { None }
     }
@@ -162,7 +168,7 @@ mod tests {
         assert_eq!(reader.due(5_000), None, "talking");
         reader.finished("x", 6_000);
         assert_eq!(reader.due(8_999), None, "pausing");
-        assert_eq!(reader.due(9_000).as_deref(), Some("U2 says: two"));
+        assert_eq!(reader.due(9_000).unwrap().0, "U2 says: two");
         assert_eq!(reader.due(30_000), None, "nothing new");
     }
 

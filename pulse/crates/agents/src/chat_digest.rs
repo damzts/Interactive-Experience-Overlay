@@ -12,7 +12,7 @@ use pulse_wire::{
     digest::{self, Question, Ready, Unavailable},
     host::{self, Now},
     persona::{self, Offer},
-    twitch::{self, Chat},
+    twitch::{self, Chat, Origin, Removed},
 };
 use serde_json::{Value, json};
 use std::{
@@ -26,7 +26,9 @@ const MIN_GAP_MS: u64 = 60_000;
 struct Calling {
     reply: Receiver<Reply>,
     /// Who wrote each message, in the order of their numbers.
-    viewers: Vec<String>,
+    viewers: Vec<(Origin, String)>,
+    /// What a moderator took away meanwhile.
+    removed: Vec<Removed>,
     /// The `!digest` that asked, if one did.
     re: Option<u64>,
 }
@@ -98,7 +100,7 @@ impl DigestNode {
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(reply);
         });
-        self.calling = Some(Calling { reply, viewers, re });
+        self.calling = Some(Calling { reply, viewers, removed: vec![], re });
     }
 
     fn finish(&mut self, out: &mut Out) {
@@ -111,7 +113,7 @@ impl DigestNode {
             }
             Ok(reply) => reply,
         };
-        let Some(Calling { viewers, re, .. }) = self.calling.take() else { return };
+        let Some(Calling { viewers, removed, re, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,
@@ -120,7 +122,14 @@ impl DigestNode {
         self.made += 1;
         // Only here does a number become a name. A wrong one is nobody.
         let asked_by = |n: &Value| viewers.get((n.as_u64()? as usize).checked_sub(1)?).cloned();
-        let questions = summary.questions.into_iter().map(|q| Question { viewer: asked_by(&q.n), text: q.text });
+        let gone = |from: &Origin| removed.iter().any(|r| r.covers(from));
+        let any_gone = viewers.iter().any(|(from, _)| gone(from));
+        let questions = summary.questions.into_iter().filter_map(|q| {
+            let (about, viewer) = asked_by(&q.n).unzip();
+            // Nobody's question may be the one that was removed.
+            let unfit = about.as_ref().map_or(any_gone, gone);
+            (!unfit).then_some(Question { viewer, about, text: q.text })
+        });
         let ready = json!(Ready {
             summary: summary.summary.clone(),
             questions: questions.collect(),
@@ -130,6 +139,7 @@ impl DigestNode {
             line_id: format!("digest-{}", self.made),
             text: format!("Chat recap: {}", summary.summary),
             mood: summary.mood,
+            about: None,
         });
         match re {
             Some(n) => {
@@ -148,7 +158,7 @@ impl Node for DigestNode {
     const WHO: &str = "chat-digest";
     const MAY: Grant = Grant {
         say: &[digest::READY, digest::UNAVAILABLE, persona::OFFER_DIGEST],
-        hear: &[twitch::CHAT, host::CMD, host::NOW],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW],
         ..Grant::NONE
     };
 
@@ -160,6 +170,13 @@ impl Node for DigestNode {
         if sig.topic == twitch::CHAT {
             if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
                 self.window.hear(&chat, &self.persona.deny);
+            }
+        } else if sig.topic == twitch::REMOVED {
+            if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
+                self.window.forget(&removed);
+                if let Some(calling) = &mut self.calling {
+                    calling.removed.push(removed);
+                }
             }
         } else if sig.topic == host::NOW {
             if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {

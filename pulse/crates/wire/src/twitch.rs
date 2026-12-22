@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub const CHAT: &str = "twitch.chat";
 pub const EVENT: &str = "twitch.event";
+pub const REMOVED: &str = "twitch.removed";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Chat {
@@ -31,6 +32,43 @@ pub struct Chat {
     /// `/me` message.
     #[serde(default)]
     pub action: bool,
+}
+
+impl Chat {
+    pub fn origin(&self) -> Origin {
+        Origin { id: self.id.clone(), user_id: self.user_id.clone() }
+    }
+}
+
+/// The message that something was made from, so that it can go when the message does.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
+pub struct Origin {
+    /// Twitch message id.
+    pub id: String,
+    /// The sender's permanent Twitch id.
+    pub user_id: String,
+}
+
+/// Chat that a moderator took away. Whoever still holds it must forget it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Removed {
+    /// One message.
+    Message { id: String },
+    /// All that one viewer wrote so far, after a timeout or a ban.
+    Viewer { user_id: String },
+    /// The whole chat.
+    All,
+}
+
+impl Removed {
+    pub fn covers(&self, origin: &Origin) -> bool {
+        match self {
+            Self::Message { id } => *id == origin.id,
+            Self::Viewer { user_id } => *user_id == origin.user_id,
+            Self::All => true,
+        }
+    }
 }
 
 /// Something Twitch announced in the channel.

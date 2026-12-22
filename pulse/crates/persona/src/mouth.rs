@@ -2,7 +2,10 @@
 //! waits in a queue or is dropped, and every line ends in exactly one `done`. It reads
 //! no clock: the time comes in with each call.
 
-use pulse_wire::persona::{Done, Kind, Mood, Outcome, Speak};
+use pulse_wire::{
+    persona::{Done, Kind, Mood, Outcome, Speak},
+    twitch::{Origin, Removed},
+};
 use std::collections::HashMap;
 
 /// The source name of the host's own lines, which skip rate limits.
@@ -49,6 +52,8 @@ pub struct Line {
     pub kind: Kind,
     pub mood: Mood,
     pub source: String,
+    /// The chat message it is about.
+    pub about: Option<Origin>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -202,6 +207,13 @@ impl Mouth {
         if let Some(p) = self.playing.as_mut().filter(|p| p.line.id == line_id) {
             p.until = now.saturating_add(duration_ms.min(MAX_CLIP_MS) + VOICE_TAIL_MS);
         }
+    }
+
+    /// Drops the lines that wait and are about chat that was removed.
+    pub fn forget(&mut self, removed: &Removed) -> Vec<Act> {
+        let gone = |q: &mut Queued| q.line.about.as_ref().is_some_and(|from| removed.covers(from));
+        let gone: Vec<_> = self.queue.extract_if(.., gone).collect();
+        gone.iter().map(|q| self.done(&q.line, Some("removed"), None)).collect()
     }
 
     /// The host's stop button: the one thing that cuts a line.

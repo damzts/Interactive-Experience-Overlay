@@ -8,7 +8,7 @@ use pulse_wire::{
     digest::{self, Question, Ready},
     host::{self, Cmd},
     persona::{self, Done, Offer, Outcome, Speak},
-    twitch::{self, Chat},
+    twitch::{self, Chat, Origin, Removed},
 };
 use serde_json::json;
 use std::{collections::VecDeque, time::Duration};
@@ -44,9 +44,9 @@ enum Turn {
     /// The mouth may still drop it.
     Offered { line_id: String, what: Waiting, at: u64 },
     /// She is saying it.
-    Asking { line_id: String, viewer: Option<String> },
+    Asking { line_id: String, question: Question },
     /// The host may answer until `until`, and last did at `answered`.
-    Listening { viewer: String, until: u64, answered: Option<u64> },
+    Listening { viewer: String, about: Option<Origin>, until: u64, answered: Option<u64> },
 }
 
 #[derive(Default)]
@@ -90,7 +90,7 @@ impl Asker {
                     self.asked.pop_front();
                 }
                 self.last_asked = Some(now);
-                Turn::Asking { line_id: ours, viewer: what.question.viewer }
+                Turn::Asking { line_id: ours, question: what.question }
             }
             other => other,
         };
@@ -102,13 +102,29 @@ impl Asker {
             self.she_spoke = Some(now);
         }
         self.turn = match std::mem::take(&mut self.turn) {
-            Turn::Asking { line_id: ours, viewer } if ours == line_id => match (outcome, viewer) {
-                (Outcome::Spoken, Some(viewer)) => Turn::Listening { viewer, until: now + ANSWER_MS, answered: None },
+            Turn::Asking { line_id: ours, question } if ours == line_id => match (outcome, question.viewer) {
+                (Outcome::Spoken, Some(viewer)) => {
+                    Turn::Listening { viewer, about: question.about, until: now + ANSWER_MS, answered: None }
+                }
                 _ => Turn::Free,
             },
             Turn::Offered { line_id: ours, what, .. } if ours == line_id => self.give_back(what, now),
             other => other,
         };
+    }
+
+    /// Neither asks nor credits what a moderator took away. The mouth drops the line if it waits.
+    pub fn forget(&mut self, removed: &Removed) {
+        let gone = |about: &Option<Origin>| about.as_ref().is_some_and(|from| removed.covers(from));
+        self.waiting.retain(|w| !gone(&w.question.about));
+        let about = match &self.turn {
+            Turn::Free => return,
+            Turn::Offered { what: Waiting { question, .. }, .. } | Turn::Asking { question, .. } => &question.about,
+            Turn::Listening { about, .. } => about,
+        };
+        if gone(about) {
+            self.turn = Turn::Free;
+        }
     }
 
     /// It was not said, so it is tried again after another pause.
@@ -139,9 +155,9 @@ impl Asker {
     pub fn due(&mut self, now: u64) -> Option<(&'static str, Offer)> {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
         match std::mem::take(&mut self.turn) {
-            Turn::Listening { viewer, answered: Some(at), .. } if waited(Some(at), PAUSE_MS) => {
+            Turn::Listening { viewer, about, answered: Some(at), .. } if waited(Some(at), PAUSE_MS) => {
                 let text = clean(&format!("That one was for {viewer}."), &self.deny, CREDIT_CHARS)?;
-                return Some((persona::OFFER_ATTENTION, self.line(text)));
+                return Some((persona::OFFER_ATTENTION, self.line(text, about)));
             }
             Turn::Listening { until, answered: None, .. } if now >= until => {}
             Turn::Offered { what, at, .. } if waited(Some(at), OFFER_MS) => self.turn = self.give_back(what, now),
@@ -157,14 +173,14 @@ impl Asker {
             && waited(self.host_spoke, HOST_QUIET_MS)
             && waited(self.last_asked, GAP_MS);
         let what = if quiet { self.waiting.pop_front()? } else { return None };
-        let line = self.line(format!("Chat wants to know: {}", what.question.text));
+        let line = self.line(format!("Chat wants to know: {}", what.question.text), what.question.about.clone());
         self.turn = Turn::Offered { line_id: line.line_id.clone(), what, at: now };
         Some((persona::OFFER_THOUGHT, line))
     }
 
-    fn line(&mut self, text: String) -> Offer {
+    fn line(&mut self, text: String, about: Option<Origin>) -> Offer {
         self.made += 1;
-        Offer { line_id: format!("ask-{}", self.made), text, mood: Default::default() }
+        Offer { line_id: format!("ask-{}", self.made), text, mood: Default::default(), about }
     }
 }
 
@@ -183,7 +199,7 @@ impl Node for ChatAskerNode {
     const WHO: &str = "chat-asker";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_THOUGHT, persona::OFFER_ATTENTION],
-        hear: &[digest::READY, twitch::CHAT, host::CMD, persona::SPEAK, persona::DONE],
+        hear: &[digest::READY, twitch::CHAT, twitch::REMOVED, host::CMD, persona::SPEAK, persona::DONE],
         // That the host is speaking is enough. What was said is for others.
         peek: &[host::HEARD, host::HEARING],
     };
@@ -205,6 +221,11 @@ impl Node for ChatAskerNode {
                 let typed = body::<Chat>(sig).filter(|c| is_host(c, self.host_id.as_deref()));
                 if typed.is_some_and(|c| !c.text.starts_with('!')) {
                     self.asker.host_spoke(now);
+                }
+            }
+            twitch::REMOVED => {
+                if let Some(removed) = body(sig) {
+                    self.asker.forget(&removed);
                 }
             }
             host::CMD => {
@@ -237,7 +258,11 @@ mod tests {
     use super::*;
 
     fn question(text: &str, viewer: Option<&str>) -> Question {
-        Question { text: text.into(), viewer: viewer.map(Into::into) }
+        Question {
+            text: text.into(),
+            viewer: viewer.map(Into::into),
+            about: viewer.map(|id| Origin { id: text.into(), user_id: id.into() }),
+        }
     }
 
     /// What is offered at `now`, as its text. The mouth says it for a second.
@@ -304,6 +329,28 @@ mod tests {
         assert_eq!((topic, line.text.as_str()), (persona::OFFER_ATTENTION, "That one was for Vee."));
         asker.host_spoke(11_000);
         assert!(asker.due(20_000).is_none(), "only once");
+    }
+
+    #[test]
+    fn a_question_of_a_banned_viewer_is_neither_asked_nor_credited() {
+        let ban = Removed::Viewer { user_id: "Vee".into() };
+        let mut waiting = Asker::default();
+        waiting.recap(vec![question("Slur?", Some("Vee")), question("Why?", Some("Bo"))], 0);
+        waiting.forget(&ban);
+        assert_eq!(says(&mut waiting, 0).as_deref(), Some("Chat wants to know: Why?"));
+
+        let mut offered = Asker::default();
+        offered.recap(vec![question("Slur?", Some("Vee"))], 0);
+        let (_, line) = offered.due(0).unwrap();
+        assert!(ban.covers(line.about.as_ref().unwrap()), "so the mouth drops it");
+        offered.forget(&ban);
+        offered.finished(&line.line_id, Outcome::Dropped, 100);
+        assert!(offered.due(60_000).is_none(), "it is not tried again");
+
+        let mut asked = asked_at_zero(Some("Vee"));
+        asked.forget(&ban);
+        asked.host_spoke(5_000);
+        assert!(asked.due(9_000).is_none());
     }
 
     #[test]

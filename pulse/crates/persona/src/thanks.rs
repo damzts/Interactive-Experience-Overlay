@@ -213,7 +213,7 @@ impl Thanks {
         self.offered += 1;
         let line_id = format!("thanks-{}", self.offered);
         self.open = Some((line_id.clone(), now.saturating_add(GIVE_UP_MS)));
-        Some(Offer { line_id, text, mood: lead.mood })
+        Some(Offer { line_id, text, mood: lead.mood, about: None })
     }
 
     fn also(&mut self, mut names: Vec<String>) -> Option<String> {

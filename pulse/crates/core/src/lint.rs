@@ -4,9 +4,10 @@ use crate::pass::Pass;
 use pulse_wire::topic;
 
 /// Topics whose meaning depends on who said them, so only one node may say each.
-pub const RESERVED: [&str; 10] = [
+pub const RESERVED: [&str; 11] = [
     "twitch.chat",
     "twitch.event",
+    "twitch.removed",
     "host.heard",
     "host.hearing",
     "host.cmd",

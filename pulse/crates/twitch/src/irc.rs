@@ -1,6 +1,6 @@
 //! Twitch IRC line parsing. Pure functions, no I/O. Everything here is untrusted.
 
-use pulse_wire::twitch::{Chat, Event, Happening, User};
+use pulse_wire::twitch::{Chat, Event, Happening, Removed, User};
 
 /// Longer messages are cut. Twitch's own limit is 500 characters.
 pub const MAX_TEXT: usize = 500;
@@ -11,6 +11,7 @@ const ANONYMOUS: &str = "274598607";
 pub enum Line {
     Chat(Chat),
     Event(Event),
+    Removed(Removed),
     /// Must be answered with `PONG <payload>` or Twitch drops the connection.
     Ping(String),
     /// Someone joined a channel; our own echo confirms our `JOIN`.
@@ -84,6 +85,13 @@ pub fn parse(line: &str) -> Line {
                 what,
             }),
             None => Line::Other,
+        },
+        "CLEARMSG" => tag("target-msg-id").map_or(Line::Other, |id| Line::Removed(Removed::Message { id })),
+        // Without a name it is the whole chat.
+        "CLEARCHAT" => match (tag("target-user-id"), params.contains(" :")) {
+            (Some(user_id), _) => Line::Removed(Removed::Viewer { user_id }),
+            (None, false) => Line::Removed(Removed::All),
+            (None, true) => Line::Other,
         },
         _ => Line::Other,
     }
@@ -270,6 +278,34 @@ mod tests {
         ];
         for (line, what) in cases {
             assert_eq!(event(line).map(|e| e.what), Some(what));
+        }
+    }
+
+    #[test]
+    fn what_a_moderator_removes_is_told() {
+        // The examples of dev.twitch.tv/docs/chat/irc.
+        let cases = [
+            (
+                "@login=ronni;room-id=;target-msg-id=abc-123-def;tmi-sent-ts=1642720582342 :tmi.twitch.tv CLEARMSG #dallas :HeyGuys",
+                Line::Removed(Removed::Message { id: "abc-123-def".into() }),
+            ),
+            (
+                "@room-id=12345678;target-user-id=87654321;tmi-sent-ts=1642715756806 :tmi.twitch.tv CLEARCHAT #dallas :ronni",
+                Line::Removed(Removed::Viewer { user_id: "87654321".into() }),
+            ),
+            (
+                "@ban-duration=350;room-id=12345678;target-user-id=87654321;tmi-sent-ts=1642719320727 :tmi.twitch.tv CLEARCHAT #dallas :ronni",
+                Line::Removed(Removed::Viewer { user_id: "87654321".into() }),
+            ),
+            (
+                "@room-id=12345678;tmi-sent-ts=1642715695392 :tmi.twitch.tv CLEARCHAT #dallas",
+                Line::Removed(Removed::All),
+            ),
+            (":tmi.twitch.tv CLEARCHAT #dallas :ronni", Line::Other),
+            (":tmi.twitch.tv CLEARMSG #dallas :HeyGuys", Line::Other),
+        ];
+        for (line, want) in cases {
+            assert_eq!(parse(line), want, "{line}");
         }
     }
 

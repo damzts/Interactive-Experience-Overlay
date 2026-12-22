@@ -1,5 +1,6 @@
 //! Bodies of `digest.*` signals: what chat has been talking about.
 
+use crate::twitch::Origin;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +13,9 @@ pub struct Question {
     /// The display name of who asked, if that is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewer: Option<String>,
+    /// The message that asked it, if that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<Origin>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]

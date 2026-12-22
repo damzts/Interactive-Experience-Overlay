@@ -195,6 +195,28 @@ async fn shush_stops_the_sound() {
 }
 
 #[tokio::test]
+async fn a_message_that_is_removed_while_she_speaks_is_never_said() {
+    let (hub, mut bus) = start().await;
+    host(hub.clone(), || Ok(ChatReaderNode::new(1, &[], Some("7".into())))).await.unwrap();
+    let remove = |body| hub.say("twitch", "twitch.removed", body, None).unwrap();
+    chat(&hub, "7", "!say one moment");
+    // The mouth holds the first, because the host asked for it. The reader holds the second.
+    chat(&hub, "8", "slur one");
+    heard(&mut bus).await;
+    chat(&hub, "7", "!read");
+    heard(&mut bus).await;
+    chat(&hub, "9", "slur two");
+    remove(json!({"kind":"message","id":"slur one"}));
+    remove(json!({"kind":"viewer","user_id":"9"}));
+    let done = heard(&mut bus).await;
+    assert_eq!(of(&done, persona::DONE)[0]["why"], "removed");
+    tokio::time::sleep(Duration::from_millis(5_000)).await;
+    let later = heard(&mut bus).await;
+    assert_eq!(of(&later, persona::DONE).len(), 1, "her own line");
+    assert_eq!(of(&later, persona::SPEAK), Vec::<&Value>::new());
+}
+
+#[tokio::test]
 async fn a_clip_that_is_late_is_not_played_over_the_next_line() {
     let mut voice = VoiceNode::start(voiced("voice-late", "slow", 3_000).0).unwrap();
     let mut out = Out::new(None);

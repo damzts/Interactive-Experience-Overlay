@@ -277,3 +277,30 @@ async fn an_outage_costs_nothing_and_she_answers_after_it() {
     assert_eq!(spent.spent_usd(), 0.0);
     assert_eq!(hear(&mut node, "ene hi").await[0].1["text"], "Vee, Hi!");
 }
+
+#[tokio::test]
+async fn a_removed_message_gets_no_answer_and_is_not_remembered() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Lost."))
+        .push_json(200, reply("Hi!"))
+        .push_json(200, reply("Hello!"))
+        .push_json(200, reply("Hey!"));
+    let mut node = node(&api, Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() });
+    let removed = Signal { topic: "twitch.removed".into(), body: json!({"kind":"all"}), ..chat(9, "") };
+    let mut out = Out::new(Some(7));
+    node.on_signal(&chat(7, "ene zebra"), &mut out);
+    node.on_signal(&removed, &mut out);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    node.on_tick(0, &mut out);
+    assert!(out.drain().is_empty(), "the answer came, and is not said");
+
+    let said = hear(&mut node, "ene zebra").await;
+    let speak =
+        json!({"persona":"main","line_id":said[0].1["line_id"],"text":"x","kind":"reply","mood":"neutral","est_ms":1});
+    node.on_signal(&Signal { topic: "persona.speak".into(), body: speak, ..chat(8, "") }, &mut out);
+    hear(&mut node, "ene again").await;
+    assert!(api.last_request().json().to_string().contains("zebra"), "she remembers it until then");
+    node.on_signal(&removed, &mut out);
+    hear(&mut node, "ene hello").await;
+    assert!(!api.last_request().json().to_string().contains("zebra"));
+}
