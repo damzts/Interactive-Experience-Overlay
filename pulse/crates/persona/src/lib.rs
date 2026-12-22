@@ -11,7 +11,8 @@ pub mod nodes;
 pub mod phrasebook;
 pub mod presenter;
 pub mod program;
+pub mod thanks;
 pub mod voice;
 
 pub use host_caption::HostCaption;
-pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, VoiceNode};
+pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode};

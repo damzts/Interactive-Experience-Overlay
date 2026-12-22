@@ -1,15 +1,21 @@
-use pulse_agents::{DigestNode, ErrandNode, ResponderNode};
+mod check;
+
+use pulse_agents::{DigestNode, ErrandNode, ResponderNode, budget::Budget};
 use pulse_core::{Limits, config::Config, rate::Rate};
 use pulse_hub::{
-    Hub, Passes, gate, host,
+    Hub, Passes, gate,
+    host::{host, keep_up},
     minds::{chat_wall::ChatWall, recorder::Recorder},
     replay::replay,
 };
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, VoiceNode, host_mic::HostMic,
-    phrasebook::Phrasebook, voice::Synth,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode,
+    host_mic::HostMic,
+    phrasebook::{self, Phrasebook},
+    voice::Synth,
 };
-use pulse_world::{AmbianceNode, LensNode};
+use pulse_wire::vote::Subject;
+use pulse_world::{AmbianceNode, LensNode, ThemeNode, VoteNode};
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
@@ -20,7 +26,7 @@ use std::{
 
 /// There is one persona; its id travels in the body until there is a second.
 const PERSONA: &str = "main";
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --replay RECORDING]";
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --replay RECORDING | --check]";
 /// Time to open the overlay before a replay starts.
 const REPLAY_LEAD: Duration = Duration::from_secs(5);
 
@@ -34,15 +40,18 @@ struct Setup {
     open: bool,
     /// The text of a recording to play instead of running any node.
     recording: Option<String>,
+    /// Only look whether everything is there.
+    check: bool,
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
-    let (mut path, mut bind, mut open, mut recording) = (None, None, false, None);
+    let (mut path, mut bind, mut open, mut recording, mut check) = (None, None, false, None, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
             "--bind" => bind = Some(args.next().ok_or(USAGE)?),
             "--dev-open" => open = true,
+            "--check" => check = true,
             "--replay" => {
                 let file = args.next().ok_or(USAGE)?;
                 recording = Some(std::fs::read_to_string(&file).map_err(|e| format!("cannot read {file}: {e}"))?);
@@ -68,7 +77,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
         return Err("--dev-open and --replay only bind a loopback address".into());
     }
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
-    Ok(Setup { bind, passes, config, home, open, recording })
+    Ok(Setup { bind, passes, config, home, open, recording, check })
 }
 
 /// Where a node in this process reaches the hub. A wildcard bind is reached on loopback.
@@ -82,12 +91,11 @@ fn local_ws(mut bind: SocketAddr) -> String {
     format!("ws://{bind}/ws")
 }
 
-fn phrasebook(setup: &Setup, file: &str) -> Result<Phrasebook, String> {
+/// Reads the host's lines from `file`.
+fn phrasebook<T>(setup: &Setup, file: &str, parse: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
     let path = setup.home.join(file);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let seed = pulse_hub::hub::now().unix_ms;
-    tracing::info!(seed, "phrasebook picks are seeded");
-    Phrasebook::parse(&text, seed).map_err(|e| format!("{}: {e}", path.display()))
+    parse(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The model account, if a key was given.
@@ -99,23 +107,35 @@ fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigE
 }
 
 /// Starts every feature that has a table. Listeners come before those who speak to them.
-async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
+/// Each is given as a way to make its node, so that the hub can make another one.
+async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::Error> {
     let config = &setup.config;
-    let host_id = config.host.user_id.clone();
     let hub = || hub.clone();
     let now = pulse_hub::hub::now().unix_ms;
     if config.recorder.is_some() {
-        host(hub(), Recorder::create(&setup.home.join("recordings"), now)?).await?;
+        let first = Recorder::create(&setup.home.join("recordings"), now)?;
+        host(hub(), move || Ok(first.another()?)).await?;
     }
     if config.chat.is_some() {
-        host(hub(), ChatWall::default()).await?;
+        host(hub(), || Ok(ChatWall::default())).await?;
+    }
+    // A replay brings the look it was recorded with.
+    if setup.recording.is_none() {
+        host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
     }
     if config.ambiance.is_some() {
         tracing::info!(seed = now, "the ambient world is seeded");
-        host(hub(), AmbianceNode::new(now)).await?;
+        host(hub(), move || Ok(AmbianceNode::new(now))).await?;
     }
     if config.lens.is_some() {
-        host(hub(), LensNode::default()).await?;
+        host(hub(), || Ok(LensNode::default())).await?;
+    }
+    if let Some(vote) = &config.vote {
+        let mut vote = vote.clone();
+        // Without `[ambiance]` there is no weather to change.
+        vote.about.retain(|subject| *subject != Subject::Weather || config.ambiance.is_some());
+        tracing::info!(seed = now, "ties in a vote are seeded");
+        host(hub(), move || Ok(VoteNode::new(vote.clone(), now))).await?;
     }
     // Everything here speaks through the persona, so `Config` refuses it without one.
     if let Some(persona) = &config.persona {
@@ -123,7 +143,7 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
         if let Some(dir) = &persona.media {
             hub().serve_media(setup.home.join(dir));
         }
-        host(hub(), Presenter::new(persona.avatar.clone())).await?;
+        host(hub(), || Ok(Presenter::new(persona.avatar.clone()))).await?;
         if let Some(voice) = &config.voice {
             // Absolute, because the program runs in the config's folder.
             let here = if setup.home.as_os_str().is_empty() { Path::new(".") } else { &setup.home };
@@ -131,45 +151,59 @@ async fn start(hub: &Arc<Hub>, setup: &Setup) -> Result<(), pulse_link::Error> {
             let cache = home.join("cache").join("voice");
             hub().serve_cues(cache.clone());
             let synth = Synth { command: voice.command.clone(), server: voice.server.clone(), home, cache };
-            host(hub(), VoiceNode::start(synth)?).await?;
+            host(hub(), move || Ok(VoiceNode::start(synth.clone())?)).await?;
         }
-        host(hub(), MouthNode::new(PERSONA, deny)).await?;
+        let bus = hub();
+        host(hub(), move || Ok(MouthNode::new(PERSONA, deny).after(bus.bus().recent()))).await?;
         if let Some(reader) = &config.reader {
-            host(hub(), ChatReaderNode::new(reader.every, deny, host_id.clone())).await?;
+            host(hub(), || Ok(ChatReaderNode::new(reader.every, deny, config.host.user_id.clone()))).await?;
         }
         if let Some(idle) = &config.idle {
-            let book = phrasebook(setup, &idle.phrasebook)?;
-            host(hub(), IdleNode::new(idle.seconds.saturating_mul(1_000), book)).await?;
+            tracing::info!(seed = now, "phrasebook picks are seeded");
+            let book = phrasebook(setup, &idle.phrasebook, |text| Phrasebook::parse(text, now))?;
+            host(hub(), move || Ok(IdleNode::new(idle.seconds.saturating_mul(1_000), book.clone()))).await?;
+        }
+        if let Some(events) = &config.events {
+            tracing::info!(seed = now, "lines for events are seeded");
+            let lines = phrasebook(setup, &events.phrasebook, phrasebook::events)?;
+            host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now))).await?;
         }
         if let Some(digest) = &config.digest {
-            host(hub(), DigestNode::new(digest.clone(), deny, claude(setup)?)).await?;
+            let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
+            host(hub(), move || Ok(DigestNode::new(digest.clone(), deny, client.clone(), budget.clone()))).await?;
         }
         if let Some(responder) = &config.responder {
-            host(hub(), ResponderNode::new(responder.clone(), deny, claude(setup)?)).await?;
+            let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
+            host(hub(), move || Ok(ResponderNode::new(responder.clone(), deny, client.clone(), budget.clone())))
+                .await?;
         }
         if let Some(errand) = &config.errand {
-            host(hub(), ErrandNode::new(errand.clone(), deny, claude(setup)?, &setup.home)?).await?;
+            let client = claude(setup)?;
+            host(hub(), move || Ok(ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?)).await?;
         }
         let names = config.mic.as_ref().map(|mic| mic.names.clone()).unwrap_or_default();
-        host(hub(), HostGate::new(host_id, names)).await?;
+        host(hub(), move || Ok(HostGate::new(config.host.user_id.clone(), names.clone()))).await?;
         if let Some(mic) = &config.mic {
             if mic.captions {
-                host(hub(), HostCaption::new(deny)).await?;
+                host(hub(), || Ok(HostCaption::new(deny))).await?;
             }
-            host(hub(), HostMic::start(&mic.record, mic.server.as_deref(), &mic.transcribe, &setup.home)?).await?;
+            let start = || Ok(HostMic::start(&mic.record, mic.server.as_deref(), &mic.transcribe, &setup.home)?);
+            host(hub(), start).await?;
         }
     }
     if let Some(twitch) = &config.twitch {
         // It joins over the socket, so it gets a key made for this run.
         let key = pulse_hub::hub::random_hex();
         hub().bus().admit(pulse_twitch::pass(&key))?;
-        tokio::spawn(pulse_twitch::run(pulse_twitch::Config {
-            hub_url: local_ws(setup.bind),
-            hub_key: Some(key),
-            channel: twitch.channel.clone(),
-            irc_url: pulse_twitch::IRC_URL.into(),
-            timing: Default::default(),
-        }));
+        keep_up(pulse_twitch::WHO, hub().bus().limits(), move || {
+            pulse_twitch::run(pulse_twitch::Config {
+                hub_url: local_ws(setup.bind),
+                hub_key: Some(key.clone()),
+                channel: twitch.channel.clone(),
+                irc_url: pulse_twitch::IRC_URL.into(),
+                timing: Default::default(),
+            })
+        });
     }
     Ok(())
 }
@@ -181,6 +215,9 @@ async fn main() {
         eprintln!("pulse: {e}");
         exit(2)
     });
+    if setup.check {
+        exit(if check::print(&check::check(&setup)) { 0 } else { 1 })
+    }
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
     }
@@ -196,16 +233,18 @@ async fn main() {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)
     });
-    if let Err(e) = start(&hub, &setup).await {
+    // Read once and kept for as long as the hub runs, so every node can be made from it again.
+    let setup: &'static Setup = Box::leak(Box::new(setup));
+    if let Err(e) = start(&hub, setup).await {
         eprintln!("pulse: {e}");
         exit(2)
     }
-    if let Some(recording) = setup.recording.take() {
+    if let Some(recording) = &setup.recording {
         let hub = hub.clone();
         tokio::spawn(async move {
             tracing::info!("open the overlay now; the replay starts in {} s", REPLAY_LEAD.as_secs());
             tokio::time::sleep(REPLAY_LEAD).await;
-            match replay(&hub, &recording, true).await {
+            match replay(&hub, recording, true).await {
                 Ok(n) => tracing::info!(signals = n, "replay finished"),
                 Err(e) => tracing::error!("replay stopped: {e}"),
             }

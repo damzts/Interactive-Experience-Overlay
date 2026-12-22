@@ -37,7 +37,9 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[voice]` | She speaks aloud | nothing, or `setup-voice.ps1` for a natural voice |
 | `[reader]` | She reads chat when she is free | nothing |
 | `[idle]` | She says something when it is quiet | `phrasebook.toml` |
+| `[events]` | She thanks people for subs, gift subs and raids. A burst gets one line | `[twitch]` and `phrasebook.toml`, where you can write your own lines |
 | `[ambiance]`, `[lens]` | Motes on screen and a pulse for each message | nothing |
+| `[vote]` | Chat votes on the weather or the theme, now and then or on `!vote` | nothing. For the weather, `[ambiance]` |
 | `[mic]` | Listens to you, shows your words to viewers, and passes on what you say to her | run `setup-whisper.ps1` for good recognition |
 | `[digest]` | Recaps chat, on a timer or on `!digest` | a key under `[claude]`, **costs money** |
 | `[responder]` | Answers you, and viewers who say "ene" | a key under `[claude]`, **costs money** |
@@ -45,6 +47,36 @@ restart the hub. `pulse.example.toml` shows every setting.
 | `[recorder]` | Keeps every signal in `recordings/`, chat included | nothing |
 
 If something is missing or misspelled, the hub does not start and says what to fix.
+
+Before a stream, `cargo run --release -p pulse-hub -- --check` looks for everything your tables need: pictures, phrasebook,
+programs, scripts, keys and the port. It prints a line for each, and what to do if one is broken. It starts nothing and
+spends nothing, so it cannot tell whether a key is accepted or a channel exists.
+Close the hub first, or it says that the port is taken.
+
+## How it looks
+
+Put this line at the top of `pulse.toml`, above the first `[table]`, and restart the hub:
+
+`theme = "signal-ghost"`
+
+| Theme | Looks like |
+|---|---|
+| `plain` | white text and dark cards, the default |
+| `signal-ghost` | neon on near-black, like Serial Experiments Lain |
+| `amber-terminal` | an old amber monitor |
+| `frutiger-aero` | glass, sky and water |
+
+`!theme amber-terminal` changes it while you are live, until the hub restarts. It changes every Browser Source at once.
+Chat keeps the colours that viewers chose for themselves.
+
+## Votes
+
+With `[vote]` on, chat is asked by itself every 15 minutes, if at least three people wrote in the last five. A card at the
+top right shows the answers and the count. To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer
+counts once, and the last vote stands. With fewer than three voters nothing changes, and a tie is drawn by lot.
+
+The weather is how the motes behave: calm, busy or glitch. The winner lasts three minutes. A winning theme stays until
+the next vote or your `!theme`. If chat must not change your look, set `about = ["weather"]`.
 
 ## What you can tell her
 
@@ -56,6 +88,8 @@ Type these in your chat, or say them without the `!`. With an open mic, start wi
 | `!shush` | "shush" | She stops |
 | `!clear` | "clear chat" | Wipes the chat lines |
 | `!read` | "read chat" | Reads a recent message |
+| `!theme <name>` | "theme amber terminal" | Changes how the overlay looks |
+| `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | Lets chat decide |
 | `!digest` | "chat recap" | Recaps chat |
 | `!talk <text>` | anything else | She answers |
 | `!errand <goal>` | "errand ..." | Picks an agent, prepares the job and prints a code |

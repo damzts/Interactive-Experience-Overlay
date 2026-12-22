@@ -85,8 +85,13 @@ async fn asset(Path(path): Path<String>, headers: HeaderMap, State(hub): State<A
     file(&path, &headers, &hub)
 }
 
-/// A picture from the media folder.
-async fn media(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+/// Whether the overlay's page is in this program, or beside its code in a debug build.
+pub fn has_page() -> bool {
+    <Face as rust_embed::RustEmbed>::get("index.html").is_some()
+}
+
+/// The type of a picture, if `/media/` serves a file of this name.
+pub fn picture(path: &str) -> Option<&'static str> {
     let kind = match path.rsplit_once('.').map(|(_, ext)| ext) {
         Some("webp") => Some("image/webp"),
         Some("png") => Some("image/png"),
@@ -94,7 +99,12 @@ async fn media(Path(path): Path<String>, headers: HeaderMap, State(hub): State<A
         Some("gif") => Some("image/gif"),
         _ => None,
     };
-    served(&path, kind, hub.media(), &headers, &hub).await
+    kind.filter(|_| plain(path))
+}
+
+/// A picture from the media folder.
+async fn media(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    served(&path, picture(&path), hub.media(), &headers, &hub).await
 }
 
 /// A generated clip.
@@ -103,14 +113,17 @@ async fn cue(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc
     served(&path, kind, hub.cues(), &headers, &hub).await
 }
 
+/// A backslash or drive letter would let Windows step outside the folder.
+fn plain(path: &str) -> bool {
+    !path.contains(['\\', ':']) && path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'))
+}
+
 /// Only plain names below `dir`, and only the types the route names.
 async fn served(path: &str, kind: Option<&str>, dir: Option<&FsPath>, headers: &HeaderMap, hub: &Hub) -> Response {
     if !own_host(headers, hub.origins()) {
         return (StatusCode::FORBIDDEN, "unknown host").into_response();
     }
-    // A backslash or drive letter would let Windows step outside the folder.
-    let plain = !path.contains(['\\', ':']) && path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
-    let (Some(kind), Some(dir), true) = (kind, dir, plain) else { return StatusCode::NOT_FOUND.into_response() };
+    let (Some(kind), Some(dir), true) = (kind, dir, plain(path)) else { return StatusCode::NOT_FOUND.into_response() };
     match tokio::fs::read(dir.join(path)).await {
         Ok(bytes) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
         Err(_) => StatusCode::NOT_FOUND.into_response(),

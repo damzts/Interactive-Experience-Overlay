@@ -7,7 +7,8 @@ use crate::{
     mouth::{Act, HOST, Line, Mouth},
     phrasebook::Phrasebook,
     presenter,
-    program::keep,
+    program::{Running, keep},
+    thanks::{Lines, Thanks},
     voice::Synth,
 };
 use pulse_link::{Grant, Node, Out, now_ms};
@@ -19,7 +20,6 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    process::Child,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -60,11 +60,29 @@ impl Node for HostGate {
 
 pub struct MouthNode {
     mouth: Mouth,
+    /// The end of a line that the mouth before this one left open, and the `n` of its `speak`.
+    left: Option<(Done, u64)>,
 }
 
 impl MouthNode {
     pub fn new(persona: &str, deny: &[String]) -> Self {
-        Self { mouth: Mouth::new(persona, deny) }
+        Self { mouth: Mouth::new(persona, deny), left: None }
+    }
+
+    /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
+    /// the voice, the caption and the sources wait for it.
+    pub fn after<'a>(mut self, log: impl Iterator<Item = &'a Signal>) -> Self {
+        for sig in log {
+            if sig.topic == persona::SPEAK {
+                self.left = body::<Speak>(sig).map(|Speak { persona, line_id, .. }| {
+                    let why = Some("restart".into());
+                    (Done { persona, line_id, outcome: Outcome::Dropped, why }, sig.n)
+                });
+            } else if sig.topic == persona::DONE {
+                self.left.take_if(|(open, _)| sig.body["line_id"] == open.line_id.as_str());
+            }
+        }
+        self
     }
 }
 
@@ -119,6 +137,9 @@ impl Node for MouthNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some((done, speak)) = self.left.take() {
+            out.answer(speak, persona::DONE, json!(done));
+        }
         say(self.mouth.tick(now), out);
     }
 }
@@ -268,12 +289,48 @@ impl Node for IdleNode {
     }
 }
 
+/// Thanks people for subs, gifts and raids. As `attention`, because the gaps of the other
+/// kinds are shared with chat, and a line that meets one is lost.
+pub struct ThanksNode {
+    thanks: Thanks,
+}
+
+impl ThanksNode {
+    pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
+        Self { thanks: Thanks::new(lines, deny, seed) }
+    }
+}
+
+impl Node for ThanksNode {
+    const WHO: &str = "thanks";
+    const MAY: Grant = Grant { say: &[persona::OFFER_ATTENTION], hear: &[twitch::EVENT, persona::DONE], ..Grant::NONE };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+        if sig.topic == twitch::EVENT {
+            if let Some(event) = body(sig) {
+                self.thanks.hear(&event, now_ms());
+            }
+        } else if let Some(done) = body::<Done>(sig) {
+            self.thanks.finished(&done.line_id);
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some(offer) = self.thanks.due(now) {
+            out.say(persona::OFFER_ATTENTION, json!(offer));
+        }
+    }
+}
+
 /// Speaks each line aloud. The program runs on its own thread, so a slow voice never
 /// holds up the bus, and the caption is already on screen while it works.
 pub struct VoiceNode {
     synth: Synth,
-    /// Holds the server's stdin open. It ends when that closes.
-    _server: Option<Child>,
+    _server: Option<Running>,
     making: Vec<Making>,
 }
 

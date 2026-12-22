@@ -1,6 +1,6 @@
 //! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
 
-use pulse_wire::{host::Cmd, twitch::Chat};
+use pulse_wire::{host::Cmd, stage::Theme, twitch::Chat};
 
 /// Spoken lines longer than this are a mic left open, not somebody talking to her.
 const MAX_SPOKEN: usize = 300;
@@ -49,6 +49,9 @@ pub fn spoken(text: &str) -> Option<Cmd> {
         "clear chat" | "clear the screen" => cmd("clear", ""),
         "read chat" => cmd("read", ""),
         "chat recap" => cmd("digest", ""),
+        "start a vote" => cmd("vote", ""),
+        "vote on the weather" => cmd("vote", "weather"),
+        "vote on the theme" => cmd("vote", "theme"),
         "cancel errand" | "cancel the errand" => cmd("cancel", ""),
         _ => Some(phrase(text)),
     }
@@ -74,6 +77,8 @@ fn phrase(text: &str) -> Cmd {
         cmd("answer", rest)
     } else if let Some(rest) = after("confirm").filter(code) {
         cmd("confirm", rest)
+    } else if let Some(name) = after("theme").filter(|rest| Theme::named(rest).is_some()) {
+        cmd("theme", name)
     } else {
         cmd("talk", text)
     }
@@ -126,6 +131,9 @@ mod tests {
         assert_eq!(heard("confirm the order"), is("talk", "confirm the order"));
         assert_eq!(heard("Tell the agent, use tabs"), is("answer", "use tabs"));
         assert_eq!(heard("Cancel the errand."), is("cancel", ""));
+        assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
+        assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
+        assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(spoken(&"a ".repeat(200)), None);

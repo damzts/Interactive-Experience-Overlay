@@ -43,8 +43,7 @@ pub struct DigestNode {
 }
 
 impl DigestNode {
-    pub fn new(config: Digest, deny: &[String], client: Option<Client>) -> Self {
-        let budget = Budget::new(config.max_usd);
+    pub fn new(config: Digest, deny: &[String], client: Option<Client>, budget: Budget) -> Self {
         Self {
             config,
             deny: deny.to_vec(),
@@ -81,14 +80,17 @@ impl DigestNode {
             return Self::unavailable("chat has said nothing new", re, out);
         }
         let (block, covers) = self.window.take();
-        if !self.budget.affords(request(self.config.model, &block).worst_case()) {
+        let worst = request(self.config.model, &block).worst_case();
+        if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();
-        let (model, deny) = (self.config.model, self.deny.clone());
+        let (model, deny, budget) = (self.config.model, self.deny.clone(), self.budget.clone());
         tokio::spawn(async move {
+            let reply = summarize(&client, model, &block, &deny).await;
+            budget.settle(worst, reply.cost);
             // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(summarize(&client, model, &block, &deny).await);
+            let _ = send.send(reply);
         });
         self.calling = Some(Calling { reply, covers, re });
     }
@@ -104,7 +106,6 @@ impl DigestNode {
             Ok(reply) => reply,
         };
         let Some(Calling { covers, re, .. }) = self.calling.take() else { return };
-        self.budget.charge(reply.cost);
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,

@@ -5,7 +5,7 @@
 //! when unfinished. A third program may stay up for the transcriber to ask. It cannot command anything itself: the host gate decides what a heard
 //! line means.
 
-use crate::program::{keep, program};
+use crate::program::{Running, keep, program};
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
@@ -13,7 +13,7 @@ use std::{
     collections::VecDeque,
     io::{BufRead, BufReader},
     path::Path,
-    process::{Child, Stdio},
+    process::Stdio,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
@@ -30,8 +30,8 @@ enum Take {
 
 pub struct HostMic {
     lines: Receiver<(Take, String)>,
-    /// Holds the stdin of the recorder and the server open. They end when that closes.
-    _running: Vec<Child>,
+    /// The recorder and the server.
+    _running: Vec<Running>,
     gone: bool,
 }
 
@@ -74,7 +74,7 @@ impl HostMic {
                 }
             }
         });
-        Ok(Self { lines, _running: server.into_iter().chain([child]).collect(), gone: false })
+        Ok(Self { lines, _running: server.into_iter().chain([Running(child)]).collect(), gone: false })
     }
 }
 

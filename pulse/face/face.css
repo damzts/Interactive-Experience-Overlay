@@ -1,7 +1,19 @@
 /* Where things are and how they look. Nodes only say which area a prop belongs to. Sizes
    are in --u, one hundredth of the canvas height, so every canvas shows the same picture. */
+
+/* The look. A file in themes/ sets these again and nothing else. */
+:root {
+  --font: system-ui;
+  --text: #fff;
+  --shade: 0 0.2em 0.6em #000, 0 0 0.15em #000; /* keeps text readable over any game */
+  --host: #ffe08a; /* what the host says */
+  --accent: #7fd8ff; --haze: #3bb8ff; --spark: #ff5fd2; /* motes, and news under way */
+  --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
+  --panel: #10121cd9; --frame: 0 0 0 0.2em; --corner: 0.4em; --glow: 0 0 0; /* a card, framed and lit in its tone */
+  --skin: #5b6cff; /* her face, when she has no picture */
+}
 html, body { margin: 0; background: transparent; overflow: hidden; --u: 1vh; }
-body { font: 600 calc(2.6 * var(--u)) system-ui; color: #fff; text-shadow: 0 0.2em 0.6em #000, 0 0 0.15em #000; }
+body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-nums; color: var(--text); text-shadow: var(--shade); }
 
 /* The areas, back to front. */
 .area { position: absolute; }
@@ -24,16 +36,16 @@ body { font: 600 calc(2.6 * var(--u)) system-ui; color: #fff; text-shadow: 0 0.2
 .text { overflow-wrap: anywhere; }
 .caption { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
 /* The host's own words, apart from hers. */
-#caption > .text { text-align: center; font-size: calc(2.7 * var(--u)); line-height: 1.25; color: #ffe08a; margin-bottom: 0.3em; }
+#caption > .text { text-align: center; font-size: calc(2.7 * var(--u)); line-height: 1.25; color: var(--host); margin-bottom: 0.3em; }
 .image { background: center / contain no-repeat; }
-.card { --tone: #7fd8ff; padding: 0.7em 0.9em; border-left: 0.2em solid var(--tone); border-radius: 0.4em; background: #10121cd9;
-  font-size: 0.85em; line-height: 1.3; overflow-wrap: anywhere; }
-.card[data-tone="asks"] { --tone: #ffc84a; }
-.card[data-tone="done"] { --tone: #4fd68b; }
-.card[data-tone="failed"] { --tone: #ff7a6b; }
+.card { --tone: var(--accent); padding: 0.7em 0.9em; border: solid var(--tone); border-width: var(--frame); border-radius: var(--corner);
+  background: var(--panel); box-shadow: var(--glow) var(--tone); font-size: 0.85em; line-height: 1.3; overflow-wrap: anywhere; }
+.card[data-tone="asks"] { --tone: var(--asks); }
+.card[data-tone="done"] { --tone: var(--done); }
+.card[data-tone="failed"] { --tone: var(--failed); }
 .card b, .card small { display: block; }
 .card b { color: var(--tone); text-transform: capitalize; }
-.card p { margin: 0.2em 0; }
+.card p { margin: 0.2em 0; white-space: pre-line; }
 .card p:empty { display: none; }
 .card small { font-size: 0.8em; opacity: 0.8; }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
@@ -42,7 +54,7 @@ body { font: 600 calc(2.6 * var(--u)) system-ui; color: #fff; text-shadow: 0 0.2
 
 /* Ene: the host's picture, or a face drawn here when there is none. */
 .avatar { position: absolute; left: 50%; bottom: 10%; width: calc(16 * var(--u)); aspect-ratio: 1; margin-left: calc(-8 * var(--u));
-  border-radius: 50%; background: #5b6cff; box-shadow: 0 0.2em 0.6em #0008; }
+  border-radius: 50%; background: var(--skin); box-shadow: 0 0.2em 0.6em #0008; }
 .avatar[data-mood="happy"] { background: #2fae66; }
 .avatar[data-mood="sad"] { background: #5a6b85; }
 .avatar[data-mood="excited"] { background: #e8663d; }
@@ -57,9 +69,9 @@ body { font: 600 calc(2.6 * var(--u)) system-ui; color: #fff; text-shadow: 0 0.2
 .avatar[data-talking] b { animation: talk 0.28s ease-in-out infinite alternate; }
 @keyframes talk { to { height: 18%; } }
 
-.mote { aspect-ratio: 1; border-radius: 15%; background: #7fd8ff; opacity: 0.6; box-shadow: 0 0 calc(1.1 * var(--u)) calc(0.2 * var(--u)) #3bb8ff; }
+.mote { aspect-ratio: 1; border-radius: 15%; background: var(--accent); opacity: 0.6; box-shadow: 0 0 calc(1.1 * var(--u)) calc(0.2 * var(--u)) var(--haze); }
 .mote[data-style="drift"] { animation: enter 1s, drift 12s linear; }
-.mote[data-style="flicker"] { background: #ff5fd2; box-shadow: 0 0 calc(0.7 * var(--u)) #ff5fd2; animation: flicker 0.2s steps(2) infinite; }
+.mote[data-style="flicker"] { background: var(--spark); box-shadow: 0 0 calc(0.7 * var(--u)) var(--spark); animation: flicker 0.2s steps(2) infinite; }
 .mote[data-style="pulse"] { border-radius: 50%; opacity: 0.8; animation: pulse 1.5s ease-out forwards; }
 @keyframes drift { to { translate: calc(-3 * var(--u)) calc(-6 * var(--u)); rotate: 90deg; } }
 @keyframes flicker { 50% { opacity: 0; translate: calc(0.6 * var(--u)) 0; } }

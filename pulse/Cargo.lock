@@ -1272,6 +1272,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1297,6 +1298,7 @@ dependencies = [
  "pulse-core",
  "pulse-hub",
  "pulse-link",
+ "pulse-persona",
  "pulse-wire",
  "rustls",
  "serde_json",
@@ -1320,9 +1322,11 @@ dependencies = [
 name = "pulse-world"
 version = "0.1.0"
 dependencies = [
+ "pulse-core",
  "pulse-link",
  "pulse-wire",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

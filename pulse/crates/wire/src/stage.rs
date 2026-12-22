@@ -12,7 +12,7 @@ pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
 /// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
-pub const KINDS: [&str; 6] = ["text", "caption", "image", "avatar", "mote", "card"];
+pub const KINDS: [&str; 7] = ["text", "caption", "image", "avatar", "mote", "card", "theme"];
 
 /// The parts of the picture, back to front.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,7 +82,7 @@ pub struct AvatarProps {
 pub enum CardTone {
     #[default]
     Working,
-    /// The host is needed.
+    /// Somebody is needed: the host, or chat in a vote.
     Asks,
     Done,
     Failed,
@@ -111,6 +111,44 @@ pub struct MoteProps {
     pub style: MoteStyle,
     #[serde(flatten)]
     pub place: Place,
+}
+
+/// How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed
+/// list, because the name becomes part of an address.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Theme {
+    #[default]
+    Plain,
+    SignalGhost,
+    AmberTerminal,
+    FrutigerAero,
+}
+
+impl Theme {
+    pub const ALL: [Self; 4] = [Self::Plain, Self::SignalGhost, Self::AmberTerminal, Self::FrutigerAero];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::SignalGhost => "signal-ghost",
+            Self::AmberTerminal => "amber-terminal",
+            Self::FrutigerAero => "frutiger-aero",
+        }
+    }
+
+    /// The theme called that, typed or spoken: `Amber terminal.` is `amber-terminal`.
+    pub fn named(text: &str) -> Option<Self> {
+        let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+        let name = words.collect::<Vec<_>>().join("-").to_lowercase();
+        Self::ALL.into_iter().find(|theme| theme.name() == name)
+    }
+}
+
+/// The look of every page, whichever area it shows.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ThemeProps {
+    pub name: Theme,
 }
 
 /// Create or update a prop. Props merge: send only what changed, and `null` unsets a key.

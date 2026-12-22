@@ -11,5 +11,6 @@ pub mod summarize;
 pub mod window;
 
 pub use chat_digest::DigestNode;
+pub use cloud::check_skills;
 pub use errand_runner::ErrandNode;
 pub use responder::ResponderNode;

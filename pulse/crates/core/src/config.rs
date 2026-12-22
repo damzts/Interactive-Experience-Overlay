@@ -6,7 +6,7 @@ use crate::{
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::persona::Mood;
+use pulse_wire::{persona::Mood, stage::Theme, vote::Subject};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -21,6 +21,9 @@ pub struct Config {
     /// Extra browser origins that may open a socket, needed only for LAN access.
     #[serde(default)]
     pub origins: Vec<String>,
+    /// How the overlay looks. `!theme` changes it until the hub restarts.
+    #[serde(default)]
+    pub theme: Theme,
     #[serde(default)]
     pub host: Host,
     #[serde(default)]
@@ -32,8 +35,10 @@ pub struct Config {
     pub voice: Option<Voice>,
     pub reader: Option<Reader>,
     pub idle: Option<Idle>,
+    pub events: Option<Events>,
     pub ambiance: Option<Plain>,
     pub lens: Option<Plain>,
+    pub vote: Option<Vote>,
     pub recorder: Option<Plain>,
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
@@ -68,7 +73,7 @@ pub struct Digest {
     pub every_minutes: u64,
     /// The least new messages worth a recap on the timer.
     pub min_messages: usize,
-    /// The most to spend between one start of the hub and the next.
+    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -232,7 +237,7 @@ pub struct Responder {
     pub gap_seconds: u64,
     /// The same viewer is not answered again within this.
     pub viewer_gap_seconds: u64,
-    /// The most to spend between one start of the hub and the next.
+    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -257,6 +262,38 @@ pub struct Host {
 pub struct Twitch {
     /// Channel login, without `#`.
     pub channel: String,
+}
+
+/// Chat decides on the weather or the theme together.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Vote {
+    /// What to ask about, in turn.
+    pub about: Vec<Subject>,
+    /// Asks by itself this long after the last vote, if chat is active. Zero is only on `!vote`.
+    pub every_minutes: u64,
+    /// How long a vote is open.
+    pub seconds: u64,
+    /// Fewer voters than this change nothing. As many people must be writing before it asks.
+    pub min_voters: usize,
+}
+
+impl Default for Vote {
+    fn default() -> Self {
+        Self { about: vec![Subject::Weather, Subject::Theme], every_minutes: 15, seconds: 60, min_voters: 3 }
+    }
+}
+
+impl Vote {
+    fn check(&self) -> Result<(), String> {
+        if self.about.is_empty() {
+            return Err("[vote] `about` needs \"weather\" or \"theme\"".into());
+        }
+        if self.seconds < 10 || self.min_voters < 1 {
+            return Err("[vote] `seconds` must be at least 10 and `min_voters` at least 1".into());
+        }
+        Ok(())
+    }
 }
 
 /// The program that speaks her lines.
@@ -311,6 +348,20 @@ impl Default for Idle {
     }
 }
 
+/// She reacts to subs, gifts and raids.
+#[derive(Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Events {
+    /// The file whose `[events]` table has the lines, relative to this one.
+    pub phrasebook: String,
+}
+
+impl Default for Events {
+    fn default() -> Self {
+        Self { phrasebook: "phrasebook.toml".into() }
+    }
+}
+
 fn default_bind() -> String {
     DEFAULT_BIND.into()
 }
@@ -343,8 +394,10 @@ impl Config {
             ("voice", self.voice.is_some(), she, true),
             ("reader", self.reader.is_some(), she, true),
             ("idle", self.idle.is_some(), she, true),
+            ("events", self.events.is_some(), she, true),
             ("ambiance", self.ambiance.is_some(), true, true),
             ("lens", self.lens.is_some(), true, true),
+            ("vote", self.vote.is_some(), true, true),
             ("recorder", self.recorder.is_some(), true, true),
             ("mic", self.mic.is_some(), she, true),
             ("digest", self.digest.is_some(), she, key),
@@ -367,6 +420,12 @@ impl Config {
         }
         if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
             return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
+        }
+        if let Some(vote) = &self.vote {
+            vote.check()?;
+            if self.ambiance.is_none() && !vote.about.contains(&Subject::Theme) {
+                return Err("[vote] about the weather needs [ambiance]".into());
+            }
         }
         if let Some(errand) = &self.errand {
             errand.check()?;
@@ -459,6 +518,7 @@ mod tests {
             ("[chta]", "chta"),
             ("[chat]\nlines = 3", "lines"),
             ("[reader]", "[reader] needs [persona]"),
+            ("[events]", "[events] needs [persona]"),
             ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs [persona]"),
             ("[persona]\n[responder]", "[responder] needs `api_key`"),
             ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
@@ -481,6 +541,10 @@ mod tests {
                 "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
                 "expected `pull_request`",
             ),
+            ("[vote]\nabout = ['weather']", "needs [ambiance]"),
+            ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
+            ("[vote]\nabout = []", "`about` needs"),
+            ("[vote]\nmin_voters = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
@@ -488,6 +552,14 @@ mod tests {
             let why = Config::parse(text).unwrap_err();
             assert!(why.contains(says), "{text:?}: {why}");
         }
+    }
+
+    #[test]
+    fn a_theme_is_one_line_and_only_a_known_name() {
+        assert_eq!(Config::parse("[chat]").unwrap().theme, Theme::Plain);
+        assert_eq!(Config::parse("theme = 'signal-ghost'\n[chat]").unwrap().theme, Theme::SignalGhost);
+        let why = Config::parse("theme = '../x'\n[chat]").unwrap_err();
+        assert!(why.contains("amber-terminal"), "{why}");
     }
 
     #[test]
@@ -505,7 +577,7 @@ mod tests {
 
     #[test]
     fn reserved_topics_have_at_most_one_sayer() {
-        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done"] {
+        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.result"] {
             let two = format!(
                 "pass = [{{ who = 'a', key = 'k', say = ['{topic}'] }}, {{ who = 'b', key = 'k', say = ['**'] }}]"
             );

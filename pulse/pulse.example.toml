@@ -1,6 +1,10 @@
 # Copy to pulse.toml, which git ignores. A table turns its feature on; delete it or put
 # a # before each of its lines to turn it off. Restart the hub after a change.
 
+# How the overlay looks: "plain", "signal-ghost", "amber-terminal" or "frutiger-aero". Keep it
+# above the first table. `!theme amber-terminal` in chat changes it until the hub restarts.
+theme = "plain"
+
 [twitch]
 channel = "your_channel"
 
@@ -12,6 +16,12 @@ user_id = ""
 [chat]          # chat on screen
 [ambiance]      # motes drifting by
 [lens]          # a pulse for each message
+
+[vote]          # chat votes on the weather of the motes or on the theme, by typing !1, !2 ...
+# about = ["weather", "theme"]   # leave out "theme" to keep the look yours
+# every_minutes = 15   # when chat is active; 0 is only on !vote
+# seconds = 60         # how long a vote is open
+# min_voters = 3       # fewer voters change nothing
 
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
@@ -26,6 +36,8 @@ deny = []
 
 [idle]          # she says a line from phrasebook.toml when it is quiet
 # seconds = 90
+
+[events]        # she reacts to subs, gift subs and raids. Her lines can be changed in phrasebook.toml
 
 # Her voice. Any program that reads the line on stdin and writes a WAV file to {out} will
 # do. voice.ps1 uses Windows speech: change -Voice or -Rate (-10 to 10) to taste.
@@ -60,14 +72,14 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # model = "opus"        # or "sonnet" or "haiku" (cheapest)
 # every_minutes = 10    # 0 is only on !digest
 # min_messages = 8
-# max_usd = 0.5         # for each run of the hub
+# max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say her name
 # name = "ene"
 # model = "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120
-# max_usd = 0.5         # for each run of the hub
+# max_usd = 0.5         # in any 24 hours
 
 # Jobs on a GitHub repository, done by your own cloud agents. See README.md.
 # [errand]

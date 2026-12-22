@@ -89,7 +89,7 @@ impl Rest {
 }
 
 struct Calling {
-    reply: Receiver<(Result<Answer, String>, u64)>,
+    reply: Receiver<Result<Answer, String>>,
     /// The message being answered.
     re: u64,
     /// Nobody for the host, who needs no name in the answer.
@@ -109,14 +109,13 @@ pub struct ResponderNode {
 }
 
 impl ResponderNode {
-    pub fn new(config: Responder, deny: &[String], client: Option<Client>) -> Self {
+    pub fn new(config: Responder, deny: &[String], client: Option<Client>, budget: Budget) -> Self {
         let rest = Rest {
             gap_ms: config.gap_seconds.saturating_mul(1_000),
             viewer_gap_ms: config.viewer_gap_seconds.saturating_mul(1_000),
             last: None,
             viewers: HashMap::new(),
         };
-        let budget = Budget::new(config.max_usd);
         Self { config, deny: deny.to_vec(), client, budget, rest, calling: None, waiting: None }
     }
 
@@ -151,14 +150,17 @@ impl ResponderNode {
     fn call(&mut self, system: &'static str, text: &str, viewer: Option<String>, re: u64, out: &mut Out) {
         let Some(client) = self.client.clone() else { return };
         let data = format!("<chat>{}</chat>", quoted(text));
-        if !self.budget.affords(request(&self.config, system, &data).worst_case()) {
+        let worst = request(&self.config, system, &data).worst_case();
+        if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached".into(), re, out);
         }
         let (send, reply) = channel();
-        let config = self.config.clone();
+        let (config, budget) = (self.config.clone(), self.budget.clone());
         tokio::spawn(async move {
+            let (answer, cost) = ask(&client, request(&config, system, &data)).await;
+            budget.settle(worst, cost);
             // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(ask(&client, request(&config, system, &data)).await);
+            let _ = send.send(answer);
         });
         self.calling = Some(Calling { reply, re, viewer });
     }
@@ -201,7 +203,7 @@ impl Node for ResponderNode {
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
         let Some(calling) = &self.calling else { return };
-        let (answer, cost) = match calling.reply.try_recv() {
+        let answer = match calling.reply.try_recv() {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => {
                 self.calling = None;
@@ -210,7 +212,6 @@ impl Node for ResponderNode {
             Ok(reply) => reply,
         };
         let Some(Calling { re, viewer, .. }) = self.calling.take() else { return };
-        self.budget.charge(cost);
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
         match answer {
             Ok(answer) => self.offer(&answer.reply, viewer, re, out),

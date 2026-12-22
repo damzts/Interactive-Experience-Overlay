@@ -13,6 +13,7 @@ One line each: question, choice, why.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
 - What does a replay play? Only `stage.*`, which is what viewers saw, so no node has to run again.
+- Does `--check` try the voice or the mic? No, it only looks for the program, its script and what our own scripts load.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
   languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.
@@ -22,8 +23,10 @@ One line each: question, choice, why.
 - Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
 - Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
 - Which model writes the digest? `claude-opus-5-6` by default; `model` under `[digest]` or `[responder]` picks a cheaper one.
-- Is the spend cap per month? No, per run of the hub, because Pulse has no database. A monthly limit
+- Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
+- What if a file with spending is damaged? Its whole limit counts as used for 24 hours, because nobody knows what was
+  spent. The hub starts and names the file to delete. A missing file is a first start, so nothing was spent.
 - Are viewer names sent to the model? No, only message text.
 - When does a recap happen by itself? Every 10 minutes, if at least 8 new fit messages arrived.
 - Where does the key come from? Only `pulse.toml`. An `ANTHROPIC_API_KEY` in the environment is ignored,
@@ -52,10 +55,32 @@ One line each: question, choice, why.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
 - Refactor, where does a prop without an area go? `world`, so recordings made before areas still replay.
-- Refactor, is `look.css` built? No. `?area=` moves things, and nobody asked for other colours yet.
+- Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
+- Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
+- Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
+- Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
 - Errands, does the card show the cost? No. Money stays in the hub's window.
 - Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
 - Errands, may several agents work on one errand? No. One agent, one errand at a time.
 - Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
 - Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
+- Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.
+- Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, bots and the host included.
+- Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
+- Votes, which kind of line announces one? `reply`. A `read` would nearly always lose to the chat reader's own lines.
+- Votes, are names or votes kept? Only in memory until the vote closes. `recorder` keeps the chat they came from.
+- Events, which ones? Subs, resubs, gift subs and raids. Follows and channel points need a Twitch login, which Pulse does not have.
+- Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
+- Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.
+- Events, which language? English, like the phrasebook. Lines in another language go in its `[events]` table.
+- Restart, is a node that keeps failing given up? No. It is tried every 30 seconds, because a stream lasts for hours and the
+  cause may pass. The hub's window says why each time.
+- Restart, does the new node get the signals it missed? No. One of them may be what broke the old one, and a read-out of old
+  chat is worse than a gap. The recording goes on in the same file, with that gap.
+- Restart, what does an errand cost that was cut off while starting? Its whole limit, because its session may be running.
+- Restart, is a node that hangs replaced? Only if it hears enough to lag. Rust cannot stop code that does not return.
+- How long can a signal be answered? For 131,072 signals, which is two minutes at 1,000 a second and hours on a normal
+  stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
+- Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
+  and resume, and it keeps no position on disk: a program that is started again begins from now.
