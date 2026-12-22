@@ -45,16 +45,19 @@ deny = []
 # [cast.shintaro]
 # name = "Shintaro"
 # character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
-# names = ["shin taro", "chintaro"]   # other spellings the transcriber writes for the name
+# names = ["shin taro", "sintaro", "sin taro", "chintaro"]   # other spellings the transcriber writes for the name
 # avatar = { neutral = "shintaro/Shintaro_2.webp" }
 # [cast.shintaro.voice]               # without it, he sounds like her
 # command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
 #   "-Voice", "Microsoft David Desktop", "-Rate", "0"]
+# With the natural voice, use these instead. Each character needs its own -Port, the same in both lines.
+# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "7", "-Steps", "3", "-Language", "es", "-Port", "7792"]
+# command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7792/"]
 
 # [cast.konoha]
 # name = "Konoha"
 # character = "a quiet, gentle android who is always hungry and misses the obvious."
-# names = ["konoa", "conoha"]
+# names = ["konoa", "conoha", "conoa", "con oa", "cono a"]
 # avatar = { neutral = "konoha/konoha_1.webp" }
 
 [reader]        # she reads chat by herself when free
@@ -89,6 +92,8 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
 # transcribe = ["curl.exe", "-sSf", "-m", "20", "-F", "response_format=text", "-F", "file=@{wav}", "http://127.0.0.1:7790/inference"]
 # server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Language", "auto", "-Threads", "4"]
+# With more characters, add their names to what whisper expects, at the end of `server`. Leave out accents.
+#   "-Prompt", "Hola Ene, como estas? Shintaro, que piensas? Konoha, tienes hambre? Hey Ene, how are you? Ene, clear chat."
 
 # The features below use a Claude model and COST MONEY. They need this key.
 # [claude]
