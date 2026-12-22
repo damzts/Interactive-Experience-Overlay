@@ -120,8 +120,20 @@ Set these under `[persona]` in `pulse.toml` and restart the hub:
 | Setting | At first | Does |
 |---|---|---|
 | `name` | `"Ene"` | What she calls herself, and what viewers and you call her |
-| `character` | a cheerful, slightly teasing companion | How the replies and the recap sound. It finishes "You are Ene, ...", and more sentences may follow |
+| `character` | a cheerful, slightly teasing companion | Her personality: how the replies, the recap and the scenes sound. It finishes "You are Ene, ...", and more sentences may follow |
 | `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language she is spoken to in |
+
+`character` goes into every prompt that is written as her. For more than one line, use three quotes:
+
+```toml
+[persona]
+character = """
+a tired old robot who has seen every game before.
+You answer dryly and in few words. You hate Mondays, and you never use exclamation marks.
+"""
+```
+
+Lines from `phrasebook.toml` are said as you wrote them, so change those there.
 
 Claude also picks her mood for each reply and recap, which picks the picture from `avatar`.
 

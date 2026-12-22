@@ -25,9 +25,12 @@ user_id = ""
 
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
-# Who she is. The replies and the recap are written as her.
+# Who she is. The replies, the recap and the scenes are written as her.
 # name = "Ene"          # what she answers to, in chat and by mic
-# character = "a cheerful, slightly teasing companion on screen during a livestream."  # finishes "You are Ene, ..."
+# Her personality, which goes into every prompt that is written as her. It finishes "You are Ene, ...". Write as many lines as you like.
+character = """
+a cheerful, slightly teasing companion on screen during a livestream.
+"""
 # languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in
 # A folder next to this file, and one picture in it for each mood.
 media = "persona"

@@ -242,7 +242,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 
 - Only `crates/agents` calls a model, with the key under `[claude]`.
 - The owner's `character` goes first in the system prompt. The rules on data, links, insults, personal details and length
-  are in code and follow it.
+  are in code and follow it. They never ask for a tone, because that is the character's.
 - Chat goes to a model as a JSON string inside tags in the user message, never in the system prompt and never with names.
   The recap numbers the messages, and the number of a question becomes a name again only inside `chat-digest`.
 - The model picks one of the moods in `persona::Mood` with each reply and recap. Any other answer is neutral.
