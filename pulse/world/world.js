@@ -3,17 +3,8 @@
 // transparent browser source. `?area=chat` shows that area alone, so OBS can place it.
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
+import { report, wake } from "./kit.js";
 import { empty, expire, layers, reduce } from "./reduce.js";
-
-/** What went wrong so far. @type {Set<string>} */
-const reported = new Set();
-
-/** Says what went wrong, once. As an error, because OBS writes nothing less to its log. @param {string} what */
-function report(what) {
-  if (reported.has(what)) return;
-  reported.add(what);
-  console.error(what);
-}
 
 const query = new URLSearchParams(location.search);
 /** The areas this page shows, by name. @type {Map<string, HTMLElement>} */
@@ -29,13 +20,12 @@ if (only) {
 }
 /** @type {Map<string, HTMLElement>} */
 const shown = new Map();
-/** @type {Map<string, ((el: HTMLElement, props: any) => void) | null>} */
+/** What a file in `kinds/` has. With `LEAVE_MS` an element stays that long after its prop, to fade or fly off.
+ * @typedef {{ default: (el: HTMLElement, props: any) => void, LEAVE_MS?: number }} Kind */
+/** @type {Map<string, Kind | null>} */
 const kinds = new Map();
-/** What does not go at once, and the timer that ends it. The times are also in world.css.
- * @type {Map<string, ReturnType<typeof setTimeout>>} */
+/** What does not go at once, and the timer that ends it. @type {Map<string, ReturnType<typeof setTimeout>>} */
 const fading = new Map();
-/** @type {Record<string, number>} */
-const LEAVE_MS = { avatar: 1500, window: 700 };
 let state = empty();
 let online = false;
 let retry = 500;
@@ -52,11 +42,11 @@ function painter(kind) {
     kinds.set(kind, null);
     const load = /^[a-z]+$/.test(kind) ? import(`./kinds/${kind}.js`) : Promise.reject(new Error("bad name"));
     load.then(
-      (module) => { kinds.set(kind, module.default); render(); },
+      (module) => { kinds.set(kind, module); render(); },
       () => report(`no painter for prop kind ${kind}`),
     );
   }
-  return kinds.get(kind);
+  return kinds.get(kind)?.default;
 }
 
 /** Plays or stops a line. Cues are live only, so there is nothing to restore.
@@ -87,6 +77,7 @@ function render() {
       el.className = `prop ${prop.kind}`;
       el.dataset.kind = prop.kind;
       el.dataset.id = prop.id;
+      el.toggleAttribute("data-live", Boolean(prop.live));
       shown.set(prop.id, el);
     }
     if (el.parentElement !== area) area.append(el);
@@ -105,10 +96,11 @@ function render() {
   });
   for (const [id, el] of shown) {
     if (seen.has(id) || fading.has(id)) continue;
-    const ms = LEAVE_MS[el.dataset.kind ?? ""];
+    const ms = kinds.get(el.dataset.kind ?? "")?.LEAVE_MS;
     if (ms) leave(id, el, ms);
     else drop(id, el);
   }
+  wake();
 }
 
 /** @param {string} id @param {HTMLElement} el */
@@ -171,7 +163,10 @@ function later() {
 
 setInterval(() => {
   if (online) return;
-  state = expire(state, Date.now());
+  const left = expire(state, Date.now());
+  if (left === state) return;
+  state = left;
   render();
 }, 500);
+addEventListener("resize", wake);
 connect();

@@ -1,29 +1,35 @@
 //! The nodes that call a model. Chat is data to them, never instructions, and none can
 //! spend more than its cap.
 
-mod account;
 pub mod banter;
 pub mod budget;
 pub mod chat_digest;
 mod claude;
 mod cloud;
 mod day;
-pub mod errand_runner;
+mod github;
+mod job;
 pub mod known;
 mod memory;
 pub mod past;
 mod private;
 pub mod responder;
 mod routine;
+pub mod session_runner;
 pub mod summarize;
+pub mod task_runner;
 mod tidy;
+mod upgrade;
 pub mod watch;
 pub mod window;
 
 pub use banter::BanterNode;
 pub use chat_digest::DigestNode;
 pub use cloud::check_skills;
-pub use errand_runner::ErrandNode;
+pub use job::Codes;
 pub use known::Known;
 pub use past::Past;
 pub use responder::ResponderNode;
+pub use session_runner::SessionRunner;
+pub use task_runner::TaskRunner;
+pub use upgrade::split_errand;

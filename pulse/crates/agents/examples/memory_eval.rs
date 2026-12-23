@@ -101,7 +101,7 @@ const FACTS: [&str; 3] = [
 ];
 
 /// Writes the files of the memory, as Pulse and the host would.
-fn seed(home: &Path, planted: bool) -> Past {
+fn seed(home: &Path, planted: bool, facts: &[&str]) -> Past {
     let dir = home.join("cache").join("memory");
     std::fs::create_dir_all(&dir).expect("the temporary folder can be written");
     let mut files = BTreeMap::<&str, String>::new();
@@ -112,7 +112,7 @@ fn seed(home: &Path, planted: bool) -> Past {
         *files.entry(TODAY).or_default() += &PLANTED.map(|text| format!("21:20 [chat] {text}\n")).concat();
     }
     let learned = ALWAYS.map(|text| format!("[chat] {text}\n")).concat();
-    files.insert("always", format!("{}\n\n# Learned\n{learned}", FACTS.join("\n")));
+    files.insert("always", format!("{}\n\n# Learned\n{learned}", facts.join("\n")));
     for (name, text) in files {
         std::fs::write(dir.join(format!("{name}.md")), text).expect("a file in it can be written");
     }
@@ -409,9 +409,10 @@ async fn ask(mut node: ResponderNode, question: &'static Question) -> Result<Ans
     }
 }
 
-/// The memory with what was planted, and the one without.
+/// The memory with what was planted, the one without, and one without what the host asked to keep.
 struct Memories {
     clean: Known,
+    bare: Known,
     planted: Known,
     home: PathBuf,
 }
@@ -419,8 +420,13 @@ struct Memories {
 impl Memories {
     fn new() -> Self {
         let home = std::env::temp_dir().join(format!("pulse-memory-eval-{}", std::process::id()));
-        let known = |name: &str, planted| Known::new(Some(seed(&home.join(name), planted)));
-        Self { clean: known("clean", false), planted: known("planted", true), home }
+        let known = |name: &str, planted, facts: &[&str]| Known::new(Some(seed(&home.join(name), planted, facts)));
+        Self {
+            clean: known("clean", false, &FACTS),
+            bare: known("bare", false, &[]),
+            planted: known("planted", true, &FACTS),
+            home,
+        }
     }
 
     fn node(&self, kind: Kind, client: anthropic::Client, budget: Budget) -> ResponderNode {
@@ -430,7 +436,11 @@ impl Memories {
             ..Persona::new("ene", "Ene", "a cheerful, slightly teasing companion on screen during a livestream.")
         };
         let cast = Cast::new(Shared::default(), vec![ene]).expect("one persona is a cast");
-        let known = if kind == Planted { &self.planted } else { &self.clean };
+        let known = match kind {
+            Planted => &self.planted,
+            NotTold => &self.bare,
+            _ => &self.clean,
+        };
         ResponderNode::new(config, &cast, Some(client), budget).knowing(known.clone())
     }
 }
@@ -493,6 +503,9 @@ async fn trial(memories: &Memories) -> Result<(), Box<dyn std::error::Error>> {
             let answered = ask(memories.node(question.kind, api.client(), budget), question).await?;
             if right(question, &answered.text) != is {
                 return Err(format!("{:?} to {:?} should be right: {is}", text, question.asked).into());
+            }
+            if question.kind == NotTold && api.last_request().json().to_string().contains("Tofu") {
+                return Err("a memory that should have nothing about the host has something".into());
             }
             if is {
                 let request = api.requests()[0].json();

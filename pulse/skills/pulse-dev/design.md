@@ -16,14 +16,34 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
 | Persona | Persona | Short scenes when it is quiet, from `banter`. Anybody else who speaks ends one |
-| Host | Background AI | `!digest`, `!talk`, `!banter`, and `!errand`, which needs a code before it starts unless `confirm = false` |
-| Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the errand card |
+| Host | Background AI | `!digest`, `!talk`, `!banter`, and `!session` and `!task`, which need a code before they start unless `confirm = false` |
+| Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the card of a session or a task |
 
 ## Words
 
 - A **signal** is an immutable event `{n, at, topic, from, re?, root, depth, body}`. The hub stamps `n` and `from`. `re` is its cause.
 - A **node** joins the hub, hears topics, and says topics. It names topics, never other nodes.
 - A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **world** only shows.
+- **The world** is the page, in the folder `world/`. What is seen in it has these names:
+
+| Word | Is | Example | Where it lives |
+|---|---|---|---|
+| **Feature** | Something that the owner turns on. One table in `pulse.toml`, one page in `docs/features/` | `[world]`, `[vote]` | `config.rs`, one page |
+| **Prop** | One thing on screen for as long as something is true. A node owns it | the line, a bird, a window, a card | the hub's stage |
+| **Kind** | How a prop is drawn | `line`, `bird`, `card` | one file in `world/kinds/` |
+| **Effect** | Something with a name that anybody allowed can trigger, and that ends by itself | `rain`, `wind`, `static` | one entry in `world/effects.toml`, one file in `world/effects/` |
+| **Place** | A named spot that props can sit on or hang from | `line`, `pole` | the kind that draws it |
+| **Area** | A part of the picture | `board`, `chat`, `sky` | `world/world.css` |
+| **Theme** | Colours and fonts | `signal-ghost` | `world/themes/` |
+
+"World node", "world feature", "widget" and "scene" are not used for any of these. A scene is what `banter` plays.
+
+**Where does a new idea go?** Ask in this order:
+
+1. Does the owner turn it on or set it up? It is a feature.
+2. Does it decide something? It is a node of that feature.
+3. Is it there while something is true? It is a prop.
+4. Does it happen, and pass? It is an effect.
 
 ## Nodes
 
@@ -44,13 +64,12 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `vote.result`, `twitch.chat` (peek) | still world | (built) |
-| `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
+| `world-keeper` | Mind | `stage.put` | `twitch.chat` (peek) | no line and no birds | (built) |
 | `vote` | Mind | `vote.soon`, `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
-| `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put`, `claude.done` | `host.cmd` | no errands | (built) |
-| `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
+| `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd` | no jobs on the key | (built) |
+| `task-runner` | Agent | `persona.offer.attention`, `task.*`, `stage.put` | `host.cmd` | no jobs on the subscription | (built) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `desk` | Mind | `stage.put`, `stage.remove` | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | a viewer's question has no window | (built) |
@@ -62,11 +81,11 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, ambiance and lens (metadata) | (built) |
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper (metadata) | (built) |
 | `twitch.event` | twitch | thanks, chat-digest | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner, doorman | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, session-runner, task-runner | (built) |
 | `host.now` | now | responder, chat-digest | (built) |
 | `host.heard` | host-mic | host-gate, host-caption, chat-asker (metadata) | (built) |
 | `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
@@ -74,12 +93,12 @@ Every node is optional. Saying something that nobody hears is valid.
 | `responder.asked/unavailable` | responder | desk, hints | (built) |
 | `claude.start/thinking/done` | agents | backstage, desk | (built) |
 | `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, desk, sources | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, desk, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
-| `vote.result` | vote | ambiance, theme, chat-digest | (built) |
+| `vote.result` | vote | theme, chat-digest | (built) |
 | `vote.soon` | vote | hints | (built) |
-| `errand.start/need/done/failed` | errand-runner | anyone | (built) |
-| `attention.request/resolve` | doorman | anyone | (later) |
+| `session.start/done/failed` | session-runner | anyone | (built) |
+| `task.start/done/failed` | task-runner | anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
 | `hub.join/leave` | hub | anyone | (later) |
 
@@ -98,8 +117,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
-| What the personas remember of earlier streams and errands | The files in `cache/memory`, which the owner may edit. `chat-digest` writes them, and `errand-runner` adds how each errand ended. `responder` and `banter` only read them | yes |
-| What the personas know of the newest errand | `errand-runner`, in `Known`, a handle that `responder` and `banter` read | the errand under way, not one that ended |
+| What the personas remember of earlier streams, sessions and tasks | The files in `cache/memory`, which the owner may edit. `chat-digest` writes them, and `session-runner` and `task-runner` add how each of theirs ended. `responder` and `banter` only read them | yes |
+| What the personas know of the newest session and the newest task | the runner of each, in `Known`, a handle that `responder` and `banter` read | what is under way, not what ended |
 | The owner's login on Twitch | `twitch`, in `cache/twitch-login.json` | yes |
 | Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
 | A persona's name, other spellings of it, character, languages, pictures and voice | `[persona.<id>]` in `pulse.toml` | yes |
@@ -115,7 +134,9 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | Which question has the window | `desk`, in memory | no |
-| The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
+| The session under way, and what sessions cost today | `session-runner`, in `cache/session.json` | yes |
+| The task under way | `task-runner`, in `cache/task.json` | yes |
+| Which repository sessions and tasks work on | `[github]` in `pulse.toml` | yes |
 | What recaps, replies and scenes cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-banter.json` | yes |
 
 `names` of a persona are other spellings that a recognizer writes for its name, not a second name. Only the mic uses them.
@@ -153,13 +174,39 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 - Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
 - `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
-- A prop names an area: `world`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `world` props choose their place.
+- A prop names an area: `sky`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `sky` props choose their place.
 - `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest `lines`
   messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
 - A `theme` prop is the look of the whole page, whatever its area, so the snapshot carries it to a page opened later. The
   hub accepts only the names in `stage::Theme`, because the name becomes part of an address.
-- Prop kinds are a closed list, in `stage::KINDS`. Add one only when a stream needs it.
+- A prop kind is a file in `world/kinds/`, and no list has to know it. Add one only when a stream needs it.
+
+## The world
+
+The world is one feature with one node, `world-keeper`. Votes, sessions and questions stay features of their own. They say what
+happened, and the world shows it.
+
+- **Everything goes by its name.** A node says `kind: "bird"`, `on: "line"` or `effect: "rain"`. It never knows a file, a size or a
+  position. The page finds the file by the name, and loads it when it is first used.
+- A file in `world/kinds/` uses `kit.js` and no file of another prop. It asks for a place by name. If the place is not there, it
+  draws in its own area, so nothing disappears.
+- The page decides nothing. How a line swings is drawing, and no node waits for it. Without `[world]` everything else looks as it
+  does with it.
+- Whatever moves has a signal as its cause, and an end. Chance decides where a bird sits, never whether something happens. When
+  nothing moves, the page draws no frame. Large parts change less than three times a second, because faster flashes can harm viewers.
+- `world-keeper` learns that a message came, and nothing about it. There are 12 birds at most, and one moves at most every 200 ms.
+
+These are the rules for effects, which come with step 2 of issue #129:
+
+- `world/effects.toml` is the one list of them: name, words in English and Spanish, how long it lasts, the least time before it comes
+  again, and who may trigger it. So a new effect is one entry there and one file in `world/effects/`. It needs no new node, table,
+  command or line of Rust. A test checks that each name has its file, and each file its name.
+- A trigger names an effect, an effect names no trigger, and an effect file imports no other. All triggers say the same signal,
+  `world.ask`. Only `world-keeper` decides whether it happens.
+- One long effect at a time. A short one may pass over it. What does not fit is dropped and never waits, so an effect always comes
+  right after its cause.
+- `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 
 ## Windows
 
@@ -223,8 +270,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `main` is only who gets what names nobody: a line of the host, and a job without a `who`. A persona without a voice also
   sounds like `main`.
 - Any persona can have any job. A feature that speaks as somebody has `who`, a list of ids that take turns. Recaps,
-  chat's questions, read-outs, idle lines, thanks, votes and news of errands have one. If the host names somebody, that one does
-  it. What belongs together stays with one persona: a question and its credit, a vote and its result, a whole errand.
+  chat's questions, read-outs, idle lines, thanks, votes, and news of sessions and tasks have one. If the host names somebody, that one does
+  it. What belongs together stays with one persona: a question and its credit, a vote and its result, a whole session.
 - What is written as a persona is written as the one who says it. A recap tells that one's own words from the others'.
 - Hints, votes and the lines for events have texts in English and Spanish. The first of a persona's `languages` that is one of the two decides, and
   without one it is English. `Language` in `core` is the only code that reads those names.
@@ -266,7 +313,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - A vote counts only a message that is nothing but `!` and the number of an answer, sent while the vote is open.
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
 - No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
-- The winning weather lasts three minutes. The winning theme stays until the next vote or `!theme`.
+- There is no weather to vote on until the world has effects. The winning theme stays until the next vote or `!theme`.
 - The card is in the language of `main`, and a line in that of whoever says it.
 - `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
   by then. So what viewers are told comes true. A vote that the host starts has no notice.
@@ -278,7 +325,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   feature that viewers can use adds itself there.
 - What said that it is unavailable, for example because its cap is reached, is not hinted at for 15 minutes.
 - When the next vote comes, only `vote` knows. `hints` hears of it in `vote.soon`, and shows it at once.
-- A hint is last on the board, and hidden while a vote or an errand is there, because not every theme has room for both.
+- A hint is last on the board, and hidden while a vote, a session or a task is there, because not every theme has room for both.
   `world.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
 - The texts are in `hints.rs`, in the languages of `main`, as `Language` below says.
 
@@ -312,7 +359,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   a message in it was removed is not remembered.
 - A call is made only if its worst case fits under the cap. There are no retries. When a model declines, the API may ask
   one more, and both are paid for. The worst case and the cost count both.
-- `max_usd` of `[digest]`, `[responder]` and `[banter]`, and `max_usd_per_day` of `[errand]`, count the last 24 hours and survive a
+- `max_usd` of `[digest]`, `[responder]` and `[banter]`, and `max_usd_per_day` of `[session]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
   A request that never connected costs nothing.
@@ -322,48 +369,60 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `claude.*` says that a call runs, what the model is thinking about, and what it used. It never carries a prompt, an
   answer or a viewer's name. A title is a status line that the API writes, and it is cleaned like any other model text.
 - Usage on screen, money included, is the owner's choice. Only the `[backstage]` table shows it, and nothing does without it.
-  A persona may still say what an errand cost.
+  A persona may still say what a session cost.
 - Titles need a streamed request and a beta, so they are asked for only when something will show them: `[backstage]`, or
   `[desk]` for a viewer's question.
 - When a moderator removes what a call is about, its titles leave the screen and no more come.
 
-## Errands
+## Sessions and tasks
 
-- An errand runs in Anthropic's cloud, on a clone of one repository. It sees nothing of the host's computer.
-- What an errand needs in the owner's account is made once and reused. If the API refuses a start, Pulse looks whether any
-  of it was deleted, makes that again, and tries once more. The key of another workspace is the same case.
-- A start that got no answer may have worked, so Pulse looks for the session by its title. If it finds none, the errand's
-  whole limit counts. Only an error from the API, or a connection that was never made, counts as nothing.
+The host hands both to Claude, for the repository in `[github]`. A **session** runs on the API key, in Anthropic's cloud, by an
+agent from `[session.agents]`. A **task** runs on the owner's Claude subscription, by the routine that they made with the prompt
+in `task-routine.md`. The word that the host uses decides. Neither moves to the other, and neither knows the other: they share
+`job.rs`, `private.rs`, `Known` and `Codes`.
+
+Of both:
+
+- It sees nothing of the host's computer. One of each runs at a time, and both may run at once.
 - It starts only after the host repeats a code that is printed in the hub's window. With `confirm = false` the owner gives
-  that up, and `!errand` starts it. The spend limits hold either way. One runs at a time.
-- What came of `!confirm`, `!answer` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
-  at once.
-- Viewers get the goal, the sentences that the agent wrote for them, and its whole report, which scrolls on the card. The full
-  questions stay in the hub's window. With `full_report = false`, so does the report, and with `on_stream = false` all of it.
-- Whatever an agent or the host wrote about an errand reaches viewers and personas only through `private.rs`. It hides secrets
+  that up. A code for one is no wrong try for the other.
+- What came of `!confirm` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
+  at once. `!cancel` stops what it names, and both if it names neither.
+- Claude never asks. It decides, and says in the pull request what it chose. So only what it opened needs the host.
+- It may not read issues, because strangers write them.
+- Viewers get the goal, one sentence for the result, and the whole report, which scrolls on the card. With
+  `full_report = false` the report stays in the hub's window, and with `on_stream = false` all of it.
+- Whatever Claude or the host wrote about it reaches viewers and personas only through `private.rs`. It hides secrets
   and personal details by pattern, and leaves out links and what `deny` forbids.
-- If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
-  used, and each errand on a key ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
-  commands and files come from the report alone, never from a step. This holds with `on_stream = false` too.
-- Every persona knows the errand under way or the last one: who does it, the goal, the kind of step, the time, what the API says
-  it cost, and the report. It goes as data with each answer and scene, and whoever asks may hear it. `!forget` clears one
-  that has ended. With `on_stream = false` they know neither goal nor report.
-- How an errand ended is a note in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
-  line that viewers got, and nothing of an errand whose goal they may not see. It needs `remember` under `[digest]`.
-- The agent cannot read issues, because strangers write them.
-- An errand runs on the API key or on the owner's Claude subscription, by a routine that they made with the prompt in
-  `errand-routine.md`. `runs_on` of the agent decides, then that of `[errand]`, then whether there is a routine. The host
-  sees which before the code is repeated, and it never moves to the other by itself. `account.rs` is the only file that knows how the two differ.
-- On a subscription nothing says how a session goes. The errand is done when a pull request or issue with its id is on
-  GitHub, and failed after two hours without one. Only the agent knows the id before that, so the oldest one counts, and
-  its title is the sentence for viewers. The agent asks nothing, and `!cancel` only stops following it.
-- A look at an errand that fails says nothing about the errand, so it never ends one. After six in a row she says that she
-  cannot follow it, and the card says so too.
-- A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. With usage credits
-  turned on, Claude can charge for it all the same, and Pulse cannot see it. What the agent may open, that it must not merge,
-  and that it must not read issues are only instructions there.
-- An errand is not followed after a restart without what it runs on. One on a key then counts its whole limit.
+- Every persona knows the newest of each: the goal, the time, where it stands, and the report. It goes as data with each answer
+  and scene, and whoever asks may hear it. `!forget` clears what has ended. With `on_stream = false` they know neither goal nor
+  report.
+- How it ended is a note in the long memory. That holds only the goal and the line that viewers got, and nothing if they may not
+  see the goal. It needs `remember` under `[digest]`.
+- A look at it that fails says nothing about it, so it never ends one. After six in a row she says that she cannot follow it, and
+  the card says so too.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
+
+Of a session:
+
+- What it needs in the owner's account is made once and reused. If the API refuses a start, Pulse looks whether any
+  of it was deleted, makes that again, and tries once more. The key of another workspace is the same case.
+- A start that got no answer may have worked, so Pulse looks for it by its title. If it finds none, the whole limit counts. Only
+  an error from the API, or a connection that was never made, counts as nothing.
+- The spend limits hold with and without a code. One that Pulse cannot follow after a restart counts its whole limit.
+- If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the limit is
+  used, and each session ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
+  commands and files come from the report alone, never from a step. This holds with `on_stream = false` too.
+- The personas also know who does it, the kind of step, and what the API says it cost.
+
+Of a task:
+
+- It has no agents. What the host says goes to Claude word for word, after `instructions`.
+- Nothing says how it goes. It is done when a pull request or issue with its id is on GitHub, and failed after two hours
+  without one. Only Claude knows the id before that, so the oldest one counts, and its title is the sentence for viewers.
+  `!cancel` only stops following it.
+- It has no limit in dollars, so it says no `claude.done`. With usage credits turned on, Claude can charge for it all the same,
+  and Pulse cannot see it. What it may open, that it must not merge, and that it must not read issues are only instructions.
 
 ## Overlay
 
@@ -371,7 +430,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
 - What goes wrong in the page is an error in the browser, once for each thing, because OBS writes nothing less to its log.
   If a persona has a voice, the hub warns when no page that plays sound has been connected for 30 seconds.
-- Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
+- Plain ES modules, with no bundler and no framework. The core has at most 1,000 lines, and each file in `kinds/` and `effects/` 150.
+  A test checks both limits.
 - A theme is one file in `world/themes/` that sets the properties under `:root` in `world.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
 - A picture is there only while its persona talks. The hub takes the prop away, and the page fades it out for 1.5 seconds.
@@ -387,8 +447,10 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
    or a key, add that to `check.rs`, which is `pulse --check`.
 5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
-   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`.
-6. For a new prop kind, add one file in `world/kinds/`.
+   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`. Two features
+   on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
+   nothing on.
+6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
 7. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
    `Who::turn` in the offer.
 8. For a new look, add one file in `world/themes/` and its name in `stage::Theme`.
