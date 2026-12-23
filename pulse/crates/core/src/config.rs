@@ -71,11 +71,19 @@ pub struct Config {
 pub struct Plain {}
 
 /// The line over the picture, a bird for each message, and what can happen there.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct World {
     /// By the names in `world/effects.toml`.
     effects: BTreeMap<String, Allowed>,
+    /// From the end of an effect that a viewer brought until the next one of any viewer.
+    pub viewers_rest_seconds: u64,
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self { effects: BTreeMap::new(), viewers_rest_seconds: 120 }
+    }
 }
 
 /// What the owner set for one effect.
@@ -846,6 +854,8 @@ mod tests {
         let host = config(&format!("[world.effects.{}]\nby = ['host']", all[0]));
         assert_eq!(names(host.effects()), all);
         assert!(!names(host.weathers()).contains(&all[0]), "chat may not bring it");
+        let viewers = config(&format!("[world.effects.{}]\nby = ['viewer']", all[0]));
+        assert_eq!(names(effects::open_to(&viewers.effects(), By::Viewer)), all[..1]);
 
         let why = Config::parse("[world.effects.no-such]").unwrap_err();
         assert!(why.contains("no-such") && why.contains(&all.join(", ")), "{why}");

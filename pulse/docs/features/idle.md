@@ -47,8 +47,19 @@ who = ["shintaro"]
 | `who` | everybody | The ids of the personas who may say it |
 | `mood` | `"neutral"` | `neutral`, `happy`, `sad` or `excited`. It picks the picture |
 | `event` | none | Makes it a line for [a raid, a sub or a follow](events.md#your-own-lines), and not for when it is quiet |
+| `effect` | none | The name of [an effect of the world](world.md#effects) that comes when the line is said, like `"rain"`. Not for a line with `event` |
 
 For a line in a third language, leave `language` out and set `who`.
+
+With an `effect`, a persona changes the world:
+
+```toml
+[[line]]
+text = "It is far too dry in here."
+effect = "rain"
+```
+
+Without [`[world]`](world.md), the line is said and nothing else happens.
 
 ## If it does not work
 

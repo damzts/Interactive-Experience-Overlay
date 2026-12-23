@@ -21,7 +21,7 @@ user_id = ""
 [world]         # a telephone line over the top of the picture, where each message lands as a bird
 # [world.effects.static]   # or another name in world/effects.toml
 # on = false             # nobody can bring it
-# by = ["host"]          # or: only you can. Also "vote", "follow", "sub", "resub", "gift", "gifts" and "raid"
+# by = ["host"]          # or: only you can. Also "vote", "viewer", "persona", "follow", "sub", "resub", "gift", "gifts" and "raid"
 
 [vote]          # chat votes on the weather or the theme, by typing !1, !2 ...
 # about = ["weather", "theme"]   # leave out "theme" to keep the look yours

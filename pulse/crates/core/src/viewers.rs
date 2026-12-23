@@ -1,6 +1,7 @@
 //! What a viewer can do here, besides voting while a vote is open.
 
-use crate::{cast::Cast, config::Config};
+use crate::{cast::Cast, config::Config, effects};
+use pulse_wire::world::By;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Can {
@@ -12,6 +13,8 @@ pub enum Can {
     Ask,
     /// Send a bird to the line with each message.
     Bird,
+    /// Bring one of these effects, by name.
+    Effect(Vec<String>),
 }
 
 /// Only what is turned on, and what happens without a command from the host.
@@ -24,7 +27,9 @@ pub fn can(config: &Config) -> Vec<Can> {
     let reads = reader.is_some_and(|(reader, cast)| cast.doing(&reader.who).any(|p| cast.voice(p).is_some()));
     let asks = config.digest.as_ref().is_some_and(|d| d.ask && d.every_minutes > 0);
     let rest = [(reads, Can::BeRead), (asks, Can::Ask), (config.world.is_some(), Can::Bird)];
-    calls.chain(rest.into_iter().filter(|(on, _)| *on).map(|(_, can)| can)).collect()
+    let open: Vec<String> = effects::open_to(&config.effects(), By::Viewer).into_iter().map(|e| e.name).collect();
+    let brings = (!open.is_empty()).then_some(Can::Effect(open));
+    calls.chain(rest.into_iter().filter(|(on, _)| *on).map(|(_, can)| can)).chain(brings).collect()
 }
 
 #[cfg(test)]
@@ -47,5 +52,6 @@ mod tests {
         let by_hand = format!("{cast}{voice}[reader]\nevery = 0\n[digest]\nevery_minutes = 0");
         assert_eq!(can(&by_hand), [], "these wait for the host's command");
         assert_eq!(can(&format!("{cast}[digest]\nask = false")), []);
+        assert_eq!(can("[world.effects.rain]\nby = ['viewer']"), [Can::Bird, Can::Effect(vec!["rain".into()])]);
     }
 }

@@ -34,6 +34,7 @@ fn current() -> Value {
             "vote.result": schema_for!(vote::Outcome),
             "vote.soon": schema_for!(vote::Soon),
             "world.ask": schema_for!(world::Ask),
+            "world.flock": schema_for!(world::Flock),
             "world.perch": schema_for!(world::Perch),
         },
         "props": {

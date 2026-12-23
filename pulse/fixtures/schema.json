@@ -42,7 +42,7 @@
     },
     "bird": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A message of chat, as a bird. It says nothing of who wrote it.",
+      "description": "A message of chat, or somebody of a raid, as a bird. It says nothing of who that is.",
       "properties": {
         "message": {
           "description": "Which message it stands for, counted from the start. With another one it hops.",
@@ -53,6 +53,15 @@
         "on": {
           "description": "The place it sits on, by name.",
           "type": "string"
+        },
+        "turn": {
+          "description": "Its turn in a flock, from 0, because they land one after the other.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1678,7 +1687,7 @@
     "world.ask": {
       "$defs": {
         "By": {
-          "description": "What can trigger an effect. The last six are what happens on Twitch, named as in `[events]`.",
+          "description": "What can trigger an effect. `Follow` and those after it are what happens on Twitch, named as in\n`[events]`.",
           "oneOf": [
             {
               "enum": [
@@ -1690,6 +1699,16 @@
                 "gift",
                 "raid"
               ],
+              "type": "string"
+            },
+            {
+              "const": "viewer",
+              "description": "One viewer, who types `!effect` and its name. Nothing is open to them until the owner says so.",
+              "type": "string"
+            },
+            {
+              "const": "persona",
+              "description": "Somebody on stream, with a line that the owner wrote.",
               "type": "string"
             },
             {
@@ -1715,6 +1734,22 @@
         "by"
       ],
       "title": "Ask",
+      "type": "object"
+    },
+    "world.flock": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "birds": {
+          "description": "How many come. `world-keeper` lets no more in than there is room for.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "birds"
+      ],
+      "title": "Flock",
       "type": "object"
     },
     "world.perch": {

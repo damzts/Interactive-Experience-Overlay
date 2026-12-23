@@ -1,10 +1,11 @@
 // A message of chat. It lands on the place in `on`, and on the line if that is full or gone. It hops when it stands for a newer
-// message, turns to whoever talks, and flies off at its end.
-import { air, animate, place, voice } from "../kit.js";
+// message, and turns to whoever talks. In a flock they come in turn, and whoever finds no room on
+// the line flies by. It flies off at its end.
+import { air, animate, place, voice, width } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 1500;
-const HOME = "line", WEIGHT = 48, LANDING = 26;
+const HOME = "line", WEIGHT = 48, LANDING = 26, TURN_MS = 90;
 /** Where it sits when there is no such place: at the top of the sky. @type {import("../kit.js").Place} */
 const NOWHERE = { at: (x) => [x, 9], ends: () => [9, 59], seat: () => 9 + Math.random() * 50, hold() {}, free() {}, touch() {}, bend() {} };
 const SITTING = `<path d="M-3.3 1.7 L-1.7 -0.9 C-1.3 -1.9 -0.6 -2.6 0 -3.1 C0.2 -3.8 0.8 -4.2 1.4 -4.1 C2 -4 2.4 -3.6 2.4 -3.1 L3.2 -2.7 L2.3 -2.5 C2.4 -1.5 1.8 -0.4 0.6 -0.1 C-0.2 0.1 -1 0 -1.5 0.1 Z"/>
@@ -17,12 +18,12 @@ const birds = new WeakMap();
 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
 export default function bird(el, props) {
-  if (!birds.has(el)) birds.set(el, hatch(el, String(props.on), props.message));
+  if (!birds.has(el)) birds.set(el, hatch(el, String(props.on), props.message, props.turn));
   birds.get(el)?.(String(props.on), props.message);
 }
 
-/** @param {HTMLElement} el @param {string} on @param {number} message */
-function hatch(el, on, message) {
+/** @param {HTMLElement} el @param {string} on @param {number} message @param {number} [turn] */
+function hatch(el, on, message, turn) {
   el.innerHTML = `<svg viewBox="0 0 100 100"><g fill="var(--bird)" stroke="var(--rim)" stroke-width="0.4" stroke-linejoin="round" paint-order="stroke">
     <g>${SITTING}</g><g>${FLYING}</g></g></svg>`;
   const body = /** @type {SVGGElement} */ (el.querySelector("g"));
@@ -39,12 +40,14 @@ function hatch(el, on, message) {
 
   /** Where it was refused a seat. @type {import("../kit.js").Place | null} */
   let full = null;
+  let passes = false;
   /** Takes a seat on the first place that has one. */
   function sit() {
     for (const to of [place(on), place(HOME), NOWHERE]) {
       if (!to || to === full) continue;
       if (to === perch) return;
-      const spot = to.seat(el);
+      passes = to === NOWHERE && turn !== undefined && full !== null;
+      const spot = to.seat(el, turn !== undefined);
       if (spot === null) {
         full = to;
         continue;
@@ -54,6 +57,9 @@ function hatch(el, on, message) {
       return;
     }
   }
+
+  /** @param {import("../kit.js").Place} to @returns {[number, number]} */
+  const goal = (to) => (passes ? [width() * 0.6, -12] : to.at(along));
 
   animate(el, (_, now) => {
     if ("leaving" in el.dataset !== leaving) {
@@ -67,15 +73,15 @@ function hatch(el, on, message) {
     const to = perch ?? NOWHERE;
     if (was !== to && !leaving) {
       // The first time it flies in, unless the page was opened later. It moves if its place comes or goes.
-      if (was ? was !== NOWHERE : "live" in el.dataset) fly(was ? 750 : 900, was ? 7 : 9);
+      if (was ? was !== NOWHERE : "live" in el.dataset) fly(passes ? 2400 : was ? 750 : 900, passes ? -16 : was ? 7 : 9);
       else if (!flight) to.hold(el, along, WEIGHT);
     }
     if (!flight) {
-      [x, y] = to.at(along);
+      [x, y] = goal(to);
     } else {
-      flight.from ||= now;
-      const k = Math.min(1, (now - flight.from) / flight.ms), eased = k * k * (3 - 2 * k);
-      const [tx, ty] = leaving ? [flight.x - 45, -12] : to.at(along);
+      flight.from ||= leaving ? now : now + (turn ?? 0) * TURN_MS;
+      const k = Math.min(1, Math.max(0, now - flight.from) / flight.ms), eased = k * k * (3 - 2 * k);
+      const [tx, ty] = leaving ? [flight.x - 45, -12] : goal(to);
       const nx = flight.x + (tx - flight.x) * eased;
       y = flight.y + (ty - flight.y) * eased - Math.sin(Math.PI * k) * flight.arc;
       if (!leaving) y = Math.max(y, Math.min(3.5, ty));
@@ -104,6 +110,8 @@ function hatch(el, on, message) {
     if (to !== on) [on, full] = [to, null];
     if (newer === message) return;
     message = newer;
-    if (!flight) fly(500, 5);
+    // Whoever flew by comes again.
+    if (passes) [x, y, perch, full, passes] = [-10, 16, null, null, false];
+    else if (!flight) fly(500, 5);
   };
 }

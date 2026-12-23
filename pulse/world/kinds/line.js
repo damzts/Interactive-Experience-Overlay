@@ -59,7 +59,7 @@ export default function line(el) {
       return [x, still(x) + y[a] + (y[a + 1] - y[a]) * (i - a)];
     },
     ends: () => [2, Math.min(right, width()) - 2.5],
-    seat(who) {
+    seat(who, flock) {
       const taken = [...held].filter(([other]) => other !== who).map(([, spot]) => spot.x);
       let x = FIRST + Math.random() * (right - 2 * FIRST);
       for (const to of [right * NEAR, right - FIRST]) {
@@ -68,6 +68,13 @@ export default function line(el) {
         if (!free.length) continue;
         x = free[Math.floor(Math.random() * free.length)] + Math.random() - 0.5;
         break;
+      }
+      if (flock && taken.some((t) => Math.abs(t - x) < SEAT * 0.8)) {
+        // A flock sits closer, and leaves the rest of the room to messages.
+        const free = [];
+        for (let s = FIRST; s < right - FIRST; s += SEAT / 4) if (taken.every((t) => Math.abs(t - s) > SEAT * 0.4)) free.push(s);
+        if (!free.length) return null;
+        x = free[Math.floor(Math.random() * free.length)];
       }
       held.set(who, { x, weight: 0 });
       return x;

@@ -377,11 +377,22 @@ pub fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
 }
 
 pub fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
+    typed(chat).filter(|_| is_host(chat, host_id))
+}
+
+/// The name of an effect that a viewer typed, as it is in the list. `effects` are those open to viewers.
+pub fn wish<'a>(chat: &Chat, host_id: Option<&str>, effects: &'a [Effect]) -> Option<&'a Effect> {
+    let cmd = typed(chat).filter(|cmd| cmd.cmd == "effect" && !is_host(chat, host_id))?;
+    effect(&cmd.args, effects)
+}
+
+/// A command as anybody could type it.
+fn typed(chat: &Chat) -> Option<Cmd> {
     let line = chat.text.strip_prefix('!')?;
     let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     let named = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     let cmd = Cmd { cmd: name.to_ascii_lowercase(), args: args.trim().into(), to: None };
-    (named && is_host(chat, host_id)).then_some(cmd)
+    named.then_some(cmd)
 }
 
 #[cfg(test)]
@@ -426,6 +437,19 @@ mod tests {
             text: text.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_viewer_brings_only_what_is_open_and_only_by_its_name() {
+        let open = &effects::all()[..1];
+        let name = open[0].name.as_str();
+        let wish = |badge: &str, text: &str| super::wish(&chat("9", "x", badge, text), None, open).map(|e| &*e.name);
+        assert_eq!(wish("subscriber", &format!("!effect {name}")), Some(name));
+        assert_eq!(wish("", &format!("!effect {}", open[0].called(Language::Spanish))), Some(name));
+        for text in ["!effect", "!effect static", &format!("!effect {name} now"), &format!("effect {name}"), name] {
+            assert_eq!(wish("", text), None, "{text}");
+        }
+        assert_eq!(wish("broadcaster", &format!("!effect {name}")), None, "the host has `host-gate`");
     }
 
     #[test]

@@ -3,8 +3,8 @@
 `[world]` puts a telephone line over the top of the picture, with a pole at the right edge. It stays on screen, and the game shows
 through everywhere else.
 
-Each message in chat is a bird. It lands on the line, the line shakes, and it flies off after 45 seconds. There are 12 birds at
-most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
+Each message in chat is a bird. It lands on the line, the line shakes, and it flies off after 45 seconds. There are 12 birds for
+messages at most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
 the bird of a vote sits on the sign of its answer.
 
 When a persona talks, her voice runs along the line, and the birds turn to her. The line shakes as loud as she is. In a browser
@@ -31,7 +31,13 @@ What happens on Twitch brings effects too:
 
 - A new **follower** sends a **spark** down the line to the pole. It takes three seconds, because follows come often.
 - A **sub**, a resub or a gift lights **lanterns** along the line for 15 seconds.
-- A **raid** launches **fireworks** over the whole picture for 14 seconds.
+- A **raid** launches **fireworks** over the whole picture for 14 seconds. Its viewers land on the line as a flock, one bird for
+  each and at most 24, and the line sags under them. They leave after 45 seconds. On a tall
+  canvas the line is short, and those who find no room fly by.
+
+A **persona** brings an effect when she says a line of yours [that names it](idle.md#settings).
+
+You can open an effect to **viewers**, who then type `!effect rain`. See [Open an effect to viewers](#open-an-effect-to-viewers).
 
 They show no name. If [`[events]`](events.md) is on, a persona says who it was. Rain, wind and static take three minutes. The
 others are short, and can pass over them.
@@ -58,12 +64,18 @@ question hang from the line beside the pole, and chat lines that something hangs
 
 ## Settings
 
-`[world]` alone is enough. For one effect, add a table with its name, such as `[world.effects.static]`:
+`[world]` alone is enough.
+
+| Setting | Default | Does |
+|---|---|---|
+| `viewers_rest_seconds` | `120` | How long all viewers wait after an effect that one of them brought |
+
+For one effect, add a table with its name, such as `[world.effects.static]`:
 
 | Setting | Default | Does |
 |---|---|---|
 | `on` | `true` | `false` turns this effect off for everybody |
-| `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
+| `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"viewer"`, `"persona"`, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
 
 `by` replaces the whole list of that effect. So this makes it rain in a raid, also when you or a vote bring it, and leaves the
 fireworks to you:
@@ -78,6 +90,23 @@ by = ["host"]
 
 An event brings every effect that names it. Its size makes no difference, and what you turn off in `[events]` still brings
 its effect.
+
+### Open an effect to viewers
+
+No effect is open to viewers until you add `"viewer"` to its `by`:
+
+```toml
+[world]
+viewers_rest_seconds = 120
+
+[world.effects.rain]
+by = ["vote", "host", "viewer"]
+```
+
+Then anybody in chat can type `!effect rain` or `!effect lluvia`. After an effect that a viewer brought, no viewer can bring another
+one for `viewers_rest_seconds`, whoever they are, and the effect also has its own rest. The time counts from the end of the effect.
+Viewers never end an effect that is on. What you, a vote or an event brings ends a long effect of theirs. If
+[`[hints]`](hints.md) is on, a card tells viewers what to type.
 
 ## If it does not work
 
