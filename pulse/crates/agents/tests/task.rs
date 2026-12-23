@@ -1,7 +1,7 @@
 mod common;
 
 use common::{asked_of_kaz, asks, cast, cmd, github, home, kept, run, said, served, unsaid, until};
-use pulse_agents::{Codes, Known, SessionRunner, TaskRunner};
+use pulse_agents::{Codes, Known, SessionRunner, TaskRunner, check_github};
 use pulse_core::{
     cast::{Cast, Shared},
     jobs::TaskTable,
@@ -239,4 +239,32 @@ async fn without_confirm_a_task_starts_at_once() {
     cmd(&mut runner, &mut out, "task", "fix it");
     let all = until(&mut runner, &mut out, steady_ms(), "The task is under way.").await;
     assert!(!all.iter().any(|line| line.contains("code")), "{all:?}");
+}
+
+#[tokio::test]
+async fn a_check_says_what_the_owner_has_to_do_on_github() {
+    let there = |body: Value| (200, body.to_string());
+    let ruled = |rule: &str| vec![there(json!({})), there(json!({"protected": false})), there(json!([{"type": rule}]))];
+    let mut github = github("ghp_secret");
+    github.base = "team/dev".into();
+    for (answers, says) in [
+        (vec![there(json!({})), there(json!({"protected": true}))], None),
+        (ruled("pull_request"), None),
+        (ruled("deletion"), Some("does not protect")),
+        (vec![(401, String::new())], Some("does not accept `github_token`")),
+        (vec![(301, String::new())], Some("no repository at `repo`")),
+        (vec![there(json!({})), (404, String::new())], Some("no branch like `base`")),
+        (vec![(500, String::new())], Some("looking on GitHub failed: 500")),
+    ] {
+        let (url, asked) = served(answers);
+        let found = check_github(&github, Some(&url)).await;
+        match says {
+            None => assert_eq!(found, Ok(())),
+            Some(says) => {
+                assert!(found.as_ref().is_err_and(|why| why.contains(says) && !why.contains("ghp")), "{found:?}")
+            }
+        }
+        let asked = asked.join().unwrap();
+        assert!(asked.get(1).is_none_or(|get| get.starts_with("GET /repos/o/r/branches/team%2Fdev ")), "{asked:?}");
+    }
 }

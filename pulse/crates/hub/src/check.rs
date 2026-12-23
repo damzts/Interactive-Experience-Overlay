@@ -1,8 +1,8 @@
 //! `pulse --check`: whether what the config names is there, before the stream needs it. It reads
-//! and looks. It runs no program and no node, and sends nothing.
+//! and looks. It runs no program and no node, and asks nobody but GitHub, where looking is free.
 
-use super::{Setup, claude, phrasebook, twitch_login};
-use pulse_agents::check_skills;
+use super::{Setup, claude, fake_github, phrasebook, twitch_login};
+use pulse_agents::{check_github, check_skills};
 use pulse_hub::gate;
 use pulse_persona::program;
 use pulse_twitch::login;
@@ -11,7 +11,7 @@ use std::{net::TcpListener, path::Path};
 /// What was looked at, and what to do if it is broken.
 type Found = (String, Result<(), String>);
 
-pub fn check(setup: &Setup) -> Vec<Found> {
+pub async fn check(setup: &Setup) -> Vec<Found> {
     let (config, home) = (&setup.config, setup.home.as_path());
     let mut found: Vec<Found> = vec![];
     let mut add = |what: String, is: Result<(), String>| found.push((what, is));
@@ -126,11 +126,11 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         add("[task] routine on your Claude subscription, not tried".into(), Ok(()));
     }
     if let Some(github) = &config.github {
-        let token = github.github_token.reveal().map(drop);
-        add(
-            "[github] github_token, not tried".into(),
-            token.ok_or("it is empty. docs/github.md says how to make one".into()),
-        );
+        let is = match github.github_token.reveal() {
+            None => Err("`github_token` is empty. docs/github.md says how to make one".into()),
+            Some(_) => check_github(github, fake_github().as_deref()).await,
+        };
+        add("[github] token, repo and base, looked up on GitHub".into(), is);
     }
     found
 }

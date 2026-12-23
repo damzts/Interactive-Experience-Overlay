@@ -120,6 +120,11 @@ fn fake(name: &str) -> Option<SocketAddr> {
     at.parse().ok().filter(|at: &SocketAddr| at.ip().is_loopback())
 }
 
+/// Asked instead of GitHub.
+fn fake_github() -> Option<String> {
+    fake("PULSE_FAKE_GITHUB").map(|at| format!("http://{at}"))
+}
+
 /// Starts every feature that has a table. Listeners come before those who speak to them.
 /// Each is given as a way to make its node, so that the hub can make another one.
 async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::Error> {
@@ -316,7 +321,7 @@ async fn main() {
         exit(2)
     });
     if setup.check {
-        exit(if check::print(&check::check(&setup)) { 0 } else { 1 })
+        exit(if check::print(&check::check(&setup).await) { 0 } else { 1 })
     }
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");

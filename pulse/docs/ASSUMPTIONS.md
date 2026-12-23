@@ -253,3 +253,6 @@ One line each: question, choice, why.
 - Sessions, which words may be misheard? "Session" by two letters, also cut in two, and an agent's name by one letter more, as
   whisper wrote "codera". It needs the name, so talk about a session is still talk.
 - Sessions, what if the host says only an agent's name and nobody asked? She asks who and what, which costs nothing.
+- GitHub, does a base branch without protection stop a job? No, she warns once. Not every plan has protection for private
+  repositories.
+- GitHub, which rules count as protection? Classic protection, or a ruleset that asks for a pull request or restricts updates.

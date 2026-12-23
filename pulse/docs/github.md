@@ -18,7 +18,9 @@ table turns nothing on by itself.
 
 3. Protect your main branches on GitHub, with rules that you cannot bypass either. Only the instructions of an agent keep it on
    its own branch: the token can push, and a task acts on GitHub as you.
-4. Restart the hub.
+4. Close the hub and run `cargo run --release -p pulse-hub -- --check`. The line `[github]` says whether the token is accepted, and
+   whether `base` exists and is protected. It cannot tell whether you may bypass the rules, or whether the token may write.
+5. Start the hub again.
 
 ## Settings
 
