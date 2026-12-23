@@ -20,7 +20,8 @@ there are [tasks](task.md). You can have both, and one of each can run at the sa
 ## Set it up
 
 1. Set up [`[github]`](../github.md#set-it-up) and [the API key](../claude.md#set-the-key).
-2. Add `[session]`, with at least one agent, `[session.agents.<name>]`. `pulse.example.toml` has a coder, a reviewer and a writer.
+2. Add `[session]`, with at least one agent, `[session.agents.<name>]`. `pulse.example.toml` has a coder, and there are
+   [two more](#more-agents) below.
 3. Restart the hub and say what you want done, like "session for the coder, fix the typo in the README".
 
 "Job for the coder, ..." does the same. If you name nobody, as in "new session, fix the typo", a small call on the key chooses by
@@ -33,6 +34,23 @@ understood when it is ready and when it starts, so you can still cancel it.
 **Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
 agent something new, write a folder like `skills/pulse-dev` and add it to the list.
+
+### More agents
+
+```toml
+[session.agents.reviewer]
+description = "Looks for bugs, risks and causes. Changes nothing and reports in an issue."
+instructions = "Only report. Prove each problem before you write it down."
+skills = ["skills/pulse-dev", "skills/pulse-review"]
+opens = ["issue"]
+max_usd = 3.0
+
+[session.agents.writer]
+description = "Writes and corrects documentation, the README and other text. Does not change code."
+instructions = "Write short, plain sentences. Check every claim against the code."
+model = "sonnet"
+max_usd = 1.0
+```
 
 ## Settings
 

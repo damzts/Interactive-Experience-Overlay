@@ -514,7 +514,8 @@ Of a task:
    safe or in step, like a time limit or a rate, is a constant in the code. The default is what most streams want.
 4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
    or a key, add that to `check.rs`, which is `pulse --check`.
-5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
+5. Add its row to the node table, and its table with every setting to `pulse.example.toml`. There, `#key = value` without a
+   space is a setting at its default, and `# text` is a comment. Tests check both. Write its page in `docs/features/`, with the same
    headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`. Two features
    on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
    nothing on.

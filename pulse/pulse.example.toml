@@ -1,212 +1,169 @@
-# Copy to pulse.toml, which git ignores. A table turns its feature on; delete it or put
-# a # before each of its lines to turn it off. Restart the hub after a change. Each feature has
-# a page in docs/features/.
+# Copy this file to pulse.toml, and restart the hub after a change. A [table] turns its feature on. To turn it
+# off, delete it or put a # before each of its lines. Each feature has a page in docs/features/.
+#
+# `#key = value`, without a space, is a setting at its default. Delete the # to change it. Where the line
+# or its table says "example", the value is not a default.
 
-# How the overlay looks: "plain", "signal-ghost", "amber-terminal" or "frutiger-aero". Keep it
-# above the first table. `!theme amber-terminal` in chat changes it until the hub restarts.
-theme = "plain"
+#theme = "plain"             # plain, signal-ghost, amber-terminal or frutiger-aero
+#bind = "127.0.0.1:7777"     # the address of the overlay
+#origins = []                # other addresses that may open it, only for OBS on another PC
+
+# ---- 1. Your channel and the picture. Free ----
 
 [twitch]
 channel = "your_channel"
-client_id = ""   # of your app on dev.twitch.tv, to thank new followers. Empty is without
+#client_id = ""              # of your app on dev.twitch.tv, to thank new followers
 
 [host]
-# Your Twitch user_id (a number), used to recognise your commands. Left empty, only the
-# broadcaster badge counts, which is enough in your own channel.
-user_id = ""
+#user_id = "number-of-your-other-account"   # example. Another Twitch account that may command
 
-[chat]          # chat on screen
-# lines = 8     # messages at once, 1 to 8
-# seconds = 8   # how long each one stays
-[world]         # a telephone line over the top of the picture, where each message lands as a bird
-# [world.effects.static]   # or another name in world/effects.toml
-# on = false             # nobody can bring it
-# by = ["host"]          # or: only you can. Also "vote", "viewer", "persona", "follow", "sub", "resub", "gift", "gifts" and "raid"
+[chat]                       # chat on screen
+#lines = 8                   # 1 to 8
+#seconds = 8
 
-[vote]          # chat votes on the weather or the theme, by typing !1, !2 ...
-# about = ["weather", "theme"]   # leave out "theme" to keep the look yours
-# every_minutes = 15   # when chat is active; 0 is only on !vote
-# seconds = 60         # how long a vote is open
-# min_voters = 3       # fewer voters change nothing
-# show_seconds = 12    # how long the result stays on screen
+[world]                      # a telephone line over the picture. Each message lands on it as a bird
+#viewers_rest_seconds = 120  # after an effect that a viewer brought
+#[world.effects.static]      # or another name in world/effects.toml
+#on = true
+#by = ["host"]               # example. Without it, as in that file
 
-[hints]         # a card now and then with one thing that viewers can do, and one before a vote opens
-# every_minutes = 10   # when chat is active
+[vote]                       # chat votes on the weather or the theme
+#who = []                    # ids of personas who take turns. Empty is `main`, here and in every other table
+#about = ["weather", "theme"]
+#every_minutes = 15          # 0 is only on !vote
+#seconds = 60
+#min_voters = 3
+#show_seconds = 12
 
-# What all your personas share.
+[hints]                      # a card now and then with one thing that viewers can do
+#every_minutes = 10
+
+# ---- 2. Your personas. Free ----
+
+[persona.ene]                # you choose the word after the dot. `main` and `who` use it
+name = "Ene"
+character = "a cheerful, slightly teasing companion on screen during a livestream."
+#languages = []              # like ["Spanish", "English"], best first
+names = ["eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # how the mic may misspell it
+avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also happy and sad
+
+[persona.ene.voice]
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}", "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
+#server = []                 # for a natural voice, see docs/features/voice.md
+
+#[persona.shintaro]          # an example of one more persona
+#name = "Shintaro"
+#character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
+#names = ["shin taro", "sintaro", "sin taro", "chintaro"]
+#avatar = { neutral = "shintaro/Shintaro_2.webp" }
+#[persona.shintaro.voice]    # example. Without it he sounds like `main`
+#command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}", "-Voice", "Microsoft David Desktop", "-Rate", "0"]
+
+#[mic]                       # hold F9 to talk, or start with a name. F10 closes and opens the mic
+#record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-HoldKey", "F9", "-OpenKey", "F10"]
+#transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
+#server = []                 # for whisper.cpp, which hears far better, see docs/features/mic.md
+#needs_name = true           # false: `main` also acts on what you say without a name
+#captions = true             # false hides your words from viewers
+
+[reader]                     # reads chat aloud when nobody is talking
+#who = []
+#every = 1                   # after this many messages. 0 is only on !read
+#gap_seconds = 10            # 10 or more
+#viewer_gap_seconds = 20     # before the same viewer is read again
+
+[idle]                       # says a line from phrasebook.toml when it is quiet
+#who = []
+#seconds = 90
+#phrasebook = "phrasebook.toml"
+
+[events]                     # thanks people for subs, gift subs, raids and follows
+#who = []
+#phrasebook = "phrasebook.toml"
+#[events.raid]               # also follow, sub, resub, gift and gifts
+#on = true
+#who = ["ene"]               # example. Without it, as in [events]
+#least = 5                   # example. A smaller one is passed over. Only for raid, gifts and resub
+
+# ---- 3. Claude on your API key. It costs money ----
+
+#[claude]
+#api_key = "paste-your-key-here"   # example, see docs/claude.md
+
+#[responder]                 # answers you, and viewers who say the name of a persona
+#model = "haiku"             # haiku, sonnet or opus, here and in every other table
+#gap_seconds = 30
+#viewer_gap_seconds = 120
+#max_usd = 0.5               # in any 24 hours
+
+#[digest]                    # recaps chat, and remembers earlier streams
+#who = []
+#model = "haiku"
+#every_minutes = 10          # 0 is only on !digest
+#min_messages = 8
+#ask = true                  # puts chat's open questions to you
+#ask_every_minutes = 4
+#remember = true
+#tidy_model = "sonnet"       # goes over the notes of a day when it is over
+#max_usd = 0.5
+
+#[huddle]                    # your personas talk over what happened. Needs two of them, and [digest] with `remember`
+#model = "sonnet"
+#gap_minutes = 15
+#max_usd = 0.5
+
+#[backstage]                 # viewers see what Claude thinks about, and what it used
+
+#[desk]                      # shows a viewer's question while a persona works on it. Needs [responder]
+#cooldown_seconds = 0
+
+# ---- 4. Jobs for Claude on your GitHub repository ----
+
+#[github]                    # example, see docs/github.md
+#github_token = "paste-your-token-here"
+#repo = "https://github.com/you/your_repo"
+#base = "main"               # the branch that work starts from and goes into
+
+#[session]                   # on your API key, costs money
+#who = []
+#confirm = true              # false starts one without a code
+#model = "opus"
+#effort = "high"             # example. Without it the model decides. low, medium, high, xhigh or max
+#max_usd = 5.0               # for one session
+#max_usd_per_day = 10.0      # for all of them in 24 hours
+#on_stream = true            # false shows viewers nothing
+#full_report = true          # false hides the agent's report from viewers
+#show_seconds = 60
+#[session.agents.coder]      # an example of an agent. There are more in docs/features/session.md
+#description = "Builds features and fixes bugs. Changes code and opens a pull request."
+#instructions = "Make the smallest change that does the job, with tests."
+#skills = ["skills/pulse-dev"]
+#opens = ["pull_request", "issue"]
+#model = "opus"
+#effort = "high"
+#max_usd = 5.0
+
+#[task]                      # on your Claude subscription, see docs/features/task.md
+#routine = "trig_YourRoutineId"            # example
+#routine_token = "paste-your-token-here"   # example
+#instructions = ""
+#who = []
+#confirm = true
+#on_stream = true
+#full_report = true
+#show_seconds = 60
+
+# ---- 5. What all your personas share ----
+
 [cast]
-main = "ene"            # gets what you say without a name, and every job that has no `who`
-# A folder next to this file, with the pictures.
-media = "persona"
-# A line with any of these is never said, and nobody answers or remembers it. This list is yours
-# to change. It has slurs and threats, not swearing. An entry is a whole word, so "spic" leaves
-# "spicy" alone. "*word*" also finds it inside longer words and names. Capitals do not matter, accents do.
-# "kike" is left out on purpose, because it is a common nickname in Spanish.
+main = "ene"                 # gets what you say without a name, and every job without a `who`
+media = "persona"            # the folder with the pictures
+# Never said, answered or remembered. The list has slurs and threats, not swearing, and is yours to change. An
+# entry is a whole word, and "*word*" is also found inside longer ones. See docs/features/persona.md.
+# "kike" is left out, because it is a common nickname in Spanish.
 deny = [
-  # English
   "*nigger*", "*nigga*", "*faggot*", "fag", "fags", "*tranny*", "trannies", "retard", "retards", "retarded",
   "chink", "chinks", "spic", "spics", "wetback*", "kill yourself", "kys", "heil hitler", "white power",
-  # Spanish
   "*maricon*", "*maricón*", "marica", "maricas", "joto", "jotos", "travelo", "travelos", "sudaca*",
   "mongolic*", "mongólic*", "matate", "mátate", "suicidate", "suicídate",
 ]
-
-# A persona: it answers to its name, in chat and by mic. Add a table like this for each one you want.
-# The word after the dot is yours to choose, and `main` and `who` use it. All of them have the same settings.
-# See docs/features/persona.md.
-[persona.ene]
-name = "Ene"
-# Her personality, which goes into every prompt that is written as her. It finishes "You are Ene, ...". Write as many lines as you like.
-character = """
-a cheerful, slightly teasing companion on screen during a livestream.
-"""
-# languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in, and English for
-                        # what is said and shown without a model
-# Other spellings that the mic's transcriber writes for her name.
-names = ["eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]
-# A picture in the folder `media` for each mood: neutral, happy, sad and excited.
-avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
-
-# Her voice. Any program that reads the line on stdin and writes a WAV file to {out} will
-# do. voice.ps1 uses Windows speech: change -Voice or -Rate (-10 to 10) to taste.
-# A persona without a voice sounds like `main`. If nobody has one, there are only captions.
-[persona.ene.voice]
-command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
-  "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
-# A natural voice in Spanish and English: run setup-voice.ps1, then use these instead.
-# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "1", "-Pitch", "3", "-Robot", "0.6", "-Steps", "3", "-Language", "es"]
-# command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7791/"]
-
-# [persona.shintaro]
-# name = "Shintaro"
-# character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
-# names = ["shin taro", "sintaro", "sin taro", "chintaro"]
-# avatar = { neutral = "shintaro/Shintaro_2.webp" }
-# [persona.shintaro.voice]
-# command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}",
-#   "-Voice", "Microsoft David Desktop", "-Rate", "0"]
-# With the natural voice, use these instead. Each persona needs its own -Port, the same in both lines.
-# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "7", "-Steps", "3", "-Language", "es", "-Port", "7792"]
-# command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7792/"]
-
-# [persona.konoha]
-# name = "Konoha"
-# character = "a quiet, gentle android who is always hungry and misses the obvious."
-# names = ["konoa", "conoha", "conoa", "con oa", "cono a"]
-# avatar = { neutral = "konoha/konoha_1.webp" }
-
-# In [reader], [idle], [events], [vote], [digest], [session] and [task], `who` says who does it, like
-# who = ["ene", "shintaro"]. They take turns. Without it, `main` does.
-
-[reader]        # reads chat aloud when nobody is talking
-# every = 1     # after this many new messages; 0 is only on !read
-# gap_seconds = 10          # the least time between two messages, 10 or more
-# viewer_gap_seconds = 20   # before the same viewer is read again
-
-[idle]          # says a line from phrasebook.toml when it is quiet. Each line can have a language and a `who`
-# seconds = 90
-
-[events]        # reacts to subs, gift subs, raids and new followers. The lines can be changed in phrasebook.toml
-# Each kind can be set by itself: follow, sub, resub, gift, gifts (several at once) and raid.
-# [events.follow]
-# on = false            # nobody reacts to it
-# [events.raid]
-# who = ["shintaro"]    # instead of the `who` of [events]
-# least = 5             # a smaller raid is passed over. Also for gifts, and for resub in months
-
-# Your mic, always open: viewers see what you say, and a persona acts on a line that starts or ends
-# with its name. Hold F9 to talk without a name, which goes to `main`, and press F10 to close or open
-# the mic. Any key will do, like "M", "Ctrl+Shift+M" or "Mouse4", see docs/features/mic.md. For
-# whisper.cpp, which hears far better than Windows, run setup-whisper.ps1 and use the other `transcribe` with `server`.
-# Add "-Closed" to `record` to start with the mic closed.
-# [mic]
-# captions = true       # false hides your words from viewers
-# needs_name = true     # false: `main` also acts on every line of the open mic that names nobody
-# record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1",
-#   "-HoldKey", "F9", "-OpenKey", "F10"]
-# transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
-# transcribe = ["curl.exe", "-sSf", "-m", "20", "-F", "response_format=text", "-F", "file=@{wav}", "http://127.0.0.1:7790/inference"]
-# server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Language", "auto", "-Threads", "4"]
-# With more personas, add their names to what whisper expects, at the end of `server`. Leave out accents.
-#   "-Prompt", "Hola Ene, como estas? Shintaro, que piensas? Konoha, tienes hambre? Hey Ene, how are you? Ene, clear chat."
-
-# The features below use a Claude model and COST MONEY. They need this key.
-# [claude]
-# api_key = ""
-
-# [digest]              # recaps chat
-# model = "haiku"       # or "sonnet" or "opus", which costs 40 times as much
-# every_minutes = 10    # 0 is only on !digest
-# remember = true       # she remembers earlier streams and how sessions and tasks ended, in cache/memory
-# tidy_model = "sonnet"  # goes over the notes of a day when it is over
-# min_messages = 8
-# ask = true            # she passes chat's open questions on to you when it is quiet
-# ask_every_minutes = 4 # the least time between two of them
-# max_usd = 0.5         # in any 24 hours
-
-# [responder]           # answers you, and viewers who say the name of a persona
-# model = "haiku"       # or "sonnet" or "opus"
-# gap_seconds = 30
-# viewer_gap_seconds = 120
-# max_usd = 0.5         # in any 24 hours
-
-# [huddle]              # your personas talk over what happened. Needs two of them, and [digest] with `remember`
-# model = "sonnet"
-# gap_minutes = 15      # the least time between two; you may ask for one sooner
-# max_usd = 0.5         # in any 24 hours
-
-# Shows viewers what Claude is thinking about, and how many calls, tokens and dollars the features
-# here have used since the hub started. Without this table none of it is on stream.
-# [backstage]
-
-# While she works on a viewer's question, a window shows it with what Claude is thinking about.
-# It needs [responder]. To place it in OBS, use ?area=desk.
-# [desk]
-# cooldown_seconds = 0      # from the end of one window to the next. She still answers in between
-
-# The repository that sessions and tasks work on. See docs/github.md.
-# [github]
-# github_token = ""         # for this repository only
-# repo = "https://github.com/you/your_repo"
-# base = "main"             # the branch they start from and open pull requests into
-
-# Jobs for your own cloud agents, on `api_key` under [claude]. See docs/features/session.md.
-# [session]
-# confirm = true            # false: a session starts as soon as you ask, without repeating a code
-# model = "opus"            # for agents that do not set their own
-# effort = "medium"         # low, medium, high, xhigh or max. More costs more
-# max_usd = 5.0             # the most for one session
-# max_usd_per_day = 10.0    # the most for all of them in 24 hours
-# on_stream = true          # viewers see and hear the job and the result
-# full_report = true        # and the agent's whole report, without what looks like a secret
-# show_seconds = 60         # how long the result stays on screen. A long report stays longer
-
-# An agent for each kind of work. Say the name ("session for the coder, ...") or let the descriptions decide.
-# [session.agents.coder]
-# description = "Builds features and fixes bugs. Changes code and opens a pull request."
-# instructions = "Make the smallest change that does the job, with tests."
-# skills = ["skills/pulse-dev"]        # folders with a SKILL.md, or pdf, docx, xlsx, pptx
-# effort = "high"
-
-# [session.agents.reviewer]
-# description = "Looks for bugs, risks and causes. Changes nothing and reports in an issue."
-# instructions = "Only report. Prove each problem before you write it down."
-# skills = ["skills/pulse-dev", "skills/pulse-review"]
-# opens = ["issue"]                    # default: ["pull_request", "issue"]
-# max_usd = 3.0
-
-# [session.agents.writer]
-# description = "Writes and corrects documentation, the README and other text. Does not change code."
-# instructions = "Write short, plain sentences. Check every claim against the code."
-# model = "sonnet"
-# max_usd = 1.0
-
-# Jobs for Claude on your Claude subscription. They need no key. See docs/features/task.md.
-# [task]
-# routine = "trig_..."      # a routine on claude.ai with the prompt in task-routine.md
-# routine_token = ""        # the token of its API trigger
-# instructions = ""         # how Claude should work, for every task
-# confirm = true            # this and the next three are as for [session]
-# on_stream = true
-# full_report = true
-# show_seconds = 60

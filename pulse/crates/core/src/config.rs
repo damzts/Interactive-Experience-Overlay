@@ -976,9 +976,4 @@ mod tests {
             assert!(why.contains(topic) && why.contains("a, b"), "{why}");
         }
     }
-
-    #[test]
-    fn the_example_file_parses() {
-        Config::parse(include_str!("../../../pulse.example.toml")).unwrap();
-    }
 }
