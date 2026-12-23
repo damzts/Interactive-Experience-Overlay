@@ -1,6 +1,6 @@
 //! The stage is the only state the hub keeps: what viewers see right now.
 //! It is a projection of `stage.*` signals, so a late joiner gets `stage + tail`
-//! and every face converges on the same picture.
+//! and every page converges on the same picture.
 
 use crate::{clock::Now, refusal::Refusal};
 use pulse_wire::{Code, stage};
@@ -51,7 +51,7 @@ fn parse<T: DeserializeOwned>(body: &Value) -> Result<T, Refusal> {
     serde_json::from_value(body.clone()).map_err(|e| bad(e.to_string()))
 }
 
-/// Faces load images from the hub only, never from a third party.
+/// Pages load images from the hub only, never from a third party.
 fn hub_path(src: &str) -> bool {
     (src.starts_with("/media/") || src.starts_with("/cue/"))
         && !src.contains("..")

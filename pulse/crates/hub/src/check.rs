@@ -25,7 +25,7 @@ pub fn check(setup: &Setup) -> Vec<Found> {
     );
     add(
         "overlay page".into(),
-        gate::has_page().then_some(()).ok_or("this pulse was built without its `face` folder. Build it again".into()),
+        gate::has_page().then_some(()).ok_or("this pulse was built without its `world` folder. Build it again".into()),
     );
     if let Some(twitch) = &config.twitch {
         add(format!("[twitch] {}, not looked up on Twitch", twitch.channel), Ok(()));

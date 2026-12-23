@@ -1,4 +1,4 @@
-//! `fixtures/schema.json` is what non-Rust nodes and the face code against.
+//! `fixtures/schema.json` is what non-Rust nodes and the world code against.
 //! Regenerate it with `BLESS=1 cargo test -p pulse-wire --test schema`.
 
 use pulse_wire::{claude, cue, digest, host, part, persona, responder, stage, twitch, vote};

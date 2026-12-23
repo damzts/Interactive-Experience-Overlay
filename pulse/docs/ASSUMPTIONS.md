@@ -3,8 +3,8 @@
 One line each: question, choice, why.
 
 - What line width? `max_width = 120` in `rustfmt.toml`, so the scaffold passed its own format gate.
-- `insta` snapshots or shared fixtures for golden frames? `fixtures/frames.json`, because Rust and the face read the same file.
-- Is the face pass injected into the page or fetched? Fetched before each join, so a restarted hub needs no page reload.
+- `insta` snapshots or shared fixtures for golden frames? `fixtures/frames.json`, because Rust and the page read the same file.
+- Is the world pass injected into the page or fetched? Fetched before each join, so a restarted hub needs no page reload.
 - Do persona topics carry an id, and must a reserved topic have a sayer? No id, and at most one sayer.
 - What kind is the host's `!say`? `attention` with no rate limit, because what the host asked for comes first.
 - Is the avatar always visible? No, only while a line is up, so nothing can stay stuck on screen.
@@ -16,7 +16,7 @@ One line each: question, choice, why.
 - Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `command` of a persona's voice swaps it.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
   languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.
-- Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
+- Which page is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? Yes. When the hub starts and `cache/voice` holds more than 200 MB, the oldest go, some hundreds of
   lines are kept, and a deleted line is made again in half a second. There is no setting. Files with other names stay.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.

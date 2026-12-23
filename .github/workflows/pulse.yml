@@ -32,6 +32,6 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - name: Face tests and line budget
-        if: hashFiles('pulse/face/*.test.mjs') != ''
-        run: node --test face/*.test.mjs
+      - name: World tests and line budget
+        if: hashFiles('pulse/world/*.test.mjs') != ''
+        run: node --test world/*.test.mjs

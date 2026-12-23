@@ -4,7 +4,7 @@
 <title>Ene's desk, a mock-up</title>
 <!-- One scene, to decide whether windows are worth building (#61). It is not part of the overlay.
      Everything shown is a function of the time, so `?at=6000&theme=amber-terminal` is one still. -->
-<link id="theme" rel="stylesheet" href="../../face/themes/signal-ghost.css">
+<link id="theme" rel="stylesheet" href="../../world/themes/signal-ghost.css">
 <style>
   html, body { margin: 0; height: 100%; background: #0b0d12; }
   body { display: grid; place-items: center; --u: min(1vh, 100vw / 178); font: 600 calc(2.6 * var(--u)) var(--font); color: var(--text); }
@@ -134,7 +134,7 @@
   let held = query.has("theme");
   function wear(i) {
     theme = i;
-    $("theme").href = `../../face/themes/${THEMES[i]}.css`;
+    $("theme").href = `../../world/themes/${THEMES[i]}.css`;
     buttons.forEach((b, at) => b.setAttribute("aria-pressed", at === i));
   }
   const nav = document.querySelector("nav");

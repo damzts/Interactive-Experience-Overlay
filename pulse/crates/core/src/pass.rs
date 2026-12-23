@@ -9,7 +9,7 @@ pub enum Role {
     #[default]
     Node,
     /// Only renders the stage, so it can be caught up with a snapshot.
-    Face,
+    World,
 }
 
 /// A backstage pass: what one node may say and hear. Nodes are the only
@@ -38,9 +38,14 @@ pub struct Pass {
 }
 
 impl Pass {
-    /// What a fetched face key grants: watching, and nothing else.
-    pub fn face() -> Self {
-        Self { who: "face".into(), role: Role::Face, hear: vec!["stage.**".into(), "cue.**".into()], ..Self::default() }
+    /// What a fetched world key grants: watching, and nothing else.
+    pub fn world() -> Self {
+        Self {
+            who: "world".into(),
+            role: Role::World,
+            hear: vec!["stage.**".into(), "cue.**".into()],
+            ..Self::default()
+        }
     }
 }
 

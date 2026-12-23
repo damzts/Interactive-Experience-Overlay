@@ -19,7 +19,7 @@ use std::{
     sync::Arc,
 };
 
-const MAX_FACE_KEYS: usize = 32;
+const MAX_WORLD_KEYS: usize = 32;
 
 pub type Frame = Arc<str>;
 pub type SessionId = u64;
@@ -51,8 +51,8 @@ pub struct Limits {
     pub idle_ms: u64,
     /// A write that takes this long fails.
     pub write_ms: u64,
-    /// How long a fetched face pass stays usable.
-    pub face_key_ms: u64,
+    /// How long a fetched world pass stays usable.
+    pub world_key_ms: u64,
     /// The wait before a built-in node that stopped is started again. It doubles up to `restart_max_ms`.
     pub restart_ms: u64,
     /// Also how long a node must run before its next stop counts as a first one.
@@ -68,7 +68,7 @@ impl Limits {
         ping_ms: 10_000,
         idle_ms: 25_000,
         write_ms: 5_000,
-        face_key_ms: 60_000,
+        world_key_ms: 60_000,
         restart_ms: 1_000,
         restart_max_ms: 30_000,
     };
@@ -123,8 +123,8 @@ pub struct Bus {
     next_id: SessionId,
     /// By node name, not by connection, so rejoining does not refill.
     budgets: HashMap<String, Bucket>,
-    /// Unused face keys and when each lapses, oldest first.
-    face_keys: VecDeque<(String, u64)>,
+    /// Unused world keys and when each lapses, oldest first.
+    world_keys: VecDeque<(String, u64)>,
     parts: Parts,
 }
 
@@ -159,24 +159,24 @@ impl Bus {
             peers: BTreeMap::new(),
             next_id: 0,
             budgets: HashMap::new(),
-            face_keys: VecDeque::new(),
+            world_keys: VecDeque::new(),
             parts: Parts::default(),
         }
     }
 
-    /// Registers a single-use key for one `face#...` join. The shell supplies the randomness.
-    pub fn issue_face_key(&mut self, key: String, now: Now) {
-        self.face_keys.retain(|(_, until)| *until > now.mono_ms);
-        if self.face_keys.len() >= MAX_FACE_KEYS {
-            self.face_keys.pop_front();
+    /// Registers a single-use key for one `world#...` join. The shell supplies the randomness.
+    pub fn issue_world_key(&mut self, key: String, now: Now) {
+        self.world_keys.retain(|(_, until)| *until > now.mono_ms);
+        if self.world_keys.len() >= MAX_WORLD_KEYS {
+            self.world_keys.pop_front();
         }
-        self.face_keys.push_back((key, now.mono_ms + self.limits.face_key_ms));
+        self.world_keys.push_back((key, now.mono_ms + self.limits.world_key_ms));
     }
 
     fn redeem(&mut self, key: Option<&str>, now: Now) -> bool {
         let live = |(k, until): &(String, u64)| Some(k.as_str()) == key && *until > now.mono_ms;
-        let Some(at) = self.face_keys.iter().position(live) else { return false };
-        self.face_keys.remove(at);
+        let Some(at) = self.world_keys.iter().position(live) else { return false };
+        self.world_keys.remove(at);
         true
     }
 
@@ -201,22 +201,22 @@ impl Bus {
         if v != PROTOCOL {
             return Err(frame(&nope(None, Code::Version, format!("this hub speaks v{PROTOCOL}"))));
         }
-        // `face#2` joins with the `face` pass.
+        // `world#2` joins with the `world` pass.
         let (name, instance) = who.split_once('#').map_or((who.as_str(), None), |(n, i)| (n, Some(i)));
         if !plain(name) || !instance.is_none_or(plain) || name == HUB {
             return Err(frame(&nope(None, Code::Denied, "a node name is letters, digits, - or _, and not `hub`")));
         }
-        let fetched = instance.is_some() && name == "face" && self.redeem(key.as_deref(), now);
+        let fetched = instance.is_some() && name == "world" && self.redeem(key.as_deref(), now);
         let pass = match trust {
-            _ if fetched => Some(Pass::face()),
+            _ if fetched => Some(Pass::world()),
             Trust::Key => self.passes.check(name, key.as_deref()),
             Trust::InProcess => self.passes.named(name),
         };
         let Some(pass) = pass else {
             return Err(frame(&nope(None, Code::Denied, "unknown node or wrong key")));
         };
-        if instance.is_some() && pass.role != Role::Face {
-            return Err(frame(&nope(None, Code::Denied, "only a face may run several instances")));
+        if instance.is_some() && pass.role != Role::World {
+            return Err(frame(&nope(None, Code::Denied, "only a page may run several instances")));
         }
         if self.peers.values().any(|p| !p.closing && p.session.who == who) {
             return Err(frame(&nope(None, Code::Denied, format!("{who} is already connected"))));
@@ -259,8 +259,8 @@ impl Bus {
             queue.extend(missed.filter_map(|s| Some(signal(s, session.view(&s.topic)?))));
         }
 
-        // A face comes and goes under a new name each time.
-        if session.pass.role != Role::Face {
+        // A page comes and goes under a new name each time.
+        if session.pass.role != Role::World {
             self.parts.works(&session.who);
         }
         self.next_id += 1;
@@ -284,7 +284,7 @@ impl Bus {
         let reply = match serde_json::from_str(text) {
             Ok(Up::Say { topic, body, re, tag }) => {
                 let from = peer.session.who.clone();
-                let is_part = peer.session.pass.role != Role::Face;
+                let is_part = peer.session.pass.role != Role::World;
                 let rate = peer.session.pass.rate.unwrap_or(self.limits.rate);
                 let budget = self.budgets.entry(from.clone()).or_insert_with(|| Bucket::full(rate, now.mono_ms));
                 let said = match budget.take(rate, now.mono_ms) {
@@ -373,7 +373,7 @@ impl Bus {
 
     /// Whether a page is open that plays her voice.
     pub fn is_audible(&self) -> bool {
-        let plays = |p: &Peer| p.session.pass.role == Role::Face && topic::matches_any(&p.session.hear, cue::AUDIO);
+        let plays = |p: &Peer| p.session.pass.role == Role::World && topic::matches_any(&p.session.hear, cue::AUDIO);
         self.peers.values().any(|p| !p.closing && plays(p))
     }
 
@@ -389,7 +389,7 @@ impl Bus {
 
     pub fn leave(&mut self, id: SessionId) {
         if let Some(peer) = self.peers.remove(&id)
-            && peer.session.pass.role != Role::Face
+            && peer.session.pass.role != Role::World
         {
             self.parts.stopped(&peer.session.who, "it left");
         }
@@ -405,12 +405,12 @@ impl Bus {
         if peer.queue.len() < self.limits.queue + peer.backlog {
             peer.queue.push_back(f);
         } else {
-            // A face only needs the present, so drop the past and resend it. Any other
+            // A page only needs the present, so drop the past and resend it. Any other
             // node must not miss signals: tell it to rejoin with `resume`.
             peer.queue.clear();
             peer.backlog = 0;
             match peer.session.pass.role {
-                Role::Face if peer.session.view(stage::PUT) == Some(View::Full) => {
+                Role::World if peer.session.view(stage::PUT) == Some(View::Full) => {
                     let n = self.log.n();
                     let snapshot = self.stage_frame(now);
                     let peer = self.peers.get_mut(&id).expect("looked up above");

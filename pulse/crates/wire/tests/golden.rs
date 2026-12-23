@@ -1,4 +1,4 @@
-//! The frames in `fixtures/` are the contract. The face's tests replay the same file.
+//! The frames in `fixtures/` are the contract. The page's tests replay the same file.
 
 use pulse_wire::{Down, Up, twitch, vote};
 use serde::{Serialize, de::DeserializeOwned};

@@ -18,7 +18,7 @@
           "$ref": "#/$defs/Mood"
         },
         "src": {
-          "description": "A picture under `/media/`. Without one the face draws its own.",
+          "description": "A picture under `/media/`. Without one the page draws its own.",
           "type": [
             "string",
             "null"
@@ -74,7 +74,7 @@
         },
         "tone": {
           "$ref": "#/$defs/Kind",
-          "description": "The kind of line, so a face can style a thought apart from a reply."
+          "description": "The kind of line, so a page can style a thought apart from a reply."
         }
       },
       "required": [
@@ -292,7 +292,7 @@
     "theme": {
       "$defs": {
         "Theme": {
-          "description": "How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
+          "description": "How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
           "enum": [
             "plain",
             "signal-ghost",
@@ -1305,7 +1305,7 @@
     "vote.result": {
       "$defs": {
         "Theme": {
-          "description": "How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
+          "description": "How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
           "enum": [
             "plain",
             "signal-ghost",

@@ -19,7 +19,7 @@ pub fn router(hub: Arc<Hub>) -> Router {
     Router::new()
         .route("/ws", get(upgrade))
         .route("/healthz", get(healthz))
-        .route("/face/pass", get(face_pass))
+        .route("/world/pass", get(world_pass))
         .route("/", get(page))
         .route("/media/{*path}", get(media))
         .route("/cue/{*path}", get(cue))
@@ -40,11 +40,11 @@ fn own_origin(headers: &HeaderMap, extra: &[String]) -> bool {
     matches!(name, "127.0.0.1" | "localhost" | "[::1]") && origin == format!("http://{host}")
 }
 
-/// The face: read from disk in debug builds, embedded in release.
+/// The page: read from disk in debug builds, embedded in release.
 #[derive(rust_embed::RustEmbed)]
-#[folder = "../../face/"]
+#[folder = "../../world/"]
 #[exclude = "*.test.mjs"]
-struct Face;
+struct World;
 
 const POLICY: &str = "default-src 'self'; connect-src 'self' ws:";
 
@@ -68,7 +68,7 @@ fn file(path: &str, headers: &HeaderMap, hub: &Hub) -> Response {
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     // Reject traversal here: debug builds read straight from disk.
-    match <Face as rust_embed::RustEmbed>::get(path).filter(|_| !path.contains("..") && !path.contains('\\')) {
+    match <World as rust_embed::RustEmbed>::get(path).filter(|_| !path.contains("..") && !path.contains('\\')) {
         Some(f) => {
             let policy = (header::CONTENT_SECURITY_POLICY, POLICY);
             ([(header::CONTENT_TYPE, kind), policy], f.data.into_owned()).into_response()
@@ -87,7 +87,7 @@ async fn asset(Path(path): Path<String>, headers: HeaderMap, State(hub): State<A
 
 /// Whether the overlay's page is in this program, or beside its code in a debug build.
 pub fn has_page() -> bool {
-    <Face as rust_embed::RustEmbed>::get("index.html").is_some()
+    <World as rust_embed::RustEmbed>::get("index.html").is_some()
 }
 
 /// The type of a picture, if `/media/` serves a file of this name.
@@ -131,20 +131,20 @@ async fn served(path: &str, kind: Option<&str>, dir: Option<&FsPath>, headers: &
 }
 
 #[derive(serde::Serialize)]
-struct FacePass {
+struct WorldPass {
     who: String,
     key: String,
-    face: String,
+    world: String,
 }
 
-/// Changes whenever any face file does. A page loads each module once, so without this
+/// Changes whenever any world file does. A page loads each module once, so without this
 /// it would keep drawing with the old code after the hub is upgraded.
-fn face_build() -> String {
-    let mut names: Vec<_> = <Face as rust_embed::RustEmbed>::iter().collect();
+fn world_build() -> String {
+    let mut names: Vec<_> = <World as rust_embed::RustEmbed>::iter().collect();
     names.sort();
     let mut build = 0xcbf2_9ce4_8422_2325_u64;
     for name in names {
-        let Some(file) = <Face as rust_embed::RustEmbed>::get(&name) else { continue };
+        let Some(file) = <World as rust_embed::RustEmbed>::get(&name) else { continue };
         for byte in name.bytes().chain(file.metadata.sha256_hash()) {
             build = (build ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
         }
@@ -152,14 +152,14 @@ fn face_build() -> String {
     format!("{build:016x}")
 }
 
-async fn face_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+async fn world_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
     if !own_host(&headers, hub.origins()) {
         return (StatusCode::FORBIDDEN, "unknown host").into_response();
     }
     let key = random_hex();
-    let who = format!("face#{}", &random_hex()[..8]);
-    hub.bus().issue_face_key(key.clone(), now());
-    ([(header::CACHE_CONTROL, "no-store")], Json(FacePass { who, key, face: face_build() })).into_response()
+    let who = format!("world#{}", &random_hex()[..8]);
+    hub.bus().issue_world_key(key.clone(), now());
+    ([(header::CACHE_CONTROL, "no-store")], Json(WorldPass { who, key, world: world_build() })).into_response()
 }
 
 async fn healthz(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {

@@ -1,11 +1,11 @@
 {
   "up": [
-    { "t": "join", "v": 1, "who": "face#a1", "key": "k", "hear": ["stage.**"], "resume": null, "stage": true },
+    { "t": "join", "v": 1, "who": "world#a1", "key": "k", "hear": ["stage.**"], "resume": null, "stage": true },
     { "t": "join", "v": 1, "who": "twitch", "key": "k", "hear": [], "resume": { "epoch": "e1", "n": 7 }, "stage": false },
     { "t": "say", "topic": "stage.put", "body": { "id": "a", "kind": "text" }, "re": 3, "ref": "r1" }
   ],
   "down": [
-    { "t": "ready", "who": "face#a1", "n": 2, "epoch": "e1", "oldest": 1, "hear": ["stage.**"], "denied": [] },
+    { "t": "ready", "who": "world#a1", "n": 2, "epoch": "e1", "oldest": 1, "hear": ["stage.**"], "denied": [] },
     { "t": "reset", "n": 2 },
     { "t": "stage", "n": 2, "props": [
       { "id": "back", "kind": "text", "area": "world", "props": { "text": "under", "x": 1 }, "z": 0, "owner": "chat-wall", "expires_at": 9000 },

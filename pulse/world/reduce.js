@@ -1,5 +1,5 @@
 // @ts-check
-// The whole of the face's knowledge: what the hub says is on stage. Pure, so it can be
+// The whole of the page's knowledge: what the hub says is on stage. Pure, so it can be
 // tested against the golden frames with `node --test`.
 
 /**

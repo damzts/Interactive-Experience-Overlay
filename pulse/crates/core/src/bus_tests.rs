@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 const PASSES: &str = r#"
 pass = [
-  { who = "face", key = "k", role = "face", hear = ["stage.**"] },
+  { who = "world", key = "k", role = "world", hear = ["stage.**"] },
   { who = "node", key = "k", say = ["**"], hear = ["**"] },
   { who = "reader", key = "k", hear = ["**"] },
   { who = "other", key = "k", say = ["stage.**"] },
@@ -80,15 +80,15 @@ fn a_burst_nobody_asked_for_does_not_lag_a_quiet_node() {
 }
 
 #[test]
-fn a_slow_face_gets_a_fresh_picture_instead_of_the_backlog() {
+fn a_slow_page_gets_a_fresh_picture_instead_of_the_backlog() {
     let mut bus = bus(SMALL);
     let talker = join(&mut bus, "node", json!({}));
-    let face = join(&mut bus, "face", json!({"hear":["stage.**"]}));
-    drain(&mut bus, face);
+    let world = join(&mut bus, "world", json!({"hear":["stage.**"]}));
+    drain(&mut bus, world);
     for i in 0..5 {
         say(&mut bus, talker, "stage.put", json!({"id":format!("p{i}"),"kind":"text"}));
     }
-    let (frames, closed) = drain(&mut bus, face);
+    let (frames, closed) = drain(&mut bus, world);
     assert!(!closed);
     assert_eq!([&frames[0]["t"], &frames[1]["t"]], ["reset", "stage"]);
     assert_eq!(frames[1]["n"], 5);
@@ -125,7 +125,7 @@ fn resumed(epoch: &str, n: u64) -> Vec<Value> {
     for i in 0..3 {
         say(&mut bus, talker, "stage.put", json!({"id":format!("p{i}"),"kind":"text"}));
     }
-    let id = join(&mut bus, "face", json!({"hear":["stage.**"],"resume":{"epoch":epoch,"n":n}}));
+    let id = join(&mut bus, "world", json!({"hear":["stage.**"],"resume":{"epoch":epoch,"n":n}}));
     drain(&mut bus, id).0
 }
 
@@ -309,8 +309,8 @@ fn a_refused_signal_leaves_the_stage_alone() {
     let put = json!({"t":"say","topic":"stage.put","re":1,"body":{"id":"ghost","kind":"text"}});
     bus.frame(id, &put.to_string(), Now::at(0));
     assert_eq!(drain(&mut bus, id).0.pop().unwrap()["code"], "loop");
-    let face = join(&mut bus, "face", json!({"hear":["stage.**"],"stage":true}));
-    assert!(!drain(&mut bus, face).0[1]["props"].to_string().contains("ghost"));
+    let world = join(&mut bus, "world", json!({"hear":["stage.**"],"stage":true}));
+    assert!(!drain(&mut bus, world).0[1]["props"].to_string().contains("ghost"));
 }
 
 fn put(bus: &mut Bus, id: SessionId, body: Value) -> Value {
@@ -318,9 +318,9 @@ fn put(bus: &mut Bus, id: SessionId, body: Value) -> Value {
     drain(bus, id).0.pop().unwrap()
 }
 
-/// The stage as a face joining now would see it.
+/// The stage as a page joining now would see it.
 fn picture(bus: &mut Bus) -> Vec<Value> {
-    let id = join(bus, "face#look", json!({"hear":["stage.**"],"stage":true}));
+    let id = join(bus, "world#look", json!({"hear":["stage.**"],"stage":true}));
     let props = drain(bus, id).0[1]["props"].as_array().unwrap().clone();
     bus.leave(id);
     props
@@ -357,10 +357,10 @@ fn clear_removes_only_what_the_sender_owns_and_says_which() {
     let [node, other, admin] = writers(&mut bus);
     put(&mut bus, node, json!({"id":"a","kind":"text"}));
     put(&mut bus, other, json!({"id":"b","kind":"text"}));
-    let face = join(&mut bus, "face", json!({"hear":["stage.**"]}));
-    drain(&mut bus, face);
+    let world = join(&mut bus, "world", json!({"hear":["stage.**"]}));
+    drain(&mut bus, world);
     say(&mut bus, node, "stage.clear", json!({}));
-    assert_eq!(drain(&mut bus, face).0[0]["body"], json!({"ids":["a"]}));
+    assert_eq!(drain(&mut bus, world).0[0]["body"], json!({"ids":["a"]}));
     assert_eq!(ids(&picture(&mut bus)), ["b"]);
     say(&mut bus, admin, "stage.clear", json!({}));
     assert!(picture(&mut bus).is_empty());
@@ -416,7 +416,7 @@ fn a_theme_is_a_known_name_because_it_becomes_an_address() {
     let mut bus = bus(Limits::default());
     let [node, ..] = writers(&mut bus);
     let mut theme = |props: Value| put(&mut bus, node, json!({"id":"t","kind":"theme","props":props}));
-    for bad in [json!({"name":"../face"}), json!({"name":"neon"}), json!({"name":1}), json!({})] {
+    for bad in [json!({"name":"../world"}), json!({"name":"neon"}), json!({"name":1}), json!({})] {
         assert_eq!(theme(bad.clone())["code"], "bad_body", "{bad}");
     }
     assert_eq!(theme(json!({"name":"signal-ghost"}))["t"], "ack");
@@ -445,10 +445,10 @@ fn expiry_is_a_signal_from_the_hub_and_null_cancels_it() {
     put(&mut bus, node, json!({"id":"a","kind":"text","ttl_ms":100}));
     put(&mut bus, node, json!({"id":"keep","kind":"text","ttl_ms":100}));
     put(&mut bus, node, json!({"id":"keep","kind":"text","ttl_ms":null}));
-    let face = join(&mut bus, "face", json!({"hear":["stage.**"]}));
-    drain(&mut bus, face);
+    let world = join(&mut bus, "world", json!({"hear":["stage.**"]}));
+    drain(&mut bus, world);
     bus.expire(Now::at(100));
-    let frames = drain(&mut bus, face).0;
+    let frames = drain(&mut bus, world).0;
     assert_eq!(
         (&frames[0]["topic"], &frames[0]["from"], &frames[0]["body"]["id"]),
         (&json!("stage.remove"), &json!("hub"), &json!("a"))
@@ -466,11 +466,11 @@ fn a_name_is_connected_once() {
 }
 
 #[test]
-fn only_faces_may_run_extra_instances() {
+fn only_pages_may_run_extra_instances() {
     let mut bus = bus(Limits::default());
-    join(&mut bus, "face", json!({}));
-    join(&mut bus, "face#2", json!({}));
-    assert!(try_join(&mut bus, "face#2", json!({})).is_err());
+    join(&mut bus, "world", json!({}));
+    join(&mut bus, "world#2", json!({}));
+    assert!(try_join(&mut bus, "world#2", json!({})).is_err());
     assert!(try_join(&mut bus, "node#2", json!({})).is_err());
 }
 
@@ -546,8 +546,8 @@ fn a_prop_keeps_its_area_and_an_unknown_one_is_refused() {
     say(&mut bus, node, "stage.put", json!({"id":"b","kind":"text"}));
     say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","area":"cellar"}));
     assert_eq!(drain(&mut bus, node).0.pop().unwrap()["code"], "bad_body");
-    let face = join(&mut bus, "face", json!({"hear":["stage.**"],"stage":true}));
-    let (frames, _) = drain(&mut bus, face);
+    let world = join(&mut bus, "world", json!({"hear":["stage.**"],"stage":true}));
+    let (frames, _) = drain(&mut bus, world);
     let areas: Vec<_> = frames[1]["props"].as_array().unwrap().iter().map(|p| p["area"].clone()).collect();
     assert_eq!(areas, ["chat", "world"]);
 }
@@ -556,13 +556,13 @@ fn a_prop_keeps_its_area_and_an_unknown_one_is_refused() {
 fn only_a_page_that_hears_cues_is_audible() {
     let mut bus = bus_with(
         "pass = [{ who = 'node', key = 'k', hear = ['**'] }, \
-         { who = 'face', role = 'face', key = 'k', hear = ['stage.**', 'cue.**'] }]",
+         { who = 'world', role = 'world', key = 'k', hear = ['stage.**', 'cue.**'] }]",
         Limits::default(),
     );
     join(&mut bus, "node", json!({"hear":["cue.**"]}));
-    join(&mut bus, "face", json!({"hear":["stage.**"]}));
+    join(&mut bus, "world", json!({"hear":["stage.**"]}));
     assert!(!bus.is_audible(), "a page with only the chat");
-    let page = join(&mut bus, "face#2", json!({"hear":["stage.**","cue.**"]}));
+    let page = join(&mut bus, "world#2", json!({"hear":["stage.**","cue.**"]}));
     assert!(bus.is_audible());
     bus.leave(page);
     assert!(!bus.is_audible());
