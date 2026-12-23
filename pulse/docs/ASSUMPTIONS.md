@@ -75,6 +75,8 @@ One line each: question, choice, why.
 - Why "clear chat" and not "clear"? Longer phrases are harder to hear by mistake.
 - Can free talk be typed? Yes, `!talk how are you` in chat does the same as saying it.
 - Which key? F9. Change it in `[mic] record`.
+- What does `[mic]` run without settings? `listen.ps1` and `transcribe.ps1`, because they need no download. Whisper is not
+  used by itself when it is installed, because then `[mic]` would mean something else after a setup script.
 - Why two programs? So that changing the recognizer does not mean rewriting push-to-talk and recording.
   A transcriber that loads a large model loads it again at each press.
 - Which Whisper setup? CPU build, so it does not compete with a game for the graphics card, the
