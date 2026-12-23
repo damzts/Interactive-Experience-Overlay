@@ -549,7 +549,7 @@ fn a_prop_keeps_its_area_and_an_unknown_one_is_refused() {
     let world = join(&mut bus, "world", json!({"hear":["stage.**"],"stage":true}));
     let (frames, _) = drain(&mut bus, world);
     let areas: Vec<_> = frames[1]["props"].as_array().unwrap().iter().map(|p| p["area"].clone()).collect();
-    assert_eq!(areas, ["chat", "world"]);
+    assert_eq!(areas, ["chat", "sky"]);
 }
 
 #[test]

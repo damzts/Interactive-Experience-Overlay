@@ -35,8 +35,8 @@
 ### What they remember
 
 The memory is one small file that you can read, `cache/memory.json`, and it never grows past a page or two. All your personas
-share it, in answers and in [banter](banter.md). It also keeps how each [errand](errand.md) ended, so you can ask any of them
-"what did the coder do?" or "what do you think of it?". An errand with `on_stream = false` leaves nothing in it.
+share it, in answers and in [banter](banter.md). It also keeps how each [session](session.md) and [task](task.md) ended, so you can ask any of them
+"what did the coder do?" or "what do you think of it?". One with `on_stream = false` leaves nothing in it.
 
 What you told them is in it only while `captions` under [`[mic]`](mic.md) are on. `!forget` empties it, for good.
 

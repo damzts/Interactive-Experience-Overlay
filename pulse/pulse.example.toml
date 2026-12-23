@@ -18,11 +18,9 @@ user_id = ""
 [chat]          # chat on screen
 # lines = 8     # messages at once, 1 to 8
 # seconds = 8   # how long each one stays
-[ambiance]      # motes drifting by
-[lens]          # a pulse for each message
+[world]         # a telephone line over the top of the picture, where each message lands as a bird
 
-[vote]          # chat votes on the weather of the motes or on the theme, by typing !1, !2 ...
-# about = ["weather", "theme"]   # leave out "theme" to keep the look yours
+[vote]          # chat votes on the theme, by typing !1, !2 ...
 # every_minutes = 15   # when chat is active; 0 is only on !vote
 # seconds = 60         # how long a vote is open
 # min_voters = 3       # fewer voters change nothing
@@ -93,7 +91,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # names = ["konoa", "conoha", "conoa", "con oa", "cono a"]
 # avatar = { neutral = "konoha/konoha_1.webp" }
 
-# In [reader], [idle], [events], [vote], [digest] and [errand], `who` says who does it, like
+# In [reader], [idle], [events], [vote], [digest], [session] and [task], `who` says who does it, like
 # who = ["ene", "shintaro"]. They take turns. Without it, `main` does.
 
 [reader]        # reads chat aloud when nobody is talking
@@ -128,14 +126,14 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # With more personas, add their names to what whisper expects, at the end of `server`. Leave out accents.
 #   "-Prompt", "Hola Ene, como estas? Shintaro, que piensas? Konoha, tienes hambre? Hey Ene, how are you? Ene, clear chat."
 
-# The features below use a Claude model and COST MONEY. They need this key. Only [errand] can do without.
+# The features below use a Claude model and COST MONEY. They need this key.
 # [claude]
 # api_key = ""
 
 # [digest]              # recaps chat
 # model = "haiku"       # or "sonnet" or "opus", which costs 40 times as much
 # every_minutes = 10    # 0 is only on !digest
-# remember = true       # she remembers earlier streams and how errands ended, in cache/memory.json
+# remember = true       # she remembers earlier streams and how sessions and tasks ended, in cache/memory.json
 # min_messages = 8
 # ask = true            # she passes chat's open questions on to you when it is quiet
 # ask_every_minutes = 4 # the least time between two of them
@@ -161,40 +159,49 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # [desk]
 # cooldown_seconds = 0      # from the end of one window to the next. She still answers in between
 
-# Jobs on a GitHub repository, done by your own cloud agents. See docs/features/errand.md.
-# They run on `api_key` under [claude], or on your Claude subscription if you set the routine below.
-# [errand]
+# The repository that sessions and tasks work on. See docs/github.md.
+# [github]
 # github_token = ""         # for this repository only
-# routine = "trig_..."      # a routine on claude.ai with the prompt in errand-routine.md
-# routine_token = ""        # the token of its API trigger
-# runs_on = "subscription"  # or "key". An agent can set its own. Default: the subscription if there is a routine
 # repo = "https://github.com/you/your_repo"
 # base = "main"             # the branch they start from and open pull requests into
-# confirm = true            # false: an errand starts as soon as you ask, without repeating a code
-# model = "opus"            # for agents that do not set their own. This and the next three are only for a key
+
+# Jobs for your own cloud agents, on `api_key` under [claude]. See docs/features/session.md.
+# [session]
+# confirm = true            # false: a session starts as soon as you ask, without repeating a code
+# model = "opus"            # for agents that do not set their own
 # effort = "medium"         # low, medium, high, xhigh or max. More costs more
-# max_usd = 5.0             # the most for one errand
+# max_usd = 5.0             # the most for one session
 # max_usd_per_day = 10.0    # the most for all of them in 24 hours
-# on_stream = true          # viewers see and hear the job, the questions and the result
+# on_stream = true          # viewers see and hear the job and the result
 # full_report = true        # and the agent's whole report, without what looks like a secret
 # show_seconds = 60         # how long the result stays on screen. A long report stays longer
 
-# An agent for each kind of work. Say the name ("errand coder, ...") or let the descriptions decide.
-# [errand.agents.coder]
+# An agent for each kind of work. Say the name ("session for the coder, ...") or let the descriptions decide.
+# [session.agents.coder]
 # description = "Builds features and fixes bugs. Changes code and opens a pull request."
 # instructions = "Make the smallest change that does the job, with tests."
 # skills = ["skills/pulse-dev"]        # folders with a SKILL.md, or pdf, docx, xlsx, pptx
 # effort = "high"
 
-# [errand.agents.reviewer]
+# [session.agents.reviewer]
 # description = "Looks for bugs, risks and causes. Changes nothing and reports in an issue."
 # instructions = "Only report. Prove each problem before you write it down."
 # skills = ["skills/pulse-dev", "skills/pulse-review"]
 # opens = ["issue"]                    # default: ["pull_request", "issue"]
 # max_usd = 3.0
 
-# [errand.agents.writer]
+# [session.agents.writer]
 # description = "Writes and corrects documentation, the README and other text. Does not change code."
 # instructions = "Write short, plain sentences. Check every claim against the code."
 # model = "sonnet"
 # max_usd = 1.0
+
+# Jobs for Claude on your Claude subscription. They need no key. See docs/features/task.md.
+# [task]
+# routine = "trig_..."      # a routine on claude.ai with the prompt in task-routine.md
+# routine_token = ""        # the token of its API trigger
+# instructions = ""         # how Claude should work, for every task
+# confirm = true            # this and the next three are as for [session]
+# on_stream = true
+# full_report = true
+# show_seconds = 60

@@ -7,7 +7,7 @@ use pulse_hub::{Hub, Pass, Passes, gate, host::host, minds::chat_wall::ChatWall}
 use pulse_link::{Join, Link};
 use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
 use pulse_wire::{Down, Signal, stage, twitch};
-use pulse_world::{AmbianceNode, LensNode};
+use pulse_world::WorldKeeper;
 use std::{collections::BTreeMap, time::Duration};
 use tokio::{
     net::TcpListener,
@@ -69,8 +69,7 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     let (digest, responder) = (config.digest.unwrap(), config.responder.unwrap());
     let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("raid");
     host(hub.clone(), move || Ok(ChatWall::default())).await.unwrap();
-    host(hub.clone(), move || Ok(AmbianceNode::new(1))).await.unwrap();
-    host(hub.clone(), move || Ok(LensNode::default())).await.unwrap();
+    host(hub.clone(), || Ok(WorldKeeper::default())).await.unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
     host(hub.clone(), move || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], None))).await.unwrap();
     let budget = Budget::open(0.0, &home, "raid");

@@ -1,7 +1,7 @@
 //! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists, when a table of
 //! `pulse.toml` has no page, or when a page points at nothing.
 
-use pulse_agents::{BanterNode, DigestNode, ErrandNode, ResponderNode};
+use pulse_agents::{BanterNode, DigestNode, ResponderNode, SessionRunner, TaskRunner};
 use pulse_core::config::Config;
 use pulse_hub::minds::{backstage::Backstage, chat_wall::ChatWall};
 use pulse_link::{Grant, Node};
@@ -9,7 +9,7 @@ use pulse_persona::{
     ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
     ThanksNode, VoiceNode, host_mic::HostMic,
 };
-use pulse_world::{AmbianceNode, HintsNode, LensNode, ThemeNode, VoteNode};
+use pulse_world::{HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{fs, path::Path, path::PathBuf};
 
 fn grant<N: Node>() -> (&'static str, Grant) {
@@ -33,12 +33,12 @@ fn grants() -> Vec<(&'static str, Grant)> {
         grant::<MouthNode>(),
         grant::<Presenter>(),
         grant::<VoiceNode>(),
-        grant::<AmbianceNode>(),
-        grant::<LensNode>(),
+        grant::<WorldKeeper>(),
         grant::<ThemeNode>(),
         grant::<VoteNode>(),
         grant::<HintsNode>(),
-        grant::<ErrandNode>(),
+        grant::<SessionRunner>(),
+        grant::<TaskRunner>(),
         grant::<ChatWall>(),
         grant::<Backstage>(),
         grant::<DeskNode>(),
@@ -183,7 +183,7 @@ fn design_matches_the_code() {
 fn a_wrong_tag_is_caught() {
     let wrong = design().replace("| nothing visible | (built) |", "| nothing visible | (done) |");
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
-    let early = design().replace("one errand at a time | (later) |", "one errand at a time | (built) |");
+    let early = design().replace("| `idle` | Mind |", "| `doorman` | Mind |");
     assert!(problems(&early).iter().any(|p| p.contains("doorman is tagged built")));
     let more = design()
         .replace("| `host-mic` | Sense | `host.heard`, `host.hearing` |", "| `host-mic` | Sense | `host.cmd` |");
@@ -221,22 +221,48 @@ fn broken_links(doc: &str, dir: &Path) -> Vec<String> {
     links(doc).filter(|link| !leads(link)).map(|(file, heading)| format!("{file}#{heading}")).collect()
 }
 
+/// Whether `text` names this table or setting of `pulse.toml`.
+fn names(text: &str, setting: &str) -> bool {
+    [format!("`{setting}`"), format!("`[{setting}]`"), format!("`[{setting}.")].iter().any(|form| text.contains(form))
+}
+
+/// Every table and setting with the page that `readme` links to for it.
+fn pages(readme: &str) -> Vec<(String, String)> {
+    let features = table(readme, "Feature").into_iter().map(|row| (row[1], row[0]));
+    let rows: Vec<_> = features.chain(table(readme, "Setting").into_iter().map(|row| (row[0], row[1]))).collect();
+    let page = |name: &String| {
+        let link = rows.iter().find(|(cell, _)| names(cell, name)).and_then(|(_, cell)| links(cell).next());
+        link.unwrap_or_else(|| panic!("no table of README.md links to a page for {name}")).0.to_string()
+    };
+    // `[[pass]]` is for programs outside the hub.
+    settings().into_iter().filter(|name| name != "pass").map(|name| (name.clone(), page(&name))).collect()
+}
+
+/// Pages of `docs/features/` that are about more than one feature.
+fn shared(pages: &[(String, String)]) -> Vec<&str> {
+    // `[cast]` turns nothing on. It is what the personas share.
+    let features = || pages.iter().filter(|(name, page)| name != "cast" && page.starts_with("docs/features/"));
+    let twice = |page: &str| features().filter(|(_, other)| other == page).count() > 1;
+    features().map(|(_, page)| page.as_str()).filter(|page| twice(page)).collect()
+}
+
 #[test]
-fn every_table_has_a_page() {
+fn every_table_has_a_page_and_no_two_features_share_one() {
     let readme = fs::read_to_string(root().join("README.md")).unwrap();
-    let names = settings();
-    assert!(names.iter().any(|name| name == "twitch"), "{names:?}");
-    let features = table(&readme, "Feature").into_iter().map(|row| (row[1], row[0]));
-    let rows: Vec<_> = features.chain(table(&readme, "Setting").into_iter().map(|row| (row[0], row[1]))).collect();
-    // It is for programs outside the hub.
-    for name in names.iter().filter(|name| name.as_str() != "pass") {
-        let forms = [format!("`{name}`"), format!("`[{name}]`"), format!("`[{name}.")];
-        let named = |text: &str| forms.iter().any(|form| text.contains(form));
-        let link = rows.iter().find(|(cell, _)| named(cell)).and_then(|(_, cell)| links(cell).next());
-        let (page, _) = link.unwrap_or_else(|| panic!("no table of README.md links to a page for {name}"));
+    let pages = pages(&readme);
+    assert!(pages.iter().any(|(name, _)| name == "twitch"), "{pages:?}");
+    for (name, page) in &pages {
         let text = fs::read_to_string(root().join(page)).unwrap_or_default();
-        assert!(named(&text), "{page} says nothing about {name}");
+        assert!(names(&text, name), "{page} says nothing about {name}");
     }
+    assert_eq!(shared(&pages), Vec::<&str>::new(), "two features on one page mean that the split is wrong");
+}
+
+#[test]
+fn two_features_on_one_page_are_caught() {
+    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let wrong = readme.replace("docs/features/hints.md", "docs/features/vote.md");
+    assert_eq!(shared(&pages(&wrong)), ["docs/features/vote.md"; 2]);
 }
 
 #[test]

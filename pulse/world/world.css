@@ -7,17 +7,19 @@
   --text: #fff;
   --shade: 0 0.2em 0.6em #000, 0 0 0.15em #000; /* keeps text readable over any game */
   --host: #ffe08a; /* what the host says */
-  --accent: #7fd8ff; --haze: #3bb8ff; --spark: #ff5fd2; /* motes, and news under way */
+  --accent: #7fd8ff; --spark: #ff5fd2; /* news under way, and small lights */
   --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
   --panel: #10121cd9; --frame: 0 0 0 0.2em; --corner: 0.4em; --glow: 0 0 0; /* a card, framed and lit in its tone */
   --skin: #5b6cff; /* her face, when she has no picture */
+  --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* the line, its outline, and the pole */
+  --bird: #141824; --rim: #fff;
 }
 html, body { margin: 0; background: transparent; overflow: hidden; --u: 1vh; }
 body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-nums; color: var(--text); text-shadow: var(--shade); }
 
 /* The areas, back to front. */
 .area { position: absolute; }
-#world { inset: 0; }
+#sky { inset: 0; }
 #chat { left: 4%; top: 8%; width: 56%; height: 66%; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
 #board { right: 2%; top: 4%; width: 32%; height: 36%; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
 #desk { left: 31%; top: 4%; width: 33%; height: 26%; }
@@ -34,7 +36,9 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 #caption.only { --u: calc(1vh / 0.18); }
 
 .prop { animation: enter 0.25s; }
-#world > .prop { position: absolute; transition: left 0.3s, top 0.3s; }
+#sky > .prop { position: absolute; left: 0; top: 0; }
+/* One unit in a drawing of the sky is one --u, and it may go over its edge. */
+#sky svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
 .text { overflow-wrap: anywhere; }
 .caption { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
 /* The host's own words, apart from hers. */
@@ -51,13 +55,13 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .card p:empty { display: none; }
 .card small { font-size: 0.8em; opacity: 0.8; }
 /* A long text, such as an agent's report, goes by in the room of four lines. A short one stands still. */
-.card p[data-scroll] { max-height: 5.2em; overflow: hidden; }
+.card p[data-scroll] { max-height: var(--room, 5.2em); overflow: hidden; }
 .card p[data-scroll] span { display: block; animation: scroll linear both; }
-@keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(5.2em - 100%))); } }
+@keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(var(--room, 5.2em) - 100%))); } }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }
 /* Claude at work: thinking cards share a row, and the usage under them is quieter. All of it
-   must fit the board under an errand with four lines. */
+   must fit the board under a session with four lines. */
 #board { flex-flow: row wrap; align-content: flex-start; }
 #board > .card { flex: 1 1 100%; box-sizing: border-box; }
 #board > .card:is([data-id^="thinking-"], [data-id="usage"]) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
@@ -66,9 +70,12 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
   -webkit-line-clamp: 2; overflow: hidden; }
 #board > .card[data-id="usage"] { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
 .card[data-id="usage"] p { margin: 0; }
-/* A hint is last on the board, so it moves nothing. It gives way to a vote and an errand, which need the room. */
+/* A hint is last on the board, so it moves nothing. It gives way to a vote, a session and a task, which need the room. */
 .card[data-id="hint"] b { text-transform: none; }
-#board:has(> :is([data-id="vote"], [data-id="errand"])) > [data-id="hint"] { display: none; }
+#board:has(> :is([data-id="vote"], [data-id="session"], [data-id="task"])) > [data-id="hint"] { display: none; }
+/* With a session and a task at once, each has two lines, and what Claude thinks about waits, so that both fit. */
+#board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
+#board:has(> [data-id="session"]):has(> [data-id="task"]) > [data-id^="thinking-"] { display: none; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the
@@ -112,7 +119,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
   background: center bottom / contain no-repeat; filter: drop-shadow(0 0.2em 0.5em #0008); }
 .avatar[data-picture][data-talking] { animation: enter 0.25s, bob 0.5s ease-in-out infinite alternate; }
 @keyframes bob { to { translate: 0 calc(-0.6 * var(--u)); } }
-/* Whoever stops talking fades out, as long as LEAVE_MS in world.js, behind the next one. */
+/* Whoever stops talking fades out, as long as LEAVE_MS in avatar.js, behind the next one. */
 .avatar[data-leaving], .avatar[data-picture][data-leaving] { opacity: 0; transition: opacity 1.5s ease-in; animation: none; }
 .avatar i, .avatar b { position: absolute; background: #fff; border-radius: 50%; }
 .avatar i { top: 34%; left: 28%; width: 12%; height: 15%; }
@@ -121,11 +128,4 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .avatar[data-talking] b { animation: talk 0.28s ease-in-out infinite alternate; }
 @keyframes talk { to { height: 18%; } }
 
-.mote { aspect-ratio: 1; border-radius: 15%; background: var(--accent); opacity: 0.6; box-shadow: 0 0 calc(1.1 * var(--u)) calc(0.2 * var(--u)) var(--haze); }
-.mote[data-style="drift"] { animation: enter 1s, drift 12s linear; }
-.mote[data-style="flicker"] { background: var(--spark); box-shadow: 0 0 calc(0.7 * var(--u)) var(--spark); animation: flicker 0.2s steps(2) infinite; }
-.mote[data-style="pulse"] { border-radius: 50%; opacity: 0.8; animation: pulse 1.5s ease-out forwards; }
-@keyframes drift { to { translate: calc(-3 * var(--u)) calc(-6 * var(--u)); rotate: 90deg; } }
-@keyframes flicker { 50% { opacity: 0; translate: calc(0.6 * var(--u)) 0; } }
-@keyframes pulse { from { scale: 0.4; opacity: 0.9; } to { scale: 1.8; opacity: 0; } }
 @keyframes enter { from { opacity: 0; translate: 0 calc(0.8 * var(--u)); } }

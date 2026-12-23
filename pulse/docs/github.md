@@ -1,0 +1,36 @@
+# Your GitHub repository
+
+`[github]` in `pulse.toml` names the repository that [sessions](features/session.md) and [tasks](features/task.md) work on. The
+table turns nothing on by itself.
+
+## Set it up
+
+1. On GitHub, make a fine-grained token for your repository only, with **Contents**, **Pull requests** and **Issues** set to
+   read and write.
+2. Put it in `pulse.toml`:
+
+   ```toml
+   [github]
+   github_token = "github_pat_..."
+   repo = "https://github.com/you/your_repo"
+   base = "main"
+   ```
+
+3. Protect your main branches on GitHub, with rules that you cannot bypass either. Only the instructions of an agent keep it on
+   its own branch: the token can push, and a task acts on GitHub as you.
+4. Restart the hub.
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `github_token` | none | A token for this repository only. Without it the hub runs, and `!session` and `!task` say what is missing |
+| `repo` | none, you must set it | Like `"https://github.com/you/your_repo"` |
+| `base` | none, you must set it | The branch that work starts from, and that pull requests go into |
+
+## If it does not work
+
+| What you see | What to do |
+|---|---|
+| The hub does not start, `needs a table [github]` | Add the table as above |
+| `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |

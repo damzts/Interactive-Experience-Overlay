@@ -79,8 +79,8 @@ fn a_check_names_each_thing_that_is_missing() {
     let config = everything()
         .replace("record = ['", "record = ['no-such-program', '")
         .replace("[events]", "[events]\nphrasebook = 'lines.toml'")
-        + "[errand]\nrepo = 'r'\nbase = 'b'\n\
-        [errand.agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n";
+        + "[github]\nrepo = 'r'\nbase = 'b'\n\
+        [session.agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n";
     let files = [
         ("neural-voice.ps1", ""),
         ("phrasebook.toml", "line = [{ text = 'his', who = ['ene'] }]"),
@@ -100,8 +100,8 @@ fn a_check_names_each_thing_that_is_missing() {
         ("[mic] record", "no-such-program"),
         ("[events]", "may only use {name}"),
         ("[idle] lines for kaz", "no line that it may say"),
-        ("[errand] github_token", "empty"),
-        ("[errand] skills", "skills/dev"),
+        ("[session] skills", "skills/dev"),
+        ("[github] github_token", "empty"),
     ];
     assert_eq!(broken.len(), want.len(), "{said}");
     for (line, (what, why)) in broken.iter().zip(want) {
@@ -118,6 +118,9 @@ fn a_check_reads_the_config_as_the_hub_does() {
     let (code, said) = check("older", "[persona]\nname = 'FAKE'\n[voice]\ncommand = ['FAKE']\n", &[], 0);
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("line 3: [voice] becomes [persona.<id>.voice]") && !said.contains("FAKE"), "{said}");
+    let (code, said) = check("errand", "[errand]\nrepo = 'FAKE'\n", &[], 0);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("line 1: [errand] becomes [session]") && !said.contains("FAKE"), "{said}");
 }
 
 #[test]
