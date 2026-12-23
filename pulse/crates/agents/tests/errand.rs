@@ -1027,6 +1027,23 @@ async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelle
 }
 
 #[tokio::test]
+async fn the_clone_address_of_a_repository_will_do() {
+    let api = MockHttpClient::new();
+    made(&api);
+    api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
+    let mut config = config("ghp_x");
+    config.repo = "https://github.com/o/r.git".into();
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    let mut runner = ErrandNode::new(config, &[], Some(client), &home("clone")).unwrap().coded(|| "4711".into());
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, steady_ms()).await;
+    // The API takes no other form.
+    assert_eq!(api.requests()[5].json()["resources"][0]["url"], "https://github.com/o/r");
+}
+
+#[tokio::test]
 async fn an_answer_given_while_the_session_is_read_is_passed_on() {
     let api = MockHttpClient::new();
     made(&api);
