@@ -35,7 +35,6 @@ use std::{
 /// How long a job waits for its code, or for a name.
 pub(crate) const CONFIRM_MS: u64 = 5 * 60_000;
 const TRIES: u8 = 3;
-/// The time between two looks at a job.
 pub(crate) const POLL_MS: u64 = 10_000;
 /// This many failed looks in a row are more than a blip, so it is said.
 const LOST: u8 = 6;
@@ -48,7 +47,6 @@ pub(crate) const PUBLIC_CHARS: usize = 160;
 pub(crate) const REPEATED_CHARS: usize = 120;
 /// So many of the newest lines are looked at for the words of a persona.
 const LINES: usize = 50;
-/// Of a report, on the card and in what the personas know.
 const REPORT_CHARS: usize = 3_000;
 /// How fast a report scrolls by, which is a little faster than people read aloud.
 const READ_CHARS_PER_SECOND: u64 = 20;
@@ -105,14 +103,12 @@ impl Kind {
     }
 }
 
-/// Why there is no job to follow.
 pub(crate) struct Unstarted {
     pub why: String,
     /// Nobody knows whether it was started. If so it is running.
     pub may_run: bool,
 }
 
-/// What came of a job.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Finished {
     pub report: String,
@@ -190,7 +186,6 @@ pub(crate) enum Given<T> {
     Wrong,
     /// It was wrong too often, or too late.
     Dropped,
-    /// It is for another job.
     NotOurs,
 }
 
@@ -228,7 +223,6 @@ impl<T: Clone + AsRef<Goal>> Waiting<T> {
 pub(crate) struct Call<T>(Option<(Receiver<T>, Option<u64>)>);
 
 pub(crate) enum Came<T> {
-    /// Nothing is in flight.
     Idle,
     NotYet,
     Reply(T, Option<u64>),
@@ -270,7 +264,6 @@ impl<T: Send + 'static> Call<T> {
 pub(crate) struct Looked {
     /// What the repository lacks, if that was looked at.
     missing: Option<Result<Option<Missing>, String>>,
-    /// The issue that the host named, if any.
     issue: Option<Result<Issue, Unfit>>,
 }
 
@@ -304,7 +297,6 @@ pub(crate) struct Subject {
     pub goal: String,
 }
 
-/// How a job ended.
 pub(crate) struct End {
     done: bool,
     line: Line,
@@ -312,7 +304,6 @@ pub(crate) struct End {
     /// For the card. Without it the goal stays.
     text: String,
     report: Option<String>,
-    /// Nobody knows whether it goes on.
     may_run: bool,
 }
 
@@ -513,7 +504,6 @@ impl News {
         }
     }
 
-    /// Shares what a job does with every persona.
     pub fn share(&mut self, known: Known) {
         self.known = known;
         // The node before this one may have stopped in the middle of a job.
@@ -629,7 +619,6 @@ impl News {
         self.show_card(CARD_MS, out);
     }
 
-    /// `agent` did it, if it was one.
     pub fn finished(&self, agent: Option<String>, came: &Finished) -> End {
         let opened = self.private.opened(&came.report);
         let shown = self.manner.on_stream && self.manner.full_report;
@@ -648,7 +637,6 @@ impl News {
         }
     }
 
-    /// Why a job did not start, as it is said and shown.
     pub fn unstarted(may_run: bool) -> End {
         match may_run {
             true => End::failed(Line::MaybeStarted, Note::MaybeStarted, true),

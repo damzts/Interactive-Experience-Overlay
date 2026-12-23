@@ -387,7 +387,6 @@ async fn start(client: &Client, github: &GitHub, made: &Made, agent: &str, order
     Ok(client.beta().sessions().create(params).await.map_err(fault("starting the session"))?.id)
 }
 
-/// A job to start.
 pub struct Order {
     pub id: String,
     pub agent: String,

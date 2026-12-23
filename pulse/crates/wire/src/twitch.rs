@@ -17,7 +17,6 @@ pub struct Chat {
     pub login: String,
     /// Sender's permanent Twitch id.
     pub user_id: String,
-    /// Sender display name.
     pub display: String,
     pub text: String,
     /// The Twitch emotes in `text`, in order: the first character of each and the one after it,

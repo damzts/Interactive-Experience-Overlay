@@ -115,7 +115,6 @@ impl Known {
         }
     }
 
-    /// Whether a job of this kind is under way.
     pub(crate) fn is_running(&self, kind: &str) -> bool {
         let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
         jobs.get(kind).is_some_and(|told| told.ended.is_none())

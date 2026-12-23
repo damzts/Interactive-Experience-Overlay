@@ -38,7 +38,6 @@ fn put_avatar(persona: &str, props: Value, z: i32, ttl_ms: u64) -> (&'static str
     (stage::PUT, put)
 }
 
-/// Looks in from the edge.
 pub fn look_in(persona: &str, pictures: &Pictures, ttl_ms: u64) -> (&'static str, Value) {
     put_avatar(persona, avatar(persona, Mood::Neutral, false, pictures), 0, ttl_ms)
 }
@@ -61,7 +60,6 @@ pub fn hide(done: &Done, showing: Option<&str>) -> Vec<(&'static str, Value)> {
     [CAPTION.into(), avatar_id(&done.persona)].map(|id| (stage::REMOVE, json!({"id": id}))).into()
 }
 
-/// Whoever looked in is gone.
 pub fn look_away(persona: &str) -> (&'static str, Value) {
     (stage::REMOVE, json!({"id": avatar_id(persona)}))
 }

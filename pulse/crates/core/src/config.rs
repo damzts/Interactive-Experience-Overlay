@@ -25,7 +25,7 @@ pub struct Config {
     /// Extra browser origins that may open a socket, needed only for LAN access.
     #[serde(default)]
     pub origins: Vec<String>,
-    /// How the overlay looks. `!theme` changes it until the hub restarts.
+    /// `!theme` changes it until the hub restarts.
     #[serde(default)]
     pub theme: Theme,
     #[serde(default)]
@@ -35,9 +35,7 @@ pub struct Config {
 
     pub twitch: Option<Twitch>,
     pub chat: Option<Chat>,
-    /// What all personas share.
     cast: Option<Shared>,
-    /// Everybody on stream, by a short name of the owner's choice.
     #[serde(default, deserialize_with = "by_id")]
     persona: Vec<Persona>,
     pub reader: Option<Reader>,
@@ -50,13 +48,11 @@ pub struct Config {
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
     pub huddle: Option<Huddle>,
-    /// The repository of `session` and `task`.
     pub github: Option<GitHub>,
     pub session: Option<SessionTable>,
     pub task: Option<TaskTable>,
     /// Viewers see what the model features think about and use.
     pub backstage: Option<Plain>,
-    /// A viewer's question has a window while she works on it.
     pub desk: Option<Desk>,
 
     /// Programs outside the hub that may join it, each with a key.
@@ -121,13 +117,11 @@ impl World {
     }
 }
 
-/// Recent chat on screen.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Chat {
     /// Messages on screen at once. A newer one takes the oldest down.
     pub lines: usize,
-    /// How long a message stays, if no newer one takes its place.
     pub seconds: u64,
 }
 
@@ -228,7 +222,6 @@ fn yes() -> bool {
     true
 }
 
-/// The account the model features use.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Claude {
@@ -243,9 +236,7 @@ pub struct Responder {
     pub model: Model,
     /// The least time between two calls.
     pub gap_seconds: u64,
-    /// The same viewer is not answered again within this.
     pub viewer_gap_seconds: u64,
-    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -262,7 +253,6 @@ pub struct Huddle {
     pub model: Model,
     /// The least time between two. The host may ask for one sooner.
     pub gap_minutes: u64,
-    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -282,7 +272,6 @@ pub struct Host {
     pub user_id: Option<String>,
 }
 
-/// The channel whose chat is read.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Twitch {
@@ -300,7 +289,6 @@ impl Twitch {
     }
 }
 
-/// Chat decides on the weather or the theme together.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Vote {
@@ -310,11 +298,9 @@ pub struct Vote {
     pub about: Vec<Subject>,
     /// Asks by itself this long after the last vote, if chat is active. Zero is only on `!vote`.
     pub every_minutes: u64,
-    /// How long a vote is open.
     pub seconds: u64,
     /// Fewer voters than this change nothing. As many people must be writing before it asks.
     pub min_voters: usize,
-    /// How long the result stays on screen.
     pub show_seconds: u64,
 }
 
@@ -404,7 +390,6 @@ impl Default for Idle {
     }
 }
 
-/// They react to subs, gifts, raids and follows.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Events {
@@ -435,7 +420,6 @@ struct Reaction {
     on: bool,
     /// Instead of the one for every kind.
     who: Option<Who>,
-    /// Anything smaller is passed over.
     least: Option<u32>,
 }
 
@@ -453,7 +437,6 @@ pub enum Alert {
     Sub,
     Resub,
     Gift,
-    /// Several gifts at once.
     Gifts,
     Raid,
 }
@@ -490,7 +473,6 @@ impl Events {
         set.on && set.least.is_none_or(|least| size >= least)
     }
 
-    /// Who says the line for it.
     pub fn who(&mut self, kind: Alert) -> &mut Who {
         let (set, others) = self.set(kind);
         set.who.as_mut().unwrap_or(others)
@@ -524,7 +506,6 @@ impl Config {
         Ok(config)
     }
 
-    /// Everybody on stream, if anybody is.
     pub fn cast(&self) -> Result<Option<Cast>, String> {
         let shared = self.cast.clone().unwrap_or_default();
         if self.persona.is_empty() { Ok(None) } else { Cast::new(shared, self.persona.clone()).map(Some) }

@@ -84,7 +84,6 @@ fn yes() -> bool {
 pub struct Agent {
     /// What it is for. A session that names nobody goes to the one whose description fits.
     pub description: String,
-    /// How it should work.
     #[serde(default)]
     pub instructions: String,
     /// Folders with a `SKILL.md`, or Anthropic's own `pdf`, `docx`, `xlsx` and `pptx`.

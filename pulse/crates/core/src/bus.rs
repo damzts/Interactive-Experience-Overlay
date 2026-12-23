@@ -97,7 +97,6 @@ pub struct NodeHealth {
     pub queued: usize,
 }
 
-/// What a session should do next.
 #[derive(Debug, PartialEq)]
 pub enum Next {
     Send(Frame),

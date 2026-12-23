@@ -125,7 +125,6 @@ impl Who {
         Some((id, found))
     }
 
-    /// The ids in it, as the owner wrote them.
     pub fn ids(&self) -> &[String] {
         &self.ids
     }

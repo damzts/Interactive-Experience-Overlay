@@ -7,7 +7,6 @@ use pulse_wire::world::By;
 pub enum Can {
     /// Call the persona with this name, who answers.
     Call(String),
-    /// Be read aloud.
     BeRead,
     /// Leave a question that is put to the host.
     Ask,

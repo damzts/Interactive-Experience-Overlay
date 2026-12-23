@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 
 /// Said only when somebody won. A vote with too few voters changes nothing.
 pub const RESULT: &str = "vote.result";
-/// Said when a vote opens.
 pub const OPEN: &str = "vote.open";
 /// Said a little before a vote opens by itself, and only if it will open.
 pub const SOON: &str = "vote.soon";

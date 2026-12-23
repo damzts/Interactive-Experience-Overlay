@@ -5,7 +5,6 @@ use axum::extract::ws::{Message, WebSocket};
 use pulse_link::HubEnd;
 use std::{future::Future, sync::Arc};
 
-/// Something arrived from the node.
 pub enum Incoming {
     Frame(String),
     /// Proof of life with nothing to say, such as a pong.

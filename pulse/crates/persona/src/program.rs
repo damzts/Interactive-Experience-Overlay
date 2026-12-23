@@ -14,7 +14,6 @@ const GRACE: Duration = Duration::from_secs(5);
 pub struct Running(pub Child);
 
 impl Running {
-    /// How it ended, if it did.
     pub fn ended(&mut self) -> Option<String> {
         match self.0.try_wait() {
             Ok(None) => None,

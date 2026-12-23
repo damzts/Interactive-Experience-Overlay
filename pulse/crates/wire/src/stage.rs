@@ -54,7 +54,6 @@ pub struct TextProps {
     pub place: Place,
 }
 
-/// What the persona is saying.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CaptionProps {
     pub text: String,
@@ -108,7 +107,6 @@ pub struct CardProps {
 /// A job that is away, as a tag on the place that it left by. Where that place is not, it is the card.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct TagProps {
-    /// The place, by name.
     pub on: String,
     /// How much of its limit is used, from 0 to 1, if that is known.
     #[serde(default)]
@@ -120,7 +118,6 @@ pub struct TagProps {
 /// What was used so far, as a dial at the place `on`. Where that place is not, it is the card.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct MeterProps {
-    /// The place, by name.
     pub on: String,
     pub usd: f64,
     /// The same in a few letters, or nothing if it cost nothing.
@@ -151,7 +148,6 @@ pub struct SignProps {
     pub at: usize,
     /// How many answers there are.
     pub of: usize,
-    /// How many chose it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<u32>,
 }

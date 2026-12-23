@@ -44,7 +44,6 @@ enum Words {
     Persona,
 }
 
-/// What is to be done.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Goal {
     /// As it is repeated, shown and remembered. An issue has its title here, and never its text.
