@@ -244,9 +244,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         if let Some(huddle) = &config.huddle {
             let (client, budget) = (claude(setup)?, Budget::open(huddle.max_usd, &setup.home, "huddle"));
             let known = known.clone();
+            let agents: Vec<_> = config.session.iter().flat_map(|session| session.agents.keys().cloned()).collect();
             host(hub(), move || {
                 let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
-                Ok(node.watched(watched).knowing(known.clone()))
+                Ok(node.watched(watched).knowing(known.clone()).handing_to(agents.clone()))
             })
             .await?;
         }

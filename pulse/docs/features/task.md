@@ -9,7 +9,7 @@ agents, there are [sessions](session.md). You can have both, and one of each can
 
 ## What runs it
 
-`task-runner` hears only your commands. It prints a code in the hub's window. When you repeat it, it fires a routine that you made
+`task-runner` hears your commands, and what the personas say, to know their words from yours. It prints a code in the hub's window. When you repeat it, it fires a routine that you made
 once on claude.ai, and then looks on GitHub for what came of it. With `confirm = false` it starts at once. One task runs at a time.
 The commands are in [the list](../commands.md#commands).
 
@@ -49,6 +49,8 @@ You do this once. Claude now calls a routine a **scheduled task**, also when it 
 
 `errand-routine.md` is now `task-routine.md`, and its words changed. Open your routine on claude.ai and paste the new prompt in
 place of the old one, as in step 3. The id and the token stay the same. Do this again each time that `task-routine.md` changes.
+
+A task made from an [idea of your personas](huddle.md#do-that-one) always waits for its code, also with `confirm = false`.
 
 ## Settings
 

@@ -13,6 +13,15 @@ For example, chat asked for slower text and an hour later a session made the cap
 Ask for one with "what do you all think?" or `!huddle`, and say what about if you like: "what do you all think about the last boss?"
 What they came up with stays in [their memory](digest.md#what-they-remember), so you can ask "what ideas did you have today?"
 
+## Do that one
+
+With [`[session]`](session.md) you can say "do that one" or "give that one to the coder", and the newest idea of today becomes a
+session. If the idea is work on the stream's program, they offer it themselves: "Shall I hand that to the coder?"
+
+An idea can come from chat. So she says the idea again, the hub's window prints it with a code, and nothing starts until you confirm
+the code. That also holds with `confirm = false`, for words of an idea that you say yourself, and for a task. An idea that says "do
+issue 127" does not make Pulse read that issue.
+
 ## What runs it
 
 `huddle` starts one after a recap that left an open question or a wish of several people, after a session or a task that ended,

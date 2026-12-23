@@ -33,6 +33,7 @@ does nothing.
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |
 | `!session <agent> <goal>` | "session coder, ...", "session for the coder, ...", "job for the coder, ..." | "sesión para el coder, ...", "encargo para el coder, ..." | Prepares a job for that agent, on your API key, and prints a code. With `confirm = false` it starts at once | [`[session]`](features/session.md) |
 | `!session <goal>` | "new session, ..." | "nueva sesión, ...", "encargo, ..." | The same, and Claude picks the agent | `[session]` |
+| `!idea`, `!idea <agent>` | "do that one", "give that one to the coder" | "haz esa", "dale esa al coder" | Prepares their newest [idea](features/huddle.md#do-that-one) of today as a session. It always needs its code | `[huddle]` and `[session]` |
 | `!task <goal>` | "new task, ..." | "nueva tarea, ..." | Prepares a job on your Claude subscription, and prints a code. With `confirm = false` it starts at once | [`[task]`](features/task.md) |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts the one with this code | `[session]` or `[task]` |
 | `!session <agent>` | "the coder" | "el coder" | Answers "Who should do it?" | `[session]` |

@@ -437,6 +437,13 @@ impl Past {
         texts.flat_map(of).collect()
     }
 
+    /// The newest note of today from there.
+    pub(crate) fn newest_today(&self, from: &str) -> Option<String> {
+        let text = read(&self.file(self.today()));
+        let note = text.lines().filter_map(Note::read).rfind(|note| note.from == from)?;
+        self.fit(note.text, NOTE_CHARS)
+    }
+
     /// Whose messages are behind a line of [`Self::parts`].
     pub(crate) fn who_is_behind(&self, line: &str) -> Vec<Origin> {
         self.lock().iter().filter(|b| line.ends_with(&b.text)).flat_map(|b| b.who.clone()).collect()

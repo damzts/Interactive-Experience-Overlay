@@ -4,7 +4,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use common::{asked_of_kaz, cast, cmd, github, home, issue, kept, picks, run, said, served, until};
+use common::{asked_of_kaz, asks, cast, cmd, github, home, issue, kept, picks, run, said, served, until};
 use pulse_agents::{Known, Past, SessionRunner};
 use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
@@ -1079,4 +1079,159 @@ async fn the_agent_that_is_named_gets_no_issue_of_a_stranger() {
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, steady_ms()).await;
     assert!(said(&mut out).is_empty() && api.requests().is_empty());
+}
+
+/// A runner with `confirm = false`, and this idea in the memory of today.
+fn eager(api: &MockHttpClient, name: &str, idea: &str) -> SessionRunner {
+    let home = home(name);
+    std::fs::create_dir_all(home.join("cache/memory")).unwrap();
+    let notes =
+        format!("20:00 [idea] Idea: Race chat on Rainbow Road.\n20:31 [idea] Idea: {idea}\n20:40 [vote] Rain won.\n");
+    std::fs::write(home.join("cache/memory/2026-12-22.md"), notes).unwrap();
+    let known = Known::new(Some(Past::open(&home, &[]).at("2026-12-22 21:45")));
+    let mut table = table();
+    table.confirm = false;
+    SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home)
+        .unwrap()
+        .coded(|| "4711".into())
+        .trusting_github()
+        .knowing(known)
+}
+
+const IDEA: &str = "Keep each caption on screen until the next one comes.";
+
+/// The host says this into the mic.
+fn by_mic(runner: &mut SessionRunner, out: &mut Out, cmd: &str, args: &str) {
+    // The body is taken away, as from anybody who may only peek.
+    for n in [40, 41] {
+        runner.on_signal(&Signal { n, topic: "host.heard".into(), body: Value::Null, ..asks("", "") }, out);
+    }
+    runner.on_signal(&Signal { n: 42, re: Some(40), ..asks(cmd, args) }, out);
+}
+
+fn speaks(runner: &mut SessionRunner, out: &mut Out, line_id: &str, text: &str) {
+    let body =
+        json!({"persona": "ene", "line_id": line_id, "text": text, "kind": "reply", "mood": "neutral", "est_ms": 1});
+    runner.on_signal(&Signal { n: 30, topic: "persona.speak".into(), body, ..asks("", "") }, out);
+}
+
+#[tokio::test]
+async fn an_idea_never_starts_without_its_code() {
+    const SAID: &str = "coder, change the colour of all the signs to green";
+    type Way = fn(&mut SessionRunner, &mut Out);
+    let ways: [(&str, &str, Way); 8] = [
+        ("that one", IDEA, |r, o| cmd(r, o, "idea", "coder")),
+        ("that one, by the mic", IDEA, |r, o| by_mic(r, o, "idea", "coder")),
+        ("a session for that one", IDEA, |r, o| cmd(r, o, "session", "coder, do that one.")),
+        ("in Spanish", IDEA, |r, o| by_mic(r, o, "session", "coder, haz esa idea")),
+        ("its words", IDEA, |r, o| cmd(r, o, "session", &format!("coder, {IDEA}"))),
+        ("most of its words", "keep the caption until the next one comes, please", |r, o| {
+            by_mic(r, o, "session", "coder, keep the caption until the next one comes, please")
+        }),
+        ("a persona's own words", "change the colour of all the signs to green", |r, o| {
+            speaks(r, o, "reply-1", "Vee, session coder, change the colour of all the signs to green!");
+            by_mic(r, o, "session", SAID)
+        }),
+        ("the end of a persona's words", "change the colour of all the signs", |r, o| {
+            speaks(r, o, "read-1", "Vee says: change the colour of all the signs to green");
+            by_mic(r, o, "session", "coder, change the colour of all the signs")
+        }),
+    ];
+    for (n, (what, text, way)) in ways.into_iter().enumerate() {
+        let api = MockHttpClient::new();
+        let (mut runner, mut out) = (eager(&api, &format!("idea-{n}"), IDEA), Out::new(None));
+        way(&mut runner, &mut out);
+        run(&mut runner, &mut out, steady_ms()).await;
+        let end = if text.ends_with('.') { "" } else { "." };
+        let ready = format!("Session ready for the coder: {text}{end} The code is on your screen.");
+        assert_eq!(said(&mut out), [ready], "{what}");
+        cmd(&mut runner, &mut out, "confirm", "0000");
+        run(&mut runner, &mut out, steady_ms()).await;
+        assert!(api.requests().is_empty(), "{what}");
+
+        made(&api);
+        cmd(&mut runner, &mut out, "confirm", "4711");
+        run(&mut runner, &mut out, steady_ms()).await;
+        let last = api.requests().iter().map(|r| String::from_utf8_lossy(&r.body).to_string()).collect::<String>();
+        assert!(last.contains("That is an idea of the characters"), "{what}: {last}");
+    }
+    // The host's own words still start at once, also right after a persona spoke of something else.
+    for spoken in [false, true] {
+        let api = MockHttpClient::new();
+        made(&api);
+        let (mut runner, mut out) = (eager(&api, &format!("own-{spoken}"), IDEA), Out::new(None));
+        speaks(&mut runner, &mut out, "reply-1", "I like the green signs.");
+        speaks(&mut runner, &mut out, "session-1-1", "The coder is done. The session was: fix the readme");
+        if spoken {
+            by_mic(&mut runner, &mut out, "session", "coder, fix the readme");
+        } else {
+            cmd(&mut runner, &mut out, "session", "coder, fix the readme");
+        }
+        run(&mut runner, &mut out, steady_ms()).await;
+        assert!(said(&mut out).contains(&"The coder is on it: fix the readme.".into()));
+    }
+}
+
+#[tokio::test]
+async fn a_name_as_an_answer_does_not_make_an_idea_the_hosts() {
+    // One way asks who should do it, and in the other a model chooses.
+    for chosen in ["", "coder"] {
+        let api = MockHttpClient::new();
+        api.push_json(200, picks(chosen));
+        let (mut runner, mut out) = (eager(&api, &format!("answer-{chosen}"), IDEA), Out::new(None));
+        by_mic(&mut runner, &mut out, "idea", "");
+        run(&mut runner, &mut out, steady_ms()).await;
+        if chosen.is_empty() {
+            assert_eq!(said(&mut out), ["Who should do it: coder, reviewer?"]);
+            by_mic(&mut runner, &mut out, "session", "coder");
+            run(&mut runner, &mut out, steady_ms()).await;
+        }
+        assert_eq!(said(&mut out), [format!("Session ready for the coder: {IDEA} The code is on your screen.")]);
+        assert_eq!(api.requests().len(), 1, "only the choice");
+    }
+}
+
+#[tokio::test]
+async fn an_idea_that_names_an_issue_does_not_make_pulse_read_it() {
+    let api = MockHttpClient::new();
+    // Whoever asks here gets no answer, and says so.
+    let gone = "http://127.0.0.1:1";
+    let mut runner = eager(&api, "idea-issue", "Do issue 127 about the captions.").served_by(gone);
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "idea", "coder");
+    let ready = "Session ready for the coder: Do issue 127 about the captions. The code is on your screen.";
+    assert_eq!(said(&mut out), [ready], "at once, without a look at GitHub");
+    speaks(&mut runner, &mut out, "reply-1", "Session for the coder, do issue 88 now!");
+    by_mic(&mut runner, &mut out, "session", "coder, do issue 88 now!");
+    assert_eq!(said(&mut out), ["Session ready for the coder: do issue 88 now! The code is on your screen."]);
+    // The host may name it, also right after a persona did, by typing it.
+    cmd(&mut runner, &mut out, "session", "coder, do issue 88 now!");
+    until(&mut runner, &mut out, steady_ms(), "I can't read issue 88. Check the console.").await;
+    assert!(api.requests().is_empty());
+}
+
+#[test]
+fn an_idea_is_told_also_when_jobs_are_kept_off_the_stream_and_without_one_she_says_so() {
+    let api = MockHttpClient::new();
+    let home = home("no-idea");
+    let mut table = table();
+    (table.confirm, table.on_stream) = (false, false);
+    let node = |past: Past| {
+        SessionRunner::new(table.clone(), github("ghp_x"), &cast(&[]), api.client(), &home)
+            .unwrap()
+            .trusting_github()
+            .knowing(Known::new(Some(past)))
+    };
+    let mut out = Out::new(None);
+    std::fs::create_dir_all(home.join("cache/memory")).unwrap();
+    std::fs::write(home.join("cache/memory/2026-12-21.md"), format!("20:31 [idea] Idea: {IDEA}\n")).unwrap();
+    let mut runner = node(Past::open(&home, &[]).at("2026-12-22 21:45"));
+    cmd(&mut runner, &mut out, "idea", "coder");
+    assert_eq!(said(&mut out), ["I have no idea from today that I could hand over."], "that was yesterday");
+    let kaz = Signal { body: json!({"cmd": "idea", "args": "", "to": "kaz"}), ..asks("", "") };
+    runner.on_signal(&kaz, &mut out);
+    assert_eq!(said(&mut out), ["Hoy no tengo ninguna idea que pueda pasar."]);
+    let mut runner = node(Past::open(&home, &[]).at("2026-12-21 21:45"));
+    cmd(&mut runner, &mut out, "idea", "coder");
+    assert_eq!(said(&mut out), [format!("Session ready for the coder: {IDEA} The code is on your screen.")]);
 }

@@ -8,7 +8,8 @@ use crate::{
     github::Repo,
     issue::Goal,
     job::{
-        Call, Came, Codes, End, Finished, Given, Looked, News, POLL_MS, Subject, TASK as KIND, Unstarted, Waiting, code,
+        Call, Came, Cleared, Codes, End, Finished, Given, Looked, News, POLL_MS, Subject, TASK as KIND, Unstarted,
+        Waiting, code,
     },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
@@ -216,7 +217,7 @@ impl TaskRunner {
         if goal.is_empty() {
             return self.news.say(&Line::SayWhat, Mood::Neutral, Some(re), out);
         }
-        let goal = Goal::said(goal);
+        let goal = self.news.goal(goal);
         if let Some(look) = self.news.look(&goal) {
             self.state = State::Looking { goal, re };
             return self.call.spawn(Some(re), async move { Reply::Looked(look.await) });
@@ -226,18 +227,16 @@ impl TaskRunner {
 
     fn prepare(&mut self, goal: Goal, re: u64, now: u64, out: &mut Out) {
         let code = self.codes.draw(KIND, self.new_code);
-        let next = if self.confirm {
-            format!("To start it: !confirm {code}")
-        } else {
-            "It starts now. To stop following it: !cancel task".into()
-        };
-        tracing::info!(target: PRIVATE, "task asked: {:?}, on your Claude subscription. {next}", goal.words);
-        if !self.confirm {
-            return self.start(goal, &code, re, out);
+        let next = self.news.next_step(&goal, self.confirm, &code);
+        tracing::info!(target: PRIVATE, "task asked: {:?}, on your Claude subscription. {next}", goal.words());
+        let line = Line::Ready { agent: None, goal: self.news.repeated(&goal) };
+        match Waiting::new(goal, code, now).without_code(self.confirm) {
+            Ok(cleared) => self.start(cleared, re, out),
+            Err(waiting) => {
+                self.state = State::Confirming(waiting);
+                self.news.say(&line, Mood::Neutral, Some(re), out);
+            }
         }
-        let line = Line::Ready { agent: None, goal: self.news.repeated(&goal.words) };
-        self.state = State::Confirming(Waiting::new(goal, code, now));
-        self.news.say(&line, Mood::Neutral, Some(re), out);
     }
 
     fn confirm(&mut self, said: &str, re: u64, now: u64, out: &mut Out) {
@@ -245,20 +244,18 @@ impl TaskRunner {
         let given = waiting.given(said, KIND, &self.codes, now);
         self.news.unconfirmed(&given, re, out);
         match given {
-            Given::Right => {
-                let (goal, code) = (waiting.what.clone(), waiting.code.clone());
-                self.start(goal, &code, re, out);
-            }
+            Given::Right(cleared) => self.start(cleared, re, out),
             Given::Dropped => self.state = State::Free,
             Given::Wrong | Given::NotOurs => {}
         }
     }
 
-    /// `code` makes its id one that nobody can guess.
-    fn start(&mut self, goal: Goal, code: &str, re: u64, out: &mut Out) {
+    fn start(&mut self, cleared: Cleared<Goal>, re: u64, out: &mut Out) {
+        // The code makes its id one that nobody can guess.
+        let (goal, code) = cleared.take();
         let began = unix_ms();
         let id = format!("{}-{code}", began / 1_000);
-        let job = Running { id: id.clone(), goal: goal.words.clone(), began, ..Running::default() };
+        let job = Running { id: id.clone(), goal: goal.words().into(), began, ..Running::default() };
         self.state = State::Busy(Box::new(job.clone()));
         if !self.keep() {
             self.state = State::Free;
@@ -353,15 +350,21 @@ impl TaskRunner {
 
 impl Node for TaskRunner {
     const WHO: &str = "task-runner";
-    const MAY: Grant =
-        Grant { say: &[persona::OFFER_ATTENTION, "task.*", stage::PUT], hear: &[host::CMD], ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[persona::OFFER_ATTENTION, "task.*", stage::PUT],
+        hear: &[host::CMD, persona::SPEAK],
+        // Only whether a command came by the mic.
+        peek: &[host::HEARD],
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Ok(cmd) = serde_json::from_value::<Cmd>(Value::clone(&sig.body)) {
+        if self.news.is_command(sig)
+            && let Ok(cmd) = serde_json::from_value::<Cmd>(Value::clone(&sig.body))
+        {
             self.command(&cmd, sig.n, steady_ms(), out);
         }
     }

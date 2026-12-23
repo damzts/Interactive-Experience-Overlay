@@ -3,10 +3,12 @@
 
 use crate::{
     github::{Missing, Repo},
+    huddle_script::{IDEA, bare},
     issue::{Goal, Issue, Unfit},
     job_words::{self, Line, Note, remembered},
     known::{Known, Told},
     private::Private,
+    recall::repeats,
 };
 use pulse_core::{
     Language, Secret,
@@ -15,13 +17,14 @@ use pulse_core::{
 };
 use pulse_link::{Out, PRIVATE, unix_ms};
 use pulse_wire::{
+    Signal, host,
     job::{self, Job},
-    persona::{self, Mood, Offer},
+    persona::{self, Mood, Offer, Speak},
     stage::{self, Area, CardProps, CardTone, TagProps},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     hash::{BuildHasher, RandomState},
     sync::{
         Arc, Mutex, PoisonError,
@@ -43,6 +46,8 @@ const CARD_MS: u64 = 60_000;
 pub(crate) const PUBLIC_CHARS: usize = 160;
 /// Of what a persona repeats, with the words around it in a line of the mouth.
 pub(crate) const REPEATED_CHARS: usize = 120;
+/// So many of the newest lines are looked at for the words of a persona.
+const LINES: usize = 50;
 /// Of a report, on the card and in what the personas know.
 const REPORT_CHARS: usize = 3_000;
 /// How fast a report scrolls by, which is a little faster than people read aloud.
@@ -58,6 +63,8 @@ pub(crate) struct Kind {
     start: &'static str,
     done: &'static str,
     failed: &'static str,
+    /// What `!cancel` stops: the job, or only that Pulse follows it.
+    stops: &'static str,
 }
 
 pub(crate) const SESSION: Kind = Kind {
@@ -67,6 +74,7 @@ pub(crate) const SESSION: Kind = Kind {
     start: job::SESSION_START,
     done: job::SESSION_DONE,
     failed: job::SESSION_FAILED,
+    stops: "it",
 };
 pub(crate) const TASK: Kind = Kind {
     name: "task",
@@ -75,6 +83,7 @@ pub(crate) const TASK: Kind = Kind {
     start: job::TASK_START,
     done: job::TASK_DONE,
     failed: job::TASK_FAILED,
+    stops: "following it",
 };
 /// Every kind, which only the words of the host need.
 const KINDS: [Kind; 2] = [SESSION, TASK];
@@ -144,17 +153,37 @@ impl Codes {
     }
 }
 
+/// A job that may start now, with the code that goes into its id. Only [`Waiting`] makes one: for the right
+/// code, or without it if the owner set `confirm = false` and the goal is not an idea. The fields are
+/// private, so a runner cannot start anything else.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Cleared<T> {
+    what: T,
+    code: String,
+}
+
+impl<T> Cleared<T> {
+    pub fn take(self) -> (T, String) {
+        (self.what, self.code)
+    }
+}
+
+/// Whether a job waits for its code. An idea always does, because chat may be behind it.
+fn needs_code(goal: &Goal, confirm: bool) -> bool {
+    confirm || goal.is_idea()
+}
+
 /// A job that starts once the host repeats its code.
 pub(crate) struct Waiting<T> {
-    pub what: T,
-    pub code: String,
+    what: T,
+    code: String,
     tries: u8,
     until: u64,
 }
 
 #[derive(Debug, PartialEq)]
-pub(crate) enum Given {
-    Right,
+pub(crate) enum Given<T> {
+    Right(Cleared<T>),
     /// It goes on waiting.
     Wrong,
     /// It was wrong too often, or too late.
@@ -163,13 +192,21 @@ pub(crate) enum Given {
     NotOurs,
 }
 
-impl<T> Waiting<T> {
+impl<T: Clone + AsRef<Goal>> Waiting<T> {
+    /// `confirm` is what the table says. It comes back if it has to wait all the same.
+    pub fn without_code(self, confirm: bool) -> Result<Cleared<T>, Self> {
+        if needs_code(self.what.as_ref(), confirm) {
+            return Err(self);
+        }
+        Ok(Cleared { what: self.what, code: self.code })
+    }
+
     pub fn new(what: T, code: String, now: u64) -> Self {
         Self { what, code, tries: TRIES, until: now + CONFIRM_MS }
     }
 
     /// `said` is what came after `!confirm`, by typing or by speech.
-    pub fn given(&mut self, said: &str, kind: Kind, codes: &Codes, now: u64) -> Given {
+    pub fn given(&mut self, said: &str, kind: Kind, codes: &Codes, now: u64) -> Given<T> {
         let given = digits(said);
         if given != self.code && codes.of_another(kind, &given) {
             return Given::NotOurs;
@@ -178,7 +215,7 @@ impl<T> Waiting<T> {
             return Given::Dropped;
         }
         if given == self.code {
-            return Given::Right;
+            return Given::Right(Cleared { what: self.what.clone(), code: self.code.clone() });
         }
         self.tries = self.tries.saturating_sub(1);
         if self.tries == 0 { Given::Dropped } else { Given::Wrong }
@@ -298,6 +335,12 @@ pub(crate) struct News {
     away: Option<Option<f64>>,
     /// How many looks in a row have failed.
     unseen: u8,
+    /// What personas said last, besides about jobs. The mic may hear it and take it for the host.
+    lines: VecDeque<String>,
+    /// The newest signals that say that the mic heard something. One may come before the command of the last.
+    mic: VecDeque<u64>,
+    /// The command of the moment came by the mic.
+    is_spoken: bool,
     /// Where jobs work, if it is on GitHub.
     repo: Option<Repo>,
     base: String,
@@ -319,6 +362,9 @@ impl News {
             card: CardProps::default(),
             away: None,
             unseen: 0,
+            lines: VecDeque::new(),
+            mic: VecDeque::new(),
+            is_spoken: false,
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
             looked: false,
@@ -408,9 +454,61 @@ impl News {
         true
     }
 
-    /// The goal as a persona may repeat it, or nothing if viewers may not know it.
-    pub fn repeated(&self, goal: &str) -> Option<String> {
-        self.manner.on_stream.then(|| self.private.line(goal, REPEATED_CHARS)).flatten()
+    /// Takes what is no command, and notes where a command came from. True if it was one.
+    pub fn is_command(&mut self, sig: &Signal) -> bool {
+        match sig.topic.as_str() {
+            host::HEARD => {
+                self.mic.push_back(sig.n);
+                self.mic.drain(..self.mic.len().saturating_sub(LINES));
+            }
+            persona::SPEAK => {
+                let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body)) else { return false };
+                // What is said about a job repeats what the host asked for.
+                if !KINDS.iter().any(|kind| speak.line_id.starts_with(&format!("{}-", kind.name))) {
+                    self.lines.push_back(speak.text);
+                    self.lines.drain(..self.lines.len().saturating_sub(LINES));
+                }
+            }
+            _ => {
+                self.is_spoken = sig.re.is_some_and(|re| self.mic.contains(&re));
+                return true;
+            }
+        }
+        false
+    }
+
+    /// What the host asks for with these words. They are an idea if they repeat one, or if they came by the
+    /// mic and a persona has just said them.
+    pub fn goal(&self, words: &str) -> Goal {
+        let ideas = self.known.past().map(|past| past.all_from(&[IDEA])).unwrap_or_default();
+        let is_theirs = ideas.iter().any(|idea| repeats(words, bare(idea)))
+            || self.is_spoken && self.lines.iter().any(|line| repeats(words, line));
+        if is_theirs { Goal::idea(words) } else { Goal::said(words) }
+    }
+
+    /// "That one": the newest idea of today, if there is one.
+    pub fn idea(&self) -> Option<Goal> {
+        Some(Goal::idea(bare(&self.known.past()?.newest_today(IDEA)?)))
+    }
+
+    /// The goal as a persona may repeat it, or nothing if viewers may not know it. They heard an idea already,
+    /// and the host has to hear which one it is.
+    pub fn repeated(&self, goal: &Goal) -> Option<String> {
+        let is_public = self.manner.on_stream || goal.is_idea();
+        is_public.then(|| self.private.line(goal.words(), REPEATED_CHARS)).flatten()
+    }
+
+    /// For the hub's window: what starts this job, and with which code.
+    pub fn next_step(&self, goal: &Goal, confirm: bool, code: &str) -> String {
+        let name = self.kind.name;
+        match (needs_code(goal, confirm), goal.is_idea()) {
+            (true, true) => format!(
+                "These are words of a persona, and chat may be behind them, so read them first. No issue is read for \
+                 them. To start it: !confirm {code}"
+            ),
+            (true, false) => format!("To start it: !confirm {code}"),
+            (false, _) => format!("It starts now. To stop {}: !cancel {name}", self.kind.stops),
+        }
     }
 
     /// Shares what a job does with every persona.
@@ -480,14 +578,14 @@ impl News {
     }
 
     /// Says what came of a code that did not start anything.
-    pub fn unconfirmed(&mut self, given: &Given, re: u64, out: &mut Out) {
+    pub fn unconfirmed<T>(&mut self, given: &Given<T>, re: u64, out: &mut Out) {
         match given {
             Given::Wrong => self.say(&Line::WrongCode, Mood::Neutral, Some(re), out),
             Given::Dropped => {
                 tracing::warn!("the {} was dropped: the code was wrong or too late", self.kind.name);
                 self.say(&Line::Dropped, Mood::Sad, Some(re), out);
             }
-            Given::Right | Given::NotOurs => {}
+            Given::Right(_) | Given::NotOurs => {}
         }
     }
 
@@ -512,7 +610,7 @@ impl News {
     /// Says on the bus and aloud that a job began.
     pub fn started(&mut self, of: &Subject, re: Option<u64>, out: &mut Out) {
         out.say(self.kind.start, json!(Job { id: of.id.clone() }));
-        let goal = self.repeated(&of.goal);
+        let goal = self.manner.on_stream.then(|| self.private.line(&of.goal, REPEATED_CHARS)).flatten();
         self.say(&Line::Started { agent: of.agent.clone(), goal }, Mood::Happy, re, out);
     }
 
@@ -638,15 +736,28 @@ mod tests {
     #[test]
     fn a_code_for_one_kind_is_no_wrong_try_for_another() {
         let codes = Codes::default();
-        let mut a = Waiting::new((), codes.draw(SESSION, || "1111".into()), 0);
-        let mut b = Waiting::new((), codes.draw(TASK, || "2222".into()), 0);
+        let what = Goal::said("x");
+        let mut a = Waiting::new(what.clone(), codes.draw(SESSION, || "1111".into()), 0);
+        let mut b = Waiting::new(what, codes.draw(TASK, || "2222".into()), 0);
         for _ in 0..5 {
             assert_eq!(b.given("1 1 1 1", TASK, &codes, 1), Given::NotOurs);
         }
-        assert_eq!(a.given("1111", SESSION, &codes, 1), Given::Right);
+        assert!(matches!(a.given("1111", SESSION, &codes, 1), Given::Right(_)));
         assert_eq!(b.given("1111", TASK, &codes, 1), Given::NotOurs, "also once the other has started");
         assert_eq!([(); 3].map(|()| b.given("3333", TASK, &codes, 1)), [Given::Wrong, Given::Wrong, Given::Dropped]);
         assert_eq!(a.given("1111", SESSION, &codes, CONFIRM_MS + 1), Given::Dropped, "too late");
+    }
+
+    #[test]
+    fn only_the_code_starts_an_idea() {
+        let waiting = |goal| Waiting::new(goal, "1111".into(), 0);
+        assert!(waiting(Goal::said("x")).without_code(false).is_ok());
+        assert!(waiting(Goal::said("x")).without_code(true).is_err());
+        for confirm in [false, true] {
+            let mut idea = waiting(Goal::idea("x")).without_code(confirm).expect_err("it waits");
+            assert_eq!(idea.given("2222", SESSION, &Codes::default(), 1), Given::Wrong);
+            assert!(matches!(idea.given("1111", SESSION, &Codes::default(), 1), Given::Right(_)));
+        }
     }
 
     #[test]

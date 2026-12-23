@@ -69,8 +69,8 @@ Every node is optional. Saying something that nobody hears is valid.
 | `vote` | Mind | `vote.soon`, `vote.open`, `vote.result`, `world.ask`, `world.perch`, `persona.offer.reply`, `stage.put`, `stage.remove` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
-| `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd` | no jobs on the key | (built) |
-| `task-runner` | Agent | `persona.offer.attention`, `task.*`, `stage.put` | `host.cmd` | no jobs on the subscription | (built) |
+| `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd`, `persona.speak`, `host.heard` (peek) | no jobs on the key | (built) |
+| `task-runner` | Agent | `persona.offer.attention`, `task.*`, `stage.put` | `host.cmd`, `persona.speak`, `host.heard` (peek) | no jobs on the subscription | (built) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `desk` | Mind | `stage.put`, `stage.remove` | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | a viewer's question has no window | (built) |
@@ -88,13 +88,13 @@ Every node is optional. Saying something that nobody hears is valid.
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, huddle, now, theme, vote, session-runner, task-runner | (built) |
 | `host.now` | now | responder, chat-digest, huddle | (built) |
-| `host.heard` | host-mic | host-gate, host-caption, chat-asker and huddle (metadata) | (built) |
+| `host.heard` | host-mic | host-gate, host-caption, chat-asker, huddle, session-runner and task-runner (metadata) | (built) |
 | `host.hearing` | host-mic | host-caption, chat-asker and huddle (metadata) | (built) |
 | `digest.ready/unavailable` | chat-digest | chat-asker, huddle, hints, anyone | (built) |
 | `responder.asked/unavailable` | responder | desk, hints | (built) |
 | `claude.start/thinking/done` | agents | backstage, desk | (built) |
 | `persona.offer.attention/digest/reply/read/huddle/thought` | sources | mouth, chat-digest (replies) | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, huddle, desk, sources | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, huddle, desk, session-runner, task-runner, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.open` | vote | huddle | (built) |
 | `vote.result` | vote | theme, chat-digest, huddle | (built) |
@@ -427,6 +427,12 @@ Of both:
 - What came of `!confirm` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
   at once. `!cancel` stops what it names, and both if it names neither.
 - Claude never asks. It decides, and says in the pull request what it chose. So only what it opened needs the host.
+- An idea of the personas may come from chat. So a job made from one always says its words and waits for its code, also with
+  `confirm = false`, and Pulse reads no issue for it. Words count as an idea if they repeat one that is remembered, or if they came
+  by the mic and a persona has just said them. `Goal` knows whose words it has and keeps that whoever answers for a name. Only
+  `Waiting` makes the `Cleared` that a runner needs to start, for the right code or for the host's own words without `confirm`.
+- "Do that one" is the newest idea in the notes of today. `session-runner` reads it there, so what was forgotten or removed by a
+  moderator cannot be handed over.
 - It may not read issues, because strangers write them. The one exception is an issue that the host names, as in "do issue 127".
   Pulse reads that one and hands over its text, marked as the text of an issue. It still cannot read any other.
 - Pulse takes an issue only if the account that owns the repository wrote it, and if nobody else ever edited, renamed or moved it.

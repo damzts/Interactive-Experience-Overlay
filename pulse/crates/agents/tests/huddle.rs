@@ -207,6 +207,26 @@ async fn a_huddle_that_builds_on_nothing_makes_something_up_or_repeats_itself_is
 }
 
 #[tokio::test]
+async fn work_for_an_agent_is_offered_to_one_and_only_the_idea_is_kept() {
+    for (agents, code, ene, kaz) in [
+        (&["coder"][..], true, " Shall I hand that to the coder?", " ¿Se lo paso a coder?"),
+        (&["coder", "writer"], true, " Shall I hand that over?", " ¿Lo paso para que lo hagan?"),
+        (&["coder"], false, "", ""),
+        (&[], true, "", ""),
+    ] {
+        for (who, offer) in [("Ene", ene), ("Kaz", kaz)] {
+            let mut room = Room::new("offer", NOTES);
+            room.node = room.node.handing_to(agents.iter().map(|name| name.to_string()).collect());
+            let mut script = script(IDEA);
+            script["upshot"]["code"] = json!(code);
+            script["upshot"]["who"] = json!(who);
+            assert_eq!(room.asked(script).await[2].1, format!("Idea: {IDEA}{offer}"));
+            assert!(room.notes().ends_with(&format!("[idea] Idea: {IDEA}\n")));
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_question_is_kept_in_the_language_of_whoever_asks() {
     let mut room = Room::new("question", NOTES);
     let mut script = script("¿Prefieres texto lento o texto grande?");
