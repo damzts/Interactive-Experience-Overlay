@@ -1389,12 +1389,26 @@
     "world.ask": {
       "$defs": {
         "By": {
-          "description": "What can trigger an effect.",
-          "enum": [
-            "vote",
-            "host"
-          ],
-          "type": "string"
+          "description": "What can trigger an effect. The last six are what happens on Twitch, named as in `[events]`.",
+          "oneOf": [
+            {
+              "enum": [
+                "vote",
+                "host",
+                "follow",
+                "sub",
+                "resub",
+                "gift",
+                "raid"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "gifts",
+              "description": "Several gifts at once.",
+              "type": "string"
+            }
+          ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",

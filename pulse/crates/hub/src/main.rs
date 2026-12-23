@@ -27,7 +27,7 @@ use pulse_persona::{
 };
 use pulse_twitch::follows;
 use pulse_wire::{vote::Subject, world::By};
-use pulse_world::{HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -133,6 +133,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
     if config.world.is_some() {
         host(hub(), || Ok(WorldKeeper::new(config.effects()))).await?;
+        host(hub(), || Ok(Herald::new(config.effects()))).await?;
     }
     if let Some(hints) = &config.hints {
         let language = cast.map_or(Language::default(), |cast| cast.main().language());

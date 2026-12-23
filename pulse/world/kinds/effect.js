@@ -1,6 +1,6 @@
 // Something that happens in the world. It finds the file in effects/ by its name, and tells it from frame to frame how
-// strong it is and what has just happened. That file has `SKY`, a background, and a default function that gets the
-// element to draw in and returns `draw(Now)`.
+// strong it is and what has just happened. That file has a default function that gets the element to draw in and returns
+// `draw(Now)`. If it has a `SKY`, that is the background of the top of the picture.
 import { animate, happened, report, width } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
@@ -26,7 +26,7 @@ export default function effect(el, props) {
   el.dataset.effect = name;
   el.replaceChildren(document.createElement("i"));
   const file = /^[a-z]+$/.test(name) ? import(`../effects/${name}.js`) : Promise.reject(new Error("bad name"));
-  file.then((made) => run(el, made.SKY, made.default(el))).catch((e) => report(`no effect ${name}: ${e}`));
+  file.then((made) => run(el, made.SKY ?? "none", made.default(el))).catch((e) => report(`no effect ${name}: ${e}`));
 }
 
 /** @param {HTMLElement} el @param {string} background @param {Draw} draw */

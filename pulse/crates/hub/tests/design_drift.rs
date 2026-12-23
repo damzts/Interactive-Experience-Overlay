@@ -9,7 +9,7 @@ use pulse_persona::{
     ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
     ThanksNode, VoiceNode, host_mic::HostMic,
 };
-use pulse_world::{HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{fs, path::Path, path::PathBuf};
 
 fn grant<N: Node>() -> (&'static str, Grant) {
@@ -34,6 +34,7 @@ fn grants() -> Vec<(&'static str, Grant)> {
         grant::<Presenter>(),
         grant::<VoiceNode>(),
         grant::<WorldKeeper>(),
+        grant::<Herald>(),
         grant::<ThemeNode>(),
         grant::<VoteNode>(),
         grant::<HintsNode>(),

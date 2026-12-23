@@ -131,7 +131,7 @@ for (const file of effects) {
     const drawn = () => ({ setAttribute(name, value) { assert.doesNotMatch(String(value), /NaN|undefined/, `${name} of ${file}`); } });
     const own = Array.from({ length: 30 }, drawn);
     const draw = effect({ isConnected: true, dataset: {}, style: {}, insertAdjacentHTML() {}, querySelector: drawn, querySelectorAll: () => own });
-    assert.match(SKY, /gradient/);
+    if (SKY) assert.match(SKY, /gradient/);
     const full = { strength: 1, low: 1, burst: 1, dt: 0.016 };
     for (const front of [190, 90, -20, null]) draw({ ...full, front, now: 1000 + (front ?? 0) });
     assert.equal(draw({ strength: 0, low: 0.5, front: null, burst: 0, dt: 0.016, now: 2000 }), false, "it stands still when it is over");

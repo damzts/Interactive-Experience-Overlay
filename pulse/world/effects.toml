@@ -6,8 +6,9 @@
 # spanish       the mic to bring it. Capitals, accents and punctuation make no difference
 # seconds       how long it lasts. From 30 on it is a long one, and only one of those is on at a time
 # rest_seconds  the least time from its end until it may come again
-# by            who may bring it, unless [world.effects.<name>] in pulse.toml says otherwise: "vote", "host".
-#               Chat votes on those with "vote", in this order
+# by            who may bring it, unless [world.effects.<name>] in pulse.toml says otherwise. "vote" and "host", and what
+#               happens on Twitch: "follow", "sub", "resub", "gift", "gifts" (several at once) and "raid".
+#               Chat votes on those with "vote", in this order. What happens on Twitch brings all that name it
 
 [[effect]]
 name = "rain"
@@ -32,3 +33,29 @@ spanish = { called = "estática", say = ["que haya estática", "rompe la señal"
 seconds = 180
 rest_seconds = 30
 by = ["vote", "host"]
+
+# Follows are small and come often, so this one is small and short.
+[[effect]]
+name = "spark"
+english = { called = "spark", say = ["send a spark", "light the line"] }
+spanish = { called = "chispa", say = ["manda una chispa", "que salte una chispa"] }
+seconds = 3
+rest_seconds = 2
+by = ["follow", "host"]
+
+[[effect]]
+name = "lanterns"
+english = { called = "lanterns", say = ["light the lanterns", "hang the lanterns"] }
+spanish = { called = "farolillos", say = ["enciende los farolillos", "enciende los faroles"] }
+seconds = 15
+rest_seconds = 5
+by = ["sub", "resub", "gift", "gifts", "host"]
+
+# Raids are rare and big.
+[[effect]]
+name = "fireworks"
+english = { called = "fireworks", say = ["launch the fireworks", "bring the fireworks"] }
+spanish = { called = "fuegos artificiales", say = ["lanza los fuegos artificiales", "que haya fuegos artificiales"] }
+seconds = 14
+rest_seconds = 5
+by = ["raid", "host"]
