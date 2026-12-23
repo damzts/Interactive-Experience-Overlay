@@ -12,7 +12,7 @@ use pulse_persona::{
     voice::{Synth, clip_name},
 };
 use pulse_wire::{Down, Signal, cue, persona, stage};
-use pulse_world::{AmbianceNode, LensNode};
+use pulse_world::WorldKeeper;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
@@ -136,7 +136,7 @@ async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
 }
 
-/// Offers a line for each command and each message, as the responder and the errands do.
+/// Offers a line for each command and each message, as the responder and the sessions do.
 struct Eager;
 
 impl Node for Eager {
@@ -381,14 +381,13 @@ async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
 }
 
 #[tokio::test]
-async fn the_world_draws_motes_without_ever_being_shown_a_message() {
+async fn a_message_is_a_bird_without_ever_being_shown_a_message() {
     let (hub, mut bus) = start_hearing("'stage.**'").await;
-    host(hub.clone(), || Ok(LensNode::default())).await.unwrap();
-    host(hub.clone(), || Ok(AmbianceNode::new(1))).await.unwrap();
+    host(hub.clone(), || Ok(WorldKeeper::default())).await.unwrap();
     chat(&hub, "8", "a secret nobody should draw");
     let seen = heard(&mut bus).await;
     let kinds: Vec<&Value> = of(&seen, stage::PUT).iter().map(|b| &b["kind"]).collect();
-    assert!(kinds.len() >= 2 && kinds.iter().all(|k| *k == "mote"), "{kinds:?}");
+    assert!(kinds.len() == 3 && kinds.iter().any(|k| *k == "bird"), "{kinds:?}");
     assert!(seen.iter().all(|s| !s.body.to_string().contains("secret")));
 }
 

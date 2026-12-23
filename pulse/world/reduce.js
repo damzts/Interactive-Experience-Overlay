@@ -4,7 +4,7 @@
 
 /**
  * @typedef {{ id: string, kind: string, area: string, props: Record<string, unknown>, z: number,
- *             seq: number, expires_at?: number }} Prop
+ *             seq: number, expires_at?: number, live?: boolean }} Prop
  * @typedef {{ props: Map<string, Prop>, next: number }} State
  */
 
@@ -40,10 +40,12 @@ function put(state, body, now) {
   const next = {
     id: body.id,
     kind: body.kind,
-    area: body.area ?? old?.area ?? "world",
+    area: body.area ?? old?.area ?? "sky",
     props: merged,
     z: body.z ?? old?.z ?? 0,
     seq: old?.seq ?? state.next,
+    // It came while this page was open, and was not found in a snapshot.
+    live: old ? old.live : true,
     expires_at: ttl === undefined ? old?.expires_at : ttl === null ? undefined : now + ttl,
   };
   return { props: new Map(state.props).set(body.id, next), next: old ? state.next : state.next + 1 };

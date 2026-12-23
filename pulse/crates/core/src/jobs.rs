@@ -1,0 +1,258 @@
+//! `[session]`, `[task]` and `[github]`: work that the host hands to Claude, on one repository. A
+//! session runs on the API key and a task on the Claude subscription. Neither knows the other.
+
+use crate::{cast::Who, config::Model, secret::Secret};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+/// The repository that sessions and tasks work on.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GitHub {
+    /// A fine-grained token for that repository only.
+    #[serde(default)]
+    pub github_token: Secret,
+    /// `https://github.com/owner/name`
+    pub repo: String,
+    /// The branch that work starts from, and that pull requests go into.
+    pub base: String,
+}
+
+impl GitHub {
+    /// `owner/name`, if the repository is on github.com.
+    pub fn name(&self) -> Option<&str> {
+        let path = self.repo.strip_prefix("https://github.com/")?.trim_end_matches('/');
+        let path = path.strip_suffix(".git").unwrap_or(path);
+        let (owner, name) = path.split_once('/')?;
+        let fits = |part: &str| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || ['-', '_', '.'].contains(&c))
+        };
+        (fits(owner) && fits(name)).then_some(path)
+    }
+}
+
+/// Jobs for the host's own agents, on the API key.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SessionTable {
+    /// Who tells the host and viewers about one, from its code to its result.
+    #[serde(default)]
+    pub who: Who,
+    /// Whether one starts only after the host repeats a code.
+    #[serde(default = "yes")]
+    pub confirm: bool,
+    /// Used by every agent that does not set its own.
+    #[serde(default)]
+    pub model: Model,
+    #[serde(default)]
+    pub effort: Option<Effort>,
+    /// The most one session may spend.
+    #[serde(default = "default_usd")]
+    pub max_usd: f64,
+    /// The most all sessions may spend in any 24 hours.
+    #[serde(default = "default_day_usd")]
+    pub max_usd_per_day: f64,
+    /// Whether viewers see and hear the goal and the result.
+    #[serde(default = "yes")]
+    pub on_stream: bool,
+    /// Whether viewers see the agent's whole report, and the personas know it. Secrets are left
+    /// out. Nothing without `on_stream`.
+    #[serde(default = "yes")]
+    pub full_report: bool,
+    /// The least time the result stays on screen. A long report stays until it has been read.
+    #[serde(default = "default_show_seconds")]
+    pub show_seconds: u64,
+    /// Who can be sent, by the name the host says.
+    #[serde(default)]
+    pub agents: BTreeMap<String, Agent>,
+}
+fn default_usd() -> f64 {
+    5.0
+}
+fn default_day_usd() -> f64 {
+    10.0
+}
+fn default_show_seconds() -> u64 {
+    60
+}
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agent {
+    /// What it is for. A session that names nobody goes to the one whose description fits.
+    pub description: String,
+    /// How it should work.
+    #[serde(default)]
+    pub instructions: String,
+    /// Folders with a `SKILL.md`, or Anthropic's own `pdf`, `docx`, `xlsx` and `pptx`.
+    #[serde(default)]
+    pub skills: Vec<String>,
+    /// What it may open on GitHub.
+    #[serde(default = "opens_both")]
+    pub opens: Vec<Opens>,
+    pub model: Option<Model>,
+    pub effort: Option<Effort>,
+    pub max_usd: Option<f64>,
+}
+fn opens_both() -> Vec<Opens> {
+    vec![Opens::PullRequest, Opens::Issue]
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Opens {
+    PullRequest,
+    Issue,
+}
+
+/// How hard a model works. More costs more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effort {
+    Low,
+    Medium,
+    High,
+    XHigh,
+    Max,
+}
+
+/// Longer names do not fit in what is said about them.
+const AGENT_NAME: usize = 20;
+
+impl SessionTable {
+    pub(crate) fn check(&self) -> Result<(), String> {
+        if self.agents.is_empty() {
+            return Err("[session] needs an agent: add [session.agents.coder] with a `description`".into());
+        }
+        let money = |usd: f64| usd.is_finite() && usd >= 0.01;
+        if !money(self.max_usd) || !money(self.max_usd_per_day) {
+            return Err("[session] `max_usd` and `max_usd_per_day` must be at least 0.01".into());
+        }
+        for (name, agent) in &self.agents {
+            let at = format!("[session.agents.{name}]");
+            if name.len() > AGENT_NAME || !name.chars().all(|c| c.is_ascii_lowercase()) {
+                return Err(format!("{at}: the name must be one word in small letters, so that you can say it"));
+            }
+            if agent.description.trim().is_empty() {
+                return Err(format!("{at} needs a `description`, which decides the sessions it gets"));
+            }
+            if agent.opens.is_empty() {
+                return Err(format!("{at} `opens` needs \"pull_request\" or \"issue\""));
+            }
+            if agent.max_usd.is_some_and(|usd| !money(usd)) {
+                return Err(format!("{at} `max_usd` must be at least 0.01"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Work for a routine on claude.ai, on the owner's Claude subscription.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskTable {
+    /// The id of the routine, `trig_...`.
+    #[serde(default)]
+    pub routine: String,
+    /// Fires that routine and nothing else.
+    #[serde(default)]
+    pub routine_token: Secret,
+    /// Goes with every task, after what the routine's own prompt says.
+    #[serde(default)]
+    pub instructions: String,
+    /// Who tells the host and viewers about one, from its code to its result.
+    #[serde(default)]
+    pub who: Who,
+    /// Whether one starts only after the host repeats a code.
+    #[serde(default = "yes")]
+    pub confirm: bool,
+    /// Whether viewers see and hear the goal and the result.
+    #[serde(default = "yes")]
+    pub on_stream: bool,
+    /// Whether viewers see the text of what was opened, and the personas know it. Secrets are left
+    /// out. Nothing without `on_stream`.
+    #[serde(default = "yes")]
+    pub full_report: bool,
+    /// The least time the result stays on screen. A long report stays until it has been read.
+    #[serde(default = "default_show_seconds")]
+    pub show_seconds: u64,
+}
+
+impl TaskTable {
+    pub(crate) fn check(&self, github: &GitHub) -> Result<(), String> {
+        if self.routine.is_empty() || self.routine_token.reveal().is_none() {
+            return Err(
+                "[task] needs `routine` and `routine_token`. docs/features/task.md says how to make them".into()
+            );
+        }
+        if !self.routine.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
+            return Err("[task] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());
+        }
+        if github.name().is_none() {
+            return Err("[task] needs a `repo` under [github] like \"https://github.com/you/your_repo\"".into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::Config;
+
+    const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
+    const KEY: &str = "[claude]\napi_key = 'FAKE-KEY'\n";
+    const GITHUB: &str = "[github]\nrepo = 'https://github.com/o/r.git'\nbase = 'b'\ngithub_token = 'FAKE-GH'\n";
+    const SESSION: &str = "[session]\nagents = { coder = { description = 'x' } }\n";
+    const TASK: &str = "[task]\nroutine = 'trig_1'\nroutine_token = 'FAKE-T'\n";
+
+    #[test]
+    fn a_session_and_a_task_can_be_on_alone_or_both() {
+        for (text, on) in [
+            (format!("{ENE}{KEY}{GITHUB}{SESSION}"), (true, false)),
+            (format!("{ENE}{GITHUB}{TASK}"), (false, true)),
+            (format!("{ENE}{KEY}{GITHUB}{SESSION}{TASK}"), (true, true)),
+        ] {
+            let config = Config::parse(&text).unwrap();
+            assert_eq!((config.session.is_some(), config.task.is_some()), on, "{text}");
+            assert_eq!(config.github.as_ref().unwrap().name(), Some("o/r"));
+            assert!(!format!("{config:?}").contains("FAKE"));
+        }
+    }
+
+    #[test]
+    fn what_is_missing_is_named() {
+        let github = "[github]\nrepo = 'r'\nbase = 'b'\n";
+        for (text, says) in [
+            (format!("{ENE}{GITHUB}{SESSION}"), "[session] needs `api_key`"),
+            (format!("{ENE}{KEY}{SESSION}"), "[session] needs a table [github]"),
+            (format!("{ENE}{TASK}"), "[task] needs a table [github]"),
+            (format!("{KEY}{GITHUB}{SESSION}"), "[session] needs a persona"),
+            (format!("{GITHUB}{TASK}"), "[task] needs a persona"),
+            (GITHUB.into(), "nothing is turned on"),
+            (format!("{ENE}{KEY}{GITHUB}[session]"), "needs an agent"),
+            (
+                format!("{ENE}{KEY}{GITHUB}[session]\nmax_usd = 0.0\nagents = {{ a = {{ description = 'x' }} }}"),
+                "at least 0.01",
+            ),
+            (format!("{ENE}{KEY}{GITHUB}[session.agents.Coder-2]\ndescription = 'x'"), "one word in small letters"),
+            (format!("{ENE}{KEY}{GITHUB}[session.agents.coder]\ndescription = ''"), "needs a `description`"),
+            (
+                format!("{ENE}{KEY}{GITHUB}[session.agents.coder]\ndescription = 'x'\nopens = ['merge']"),
+                "expected `pull_request`",
+            ),
+            (format!("{ENE}{GITHUB}[task]\nroutine = 'trig_1'"), "needs `routine` and `routine_token`"),
+            (format!("{ENE}{GITHUB}[task]\nroutine_token = 'FAKE-T'"), "needs `routine` and `routine_token`"),
+            (
+                format!("{ENE}{GITHUB}[task]\nroutine = 'https://x/trig_1'\nroutine_token = 'FAKE-T'"),
+                "must be only the id",
+            ),
+            (format!("{ENE}{github}{TASK}"), "needs a `repo` under [github]"),
+        ] {
+            let why = Config::parse(&text).unwrap_err();
+            assert!(why.contains(says) && !why.contains("FAKE"), "{text:?}: {why}");
+        }
+    }
+}

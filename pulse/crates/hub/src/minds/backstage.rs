@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 /// Renewed by each title, so a card whose end was lost leaves by itself.
 const THINKING_MS: u64 = 120_000;
-/// Under the errand, which stays longer.
+/// Under a session or a task, which stays longer.
 const THINKING_Z: i32 = 1;
 /// Under everything else on the board.
 const USAGE_Z: i32 = 2;
@@ -74,8 +74,8 @@ fn thinker(work: Work) -> Option<(&'static str, &'static str, &'static str)> {
         Work::Reply => Some(("thinking-reply", "reply", "Claude is answering")),
         Work::Answer => Some(("thinking-answer", "reply", "Claude is answering")),
         Work::Digest => Some(("thinking-digest", "recap", "Claude sums up chat")),
-        // An errand has a card of its own, and a scene comes as a surprise.
-        Work::Errand | Work::Banter => None,
+        // A session has a card of its own, and a scene comes as a surprise.
+        Work::Session | Work::Banter => None,
     }
 }
 
@@ -212,11 +212,11 @@ mod tests {
     }
 
     #[test]
-    fn an_errand_has_no_thinking_card_but_counts() {
+    fn a_session_has_no_thinking_card_but_counts() {
         let mut node = Backstage::default();
-        assert!(hear(&mut node, claude::START, json!({"work": "errand"})).is_empty());
-        assert!(hear(&mut node, claude::THINKING, json!({"work": "errand", "title": "x"})).is_empty());
-        let end = hear(&mut node, claude::DONE, done("errand", [1, 1, 0], 1.0));
+        assert!(hear(&mut node, claude::START, json!({"work": "session"})).is_empty());
+        assert!(hear(&mut node, claude::THINKING, json!({"work": "session", "title": "x"})).is_empty());
+        let end = hear(&mut node, claude::DONE, done("session", [1, 1, 0], 1.0));
         assert_eq!((end.len(), &end[0].1["id"]), (1, &json!("usage")));
     }
 
@@ -229,10 +229,10 @@ mod tests {
             "2 calls · 12.4k tokens (640 thinking) · about $0.03"
         );
         assert_eq!(
-            line(&mut node, done("errand", [1_200_000, 0, 2_000], 2.5)),
+            line(&mut node, done("session", [1_200_000, 0, 2_000], 2.5)),
             "3 calls · 1.2M tokens (2.6k thinking) · about $2.53"
         );
-        let (_, usage) = hear(&mut node, claude::DONE, done("errand", [0; 3], 0.0)).remove(0);
+        let (_, usage) = hear(&mut node, claude::DONE, done("session", [0; 3], 0.0)).remove(0);
         let (_, thinking) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(0);
         assert!(usage["z"].as_i64() > thinking["z"].as_i64());
         assert_eq!(usage["ttl_ms"], Value::Null, "it has no deadline");

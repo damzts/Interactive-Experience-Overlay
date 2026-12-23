@@ -1,7 +1,9 @@
 mod check;
 mod keep_log;
 
-use pulse_agents::{BanterNode, DigestNode, ErrandNode, Known, Past, ResponderNode, budget::Budget};
+use pulse_agents::{
+    BanterNode, Codes, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget, split_errand,
+};
 use pulse_core::{
     Language,
     cast::{Cast, Voice},
@@ -25,7 +27,7 @@ use pulse_persona::{
 };
 use pulse_twitch::follows;
 use pulse_wire::vote::Subject;
-use pulse_world::{AmbianceNode, HintsNode, LensNode, ThemeNode, VoteNode};
+use pulse_world::{HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -129,12 +131,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(ChatWall::new(chat))).await?;
     }
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
-    if config.ambiance.is_some() {
-        tracing::info!(seed = now, "the ambient world is seeded");
-        host(hub(), move || Ok(AmbianceNode::new(now))).await?;
-    }
-    if config.lens.is_some() {
-        host(hub(), || Ok(LensNode::default())).await?;
+    if config.world.is_some() {
+        host(hub(), || Ok(WorldKeeper::default())).await?;
     }
     if let Some(hints) = &config.hints {
         let language = cast.map_or(Language::default(), |cast| cast.main().language());
@@ -142,8 +140,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     if let Some(vote) = &config.vote {
         let mut vote = vote.clone();
-        // Without `[ambiance]` there is no weather to change.
-        vote.about.retain(|subject| *subject != Subject::Weather || config.ambiance.is_some());
+        // There is no weather to change yet.
+        vote.about.retain(|subject| *subject != Subject::Weather);
         tracing::info!(seed = now, "ties in a vote are seeded");
         host(hub(), move || Ok(VoteNode::new(vote.clone(), cast.cloned(), now))).await?;
     }
@@ -244,13 +242,24 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             })
             .await?;
         }
-        if let Some(errand) = &config.errand {
-            let client = claude(setup)?;
-            host(hub(), move || {
-                let node = ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?;
-                Ok(node.watched(watched).knowing(known.clone()))
-            })
-            .await?;
+        if let Some(github) = &config.github {
+            split_errand(&setup.home).map_err(|e| format!("cache/errand.json cannot be renewed: {e}"))?;
+            let codes = Codes::default();
+            if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
+                let (known, codes) = (known.clone(), codes.clone());
+                host(hub(), move || {
+                    let node = SessionRunner::new(session.clone(), github.clone(), deny, client.clone(), &setup.home)?;
+                    Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
+                })
+                .await?;
+            }
+            if let Some(task) = &config.task {
+                host(hub(), move || {
+                    let node = TaskRunner::new(task, github, deny, &setup.home)?;
+                    Ok(node.sharing(codes.clone()).knowing(known.clone()))
+                })
+                .await?;
+            }
         }
         host(hub(), || Ok(NowNode::new(deny))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);

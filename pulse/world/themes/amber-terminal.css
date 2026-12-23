@@ -4,8 +4,10 @@
   --text: #ffc862;
   --shade: 0 0 0.12em #140a00, 0 0 0.12em #140a00, 0 0 0.25em #140a00, 0 0 0.8em #7a3d00;
   --host: #ffe9bd;
-  --accent: #ffb000; --haze: #ff7a00; --spark: #ffe08a;
+  --accent: #ffb000; --spark: #ffe08a;
   --asks: #ffe08a; --done: #d6e04a; --failed: #ff6a3d;
   --panel: #140b02ee; --frame: 0.12em; --corner: 0.15em; --glow: inset 0 0 1.4em -0.9em;
   --skin: #a85f00;
+  --wire: #ffb000; --under: #140a00; --pole: #140b02; --lit: #3d2400; --edge: #ffb000a0;
+  --bird: #ffb000; --rim: #140a00;
 }
