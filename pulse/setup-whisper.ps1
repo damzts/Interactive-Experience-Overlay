@@ -1,6 +1,6 @@
 # Downloads whisper.cpp, a model and a voice detector into whisper/, checking each against a
 # known hash. The detector keeps noise from being turned into words.
-# Run once. Then point [mic] transcribe in pulse.toml at them (see pulse.example.toml).
+# Run once. Then set `server` and `transcribe` of [mic] in pulse.toml as docs/features/mic.md says.
 param([ValidateSet("base", "small")][string]$Model = "base")
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
