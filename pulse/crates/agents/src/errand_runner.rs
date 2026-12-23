@@ -178,7 +178,7 @@ fn named<'a>(config: &Errand, goal: &'a str) -> Option<(String, &'a str)> {
         if config.agents.contains_key(&word) {
             return Some((word, after.trim_start_matches([' ', ',', ':'])));
         }
-        if after.is_empty() || !["for", "the"].contains(&word.as_str()) {
+        if after.is_empty() || !["for", "the", "para", "el", "la", "al"].contains(&word.as_str()) {
             return None;
         }
         rest = after.trim_start();
@@ -832,6 +832,8 @@ mod tests {
         let coder = |goal: &str| Some(("coder".to_string(), goal.to_string()));
         assert_eq!(who("Coder, fix the readme"), coder("fix the readme"));
         assert_eq!(who("for the coder: fix it"), coder("fix it"));
+        assert_eq!(who("para el coder, arregla el readme"), coder("arregla el readme"));
+        assert_eq!(who("al coder: arréglalo"), coder("arréglalo"));
         assert_eq!(who("coder"), coder(""));
         assert_eq!(who("fix what the coder did"), None);
         assert_eq!(who("the"), None);
