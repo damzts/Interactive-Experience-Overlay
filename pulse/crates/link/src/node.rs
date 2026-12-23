@@ -13,10 +13,12 @@ pub struct Grant {
     pub hear: &'static [&'static str],
     /// Topics it learns about without reading: the hub removes the body.
     pub peek: &'static [&'static str],
+    /// Signals a second, if it needs more than others. One outside the hub has the rate of its `[[pass]]`.
+    pub rate: Option<u32>,
 }
 
 impl Grant {
-    pub const NONE: Self = Self { say: &[], hear: &[], peek: &[] };
+    pub const NONE: Self = Self { say: &[], hear: &[], peek: &[], rate: None };
 }
 
 pub trait Node: Send + 'static {
@@ -27,6 +29,11 @@ pub trait Node: Send + 'static {
     }
     fn on_signal(&mut self, _sig: &Signal, _out: &mut Out) {}
     fn on_tick(&mut self, _now: u64, _out: &mut Out) {}
+    /// Waits for something outside the hub that is too urgent for a tick, and gives what to say about it.
+    /// It must be cancel safe, because it is dropped whenever something else comes first.
+    fn outside(&mut self) -> impl Future<Output = Out> + Send {
+        std::future::pending()
+    }
     /// Signals were missed and will not come: the hub has restarted, or its log is too short.
     fn on_reset(&mut self, _out: &mut Out) {}
 }
@@ -134,6 +141,7 @@ async fn drive<N: Node>(mut link: Link, node: &mut N, last: &mut u64) -> Result<
                 out = Out::new(None);
                 node.on_tick(steady_ms(), &mut out);
             }
+            came = node.outside() => out = came,
         }
         for (topic, body, re) in out.drain() {
             link.send_say(topic, body, re, None).await?;

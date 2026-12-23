@@ -328,6 +328,7 @@ impl Node for HuddleNode {
         ],
         // That the host talks or chat writes is enough. What it was is for others.
         peek: &[host::HEARD, host::HEARING, twitch::CHAT],
+        ..Grant::NONE
     };
 
     fn tick_every(&self) -> Option<Duration> {

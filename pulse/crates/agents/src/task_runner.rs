@@ -437,6 +437,7 @@ impl Node for TaskRunner {
         hear: &[host::CMD, persona::SPEAK],
         // Only whether a command came by the mic.
         peek: &[host::HEARD],
+        ..Grant::NONE
     };
 
     fn tick_every(&self) -> Option<Duration> {

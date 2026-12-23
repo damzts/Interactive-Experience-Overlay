@@ -7,7 +7,7 @@
 
 use crate::{hub::Hub, session::serve};
 use futures_util::FutureExt;
-use pulse_core::{Limits, Pass, Trust};
+use pulse_core::{Limits, Pass, Trust, rate::Rate};
 use pulse_link::{
     Backoff, Error, Join, Link, Node,
     node::run,
@@ -37,6 +37,7 @@ where
         say: owned(N::MAY.say),
         hear: owned(N::MAY.hear),
         peek: owned(N::MAY.peek),
+        rate: N::MAY.rate.map(Rate),
         ..Default::default()
     })?;
     let seat = join::<N>(&hub).await?;
@@ -103,22 +104,6 @@ fn tell(hub: &Hub, who: &str, down: Option<&str>) {
     if let Err(e) = hub.say(who, part::STATUS, json!(status), None) {
         tracing::warn!(who, why = %e.why, "its status was refused");
     }
-}
-
-/// Keeps up a node that joins by itself. `run` ends only when something is wrong.
-pub fn keep_up<R>(hub: Arc<Hub>, who: &'static str, mut run: impl FnMut() -> R + Send + 'static)
-where
-    R: Future<Output = ()> + Send,
-{
-    tokio::spawn(async move {
-        let mut waits = Waits::new(hub.bus().limits());
-        loop {
-            let started = Instant::now();
-            let why = ended(run().map(Ok)).await.unwrap_or_else(|| "it ended".into());
-            tell(&hub, who, Some(&why));
-            waits.next(who, &why, started.elapsed()).await;
-        }
-    });
 }
 
 /// How often a program is looked at.

@@ -155,8 +155,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 3. The hub carries no media and never calls a model.
 4. A connection that resumes with another `epoch`, or from an `n` the log cannot answer, gets `reset` and a snapshot. It
    never gets a silent empty replay. A node that runs as its own program with `node::remote` joins again by itself, with
-   the same wait as rule 8, and resumes. `on_reset` tells it that signals were missed. `twitch` hears nothing, so it only
-   joins again.
+   the same wait as rule 8, and resumes. `on_reset` tells it that signals were missed.
 5. Replay never contains `cue.*`. A snapshot replaces the replay of `stage.*` only.
 6. A pass may `peek`. The node learns that a signal happened, and `body` is `null`.
 7. Each connection has its own bounded queue, filtered before it fills. A page that falls behind gets a fresh snapshot. Any
@@ -169,8 +168,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
    count, nor those with a clip from the cache, nor those from its first 30 seconds, when it may still load. That time doubles up
    to 5 minutes, and the wait to 30 seconds, until it makes a clip. The transcriber gets 30 seconds for a recording and a voice 15
    for a line.
-9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
-   that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
+9. The publisher is throttled, never the listener. A pass or a `Grant` without a `rate` may say 50 signals a second. `twitch`
+   may say 300, so a raid of 100 messages a second reaches every node.
 10. `re` must be one of the last 131,072 signals. Their root and depth are remembered long after their bodies have left
     the log, so a slow model can still answer. A chain deeper than 8, or more than 64 descendants of one cause
     in 10 seconds, is refused. A timer starts a new cause, so a source that reacts to `persona.done` must do it from

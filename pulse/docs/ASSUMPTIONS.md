@@ -135,8 +135,9 @@ One line each: question, choice, why.
 - Backstage, what does a tiny or unknown cost look like? `under $0.01`, or no dollars at all for zero. `$0.00` would say it was free.
 - Backstage, how are tokens shortened? Cut to one decimal, never rounded up, so `999,999` is `999.9k`.
 - Backstage, which cards give way on a full board? Thinking cards share a row and show two lines, because a session stays longer.
+- Twitch, does its node look for news on a timer, like `host-mic`? No, it waits for them. Windows wakes a program only every
+  15.6 ms, so a timer of 10 ms made each message 9 to 13 ms later, and up to 26.
 - Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
-- Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
 - Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.
 - Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, bots and the host included.
 - Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
@@ -148,7 +149,6 @@ One line each: question, choice, why.
 - Follows, why does an unanswered login print a new code every 30 minutes? The old one is no longer good, and the owner may
   look at the window at any time.
 - Follows, why is a crowd not greeted by name? The names of follow bots are often made to be read aloud.
-- Follows, does a Twitch reader run as its own program hear of them? No, only the one that the hub starts.
 - Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
 - Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.
 - Events, what is a gift bomb below `least`? Nobody mentions it. The hub does not hear of its single gifts, so they are not

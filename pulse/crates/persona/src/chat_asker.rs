@@ -241,6 +241,7 @@ impl Node for ChatAskerNode {
         hear: &[digest::READY, twitch::CHAT, twitch::REMOVED, host::CMD, persona::SPEAK, persona::DONE],
         // That the host is speaking is enough. What was said is for others.
         peek: &[host::HEARD, host::HEARING],
+        ..Grant::NONE
     };
 
     fn tick_every(&self) -> Option<Duration> {

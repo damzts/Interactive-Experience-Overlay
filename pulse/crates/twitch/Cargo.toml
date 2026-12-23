@@ -12,7 +12,6 @@ serde_json.workspace = true
 futures-util.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 # The version and TLS that `anthropic` brings.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }

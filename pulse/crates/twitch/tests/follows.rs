@@ -3,23 +3,19 @@
 mod fake;
 
 use fake::{CHANNEL, CLIENT_ID, Fake, TOKEN};
-use pulse_hub::{Hub, gate};
+use pulse_hub::{Hub, Pass, Trust, host, session::serve};
 use pulse_link::{Join, Link};
-use pulse_twitch::{Config, Timing, follows, run};
+use pulse_twitch::{Config, Reader, Timing, TwitchNode, follows};
 use pulse_wire::Down;
 use serde_json::Value;
 use std::{path::PathBuf, sync::Arc, time::Duration};
-use tokio::{net::TcpListener, task::JoinHandle, time::timeout};
-
-const EARS: &str = "pass = [{ who = 'ears', key = 'e', hear = ['twitch.**'] }]";
+use tokio::time::timeout;
 
 struct Stream {
     fake: Fake,
     hub: Arc<Hub>,
-    url: String,
     ears: Link,
     file: PathBuf,
-    reader: JoinHandle<()>,
 }
 
 fn timing() -> Timing {
@@ -27,21 +23,20 @@ fn timing() -> Timing {
     Timing { retry: ms(20), max: ms(100), answer: ms(500), check: ms(300), ..Timing::default() }
 }
 
-fn read(fake: &Fake, url: &str, file: &std::path::Path) -> JoinHandle<()> {
+async fn read(hub: &Arc<Hub>, fake: &Fake, file: &std::path::Path) {
     let at = fake.addr;
     let urls = follows::Urls {
         id: format!("http://{at}/oauth2"),
         api: format!("http://{at}/helix"),
         events: format!("ws://{at}/ws"),
     };
-    tokio::spawn(run(Config {
-        hub_url: url.into(),
-        hub_key: Some("t".into()),
+    let reader = Reader::new(Config {
         channel: "Chan".into(),
         irc_url: format!("ws://{at}/irc"),
         follows: Some(follows::Config { client_id: CLIENT_ID.into(), login: file.into(), urls }),
         timing: timing(),
-    }))
+    });
+    host(hub.clone(), move || Ok(TwitchNode::start(reader.clone()))).await.unwrap();
 }
 
 /// A hub and a reader, with a login if `kept` has one.
@@ -53,18 +48,15 @@ async fn stream(name: &str, kept: Option<&str>) -> Stream {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, kept).unwrap();
     }
-    let hub = Hub::new(pulse_core::config::Config::parse(EARS).unwrap().passes());
-    hub.bus().admit(pulse_twitch::pass("t")).unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}/ws", listener.local_addr().unwrap());
-    let app = gate::router(hub.clone());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let join = Join { who: "ears".into(), key: Some("e".into()), hear: vec!["twitch.**".into()], ..Default::default() };
-    let mut ears = Link::join(&url, join).await.unwrap();
+    let hub = Hub::new(Default::default());
+    let hear = vec!["twitch.**".to_string()];
+    hub.bus().admit(Pass { who: "ears".into(), hear: hear.clone(), ..Default::default() }).unwrap();
+    let (mut ears, end) = Link::local(Join { who: "ears".into(), hear, ..Default::default() }).await.unwrap();
+    tokio::spawn(serve(end, hub.clone(), Trust::InProcess));
     assert!(matches!(ears.recv().await.unwrap(), Some(Down::Ready { .. })));
     let fake = Fake::start().await;
-    let reader = read(&fake, &url, &file);
-    Stream { fake, hub, url, ears, file, reader }
+    read(&hub, &fake, &file).await;
+    Stream { fake, hub, ears, file }
 }
 
 impl Stream {
@@ -94,6 +86,16 @@ impl Stream {
         stream
     }
 
+    /// The hub lets go of the node, and starts another one a second later.
+    fn drop_node(&self) {
+        let mut bus = self.hub.bus();
+        let node = (0..10).find(|id| bus.who(*id) == Some("twitch")).expect("it has joined");
+        bus.leave(node);
+        drop(bus);
+        // Its session looks up only when there is something to do.
+        self.fake.chat("lost", "Cy", "nobody hears this");
+    }
+
     async fn event(&mut self) -> Value {
         let frame = timeout(Duration::from_secs(8), self.ears.recv()).await.expect("no event").unwrap();
         let Some(Down::Signal(signal)) = frame else { panic!("expected a signal, got {frame:?}") };
@@ -112,7 +114,7 @@ impl Stream {
 }
 
 #[tokio::test]
-async fn the_owner_logs_in_once_and_a_restart_needs_no_login() {
+async fn the_owner_logs_in_once_and_a_new_node_needs_no_login_and_tells_nobody_twice() {
     let mut stream = stream("login", None).await;
     stream.until("asks", |s| s.fake.asked().0 == 1).await;
     stream.until("says so", |s| s.down().is_some_and(|why| why.contains("nobody has logged in"))).await;
@@ -122,11 +124,16 @@ async fn the_owner_logs_in_once_and_a_restart_needs_no_login() {
     stream.fake.follow("1", "Ana");
     assert_eq!(stream.follower().await, "Ana");
 
-    stream.reader.abort();
+    stream.fake.chat("m1", "Cy", "hello");
+    assert_eq!(stream.event().await["id"], "m1");
+
+    stream.drop_node();
     stream.until("gone", |s| s.fake.told() == 0).await;
-    stream.reader = read(&stream.fake, &stream.url, &stream.file);
     stream.works().await;
-    stream.fake.follow("2", "Bo");
+    stream.fake.follow("1", "Ana");
+    stream.fake.follow("2", "Ana");
+    stream.fake.chat("m1", "Cy", "hello");
+    stream.fake.follow("3", "Bo");
     assert_eq!(stream.follower().await, "Bo");
     assert_eq!(stream.fake.asked().0, 1);
 }
