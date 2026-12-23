@@ -62,6 +62,8 @@ struct Kept {
 pub struct Past {
     file: PathBuf,
     deny: Vec<String>,
+    /// Instead of the PC's clock.
+    today: Option<String>,
     kept: Arc<Mutex<Kept>>,
 }
 
@@ -99,7 +101,17 @@ impl Past {
                 Kept::default()
             }),
         };
-        Self { file, deny: deny.to_vec(), kept: Arc::new(Mutex::new(kept)) }
+        Self { file, deny: deny.to_vec(), today: None, kept: Arc::new(Mutex::new(kept)) }
+    }
+
+    /// Always this day, as `2026-12-22`, for a test or a measurement.
+    pub fn on(mut self, day: &str) -> Self {
+        self.today = Some(day.into());
+        self
+    }
+
+    fn today(&self) -> String {
+        self.today.clone().unwrap_or_else(|| date(unix_ms()))
     }
 
     fn kept(&self) -> MutexGuard<'_, Kept> {
@@ -125,7 +137,7 @@ impl Past {
         if recent.is_empty() && lasting.is_empty() {
             return String::new();
         }
-        let past = json!({"today": date(unix_ms()), "lasting": lasting, "recent": recent});
+        let past = json!({"today": self.today(), "lasting": lasting, "recent": recent});
         format!("<past>{}</past>", quoted(past))
     }
 
@@ -139,7 +151,7 @@ impl Past {
     pub(crate) fn add(&self, text: &str) {
         let Some(text) = self.fit(text, RECAP_CHARS) else { return };
         let mut kept = self.kept();
-        kept.recent.push_back(Recap { date: date(unix_ms()), text });
+        kept.recent.push_back(Recap { date: self.today(), text });
         if kept.recent.len() > HELD {
             tracing::warn!("the oldest recap was lost, because they were not folded for too long");
             kept.recent.pop_front();

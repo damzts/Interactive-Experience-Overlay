@@ -183,6 +183,9 @@ One line each: question, choice, why.
 - Memory, does she remember what the host told her when captions are off? No, only her answers. She could tell viewers.
 - Memory, what if a moderator removes a message after its recap was made? It stays. A recap does not say who it came from.
 - Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
+- Memory, how is it measured? `cargo run -p pulse-agents --example memory_eval` asks 45 questions about a made-up memory, three
+  times each, and says how many answers are right. With `--trial` it calls no model. A paid run costs about $0.03 with Haiku
+  (calculated), and stops before $0.12.
 - Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).
 - Memory, what of an errand is in it? The goal and the line she said at its end, as one more recap. The report is not, because
