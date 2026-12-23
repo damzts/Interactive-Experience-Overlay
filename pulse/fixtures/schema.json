@@ -219,6 +219,94 @@
       "title": "ImageProps",
       "type": "object"
     },
+    "lamp": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The light at the place `on`. It is lit for as long as it is there.",
+      "properties": {
+        "on": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "title": "LampProps",
+      "type": "object"
+    },
+    "meter": {
+      "$defs": {
+        "CardTone": {
+          "oneOf": [
+            {
+              "enum": [
+                "working",
+                "done",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "asks",
+              "description": "Somebody is needed: the host, or chat in a vote.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What was used so far, as a dial at the place `on`. Where that place is not, it is the card.",
+      "properties": {
+        "cost": {
+          "description": "The same in a few letters, or nothing if it cost nothing.",
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "on": {
+          "description": "The place, by name.",
+          "type": "string"
+        },
+        "scroll_seconds": {
+          "default": null,
+          "description": "For a text too long to show at once: how long it takes to scroll by.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/CardTone"
+        },
+        "usd": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "on",
+        "usd",
+        "cost",
+        "tokens",
+        "title",
+        "text",
+        "note",
+        "tone"
+      ],
+      "title": "MeterProps",
+      "type": "object"
+    },
     "sign": {
       "$defs": {
         "CardTone": {
@@ -291,6 +379,75 @@
         "of"
       ],
       "title": "SignProps",
+      "type": "object"
+    },
+    "tag": {
+      "$defs": {
+        "CardTone": {
+          "oneOf": [
+            {
+              "enum": [
+                "working",
+                "done",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "asks",
+              "description": "Somebody is needed: the host, or chat in a vote.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A job that is away, as a tag on the place that it left by. Where that place is not, it is the card.",
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "on": {
+          "description": "The place, by name.",
+          "type": "string"
+        },
+        "scroll_seconds": {
+          "default": null,
+          "description": "For a text too long to show at once: how long it takes to scroll by.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/CardTone"
+        },
+        "used": {
+          "default": null,
+          "description": "How much of its limit is used, from 0 to 1, if that is known.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on",
+        "title",
+        "text",
+        "note",
+        "tone"
+      ],
+      "title": "TagProps",
       "type": "object"
     },
     "text": {

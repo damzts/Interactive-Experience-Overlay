@@ -13,7 +13,7 @@ function put(board, live) {
   hang(board, {
     on: "line", cord: 2.4, sway: 0, weight: () => 260,
     spot: (from, to) => ({ x: to - Math.min(NEWS, to - from) / 2, w: Math.min(NEWS, to - from) }),
-    gone: () => ![...board.querySelectorAll(".card")].some((card) => !card.hasAttribute("data-leaving")),
+    gone: () => ![...board.querySelectorAll(".card")].some((card) => !card.matches("[data-leaving], [data-bolted]")),
   }, live);
 }
 

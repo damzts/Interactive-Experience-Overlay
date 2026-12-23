@@ -169,6 +169,12 @@ test("the signs of a vote stay on the line and do not touch, on every canvas", a
   }
 });
 
+test("the needle turns with every dollar and stays on the dial", async () => {
+  const { angle } = await import("./kinds/meter.js");
+  const turns = [0, 0.005, 0.01, 0.1, 1, 10, 500].map((usd) => Math.round(angle(usd)));
+  assert.deepEqual(turns, [-115, -115, -115, -38, 38, 115, 115]);
+});
+
 const effects = readdirSync(new URL("./effects/", import.meta.url));
 
 test("an effect knows kit.js and no other file, so that none depends on another", () => {

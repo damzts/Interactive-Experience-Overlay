@@ -192,10 +192,14 @@ Votes, sessions and questions stay features of their own. They say what happened
 
 - **Everything goes by its name.** A node says `kind: "bird"`, `on: "line"` or `effect: "rain"`. It never knows a file, a size or a
   position. The page finds the file by the name, and loads it when it is first used.
-- A file in `world/kinds/` uses `kit.js`, `hang.js` and no file of another prop. It asks for a place by name. If the place is not
+- A file in `world/kinds/` uses `kit.js`, `hang.js`, and at most the file of the prop that it falls back to. It asks for a place by name. If the place is not
   there, it draws in its own area, so nothing disappears.
 - `hang.js` hangs a prop from a place: the cords, the swing, and the weight. What came later hangs below what is in its way, and
   never covers it.
+- What is about the pole is bolted to it, in the strip below its box, where nothing hangs. The lamp and the dial are places like the
+  line. `backstage` lights the lamp for as long as a call runs, and puts the meter on the dial, which shows the numbers for some
+  seconds after each change. A session or a task is a card when it starts and when it ends. In between it is a `tag` on the pole. It is one prop
+  that changes its kind, so the parcel that leaves and comes back is only drawing. Each of these is a card where there is no pole.
 - The cards on the board hang as one, because `world.css` says which of them share a row. News is beside the pole, and a vote and
   the window are left of it. On a narrow canvas all of it is one column, and a card shows only its title and note during a vote.
 - A line of chat under something that hangs is hidden, and it is back when that goes. The oldest lines are the first to go.
@@ -446,7 +450,7 @@ Of a session:
 - A start that got no answer may have worked, so Pulse looks for it by its title. If it finds none, the whole limit counts. Only
   an error from the API, or a connection that was never made, counts as nothing.
 - The spend limits hold with and without a code. One that Pulse cannot follow after a restart counts its whole limit.
-- If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the limit is
+- If viewers may follow Claude, the card and the tag also show the kind of step the agent is on and how much of the limit is
   used, and each session ends in one `claude.done`. The kinds are a fixed list of words in `cloud.rs`. The names of tools,
   commands and files come from the report alone, never from a step. This holds with `on_stream = false` too.
 - The personas also know who does it, the kind of step, and what the API says it cost.

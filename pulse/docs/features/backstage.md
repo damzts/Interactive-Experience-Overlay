@@ -1,9 +1,18 @@
 # What Claude does, on screen
 
-`[backstage]` shows viewers what Claude is thinking about while it works, and a quiet card with its calls, tokens and cost since
-the hub started. Without this table none of that is on stream.
+`[backstage]` shows viewers when Claude works, what it is thinking about, and what it used since the hub started. Without this
+table none of that is on stream.
 
-On the card of a [session](session.md), it adds the kind of step that the agent is on and how much of its limit is used.
+With [`[world]`](world.md) it uses the box on the pole:
+
+- The **lamp** is lit for as long as a call to Claude runs.
+- The **meter** opens for six seconds after each call, with the cost and the tokens. Then its needle stays where the cost is. The left end
+  is one cent, the right end is 10 dollars, and each third of the way is ten times as much.
+
+Without `[world]`, a quiet card at the top right has the calls, the tokens and the cost.
+
+On the tag and the card of a [session](session.md), it adds the kind of step that the agent is on and how much of its limit is
+used.
 
 ## What runs it
 
@@ -15,7 +24,7 @@ question, the answer or a viewer's name.
 One of [`[digest]`](digest.md), [`[responder]`](responder.md), [`[banter]`](banter.md) and [`[session]`](session.md), or it shows
 nothing. A [task](task.md) on your subscription does not count, because nobody tells Pulse what it used.
 
-While a session and a task are both on screen, what Claude is thinking about is not shown, so that both cards fit.
+While a session and a task both have a card on screen, what Claude is thinking about is not shown, so that both fit.
 
-There is nothing to set. The cards are at the top right, where they hang from the line of [`[world]`](world.md) if you have it, or in
+There is nothing to set. What Claude is thinking about is at the top right, where it hangs from the line of `[world]` if you have it, or in
 [`?area=board`](../overlay.md#one-source-for-each-part).

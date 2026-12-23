@@ -203,6 +203,14 @@ impl Line {
 }
 
 impl Note {
+    /// How much of its limit a job has used, from 0 to 1, if that is known.
+    pub fn used(&self) -> Option<f64> {
+        match self {
+            Self::At(_, Some((usd, max))) if *max > 0.0 => Some((usd / max).clamp(0.0, 1.0)),
+            _ => None,
+        }
+    }
+
     pub fn text(&self, language: Language) -> String {
         let text = match (language, self) {
             (_, Self::At(step, None)) => step.words(language),
