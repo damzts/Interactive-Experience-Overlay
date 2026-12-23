@@ -1,7 +1,7 @@
 //! The day or days that somebody means, in English or Spanish: "last Tuesday", "la semana pasada",
 //! "November 17", "hace tres días". Only the past, because it is for looking things up.
 
-use crate::host_gate::fold;
+use crate::words::fold;
 use chrono::{Datelike, Duration, Months, NaiveDate, Weekday};
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -6,8 +6,11 @@ use crate::{
     watch::Teller,
 };
 use anthropic::Client;
-use pulse_core::{cast::Persona, config::Model};
-use pulse_persona::chat_reader::{clean, shortened};
+use pulse_core::{
+    cast::Persona,
+    config::Model,
+    text::{clean, shortened},
+};
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
 use serde_json::{Value, json};

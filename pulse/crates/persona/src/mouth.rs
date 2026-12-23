@@ -2,7 +2,7 @@
 //! waits in a queue or is dropped, and every line ends in exactly one `done`. It reads
 //! no clock: the time comes in with each call.
 
-use crate::chat_reader::{denied, fold};
+use pulse_core::text::{denied, fold};
 use pulse_wire::{
     persona::{Done, Kind, Mood, Outcome, Speak},
     twitch::{Origin, Removed},

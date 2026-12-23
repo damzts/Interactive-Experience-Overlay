@@ -1,6 +1,7 @@
 //! The host's words on screen while they are being said, so viewers can follow both sides.
 
-use crate::{chat_reader::denied, mouth::est_ms, nodes::body};
+use crate::{mouth::est_ms, nodes::body};
+use pulse_core::text::denied;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, host,

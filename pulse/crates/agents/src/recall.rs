@@ -7,7 +7,7 @@ use crate::{
     past::{Past, read},
 };
 use chrono::{Duration, NaiveDate};
-use pulse_persona::{host_gate::fold, when::when};
+use pulse_core::{when::when, words::fold};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::HashSet};
