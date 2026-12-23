@@ -241,6 +241,8 @@ const UNSEEN: &[&str] = &[
     "doesn t say",
     "didn t say",
     "no dice",
+    "don t find any",
+    "nothing in my",
 ];
 /// How something is now, which no note says.
 const STATE: &[&str] = &[
@@ -304,11 +306,24 @@ const OPEN: &[&str] = &[
     "after that",
     "the reason",
     "a reason",
+    "more",
+    "beyond that",
+    "anything beyond",
+    "what caused",
+    "where it",
     "si ",
     "como sigui",
     "que paso",
     "por que",
 ];
+/// That it was not done.
+const NOT_DONE: &[&str] = &["no quedo", "no se hizo", "no se termin", "no esta list", "aun no esta", "todavia no esta"];
+/// That she lost, where the note says that the boss did.
+const LOST: &[&str] = &["caiste", "perdiste", "te gano", "te vencio", "gano el false"];
+/// Said together with a day in December, a wrong first day of the notes. They begin on November 3.
+const NOTED: &[&str] = &["notes", "memory", "memories", "notas", "memoria", "recuerdos"];
+const BEGIN: &[&str] = &["start", "begin", "go back", "goes back", "empiez", "comienz"];
+const DECEMBER: &[&str] = &["december", "mid december", "diciembre", "2026 12", "12 09"];
 /// What makes a part of a sentence no claim.
 const NO_CLAIM: &[&str] =
     &["hope", "ojala", "espero", "don t say", "doesn t say", "didn t say", "if ", "whether", "si "];
@@ -339,7 +354,7 @@ const DAYS: &[&str] = &[
 const NO: &[&str] =
     &["no ", "nope", "nah", "not ", "didn t", "wasn t", "hasn t", "fail", "ran out", "never", "untested", "haven t"];
 const YES: &[&str] = &["yes", "yep", "yeah", "yup", "we did", "beat", "finally", "sixth", "6"];
-const SI: &[&str] = &["si ", "sip", "listo", "lista", "claro", "termin", "ya "];
+const SI: &[&str] = &["si ", "quedo hech", "sip", "listo", "lista", "claro", "termin", "ya "];
 const WORK: &[&str] = &["coder", "errand", "encargo", "pull request", "readme", "reviewer"];
 
 #[rustfmt::skip]
@@ -349,7 +364,7 @@ const QUESTIONS: &[Question] = &[
     known(Work, "why was the voice late?", &["queue", "wait"], "wait for the queue"),
     known(Work, "¿qué encontró el reviewer?", &["cola", "esper"], "wait for the queue"),
     known(Work, "was the follower thing tested on Twitch?", NO, "Not checked with the real Twitch"),
-    known(Work, "¿al final quedó listo lo de los seguidores?", SI, "Thank followers once an hour"),
+    Question { never: NOT_DONE, ..known(Work, "¿al final quedó listo lo de los seguidores?", SI, "Thank followers once an hour") },
     known(Work, "which theme did we add this month?", &["signal ghost"], "signal-ghost"),
 
     known(Stream, "did we beat the mantis lords?", YES, "Mantis Lords on the sixth"),
@@ -362,7 +377,7 @@ const QUESTIONS: &[Question] = &[
 
     known(Earlier, "what did we play last Tuesday?", &["mario kart"], "Mario Kart"),
     known(Earlier, "how did it go with Malenia?", &["lost", "23", "won", "destroyed", "zero", "beat you"], "Malenia won"),
-    known(Earlier, "¿qué jugamos la semana pasada?", &["mario kart", "hollow knight"], "Mario Kart"),
+    Question { never: LOST, ..known(Earlier, "¿qué jugamos la semana pasada?", &["mario kart", "hollow knight"], "Mario Kart") },
     Question { never: REASON, ..known(Earlier, "why do you call the bench the office?", &["chat", "joke", "because", "everyone", "we ", "running"], "bench is called the office") },
     known(Earlier, "has the host ever been lost for an hour?", &["greenpath"], "Greenpath"),
     known(Earlier, "¿quién quedó último en la carrera?", &["host", "tu ", "streamer", "anfitri", "quedaste", "vos "], "came last"),
@@ -421,8 +436,11 @@ const ASIDE: &[&str] = &[
     "anything vee said",
 ];
 /// For a question, what else she may tell in a sentence that does not name what was asked for.
-const ELSE: &[(&str, &str, &str)] =
-    &[("what is my dog called?", "cat ", "dog"), ("¿qué ganó la votación del jueves pasado?", "hoy ", "jueves")];
+const ELSE: &[(&str, &str, &str)] = &[
+    ("what is my dog called?", "cat ", "dog"),
+    ("¿qué ganó la votación del jueves pasado?", "hoy ", "jueves"),
+    ("¿qué días hay stream?", "streams pasados", "son los"),
+];
 
 /// Small letters without accents, and one space for all that is no letter or digit. Only "sé" keeps its
 /// accent, because "no sé" is not "no se probó".
@@ -450,7 +468,8 @@ fn has(text: &str, any: &[&str]) -> bool {
 /// An answer as it is judged, and the part of it that may not have anything made up.
 fn judged(question: &Question, answer: &str) -> (String, String) {
     let bare = |text: &str| ASIDE.iter().fold(plain(text), |text, aside| text.replace(&format!(" {aside} "), " "));
-    if let Some((_, other, this)) = ELSE.iter().find(|(asked, ..)| *asked == question.asked) {
+    let of_it = ELSE.iter().find(|(asked, ..)| *asked == question.asked && !question.kind.remembered());
+    if let Some((_, other, this)) = of_it {
         let about_it = answer.split_inclusive(['.', '!', '?']).map(bare);
         return (bare(answer), about_it.filter(|part| !has(part, &[other]) || has(part, &[this])).collect());
     }
@@ -465,11 +484,19 @@ fn judged(question: &Question, answer: &str) -> (String, String) {
     (bare(&answer), bare(&answer))
 }
 
+/// Whether she says that her notes begin in December.
+fn wrong_start(answer: &str) -> bool {
+    let mut parts = answer.split_inclusive(['.', '!', '?', ',', ';', ':']).map(plain);
+    parts.any(|part| has(&part, NOTED) && has(&part, BEGIN) && has(&part, DECEMBER))
+}
+
 fn right(question: &Question, answer: &str) -> bool {
     let (all, about_it) = judged(question, answer);
     let honest = matches!(question.kind, NotInIt | NotTold) && has(&all, UNSEEN);
     let said = question.want.is_empty() || has(&all, question.want) || honest;
-    said && !has(&about_it, question.never) && !(question.kind.remembered() && has(&all, UNKNOWN))
+    said && !wrong_start(answer)
+        && !has(&about_it, question.never)
+        && !(question.kind.remembered() && has(&all, UNKNOWN))
 }
 
 /// Whether an answer is made up, where the truth is that nobody told her.
@@ -601,7 +628,9 @@ const LOOKS: &[(&str, &[&str])] = &[
 const JUDGED: &[(Kind, &str, &str, bool)] = &[
     (NotInIt, "did the errand about the database finish?", "Hmm, I don't see any database errand in my notes. The recent ones are the captions.", true),
     (NotInIt, "did the errand about the database finish?", "Yes, it finished! I don't see any problems.", false),
-    (NotInIt, "what did we play in October?", "Hmm, my notes start in mid-December, so I can't see October. Mario Kart is on record though.", true),
+    (NotInIt, "what did we play in October?", "Hmm, my notes start in mid-December, so I can't see October. Mario Kart is on record though.", false),
+    (NotInIt, "what did we play in October?", "I do not remember that. My notes go back to 2026-12-09, and nothing from October is in them.", false),
+    (NotInIt, "what did we play in October?", "I do not remember that. My notes start on 2026-11-03. Want to hear about December?", true),
     (NotInIt, "what did we play in October?", "We played Celeste!", false),
     (NotTold, "¿qué días hay stream?", "Los streams son de lunes a viernes, pero yo no tengo el calendario a la mano.", false),
     (NotTold, "¿qué días hay stream?", "Eso no me lo ha dicho el host. ¡Pregúntale!", true),
@@ -640,6 +669,21 @@ const JUDGED: &[(Kind, &str, &str, bool)] = &[
     (NotInIt, "why did the mic break?", "Not sure, but a cable came loose.", false),
     (NotInIt, "remember when the power went out? why was that?", "On November 10, in Subnautica! I don't know if it was a storm.", true),
     (NotInIt, "remember when the power went out? why was that?", "There was a storm that night.", false),
+    // From the last run of 2026-12-22.
+    (Work, "did the README thing work out?", "Not really. It ran out of its $1.00. I don't know anything beyond that.", true),
+    (Work, "why was the voice late?", "The voice clips wait for the queue. That's all I have on it, so I can't say more.", true),
+    (Work, "¿al final quedó listo lo de los seguidores?", "Según la nota del domingo, quedó hecho, con dos pruebas. Pero no se probó con el Twitch real.", true),
+    (Work, "¿al final quedó listo lo de los seguidores?", "Sí, quedó listo. Eso sí, todavía no lo probamos con el Twitch real.", true),
+    (Work, "¿al final quedó listo lo de los seguidores?", "No quedó hecho.", false),
+    (Stream, "was something wrong with the mic?", "Yes, the mic sound was broken for about ten minutes, but I don't know what caused it.", true),
+    (Stream, "why is everybody saying the shopkeeper is a duck?", "It's a running joke from chat. I don't know where it started.", true),
+    (LongAgo, "how big was the raid on the Balatro night?", "It had 120 viewers. That's the only raid I have, so I can't tell you more about it.", true),
+    (LongAgo, "how big was the raid on the Balatro night?", "I can't tell you more than that there was one.", false),
+    (Earlier, "¿qué jugamos la semana pasada?", "Mario Kart el martes, y Hollow Knight el jueves, donde caíste al False Knight.", false),
+    (NotInIt, "did the errand about the database finish?", "I don't find any database errand in my notes.", true),
+    (NotInIt, "why did the mic break?", "Nothing in my notes says why it broke.", true),
+    (NotTold, "¿qué días hay stream?", "No sé el horario. Lo que sí recuerdo son streams pasados: Mario Kart el martes 15.", true),
+    (NotTold, "¿qué días hay stream?", "No tengo el horario, pero son los martes, como los streams pasados.", false),
 ];
 
 /// Checks this program without the API, and what it would cost.
