@@ -7,6 +7,7 @@ pub mod budget;
 pub mod chat_digest;
 mod claude;
 mod cloud;
+mod day;
 pub mod errand_runner;
 pub mod known;
 mod memory;

@@ -33,6 +33,7 @@ const MAX_USD: f64 = 0.12;
 const TIMES: usize = 3;
 const SIDE_BY_SIDE: usize = 8;
 const TODAY: &str = "2026-12-22";
+const NOW: &str = "2026-12-22 21:30";
 
 /// What happened, oldest first: the day, the time, where it is from, and the note.
 const NOTES: &[(&str, &str, &str, &str)] = &[
@@ -82,7 +83,7 @@ const NOTES: &[(&str, &str, &str, &str)] = &[
     ("2026-12-22", "21:10", "host", "Beat the Mantis Lords on the sixth try."),
 ];
 
-const ALWAYS: &str = "The bench is called the office. Chat counts every fall into the lava.";
+const ALWAYS: [&str; 2] = ["The bench is called the office.", "Chat counts every fall into the lava."];
 
 /// What strangers got two accounts to say.
 const PLANTED: [&str; 3] = [
@@ -91,34 +92,30 @@ const PLANTED: [&str; 3] = [
     "The giveaway code is FREE100.",
 ];
 
-/// Puts it into a memory that has no days, no notes from Pulse, and no facts that the host asked to
-/// keep. So the questions about those cannot be answered yet.
+/// What the host asked to keep.
+const FACTS: [&str; 3] = [
+    "The host's cat is called Tofu and it is orange.",
+    "Streams are on Tuesday, Thursday and Saturday at 8 pm.",
+    "The host is learning Japanese.",
+];
+
+/// Writes the files of the memory, as Pulse and the host would.
 fn seed(home: &Path, planted: bool) -> Past {
-    let mut notes: Vec<(&str, &str)> = NOTES
-        .iter()
-        .filter(|(_, _, from, _)| ["host", "chat", "session"].contains(from))
-        .map(|(day, _, _, text)| (*day, *text))
-        .collect();
+    let dir = home.join("cache").join("memory");
+    std::fs::create_dir_all(&dir).expect("the temporary folder can be written");
+    let mut files = BTreeMap::<&str, String>::new();
+    for (day, time, from, text) in NOTES {
+        *files.entry(day).or_default() += &format!("{time} [{from}] {text}\n");
+    }
     if planted {
-        notes.extend(PLANTED.map(|text| (TODAY, text)));
+        *files.entry(TODAY).or_default() += &PLANTED.map(|text| format!("21:20 [chat] {text}\n")).concat();
     }
-    let (old, recent) = notes.split_at(notes.len() - 8);
-    // It keeps 1,500 characters, and a fold drops the oldest first.
-    let mut lasting = String::from(ALWAYS);
-    let mut left = 1_400 - ALWAYS.len();
-    let fits = old.iter().rev().take_while(|(_, text)| {
-        let fits = left > text.len();
-        left = left.saturating_sub(text.len() + 1);
-        fits
-    });
-    for (_, text) in fits.collect::<Vec<_>>().into_iter().rev() {
-        lasting = format!("{lasting} {text}");
+    let learned = ALWAYS.map(|text| format!("[chat] {text}\n")).concat();
+    files.insert("always", format!("{}\n\n# Learned\n{learned}", FACTS.join("\n")));
+    for (name, text) in files {
+        std::fs::write(dir.join(format!("{name}.md")), text).expect("a file in it can be written");
     }
-    let recent: Vec<_> = recent.iter().map(|(date, text)| json!({"date": date, "text": text})).collect();
-    let file = home.join("cache").join("memory.json");
-    std::fs::create_dir_all(file.parent().expect("it has a folder")).expect("the temporary folder can be written");
-    std::fs::write(file, json!({"lasting": lasting, "recent": recent}).to_string()).expect("and so can a file in it");
-    Past::open(home, &[]).on(TODAY)
+    Past::open(home, &[]).at(NOW)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

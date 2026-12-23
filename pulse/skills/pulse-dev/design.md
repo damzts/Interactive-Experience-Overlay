@@ -34,7 +34,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch` | Sense | `twitch.**`, `part.status` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
-| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
+| `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
 | `responder` | Agent | `persona.offer.reply`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `banter` | Agent | `persona.offer.banter`, `claude.done` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
@@ -63,7 +63,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, ambiance and lens (metadata) | (built) |
-| `twitch.event` | twitch | thanks | (built) |
+| `twitch.event` | twitch | thanks, chat-digest | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner, doorman | (built) |
@@ -76,7 +76,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, desk, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
-| `vote.result` | vote | ambiance, theme | (built) |
+| `vote.result` | vote | ambiance, theme, chat-digest | (built) |
 | `vote.soon` | vote | hints | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
 | `attention.request/resolve` | doorman | anyone | (later) |
@@ -98,7 +98,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
-| What the personas remember of earlier streams and errands | `chat-digest`, in `cache/memory.json`. `errand-runner` adds how each errand ended. `responder` and `banter` only read it | yes |
+| What the personas remember of earlier streams and errands | The files in `cache/memory`, which the owner may edit. `chat-digest` writes them, and `errand-runner` adds how each errand ended. `responder` and `banter` only read them | yes |
 | What the personas know of the newest errand | `errand-runner`, in `Known`, a handle that `responder` and `banter` read | the errand under way, not one that ended |
 | The owner's login on Twitch | `twitch`, in `cache/twitch-login.json` | yes |
 | Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
@@ -293,10 +293,18 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `responder` sends the last few exchanges with each request, as data like the chat. They are bounded in count, bytes and
   age. One counts once the mouth starts to say it. When a viewer is answered, the host's words are left out.
 - What the host says is on goes with each request as data, not in the system prompt.
-- Long memory is made of recaps, never of chat messages, and holds no names from chat. How an errand ended counts as a
-  recap. A request has at most 8 recaps of 300 characters and one text of 1,500, so it does not grow with the streams. With
-  8, the call after a recap of chat folds the oldest into the text. If that fails they stay, and at most 64 wait in the file. It is made from strangers' words, so it goes as data in the user
-  message, and passes `deny` when it is written and again when it is used.
+- The long memory is text files, one for each day, and `always.md`. They are read for each request, so there is no second copy
+  that an edit could disagree with. No line stops anything: what is no note counts as the owner's words. Pulse only adds at the
+  end of a file, except to take away what a moderator removed.
+- A note must pass one question: would somebody ask about it next week, or would it change what a persona says? What Pulse sees
+  itself costs nothing. A recap adds three at most, and none is a good answer. It holds no message and no name from chat.
+- Each note says where it is from, in one word that whoever keeps it brings along. The memory knows only `chat` by name. A recap
+  gives the numbers of the messages behind a note, and Pulse alone decides from them: with a message from chat it is `chat`, and
+  needs two different viewers, and only words of the host make it `host`. What a persona answered is never a source.
+- Who is behind a note is in memory, never in the file. When a moderator removes one of the messages, the note goes too. After a
+  restart nobody knows any more.
+- A request has at most 8,000 characters of it, however many days there are: `always.md`, today, and a line for each of the last
+  seven days with notes. It goes as data in the user message, and passes `deny` when it is written and again when it is used.
 - A recap covers what the host said to her only if captions show it to viewers, because she may repeat it. One made while
   a message in it was removed is not remembered.
 - A call is made only if its worst case fits under the cap. There are no retries. When a model declines, the API may ask
@@ -337,7 +345,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Every persona knows the errand under way or the last one: who does it, the goal, the kind of step, the time, what the API says
   it cost, and the report. It goes as data with each answer and scene, and whoever asks may hear it. `!forget` clears one
   that has ended. With `on_stream = false` they know neither goal nor report.
-- How an errand ended is kept in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
+- How an errand ended is a note in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
   line that viewers got, and nothing of an errand whose goal they may not see. It needs `remember` under `[digest]`.
 - The agent cannot read issues, because strangers write them.
 - An errand runs on the API key or on the owner's Claude subscription, by a routine that they made with the prompt in

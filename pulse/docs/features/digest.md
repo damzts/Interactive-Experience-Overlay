@@ -6,13 +6,13 @@
 - **Chat's questions.** The questions that chat left open are kept. When nobody has talked for some seconds a persona passes one
   on: "Chat wants to know: ...". Answer aloud or in chat, without saying a name, and the same persona adds "That one was for Vee."
   Each question is asked once, and let go if you do not answer.
-- **Memory.** They remember earlier streams: topics, running jokes and what you are working on, but no viewers and no chat
-  messages.
+- **Memory.** They remember earlier streams in files that you can read and change: what you did, what chat wanted, votes, raids
+  and what your agents did. No viewers and no chat messages are in it.
 
 ## What runs it
 
 - `chat-digest` hears chat, what a moderator removes, your commands, and what is said. It asks Claude for the recap and offers
-  it to be said. It also writes the memory.
+  it to be said. It also hears what is on, votes and raids, and writes the memory.
 - `chat-asker` hears the finished recap, and that you or a persona talk. It offers the questions, and asks no model.
 
 ## What it needs
@@ -34,11 +34,40 @@
 
 ### What they remember
 
-The memory is one small file that you can read, `cache/memory.json`, and it never grows past a page or two. All your personas
-share it, in answers and in [banter](banter.md). It also keeps how each [errand](errand.md) ended, so you can ask any of them
-"what did the coder do?" or "what do you think of it?". An errand with `on_stream = false` leaves nothing in it.
+`cache/memory` has one text file for each day, with a note on each line. All your personas share it.
 
-What you told them is in it only while `captions` under [`[mic]`](mic.md) are on. `!forget` empties it, for good.
+```
+20:05 [now] On stream: Hollow Knight
+20:31 [vote] Chat voted on the weather: busy won with 9 of 14 votes.
+21:10 [host] The host beat the Mantis Lords on the sixth try.
+21:25 [chat] Several people asked for slower text.
+21:40 [session] The coder is done. ...
+```
+
+The word in brackets says where a note is from:
+
+| Word | Who writes it |
+|---|---|
+| `now`, `vote`, `raid` | Pulse, when it happens. A raid counts from 5 viewers |
+| `session`, `task` | Pulse, when a job of an agent ends, see [errands](errand.md). With `on_stream = false` it leaves nothing |
+| `host` | A recap, about what you decided, planned, finished or struggled with |
+| `chat` | A recap, about what at least two viewers asked for or joked about. They tell it as what chat said, not as a fact |
+
+A recap adds three notes at most, and mostly none. What only one viewer said is never kept. If a moderator removes a message while
+the hub runs, the notes that were made from it go too.
+
+What you told them becomes a note only while `captions` under [`[mic]`](mic.md) are on.
+
+`always.md` in the same folder is for what matters every day. What you write above the line "# Learned" stays as it is, and they
+take it as your word. The rest is Pulse's.
+
+With each answer go `always.md`, the notes of today, and a line for each of the last seven days that have notes.
+
+**To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
+word in brackets is your own words, and stays. `!forget` deletes all of it, for good.
+
+A day begins at 5 in the morning, so a stream that goes on after midnight is in one file. The memory of older versions,
+`cache/memory.json`, is read once and then called `memory.old.json`.
 
 ## If it does not work
 

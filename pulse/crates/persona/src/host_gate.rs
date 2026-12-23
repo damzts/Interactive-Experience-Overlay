@@ -121,8 +121,8 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ]),
 ];
 
-/// A word without what recognizers write in different ways: capitals, accents and punctuation.
-fn fold(word: &str) -> String {
+/// A word without what people and recognizers write in different ways: capitals, accents and punctuation.
+pub fn fold(word: &str) -> String {
     let plain = |c: char| match c {
         'á' => 'a',
         'é' => 'e',

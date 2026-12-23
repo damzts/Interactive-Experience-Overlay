@@ -601,7 +601,7 @@ async fn she_remembers_how_an_errand_ended_as_viewers_heard_it() {
             "fix the readme",
             true,
             &failed,
-            "The errand failed. Check the console. The errand for the coder was: fix the readme",
+            "[session] The errand failed. Check the console. The errand for the coder was: fix the readme",
         ),
         ("denied", "fix the forbidden readme", true, &done, ""),
         ("private", "fix the readme", false, &done, ""),

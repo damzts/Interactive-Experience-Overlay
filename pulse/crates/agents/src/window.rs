@@ -10,7 +10,7 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
-const MAX_MESSAGES: usize = 100;
+pub(crate) const MAX_MESSAGES: usize = 100;
 const MAX_CHARS: usize = 150;
 /// One viewer cannot fill the window.
 const PER_USER: usize = 5;
@@ -130,14 +130,19 @@ impl Talk {
     }
 
     /// All of it as the persona called `me` is told, oldest first, and the messages that were
-    /// answered. Empties it.
+    /// answered. Empties it. What the host said has a number after those of chat, because only the
+    /// host's words can be behind a note, and never an answer.
     pub fn take(&mut self, me: &str) -> (String, Vec<Origin>) {
         if self.said.is_empty() {
             return Default::default();
         }
         let (about, said): (Vec<_>, Vec<_>) = self.said.drain(..).unzip();
+        let mut n = MAX_MESSAGES;
         let told = |said: Said| match said {
-            Said::Host(text) => json!({"host": text}),
+            Said::Host(text) => {
+                n += 1;
+                json!({"n": n, "host": text})
+            }
             Said::Persona { name, text } if name == me => json!({"you": text}),
             Said::Persona { name, text } => json!({"by": name, "said": text}),
         };

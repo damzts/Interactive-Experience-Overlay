@@ -586,7 +586,8 @@ impl ErrandNode {
         }
         // Only what viewers got, because she may repeat it. What came of it goes first, as a long text is cut.
         if let Some(goal) = self.public(&job.goal) {
-            self.known.remember(&format!("{} The errand for the {} was: {goal}", end.line, job.agent));
+            let from = if job.runs_on == RunsOn::Key { "session" } else { "task" };
+            self.known.remember(from, &format!("{} The errand for the {} was: {goal}", end.line, job.agent));
         }
         self.announce(&end.line, end.mood, re, out);
         self.keep();
