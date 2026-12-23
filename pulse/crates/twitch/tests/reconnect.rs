@@ -136,7 +136,14 @@ async fn chat_survives_either_side_going_away() {
 
     let mut watching = tail(&url).await;
     let timing = Timing { retry: Duration::from_millis(20), max: Duration::from_millis(100), ..Timing::default() };
-    let node = Config { hub_url: url.clone(), hub_key: Some("t".into()), channel: "Chan".into(), irc_url, timing };
+    let node = Config {
+        hub_url: url.clone(),
+        hub_key: Some("t".into()),
+        channel: "Chan".into(),
+        irc_url,
+        follows: None,
+        timing,
+    };
     tokio::spawn(run(node));
     joined(&mut joins).await;
     // Give the hub link a moment to be accepted before the first message.
@@ -174,7 +181,14 @@ async fn a_connection_that_stops_answering_is_replaced_and_a_quiet_one_is_kept()
         ..Timing::default()
     };
     // Its hub is not there, which does not matter to the Twitch side.
-    let node = Config { hub_url: "ws://127.0.0.1:9/ws".into(), hub_key: None, channel: "chan".into(), irc_url, timing };
+    let node = Config {
+        hub_url: "ws://127.0.0.1:9/ws".into(),
+        hub_key: None,
+        channel: "chan".into(),
+        irc_url,
+        follows: None,
+        timing,
+    };
     tokio::spawn(run(node));
     joined(&mut joins).await;
     let again = timeout(Duration::from_millis(1_500), joins.recv()).await;
@@ -200,8 +214,14 @@ async fn a_gift_bomb_ends_in_one_line_from_her() {
     assert!(matches!(ears.recv().await.unwrap(), Some(Down::Ready { .. })));
 
     let (irc_url, irc, mut joins) = fake_twitch().await;
-    let node =
-        Config { hub_url: url, hub_key: Some("t".into()), channel: "chan".into(), irc_url, timing: Timing::default() };
+    let node = Config {
+        hub_url: url,
+        hub_key: Some("t".into()),
+        channel: "chan".into(),
+        irc_url,
+        follows: None,
+        timing: Timing::default(),
+    };
     tokio::spawn(run(node));
     joined(&mut joins).await;
     let notice = |tags: String| Irc::Line(format!("@{tags} :tmi.twitch.tv USERNOTICE #chan"));
@@ -257,7 +277,8 @@ async fn the_host_can_see_that_twitch_is_away_and_that_it_is_back() {
         ..Timing::default()
     };
     let irc_url = format!("ws://{addr}");
-    let node = Config { hub_url: url, hub_key: Some("t".into()), channel: "Typo".into(), irc_url, timing };
+    let node =
+        Config { hub_url: url, hub_key: Some("t".into()), channel: "Typo".into(), irc_url, follows: None, timing };
     tokio::spawn(run(node));
     let down = || hub.bus().health().parts.into_iter().find(|p| p.who == "twitch").and_then(|p| p.down);
     let until = async |what: &str, holds: &dyn Fn() -> bool| {

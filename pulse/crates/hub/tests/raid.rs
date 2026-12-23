@@ -108,6 +108,7 @@ async fn a_raid_reaches_every_listener_and_the_newest_message_ends_on_stage() {
         hub_key: Some("t".into()),
         channel: "chan".into(),
         irc_url,
+        follows: None,
         timing: Default::default(),
     }));
 

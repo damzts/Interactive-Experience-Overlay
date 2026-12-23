@@ -40,7 +40,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `banter` | Agent | `persona.offer.banter`, `claude.done` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
-| `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs and raids | (built) |
+| `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs, raids and follows | (built) |
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
@@ -100,6 +100,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What was said to her lately, and her answers | `responder`, in memory | no |
 | What the personas remember of earlier streams and errands | `chat-digest`, in `cache/memory.json`. `errand-runner` adds how each errand ended. `responder` and `banter` only read it | yes |
 | What the personas know of the newest errand | `errand-runner`, in `Known`, a handle that `responder` and `banter` read | the errand under way, not one that ended |
+| The owner's login on Twitch | `twitch`, in `cache/twitch-login.json` | yes |
+| Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
 | Her name, character and languages, and those of the guests | `[persona]` and `[cast]` in `pulse.toml` | yes |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Who says a line | the offer, in `persona`. Nobody named means the lead | no |
@@ -107,7 +109,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
-| Idle lines, and lines for subs and raids that differ from the built-in ones | `phrasebook.toml` | yes |
+| Idle lines, and lines for subs, raids and follows that differ from the built-in ones | `phrasebook.toml` | yes |
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | Which question has the window | `desk`, in memory | no |
@@ -185,7 +187,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `/ws` refuses an `Origin` that is not the hub's own. Every page and file, `/healthz` too, refuses a foreign `Host`.
 - The face fetches a single-use pass that can say nothing. No key is in the OBS address.
 - At most one node may say each topic in `lint::RESERVED`. Otherwise the hub refuses to start.
-- Keys are of type `Secret`, which prints as `***`. An error in `pulse.toml` gives the line number, not the text.
+- Keys and the login on Twitch are of type `Secret`, which prints as `***`. An error in `pulse.toml` gives the line number, not the text.
 - The host is known by Twitch `user_id` or broadcaster badge, never by login.
 
 ## Persona
@@ -200,6 +202,15 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   no difference to it. It matches whole words, and a `*` at an end of an
   entry lets the word go on there. A name has no spaces, so only `*word*` finds a word inside one.
 - `twitch` asks Twitch for an answer after 45 seconds without a word, and connects again if none comes in 10.
+- Follows are not in chat. With `client_id`, `twitch` hears of them over a second connection, EventSub, with a login that may
+  only read who follows. Without it there is no login. Chat works the same either way.
+- The owner approves the login on Twitch's page, and only the channel's own account counts, because viewers may see the code.
+- Twitch takes a refresh token once. So the file first says that a renewal has begun, then the old token is spent, and the new
+  login is written before anything uses it. A crash in between may lose the login. The hub then says why and asks for a new one.
+- Twitch may send a message twice, so its id counts once. Whoever follows again in the same run of the hub is not told again.
+- More than 5 followers in a second are a crowd, as follow bots bring. It is one `twitch.event` with a number, said when
+  nobody has come for 5 seconds, or after a minute. So it is one line, and chat keeps its place in the queue.
+- What happens while the connection for follows is away is lost, because Twitch does not repeat it.
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
   then speaks or types. It learns that the host spoke, not what was said.

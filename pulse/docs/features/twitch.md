@@ -8,21 +8,22 @@ what it reads.
 `twitch` hears nothing from the rest of Pulse. It tells everybody else about three things:
 
 - a message, with the name, badges and colour of who wrote it
-- a sub, a resub, gift subs or a raid
+- a sub, a resub, gift subs, a raid, or with `client_id` a new follower
 - what a moderator removed: a message, all messages of one viewer, or the whole chat. Every feature then forgets it.
 
 Pulse never records chat.
 
 ## What it needs
 
-Your channel's name. It reads chat without a login, so it cannot write in chat, and it does not see follows or channel
-points.
+Your channel's name. It reads chat without a login, so it cannot write in chat, and it does not see channel points.
+For new followers it needs a login, which [the page about thanks](events.md#set-up-new-followers) explains.
 
 ## Settings
 
 | Setting | Default | Does |
 |---|---|---|
 | `channel` | none, you must set it | Your channel's name, as in the address of your Twitch page and without `#` |
+| `client_id` | none | The Client ID of your app on dev.twitch.tv, so that she thanks [new followers](events.md#set-up-new-followers) |
 
 To be recognised in a channel that is not yours, see [who can command](../commands.md#who-can-command).
 

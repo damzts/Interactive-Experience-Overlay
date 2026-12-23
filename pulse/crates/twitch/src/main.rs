@@ -30,6 +30,7 @@ async fn main() {
         hub_key,
         channel,
         irc_url: IRC_URL.into(),
+        follows: None,
         timing: Timing::default(),
     })
     .await;

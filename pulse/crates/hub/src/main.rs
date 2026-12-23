@@ -22,6 +22,7 @@ use pulse_persona::{
     program::keep,
     voice::{self, Synth},
 };
+use pulse_twitch::follows;
 use pulse_wire::{persona::LEAD, vote::Subject};
 use pulse_world::{AmbianceNode, HintsNode, Language, LensNode, ThemeNode, VoteNode};
 use std::{
@@ -102,6 +103,17 @@ fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigE
     // No retries, so that one request is never billed twice.
     let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(Duration::from_secs(60)).build()?;
     Ok(Some(client))
+}
+
+/// The owner's login on Twitch.
+fn twitch_login(setup: &Setup) -> PathBuf {
+    setup.home.join("cache").join("twitch-login.json")
+}
+
+/// A Twitch on this PC in place of the real one, for tests. Only a debug build looks for it.
+fn fake_twitch() -> Option<SocketAddr> {
+    let at = std::env::var("PULSE_FAKE_TWITCH").ok().filter(|_| cfg!(debug_assertions))?;
+    at.parse().ok().filter(|at: &SocketAddr| at.ip().is_loopback())
 }
 
 /// Starts every feature that has a table. Listeners come before those who speak to them.
@@ -252,6 +264,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
     }
     if let Some(twitch) = &config.twitch {
+        let fake = fake_twitch();
         // It joins over the socket, so it gets a key made for this run.
         let key = pulse_hub::hub::random_hex();
         hub().bus().admit(pulse_twitch::pass(&key))?;
@@ -260,7 +273,16 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 hub_url: local_ws(setup.bind),
                 hub_key: Some(key.clone()),
                 channel: twitch.channel.clone(),
-                irc_url: pulse_twitch::IRC_URL.into(),
+                irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),
+                follows: twitch.client_id().map(|client_id| follows::Config {
+                    client_id: client_id.into(),
+                    login: twitch_login(setup),
+                    urls: fake.map_or_else(Default::default, |at| follows::Urls {
+                        id: format!("http://{at}/oauth2"),
+                        api: format!("http://{at}/helix"),
+                        events: format!("ws://{at}/ws"),
+                    }),
+                }),
                 timing: Default::default(),
             })
         });

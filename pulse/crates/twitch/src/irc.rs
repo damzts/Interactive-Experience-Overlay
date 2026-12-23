@@ -147,7 +147,7 @@ fn emotes(tag: &str, shown: &[(usize, char)]) -> Vec<(usize, usize)> {
     found
 }
 
-fn clean(text: &str) -> String {
+pub(crate) fn clean(text: &str) -> String {
     kept(text).into_iter().map(|(_, c)| c).collect()
 }
 

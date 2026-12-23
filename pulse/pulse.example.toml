@@ -8,6 +8,7 @@ theme = "plain"
 
 [twitch]
 channel = "your_channel"
+client_id = ""   # of your app on dev.twitch.tv, so that she thanks new followers. Empty is without
 
 [host]
 # Your Twitch user_id (a number), used to recognise your commands. Left empty, only the
@@ -82,7 +83,7 @@ deny = [
 [idle]          # she says a line from phrasebook.toml when it is quiet
 # seconds = 90
 
-[events]        # she reacts to subs, gift subs and raids. Her lines can be changed in phrasebook.toml
+[events]        # she reacts to subs, gift subs, raids and new followers. Her lines can be changed in phrasebook.toml
 
 # Her voice. Any program that reads the line on stdin and writes a WAV file to {out} will
 # do. voice.ps1 uses Windows speech: change -Voice or -Rate (-10 to 10) to taste.
