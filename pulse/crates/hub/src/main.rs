@@ -8,7 +8,7 @@ use pulse_core::{
     Language,
     cast::{Cast, Voice},
     config::Config,
-    viewers,
+    effects, viewers,
 };
 use pulse_hub::{
     Hub, Passes, gate,
@@ -26,7 +26,7 @@ use pulse_persona::{
     voice::{self, Synth},
 };
 use pulse_twitch::follows;
-use pulse_wire::vote::Subject;
+use pulse_wire::{vote::Subject, world::By};
 use pulse_world::{HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
@@ -132,7 +132,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
     if config.world.is_some() {
-        host(hub(), || Ok(WorldKeeper::default())).await?;
+        host(hub(), || Ok(WorldKeeper::new(config.effects()))).await?;
     }
     if let Some(hints) = &config.hints {
         let language = cast.map_or(Language::default(), |cast| cast.main().language());
@@ -140,10 +140,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     if let Some(vote) = &config.vote {
         let mut vote = vote.clone();
-        // There is no weather to change yet.
-        vote.about.retain(|subject| *subject != Subject::Weather);
+        let weathers = config.weathers();
+        vote.about.retain(|subject| *subject != Subject::Weather || !weathers.is_empty());
         tracing::info!(seed = now, "ties in a vote are seeded");
-        host(hub(), move || Ok(VoteNode::new(vote.clone(), cast.cloned(), now))).await?;
+        host(hub(), move || Ok(VoteNode::new(vote.clone(), weathers.clone(), cast.cloned(), now))).await?;
     }
     let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
     if watched {
@@ -263,7 +263,11 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
         host(hub(), || Ok(NowNode::new(deny))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
-        host(hub(), move || Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name))).await?;
+        let effects = effects::open_to(&config.effects(), By::Host);
+        host(hub(), move || {
+            Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).bringing(effects.clone()))
+        })
+        .await?;
         if let Some(mic) = &config.mic {
             if mic.captions {
                 host(hub(), || Ok(HostCaption::new(deny))).await?;

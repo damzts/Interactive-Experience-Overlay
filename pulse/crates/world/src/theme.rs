@@ -90,7 +90,7 @@ mod tests {
         assert_eq!(command(&mut node, "plain"), ["plain"]);
         let voted = |about: &str, pick: &str| json!({"about": about, "pick": pick, "votes": 3, "voters": 4});
         assert_eq!(hear(&mut node, vote::RESULT, voted("theme", "signal-ghost")), ["signal-ghost"]);
-        assert!(hear(&mut node, vote::RESULT, voted("weather", "busy")).is_empty());
+        assert!(hear(&mut node, vote::RESULT, voted("weather", "rain")).is_empty());
         assert!(command(&mut node, "../../secret").is_empty() && command(&mut node, "").is_empty());
     }
 }
