@@ -5,10 +5,9 @@ use crate::{
     claude::{Tool, quoted},
     day::{Note, named},
     past::{Past, read},
-    when::when,
 };
 use chrono::{Duration, NaiveDate};
-use pulse_persona::host_gate::fold;
+use pulse_persona::{host_gate::fold, when::when};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::HashSet};

@@ -1,10 +1,11 @@
 //! The day or days that somebody means, in English or Spanish: "last Tuesday", "la semana pasada",
 //! "November 17", "hace tres días". Only the past, because it is for looking things up.
 
+use crate::host_gate::fold;
 use chrono::{Datelike, Duration, Months, NaiveDate, Weekday};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct When {
+pub struct When {
     pub from: NaiveDate,
     pub to: NaiveDate,
     /// Which words say so.
@@ -173,7 +174,7 @@ fn starts(words: &[&str], before: Option<&str>, today: NaiveDate) -> Option<(Nai
 }
 
 /// The first day or days that the words speak of. The words are folded, one by one.
-pub(crate) fn when(words: &[String], today: NaiveDate) -> Option<When> {
+pub fn when(words: &[String], today: NaiveDate) -> Option<When> {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     (0..words.len()).find_map(|at| {
         let before = at.checked_sub(1).map(|before| words[before]);
@@ -190,10 +191,49 @@ impl When {
     }
 }
 
+/// Words around a day that change nothing: "all of last Tuesday", "lo del martes pasado".
+const AROUND: [&str; 28] = [
+    "about",
+    "all",
+    "of",
+    "on",
+    "the",
+    "day",
+    "date",
+    "stream",
+    "from",
+    "last",
+    "everything",
+    "what",
+    "happened",
+    "was",
+    "lo",
+    "que",
+    "paso",
+    "de",
+    "del",
+    "el",
+    "la",
+    "todo",
+    "dia",
+    "fecha",
+    "pasado",
+    "pasada",
+    "sobre",
+    "a",
+];
+
+/// The one day that the text is about, if it names one and says nothing else.
+pub fn one_day(text: &str, today: NaiveDate) -> Option<NaiveDate> {
+    let words: Vec<String> = text.split_whitespace().map(fold).filter(|word| !word.is_empty()).collect();
+    let when = when(&words, today)?;
+    let alone = when.rest(&words).iter().all(|word| AROUND.contains(word));
+    (when.from == when.to && alone).then_some(when.from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_persona::host_gate::fold;
 
     /// On 2026-12-22, a Tuesday.
     fn meant(text: &str) -> Option<String> {
@@ -246,6 +286,28 @@ mod tests {
             "",
         ] {
             assert_eq!(meant(text), None, "{text}");
+        }
+    }
+    #[test]
+    fn a_day_to_forget_is_one_day_and_nothing_else() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        for (text, day) in [
+            ("yesterday", Some("2026-12-21")),
+            ("about last Tuesday.", Some("2026-12-15")),
+            ("the stream from December 8", Some("2026-12-08")),
+            ("2026-12-08", Some("2026-12-08")),
+            ("lo de ayer", Some("2026-12-21")),
+            ("lo del martes pasado", Some("2026-12-15")),
+            ("today", Some("2026-12-22")),
+            ("last week", None),
+            ("December", None),
+            ("what I said yesterday", None),
+            ("yesterday and Monday", None),
+            ("everything", None),
+            ("next Tuesday", None),
+            ("the boss", None),
+        ] {
+            assert_eq!(one_day(text, today).map(|day| day.to_string()).as_deref(), day, "{text}");
         }
     }
 }

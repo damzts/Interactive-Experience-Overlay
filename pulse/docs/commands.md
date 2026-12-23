@@ -26,6 +26,8 @@ does nothing.
 | `!effect <name>` | "make it rain" | "que llueva" | Brings [an effect](features/world.md#effects). Each has its own words | [`[world]`](features/world.md) |
 | `!digest` | "chat recap" | "resumen del chat" | Recaps chat | [`[digest]`](features/digest.md) |
 | `!forget` | "forget everything" | "olvida todo" | They forget all earlier streams, for good | [`[digest]`](features/digest.md) |
+| `!forget <day>` | "forget yesterday", "forget last Tuesday" | "olvida lo de ayer", "olvida el martes" | They forget that one day, for good | `[digest]` |
+| `!remember <text>` | "remember that ..." | "recuerda que ..." | They keep it for all later streams | `[digest]` |
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |
 | `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene | [`[banter]`](features/banter.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |

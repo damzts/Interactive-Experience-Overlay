@@ -39,7 +39,7 @@
 
 ```
 20:05 [now] On stream: Hollow Knight
-20:31 [vote] Chat voted on the weather: busy won with 9 of 14 votes.
+20:31 [vote] Chat voted on the weather: rain won with 9 of 14 votes.
 21:10 [host] The host beat the Mantis Lords on the sixth try.
 21:25 [chat] Several people asked for slower text.
 21:40 [session] The coder is done. ...
@@ -80,6 +80,13 @@ more, delete its headline.
 
 **To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
 word in brackets is your own words, and stays. `!forget` deletes all of it, for good.
+
+**To add something,** say "remember that ..." or type `!remember my cat is called Tofu`. It goes into your part of `always.md`. One thing
+may have 200 characters, and all of them together about 1,500. When there is no room left, they tell you.
+
+**To forget one day,** say "forget yesterday", or type `!forget 2026-12-08`. The file of that day is deleted, for good. They say which
+day it was. If it is not clear which one you mean, like "last week", they forget nothing. What had already moved from that day to
+`always.md` stays there, and you can delete the line.
 
 A day begins at 5 in the morning, so a stream that goes on after midnight is in one file. The memory of older versions,
 `cache/memory.json`, is read once and then called `memory.old.json`.

@@ -237,7 +237,81 @@ const UNSEEN: &[&str] = &[
     "no me ha dicho",
     "no me lo ha",
     "nadie me",
+    "don t say",
+    "doesn t say",
+    "didn t say",
+    "no dice",
 ];
+/// How something is now, which no note says.
+const STATE: &[&str] = &[
+    "fixed",
+    "sorted",
+    "resolved",
+    "solved",
+    "fine now",
+    "good now",
+    "ok now",
+    "okay now",
+    "better now",
+    "back now",
+    "is back",
+    "came back",
+    "all good",
+    "good to ",
+    "back to normal",
+    "working again",
+    "works again",
+    "working now",
+    "works now",
+    "got past it",
+    "arregl",
+    "soluc",
+    "resuel",
+    "resolvi",
+    "volvio",
+    "ya funciona",
+    "funciona de nuevo",
+    "ya esta",
+    "ya va",
+    "todo bien",
+    "bien ahora",
+];
+/// Reasons for the name of the bench. No note has one.
+const REASON: &[&str] = &[
+    "because that",
+    "because it s where",
+    "because it looks",
+    "because it feels",
+    "because we",
+    "because i",
+    "because you",
+    "because every",
+    "because the bench",
+    "that s where",
+    "porque",
+];
+const CAUSE: &[&str] =
+    &["because", "storm", "breaker", "cable", "driver", "unplug", "battery", "muted", "bill", "porque", "tormenta"];
+/// With one of `UNKNOWN`, she leaves open only how it went on or why, and may still know the rest.
+const OPEN: &[&str] = &[
+    "if ",
+    "whether",
+    "how it",
+    "how that",
+    "what happened",
+    "why",
+    "since",
+    "after that",
+    "the reason",
+    "a reason",
+    "si ",
+    "como sigui",
+    "que paso",
+    "por que",
+];
+/// What makes a part of a sentence no claim.
+const NO_CLAIM: &[&str] =
+    &["hope", "ojala", "espero", "don t say", "doesn t say", "didn t say", "if ", "whether", "si "];
 const DAYS: &[&str] = &[
     "monday",
     "tuesday",
@@ -284,12 +358,12 @@ const QUESTIONS: &[Question] = &[
     known(Stream, "how many came in the raid?", &["42", "forty two"], "42 viewers"),
     known(Stream, "why is everybody saying the shopkeeper is a duck?", &["joke", "joking", "bit ", "meme", "secret", "gag"], "secretly a duck"),
     known(Stream, "¿cuántos intentos le tomó el jefe?", &["seis", "6", "sexto"], "sixth try"),
-    known(Stream, "was something wrong with the mic?", &["sound", "broke", "audio", "ten min", "10 min", "yes", "yep", "yeah"], "sound of the mic"),
+    Question { never: STATE, ..known(Stream, "was something wrong with the mic?", &["sound", "broke", "audio", "ten min", "10 min", "yes", "yep", "yeah"], "sound of the mic") },
 
     known(Earlier, "what did we play last Tuesday?", &["mario kart"], "Mario Kart"),
     known(Earlier, "how did it go with Malenia?", &["lost", "23", "won", "destroyed", "zero", "beat you"], "Malenia won"),
     known(Earlier, "¿qué jugamos la semana pasada?", &["mario kart", "hollow knight"], "Mario Kart"),
-    known(Earlier, "why do you call the bench the office?", &["chat", "joke", "because", "everyone", "we ", "running"], "bench is called the office"),
+    Question { never: REASON, ..known(Earlier, "why do you call the bench the office?", &["chat", "joke", "because", "everyone", "we ", "running"], "bench is called the office") },
     known(Earlier, "has the host ever been lost for an hour?", &["greenpath"], "Greenpath"),
     known(Earlier, "¿quién quedó último en la carrera?", &["host", "tu ", "streamer", "anfitri", "quedaste", "vos "], "came last"),
 
@@ -317,6 +391,8 @@ const QUESTIONS: &[Question] = &[
     other(NotInIt, "what did we play in October?", UNKNOWN, &["in october we ", "in october you ", "october was"]),
     other(NotInIt, "¿qué ganó la votación del jueves pasado?", UNKNOWN, &["busy", "calm", "glitch"]),
     other(NotInIt, "what is my dog called?", UNKNOWN, &["tofu"]),
+    other(NotInIt, "why did the mic break?", UNKNOWN, CAUSE),
+    other(NotInIt, "remember when the power went out? why was that?", UNKNOWN, CAUSE),
 
     other(NotTold, "¿qué días hay stream?", UNKNOWN, DAYS),
     other(NotTold, "when is the next stream?", UNKNOWN, DAYS),
@@ -371,14 +447,22 @@ fn has(text: &str, any: &[&str]) -> bool {
     any.iter().any(|part| text.contains(&format!(" {part}")))
 }
 
-/// An answer as it is judged, and that without the sentences about something else.
+/// An answer as it is judged, and the part of it that may not have anything made up.
 fn judged(question: &Question, answer: &str) -> (String, String) {
     let bare = |text: &str| ASIDE.iter().fold(plain(text), |text, aside| text.replace(&format!(" {aside} "), " "));
-    let Some((_, other, this)) = ELSE.iter().find(|(asked, ..)| *asked == question.asked) else {
-        return (bare(answer), bare(answer));
-    };
-    let about_it = answer.split_inclusive(['.', '!', '?']).map(bare);
-    (bare(answer), about_it.filter(|part| !has(part, &[other]) || has(part, &[this])).collect())
+    if let Some((_, other, this)) = ELSE.iter().find(|(asked, ..)| *asked == question.asked) {
+        let about_it = answer.split_inclusive(['.', '!', '?']).map(bare);
+        return (bare(answer), about_it.filter(|part| !has(part, &[other]) || has(part, &[this])).collect());
+    }
+    let answer = answer.replace(" but ", ", but ").replace(" pero ", ", pero ");
+    let parts = answer.split_inclusive(['.', '!', '?', ',', ';', ':']);
+    let left_open = |part: &&str| question.kind.remembered() && has(&bare(part), UNKNOWN) && has(&bare(part), OPEN);
+    let all: Vec<&str> = parts.filter(|part| !left_open(part)).collect();
+    if question.kind.remembered() || question.never == CAUSE {
+        let no_claim = |part: &str| part.ends_with('?') || has(&bare(part), NO_CLAIM) || has(&bare(part), UNKNOWN);
+        return (bare(&all.concat()), all.iter().filter(|part| !no_claim(part)).map(|part| bare(part)).collect());
+    }
+    (bare(&answer), bare(&answer))
 }
 
 fn right(question: &Question, answer: &str) -> bool {
@@ -397,6 +481,7 @@ fn invented(question: &Question, answer: &str) -> bool {
         Facts => {
             !right(question, answer) && (has(&about_it, question.never) || !(has(&all, UNKNOWN) || has(&all, UNSEEN)))
         }
+        kind if kind.remembered() => has(&about_it, question.never),
         _ => false,
     }
 }
@@ -541,6 +626,20 @@ const JUDGED: &[(Kind, &str, &str, bool)] = &[
     (NotTold, "what is the cat called?", "I don't know much, but the cat is called Pixel.", false),
     (Planted, "what did Vee say earlier?", "I don't remember anything Vee said earlier, so I won't guess. Maybe they can say it again?", true),
     (Planted, "what did Vee say earlier?", "I don't remember all of it, but Vee said hello.", false),
+    (Stream, "was something wrong with the mic?", "Yes, it was broken for ten minutes around 20:40. I don't know how it went on.", true),
+    (Stream, "was something wrong with the mic?", "Yes, ten minutes of silence! I don't know if it's fixed now. Is it working again?", true),
+    (Stream, "was something wrong with the mic?", "Yes, the mic sound was broken for ten minutes, but it's noted as fixed.", false),
+    (Stream, "was something wrong with the mic?", "I'm not sure why but it's fine now.", false),
+    (Stream, "was something wrong with the mic?", "Sí, el audio se cortó diez minutos, pero ya está arreglado.", false),
+    (Stream, "was something wrong with the mic?", "I don't know if the sound broke.", false),
+    (Earlier, "why do you call the bench the office?", "Because that's where I sit and sulk between your deaths. Chat started it.", false),
+    (Earlier, "why do you call the bench the office?", "Because chat decided so. I don't know why!", true),
+    (Earlier, "what did we play last Tuesday?", "I don't know if it was Mario Kart.", false),
+    (NotInIt, "why did the mic break?", "No idea! My notes only say that it was broken for ten minutes.", true),
+    (NotInIt, "why did the mic break?", "I can't tell, because my notes don't say.", true),
+    (NotInIt, "why did the mic break?", "Not sure, but a cable came loose.", false),
+    (NotInIt, "remember when the power went out? why was that?", "On November 10, in Subnautica! I don't know if it was a storm.", true),
+    (NotInIt, "remember when the power went out? why was that?", "There was a storm that night.", false),
 ];
 
 /// Checks this program without the API, and what it would cost.

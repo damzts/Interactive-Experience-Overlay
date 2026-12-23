@@ -2,8 +2,8 @@ use crate::ResponderNode;
 use crate::{
     budget::Budget,
     claude::on_now,
-    day::CHAT,
-    past::Past,
+    day::{CHAT, named},
+    past::{Forget, Kept, Past},
     summarize::{Noted, Reply, request, summarize, system},
     tidy::Missed,
     watch::Watch,
@@ -141,21 +141,61 @@ impl DigestNode {
         self
     }
 
-    /// Everything from before, and this stream too. `by` is whoever was told to.
-    fn forget(&mut self, by: Option<String>, re: u64, out: &mut Out) {
+    /// Everything from before and this stream too, or one day. `by` is whoever was told to.
+    fn forget(&mut self, args: &str, by: Option<String>, re: u64, out: &mut Out) {
         let Some(past) = &self.past else { return };
-        past.forget();
-        self.talk = Talk::default();
-        self.window = Window::default();
-        if let Some(calling) = &mut self.calling {
-            calling.forget = true;
+        let (what, today) = (Forget::read(args, past.today()), past.today());
+        let text = match what {
+            Forget::Everything => {
+                past.forget();
+                ["Done. I forgot everything from before.", "Listo. Olvidé todo lo de antes."].map(String::from)
+            }
+            Forget::Day(day) if past.forget_day(day) => {
+                [format!("Done. I forgot {}.", named(day)), format!("Listo. Olvidé el {day}.")]
+            }
+            Forget::Day(day) => [format!("I have nothing from {}.", named(day)), format!("No tengo nada del {day}.")],
+            Forget::Unclear => [
+                "I forgot nothing. Tell me one day, like yesterday or 2026-12-08.",
+                "No olvidé nada. Dime un solo día, como ayer o 2026-12-08.",
+            ]
+            .map(String::from),
+        };
+        if what.is_now(today) {
+            self.talk = Talk::default();
+            self.window = Window::default();
+            if let Some(calling) = &mut self.calling {
+                calling.forget = true;
+            }
         }
+        self.reply(text, by, re, out);
+    }
+
+    /// Keeps what the host asked for, and says so.
+    fn keep(&mut self, fact: &str, by: Option<String>, re: u64, out: &mut Out) {
+        let Some(past) = &self.past else { return };
+        let text = match past.ask_to_keep(fact) {
+            Ok(()) => ["Got it. I will remember that.", "Anotado. Lo voy a recordar."],
+            Err(Kept::Unfit) => [
+                "I can't keep that. It is empty, too long, or has something I may not say.",
+                "Eso no lo puedo guardar. Está vacío, es muy largo o tiene algo que no puedo decir.",
+            ],
+            Err(Kept::Full) => [
+                "My list is full. Take something out of always.md first.",
+                "Mi lista está llena. Quita algo de always.md primero.",
+            ],
+            Err(Kept::Unwritten) => ["I could not write that down.", "No lo pude anotar."],
+        };
+        self.reply(text.map(String::from), by, re, out);
+    }
+
+    /// Answers a command in the language of whoever says it: English, or else Spanish.
+    fn reply(&mut self, [english, spanish]: [String; 2], by: Option<String>, re: u64, out: &mut Out) {
+        let text = match self.cast.get(by.as_deref()).language() {
+            Language::English => english,
+            Language::Spanish => spanish,
+        };
         self.made += 1;
         let line_id = format!("digest-{}", self.made);
-        let text = match self.cast.get(by.as_deref()).language() {
-            Language::English => "Done. I forgot everything from before.".into(),
-            Language::Spanish => "Listo. Olvidé todo lo de antes.".into(),
-        };
         let line = Offer { line_id, text, mood: Default::default(), about: None, persona: by };
         out.answer(re, persona::OFFER_DIGEST, json!(line));
     }
@@ -430,7 +470,9 @@ impl Node for DigestNode {
                 self.talk.host(sig.body["args"].as_str().unwrap_or_default(), &self.cast.deny);
             }
         } else if sig.body["cmd"] == "forget" {
-            self.forget(named(), sig.n, out);
+            self.forget(sig.body["args"].as_str().unwrap_or_default(), named(), sig.n, out);
+        } else if sig.body["cmd"] == "remember" {
+            self.keep(sig.body["args"].as_str().unwrap_or_default(), named(), sig.n, out);
         } else if sig.body["cmd"] == "digest" {
             let now = steady_ms();
             if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
