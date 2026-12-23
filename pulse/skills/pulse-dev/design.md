@@ -52,7 +52,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | Node | Role | Publishes | Subscribes | If absent | Status |
 |---|---|---|---|---|---|
 | `twitch` | Sense | `twitch.**`, `part.status` | none | no chat | (built) |
-| `host-gate` | Mind | `host.cmd` | `twitch.chat`, `host.heard` | no commands | (built) |
+| `host-gate` | Mind | `host.cmd`, `world.ask` | `twitch.chat`, `host.heard` | no commands | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
@@ -64,8 +64,8 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `world-keeper` | Mind | `stage.put` | `twitch.chat` (peek) | no line and no birds | (built) |
-| `vote` | Mind | `vote.soon`, `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `vote` | Mind | `vote.soon`, `vote.result`, `world.ask`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd` | no jobs on the key | (built) |
@@ -97,6 +97,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | theme, chat-digest | (built) |
 | `vote.soon` | vote | hints | (built) |
+| `world.ask` | vote, host-gate | world-keeper | (built) |
 | `session.start/done/failed` | session-runner | anyone | (built) |
 | `task.start/done/failed` | task-runner | anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
@@ -197,15 +198,17 @@ happened, and the world shows it.
   nothing moves, the page draws no frame. Large parts change less than three times a second, because faster flashes can harm viewers.
 - `world-keeper` learns that a message came, and nothing about it. There are 12 birds at most, and one moves at most every 200 ms.
 
-These are the rules for effects, which come with step 2 of issue #129:
+These are the rules for effects:
 
 - `world/effects.toml` is the one list of them: name, words in English and Spanish, how long it lasts, the least time before it comes
   again, and who may trigger it. So a new effect is one entry there and one file in `world/effects/`. It needs no new node, table,
-  command or line of Rust. A test checks that each name has its file, and each file its name.
+  command or line of Rust, because `vote`, `host-gate` and `world-keeper` take what they need from there. A test checks that each
+  name has its file, and each file its name.
 - A trigger names an effect, an effect names no trigger, and an effect file imports no other. All triggers say the same signal,
   `world.ask`. Only `world-keeper` decides whether it happens.
 - One long effect at a time. A short one may pass over it. What does not fit is dropped and never waits, so an effect always comes
-  right after its cause.
+  right after its cause. What chat chose always happens, and ends the one that is on.
+- When its strength is 0, an effect has undone all that it did outside its own element. A test checks it for every file.
 - `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 
 ## Windows
@@ -313,7 +316,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - A vote counts only a message that is nothing but `!` and the number of an answer, sent while the vote is open.
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
 - No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
-- There is no weather to vote on until the world has effects. The winning theme stays until the next vote or `!theme`.
+- The weathers are the effects that a vote may trigger, in the order of the list. The winning theme stays until the next vote or `!theme`.
 - The card is in the language of `main`, and a line in that of whoever says it.
 - `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
   by then. So what viewers are told comes true. A vote that the host starts has no notice.
@@ -454,9 +457,10 @@ Of a task:
    on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
    nothing on.
 6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
-7. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
+7. For a new effect, add one entry in `world/effects.toml` and one file in `world/effects/`.
+8. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
    `Who::turn` in the offer.
-8. For a new look, add one file in `world/themes/` and its name in `stage::Theme`.
+9. For a new look, add one file in `world/themes/` and its name in `stage::Theme`.
 
 ## Decided
 

@@ -59,13 +59,14 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the core of the page stays within 1,000 lines, and each kind within 150", () => {
+test("the core of the page stays within 1,000 lines, and each kind and effect within 150", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(root, { recursive: true })
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
   const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
-  const [own, core] = [files.filter((name) => name.startsWith("kinds/")), files.filter((name) => !name.startsWith("kinds/"))];
+  const small = (name) => /^(kinds|effects)\/.*js$/.test(name);
+  const [own, core] = [files.filter(small), files.filter((name) => !small(name))];
   const all = core.reduce((sum, name) => sum + lines(name), 0);
   assert.ok(own.length && all <= 1000, `${all} lines`);
   for (const name of own) assert.ok(lines(name) <= 150, `${name} has ${lines(name)} lines`);
@@ -108,6 +109,36 @@ test("the line swings when it is touched, comes to rest, and then draws no frame
   wire.isConnected = false;
   assert.equal(place("line"), undefined, "a place is gone with its prop");
 });
+
+const effects = readdirSync(new URL("./effects/", import.meta.url));
+
+test("an effect knows kit.js and no other file, so that none depends on another", () => {
+  for (const file of effects) {
+    const code = readFileSync(new URL(`./effects/${file}`, import.meta.url), "utf8");
+    const files = [...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)/g)].map((m) => m[1]);
+    assert.deepEqual(files.filter((name) => name !== "../kit.js" && name !== "../kinds/effect.js"), [], file);
+  }
+});
+
+for (const file of effects) {
+  test(`${file} leaves everything as it was`, async (t) => {
+    const { SKY, default: effect } = await import(`./effects/${file}`);
+    const { air } = await import("./kit.js");
+    const areas = new Map();
+    const area = (id) => areas.get(id) ?? areas.set(id, { style: {} }).get(id);
+    Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, document: { getElementById: area } });
+    t.after(() => { delete globalThis.document; });
+    const drawn = () => ({ setAttribute(name, value) { assert.doesNotMatch(String(value), /NaN|undefined/, `${name} of ${file}`); } });
+    const own = Array.from({ length: 30 }, drawn);
+    const draw = effect({ isConnected: true, dataset: {}, style: {}, insertAdjacentHTML() {}, querySelector: drawn, querySelectorAll: () => own });
+    assert.match(SKY, /gradient/);
+    const full = { strength: 1, low: 1, burst: 1, dt: 0.016 };
+    for (const front of [190, 90, -20, null]) draw({ ...full, front, now: 1000 + (front ?? 0) });
+    assert.equal(draw({ strength: 0, low: 0.5, front: null, burst: 0, dt: 0.016, now: 2000 }), false, "it stands still when it is over");
+    for (const [id, { style }] of areas) assert.deepEqual(Object.values(style).filter(Boolean), [], `${id} after ${file}`);
+    assert.deepEqual(Object.values(air).filter(Boolean), []);
+  });
+}
 
 test("a prop is live only if it came while the page was open", () => {
   const state = play([ready, stage, put, merge]);

@@ -3,14 +3,15 @@
 //! counted result acts.
 
 use crate::crowd::Crowd;
-use pulse_core::{Language, cast::Cast, config::Vote};
+use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect};
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
     Signal, host,
     persona::{self, Mood, Offer},
     stage::{self, Area, CardProps, CardTone, Theme},
     twitch,
-    vote::{self, Choice, Outcome, Soon, Subject, Weather},
+    vote::{self, Choice, Outcome, Soon, Subject},
+    world::{self, Ask, By},
 };
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
@@ -22,9 +23,9 @@ const TICK: Duration = Duration::from_millis(500);
 /// The countdown moves in steps of this many seconds.
 const COUNTDOWN_S: u64 = 5;
 
-fn choices(subject: Subject) -> Vec<Choice> {
+fn choices(subject: Subject, weathers: &[Effect]) -> Vec<Choice> {
     match subject {
-        Subject::Weather => [Weather::Calm, Weather::Busy, Weather::Glitch].map(Choice::Weather).to_vec(),
+        Subject::Weather => weathers.iter().map(|effect| Choice::Weather(effect.name.clone())).collect(),
         Subject::Theme => Theme::ALL.map(Choice::Theme).to_vec(),
     }
 }
@@ -49,16 +50,13 @@ fn title(language: Language, subject: Subject) -> &'static str {
 }
 
 /// A theme keeps its name, because `!theme` takes no other.
-fn label(language: Language, choice: Choice) -> String {
-    let weather = match (language, choice) {
-        (_, Choice::Theme(theme)) => return theme.name().replace('-', " "),
-        (Language::English, Choice::Weather(Weather::Calm)) => "calm",
-        (Language::English, Choice::Weather(Weather::Busy)) => "busy",
-        (Language::Spanish, Choice::Weather(Weather::Calm)) => "calma",
-        (Language::Spanish, Choice::Weather(Weather::Busy)) => "movimiento",
-        (_, Choice::Weather(Weather::Glitch)) => "glitch",
-    };
-    weather.into()
+fn label(language: Language, choice: &Choice, weathers: &[Effect]) -> String {
+    match choice {
+        Choice::Theme(theme) => theme.name().replace('-', " "),
+        Choice::Weather(name) => {
+            weathers.iter().find(|effect| effect.name == *name).map_or(name.as_str(), |e| e.called(language)).into()
+        }
+    }
 }
 
 /// The answer a message picks, counted from zero. "!2" and nothing around it, so that "2",
@@ -95,14 +93,14 @@ impl Ballot {
             return None;
         }
         let tied: Vec<usize> = (0..counts.len()).filter(|i| counts[*i] == most).collect();
-        let won = self.choices[tied[rng.range(0, tied.len() as u64) as usize]];
+        let won = self.choices[tied[rng.range(0, tied.len() as u64) as usize]].clone();
         Some(Outcome { won, votes: most, voters: self.votes.len() as u32 })
     }
 
-    fn card(&self, language: Language, now: u64) -> CardProps {
+    fn card(&self, language: Language, weathers: &[Effect], now: u64) -> CardProps {
         let answers = self.choices.iter().zip(self.counts()).enumerate();
         let lines: Vec<String> =
-            answers.map(|(i, (c, n))| format!("!{} {}: {n}", i + 1, label(language, *c))).collect();
+            answers.map(|(i, (c, n))| format!("!{} {}: {n}", i + 1, label(language, c, weathers))).collect();
         let left = self.until.saturating_sub(now).div_ceil(COUNTDOWN_S * 1_000) * COUNTDOWN_S;
         let last = self.choices.len();
         CardProps {
@@ -121,6 +119,8 @@ impl Ballot {
 /// When to ask, what to ask, and what came out.
 pub struct Votes {
     config: Vote,
+    /// The answers about the weather.
+    weathers: Vec<Effect>,
     rng: Rng,
     open: Option<Ballot>,
     crowd: Crowd,
@@ -133,9 +133,9 @@ pub struct Votes {
 }
 
 impl Votes {
-    pub fn new(config: Vote, seed: u64) -> Self {
+    pub fn new(config: Vote, weathers: Vec<Effect>, seed: u64) -> Self {
         let (rng, crowd) = (Rng::new(seed), Crowd::default());
-        Self { config, rng, open: None, crowd, next_at: None, announced: None, asked: 0 }
+        Self { config, weathers, rng, open: None, crowd, next_at: None, announced: None, asked: 0 }
     }
 
     fn every_ms(&self) -> u64 {
@@ -167,7 +167,7 @@ impl Votes {
         let Some(subject) = subject.filter(|_| self.open.is_none()) else { return false };
         self.asked += 1;
         let until = now.saturating_add(self.config.seconds.saturating_mul(1_000));
-        self.open = Some(Ballot { subject, choices: choices(subject), until, votes: HashMap::new() });
+        self.open = Some(Ballot { subject, choices: choices(subject, &self.weathers), until, votes: HashMap::new() });
         true
     }
 
@@ -213,8 +213,8 @@ pub struct VoteNode {
 }
 
 impl VoteNode {
-    pub fn new(config: Vote, cast: Option<Cast>, seed: u64) -> Self {
-        Self { votes: Votes::new(config, seed), cast, by: None, shown: None }
+    pub fn new(config: Vote, weathers: Vec<Effect>, cast: Option<Cast>, seed: u64) -> Self {
+        Self { votes: Votes::new(config, weathers, seed), cast, by: None, shown: None }
     }
 
     /// The language of the persona with this id. The card is in that of the main one.
@@ -252,11 +252,12 @@ impl VoteNode {
         self.shown = None;
         let language = self.language(None);
         let (text, tone) = match (language, &outcome) {
-            (Language::English, Some(Outcome { won, votes, voters })) => {
-                (format!("{} wins with {votes} of {voters}", label(language, *won)), CardTone::Done)
-            }
+            (Language::English, Some(Outcome { won, votes, voters })) => (
+                format!("{} wins with {votes} of {voters}", label(language, won, &self.votes.weathers)),
+                CardTone::Done,
+            ),
             (Language::Spanish, Some(Outcome { won, votes, voters })) => {
-                (format!("Gana {} con {votes} de {voters}", label(language, *won)), CardTone::Done)
+                (format!("Gana {} con {votes} de {voters}", label(language, won, &self.votes.weathers)), CardTone::Done)
             }
             (Language::English, None) => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
             (Language::Spanish, None) => ("Faltaron votos. Nada cambia.".into(), CardTone::Failed),
@@ -268,13 +269,16 @@ impl VoteNode {
         );
         if let Some(outcome) = outcome {
             let language = self.language(self.by.as_deref());
-            let won = label(language, outcome.won);
+            let won = label(language, &outcome.won, &self.votes.weathers);
             let text = match language {
                 Language::English => format!("The votes are in. Chat chose {won}!"),
                 Language::Spanish => format!("Se cerró la votación. ¡El chat eligió {won}!"),
             };
             self.offer("result", text, out);
             out.say(vote::RESULT, json!(outcome));
+            if let Choice::Weather(effect) = outcome.won {
+                out.say(world::ASK, json!(Ask { effect, by: By::Vote }));
+            }
         }
     }
 }
@@ -282,7 +286,7 @@ impl VoteNode {
 impl Node for VoteNode {
     const WHO: &str = "vote";
     const MAY: Grant = Grant {
-        say: &[vote::SOON, vote::RESULT, persona::OFFER_REPLY, stage::PUT],
+        say: &[vote::SOON, vote::RESULT, world::ASK, persona::OFFER_REPLY, stage::PUT],
         hear: &[twitch::CHAT, host::CMD],
         ..Grant::NONE
     };
@@ -319,7 +323,7 @@ impl Node for VoteNode {
             out.say(vote::SOON, json!(soon));
         }
         if let Some(ballot) = &self.votes.open {
-            let card = ballot.card(self.language(None), now);
+            let card = ballot.card(self.language(None), &self.votes.weathers, now);
             if self.shown.as_ref() != Some(&card) {
                 // It outlives the vote a little, so that a crash leaves nothing stuck.
                 Self::show(&card, ballot.until.saturating_sub(now) + 2_000, out);
@@ -337,9 +341,27 @@ mod tests {
 
     const MINUTE: u64 = 60_000;
 
+    /// Three weathers, whatever the real list has.
+    fn weathers() -> Vec<Effect> {
+        let effect = |name: &str, spanish: &str| {
+            let words = |called: &str| json!({"called": called, "say": []});
+            json!({"name": name, "english": words(name), "spanish": words(spanish), "seconds": 60, "rest_seconds": 0, "by": ["vote"]})
+        };
+        serde_json::from_value(json!([effect("rain", "lluvia"), effect("wind", "viento"), effect("snow", "nieve")]))
+            .unwrap()
+    }
+
+    fn new_votes(config: Vote, seed: u64) -> Votes {
+        Votes::new(config, weathers(), seed)
+    }
+
+    fn new_node(config: Vote, cast: Option<Cast>, seed: u64) -> VoteNode {
+        VoteNode::new(config, weathers(), cast, seed)
+    }
+
     /// A vote on the weather that is open from 0 to 60 seconds and needs three voters.
     fn open() -> Votes {
-        let mut votes = Votes::new(Vote::default(), 1);
+        let mut votes = new_votes(Vote::default(), 1);
         assert!(votes.open(Some(Subject::Weather), 0));
         votes
     }
@@ -348,8 +370,8 @@ mod tests {
         votes.close(MINUTE).expect("its time is up").1
     }
 
-    fn weather(won: Weather, votes: u32, voters: u32) -> Option<Outcome> {
-        Some(Outcome { won: Choice::Weather(won), votes, voters })
+    fn weather(won: &str, votes: u32, voters: u32) -> Option<Outcome> {
+        Some(Outcome { won: Choice::Weather(won.into()), votes, voters })
     }
 
     #[test]
@@ -358,14 +380,14 @@ mod tests {
         for (who, text) in [("a", "!1"), ("a", "!1"), ("a", "!1"), ("a", "!3"), ("b", "!2"), ("c", " !2 \u{e0000}")] {
             votes.hear(who, text, 1);
         }
-        assert_eq!(result(&mut votes), weather(Weather::Busy, 2, 3));
+        assert_eq!(result(&mut votes), weather("wind", 2, 3));
     }
 
     #[test]
     fn ordinary_chat_is_never_a_vote() {
         let mut votes = open();
         let chat =
-            ["1", "2", "!", "!0", "!4", "!12", "!1!", "!2 please", "1 more game", "! 1", "!+1", "!busy", "I say !1"];
+            ["1", "2", "!", "!0", "!4", "!12", "!1!", "!2 please", "1 more game", "! 1", "!+1", "!wind", "I say !1"];
         for (i, text) in chat.iter().enumerate() {
             votes.hear(&format!("viewer-{i}"), text, 1);
         }
@@ -383,21 +405,21 @@ mod tests {
         assert_eq!(result(&mut votes), None);
         let mut enough = open();
         ["a", "b", "c"].iter().for_each(|who| enough.hear(who, "!2", 1));
-        assert_eq!(result(&mut enough), weather(Weather::Busy, 3, 3));
+        assert_eq!(result(&mut enough), weather("wind", 3, 3));
     }
 
     #[test]
     fn a_tie_goes_to_one_of_the_tied() {
         let mut wins = [0, 0];
         for seed in 0..40 {
-            let mut votes = Votes::new(Vote::default(), seed);
+            let mut votes = new_votes(Vote::default(), seed);
             votes.open(Some(Subject::Weather), 0);
             [("a", "!1"), ("b", "!1"), ("c", "!3"), ("d", "!3")]
                 .iter()
                 .for_each(|(who, text)| votes.hear(who, text, 1));
             match result(&mut votes).unwrap().won {
-                Choice::Weather(Weather::Calm) => wins[0] += 1,
-                Choice::Weather(Weather::Glitch) => wins[1] += 1,
+                Choice::Weather(name) if name == "rain" => wins[0] += 1,
+                Choice::Weather(name) if name == "snow" => wins[1] += 1,
                 other => panic!("{other:?} had no votes"),
             }
         }
@@ -412,10 +434,10 @@ mod tests {
 
     #[test]
     fn it_asks_by_itself_only_when_chat_is_active_and_takes_turns() {
-        let mut votes = Votes::new(Vote::default(), 1);
+        let mut votes = new_votes(Vote::default(), 1);
         assert!(!opens(&mut votes, 9, 0, 0), "not at the start");
         assert!(!opens(&mut votes, 9, 14 * MINUTE, 15 * MINUTE - 1), "too early");
-        let mut quiet = Votes::new(Vote::default(), 1);
+        let mut quiet = new_votes(Vote::default(), 1);
         assert!(!quiet.due(0) && !opens(&mut quiet, 2, 14 * MINUTE, 15 * MINUTE), "two people are not a crowd");
         assert!(!opens(&mut quiet, 9, 15 * MINUTE, 21 * MINUTE), "they left");
         assert!(opens(&mut quiet, 3, 22 * MINUTE, 22 * MINUTE), "as soon as chat wakes up");
@@ -426,7 +448,7 @@ mod tests {
         assert!(opens(&mut votes, 3, 31 * MINUTE, 31 * MINUTE));
         assert_eq!(votes.close(32 * MINUTE).unwrap().0, Subject::Theme);
 
-        let mut by_hand = Votes::new(Vote { every_minutes: 0, ..Vote::default() }, 1);
+        let mut by_hand = new_votes(Vote { every_minutes: 0, ..Vote::default() }, 1);
         assert!(!by_hand.due(0) && !opens(&mut by_hand, 9, 99 * MINUTE, 99 * MINUTE));
     }
 
@@ -436,7 +458,7 @@ mod tests {
             assert!(!opens(votes, viewers, wrote, now));
             votes.coming(now)
         };
-        let mut votes = Votes::new(Vote::default(), 1);
+        let mut votes = new_votes(Vote::default(), 1);
         assert_eq!(soon(&mut votes, 9, 0, 0), None);
         assert_eq!(soon(&mut votes, 3, 12 * MINUTE, 13 * MINUTE - 1), None, "too early");
         let first = Some(Soon { about: Subject::Weather, in_ms: 2 * MINUTE });
@@ -448,17 +470,17 @@ mod tests {
         let second = Some(Soon { about: Subject::Theme, in_ms: MINUTE });
         assert_eq!(soon(&mut votes, 3, 30 * MINUTE, 30 * MINUTE), second, "chat woke up in time");
 
-        let mut leaving = Votes::new(Vote::default(), 1);
+        let mut leaving = new_votes(Vote::default(), 1);
         leaving.due(0);
         assert_eq!(soon(&mut leaving, 9, 10 * MINUTE, 13 * MINUTE), None, "they will count as gone at 15");
         assert_eq!(soon(&mut leaving, 9, 14 * MINUTE + 1, 14 * MINUTE + 1), None, "too late to be of use");
-        let mut by_hand = Votes::new(Vote { every_minutes: 0, ..Vote::default() }, 1);
+        let mut by_hand = new_votes(Vote { every_minutes: 0, ..Vote::default() }, 1);
         assert_eq!(soon(&mut by_hand, 9, 0, 0), None, "only the host knows");
     }
 
     #[test]
     fn one_vote_at_a_time_and_only_about_what_is_there() {
-        let mut votes = Votes::new(Vote { about: vec![Subject::Theme], ..Vote::default() }, 1);
+        let mut votes = new_votes(Vote { about: vec![Subject::Theme], ..Vote::default() }, 1);
         assert!(!votes.open(Some(Subject::Weather), 0));
         assert!(votes.open(None, 0));
         assert!(!votes.open(None, 1));
@@ -481,7 +503,7 @@ mod tests {
     #[test]
     fn a_flood_of_votes_changes_the_card_once_a_tick_and_the_result_is_said_once() {
         let who = vec!["ene".to_string(), "kaz".into()].into();
-        let mut node = VoteNode::new(Vote { show_seconds: 20, who, ..Vote::default() }, None, 1);
+        let mut node = new_node(Vote { show_seconds: 20, who, ..Vote::default() }, None, 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
         assert_eq!(offers[0].1["persona"], "ene");
         assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
@@ -492,17 +514,18 @@ mod tests {
         }
         let cards = tick(&mut node, now);
         assert_eq!((cards.len(), cards[0].0.as_str()), (1, stage::PUT));
-        assert_eq!(cards[0].1["props"]["text"], "!1 calm: 0\n!2 busy: 1000\n!3 glitch: 0");
+        assert_eq!(cards[0].1["props"]["text"], "!1 rain: 0\n!2 wind: 1000\n!3 snow: 0");
         assert!(tick(&mut node, now).is_empty(), "nothing changed");
 
         let end = tick(&mut node, now + 2 * MINUTE);
         assert_eq!(
             end.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
-            [stage::PUT, persona::OFFER_REPLY, vote::RESULT]
+            [stage::PUT, persona::OFFER_REPLY, vote::RESULT, world::ASK]
         );
         assert_eq!(end[1].1["persona"], "ene", "whoever announced it");
         assert_eq!(end[0].1["ttl_ms"], 20_000, "as long as the owner says");
-        assert_eq!(end[2].1, json!({"about": "weather", "pick": "busy", "votes": 1000, "voters": 1000}));
+        assert_eq!(end[2].1, json!({"about": "weather", "pick": "wind", "votes": 1000, "voters": 1000}));
+        assert_eq!(end[3].1, json!({"effect": "wind", "by": "vote"}));
         assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
         let next = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": ""}));
         assert_eq!(next[0].1["persona"], "kaz");
@@ -515,7 +538,7 @@ mod tests {
         let shared = Shared { main: Some("ene".into()), ..Shared::default() };
         let cast = Cast::new(shared, vec![speaks("ene", "Spanish"), speaks("kaz", "English")]).unwrap();
         let config = Vote { min_voters: 1, who: vec!["kaz".to_string(), "ene".into()].into(), ..Vote::default() };
-        let mut node = VoteNode::new(config, Some(cast), 1);
+        let mut node = new_node(config, Some(cast), 1);
         let mut vote = |votes: bool| {
             let opens = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "weather"}));
             let now = steady_ms();
@@ -523,13 +546,13 @@ mod tests {
                 chat(&mut node, twitch::CHAT, json!({"user_id": "1", "text": "!1"}));
             }
             let mut said = [opens, tick(&mut node, now), tick(&mut node, now + 2 * MINUTE)].concat();
-            said.retain(|(topic, _)| topic != vote::RESULT);
+            said.retain(|(topic, _)| topic != vote::RESULT && topic != world::ASK);
             let text = |body: &Value| body["text"].as_str().or(body["props"]["text"].as_str()).unwrap().to_string();
             said.iter().map(|(_, body)| text(body)).collect::<Vec<_>>()
         };
-        let card = |calm: u32| format!("!1 calma: {calm}\n!2 movimiento: 0\n!3 glitch: 0");
-        let kaz = ["Chat, vote on the weather! The answers are on screen.", &card(1), "Gana calma con 1 de 1"];
-        assert_eq!(vote(true), [&kaz[..], &["The votes are in. Chat chose calm!"]].concat());
+        let card = |rain: u32| format!("!1 lluvia: {rain}\n!2 viento: 0\n!3 nieve: 0");
+        let kaz = ["Chat, vote on the weather! The answers are on screen.", &card(1), "Gana lluvia con 1 de 1"];
+        assert_eq!(vote(true), [&kaz[..], &["The votes are in. Chat chose rain!"]].concat());
         let ene = ["¡Chat, a votar por el clima! Las opciones están en pantalla.", &card(0)];
         assert_eq!(vote(false), [&ene[..], &["Faltaron votos. Nada cambia."]].concat());
     }
