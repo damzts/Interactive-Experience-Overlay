@@ -782,6 +782,7 @@ async fn she_is_told_not_to_make_up_the_hosts_life_and_gets_the_newest_day_first
     }
     assert!(api.last_request().json()["system"].to_string().contains("Never add how it went on"));
     let sent = api.last_request().json()["messages"].to_string();
-    let at = |day: &str| sent.find(day).unwrap();
+    assert!(sent.contains(r#"\"since\":\"2026-11-03 Tuesday"#), "{sent}");
+    let at = |day: &str| sent.rfind(day).unwrap();
     assert!(at("2026-11-17 Tuesday") < at("2026-11-10 Tuesday") && at("2026-11-10 Tuesday") < at("2026-11-03 Tuesday"));
 }

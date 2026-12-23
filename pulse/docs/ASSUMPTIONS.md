@@ -220,6 +220,13 @@ One line each: question, choice, why.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
 - Memory, may chat tell them who somebody is? No. A note from chat about a real name, an address or a phone number is neither
   kept nor used, and they are told not to repeat such things as a rumour either. What the host wrote by hand is up to the host.
+- Memory, how good is it? On 2026-12-22 `memory_eval` asked Haiku about a made-up memory, in three paid runs. What is in the
+  memory was right in 59 of 93 answers before (63%), in 85 of 92 with recall (92%), and in 83 of 93 (89%) with the rule
+  against made-up endings. Each number is by the rules of its own run. The rules were corrected after the answers were seen.
+  By those, the same answers have 53 of 93 (57%), 89 of 92 (97%) and 90 of 93 (97%), and 12, 6 and 6 made up. Later changes
+  have no paid run.
+- Memory, how do they know how far back it goes? Each request has the first day with notes. Before, they took the first day in
+  the list of the last seven for it.
 - Memory, may they add how something ended, or why? Only if a note says so. A note says how things were when it was written.
   In a paid run, all three answers about a broken mic added that it was fixed. Jokes about what is there stay.
 - Memory, what if nobody told them about the host's plans or schedule? They say that they do not know. One made up the days
