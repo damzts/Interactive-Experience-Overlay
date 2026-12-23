@@ -102,9 +102,11 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What the personas know of the newest errand | `errand-runner`, in `Known`, a handle that `responder` and `banter` read | the errand under way, not one that ended |
 | The owner's login on Twitch | `twitch`, in `cache/twitch-login.json` | yes |
 | Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
-| Her name, character and languages, and those of the guests | `[persona]` and `[cast]` in `pulse.toml` | yes |
+| A persona's name, other spellings of it, character, languages, pictures and voice | `[persona.<id>]` in `pulse.toml` | yes |
+| Who is `main`, and what all personas share: `deny` and `media` | `[cast]` in `pulse.toml` | yes |
+| Who has a job | `who` in the table of the feature. Without it, `main` | yes, but not whose turn it is |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
-| Who says a line | the offer, in `persona`. Nobody named means the lead | no |
+| Who says a line | the offer, in `persona`. Nobody named means `main` | no |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
@@ -116,7 +118,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | The errand under way, and what errands cost today | `errand-runner`, in `cache/errand.json` | yes |
 | What recaps, replies and scenes cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-banter.json` | yes |
 
-`[mic] names` are other spellings that a recognizer writes for her name, not a second name. `names` of a guest are the same.
+`names` of a persona are other spellings that a recognizer writes for its name, not a second name. Only the mic uses them.
 
 ## Hub
 
@@ -134,7 +136,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 8. A built-in node that lags, panics or fails is replaced by a new one, once its name, its programs and its props are
    gone. The wait before that is 1 second and doubles to 30, and a node that ran for 30 seconds starts at 1 again. It is
    never given up. The new node hears only what is said from then on. Only the first start stops the hub when it fails.
-   `host-mic` fails when its recorder ends. The servers of `[voice]` and `[mic]` belong to no node, and are started again
+   `host-mic` fails when its recorder ends. The servers of the voices and of `[mic]` belong to no node, and are started again
    in the same way. The transcriber gets 30 seconds for a recording and a voice 15 for a line.
 9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
    that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
@@ -214,10 +216,15 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `twitch` leaves out the single gifts of a gift bomb. The summary tells the same, and 100 of them would use up its rate.
 - `chat-asker` puts a question from the recap to the host once, when nobody is talking, and credits the viewer if the host
   then speaks or types. It learns that the host spoke, not what was said.
-- The lead is under `[persona]`, and `[cast]` holds the guests. They are data, not nodes: all of them share one mouth, one
-  `responder`, one spend cap, one memory of the last exchanges, `deny` and `media`. So two of them never talk at once, and
-  a guest costs nothing until somebody calls it. A guest has its own name, character, languages, pictures and voice.
-- Guests speak only when they are called. Recaps, read-outs, idle lines, thanks and news of errands are the lead's.
+- All personas are alike. Each has a table `[persona.<id>]` with the same keys, and no code names one of them. They are data,
+  not nodes: all of them share one mouth, one `responder`, one spend cap, one memory of the last exchanges, `deny` and
+  `media`. So two of them never talk at once, and another one costs nothing until somebody calls it.
+- `main` is only who gets what names nobody: a line of the host, and a job without a `who`. A persona without a voice also
+  sounds like `main`.
+- Any persona can have any job. A feature that speaks as somebody has `who`, a list of ids that take turns. Recaps,
+  chat's questions, read-outs, idle lines, thanks, votes and news of errands have one. If the host names somebody, that one does
+  it. What belongs together stays with one persona: a question and its credit, a vote and its result, a whole errand.
+- What is written as a persona is written as the one who says it. A recap tells that one's own words from the others'.
 - One line gets one answer, from whoever is named first. A name at the start of what the host says goes before one at the
   end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
@@ -245,7 +252,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
 - A recorder may cut a sentence, so that captions keep up. `host.heard` with `more` is only shown. The last one has the rest
   in `before`, and only then does `host-gate` act, once.
-- With `[mic] names` set, an open mic acts only on a line that starts or ends with one of them or with her own name. A held key needs no name.
+- An open mic acts only on a line that starts or ends with a persona's name or one of its `names`. With `needs_name = false`, a
+  line without one is for `main`. A held key never needs a name.
 
 ## Votes
 
@@ -265,7 +273,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - When the next vote comes, only `vote` knows. `hints` hears of it in `vote.soon`, and shows it at once.
 - A hint is last on the board, and hidden while a vote or an errand is there, because not every theme has room for both.
   `face.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
-- The texts are in `hints.rs`, in English and Spanish. The first of the lead's `languages` that is one of the two decides.
+- The texts are in `hints.rs`, in English and Spanish. The first of the `languages` of `main` that is one of the two decides.
 
 ## Models
 
@@ -338,7 +346,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - The face publishes nothing, so any number may run. `reduce(state, frame)` is pure.
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
 - What goes wrong in the page is an error in the browser, once for each thing, because OBS writes nothing less to its log.
-  With `[voice]` on, the hub warns when no page that plays sound has been connected for 30 seconds.
+  If a persona has a voice, the hub warns when no page that plays sound has been connected for 30 seconds.
 - Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
 - A theme is one file in `face/themes/` that sets the properties under `:root` in `face.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
@@ -357,14 +365,15 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
    headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`.
 6. For a new prop kind, add one file in `face/kinds/`.
-7. To speak, send an offer to the mouth.
+7. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
+   `Who::turn` in the offer.
 8. For a new look, add one file in `face/themes/` and its name in `stage::Theme`.
 
 ## Decided
 
 Do not reopen these without the owner.
 
-1. One mouth, one shared view, no private audio. There may be several personas, and one is the lead.
+1. One mouth, one shared view, no private audio. There may be several personas, all alike. One is `main` and gets what names nobody.
 2. Viewers act only through chat.
 3. OBS does video, screen and camera capture, scenes, and transitions.
 4. No accounts, cloud sync, admin page, installer, or database. The project before Pulse had 170 admin files for settings

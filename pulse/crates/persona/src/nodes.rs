@@ -2,7 +2,7 @@
 
 use crate::{
     chat_reader::ChatReader,
-    host_gate::{self, Meant, Names, meant_for},
+    host_gate::{self, Meant, meant_for},
     idle::Idle,
     mouth::{Act, Line, Mouth},
     phrasebook::Phrasebook,
@@ -10,6 +10,7 @@ use crate::{
     thanks::{Lines, Thanks},
     voice::Synth,
 };
+use pulse_core::cast::{Cast, Who};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue, host, part,
@@ -29,12 +30,14 @@ pub(crate) fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
 
 pub struct HostGate {
     host_id: Option<String>,
-    names: Names,
+    cast: Cast,
+    /// Whether a line from an open mic must name somebody. If not, the main persona gets it.
+    needs_name: bool,
 }
 
 impl HostGate {
-    pub fn new(host_id: Option<String>, names: Names) -> Self {
-        Self { host_id, names }
+    pub fn new(host_id: Option<String>, cast: Cast, needs_name: bool) -> Self {
+        Self { host_id, cast, needs_name }
     }
 }
 
@@ -44,11 +47,11 @@ impl Node for HostGate {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
-            body::<host::Heard>(sig).and_then(|h| host_gate::asked_in(&h, &self.names))
+            body::<host::Heard>(sig).and_then(|h| host_gate::asked_in(&h, h.held || !self.needs_name, &self.cast))
         } else {
             let typed = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
-            typed.map(|cmd| match meant_for(&cmd.args, true, &self.names) {
+            typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
                 Some(Meant { to, text }) if cmd.cmd == "talk" => host::Cmd { args: text, to, ..cmd },
                 _ => cmd,
             })
@@ -71,8 +74,9 @@ pub struct MouthNode {
 }
 
 impl MouthNode {
-    pub fn new(persona: &str, deny: &[String]) -> Self {
-        Self { mouth: Mouth::new(persona, deny), commands: VecDeque::new(), left: None }
+    /// `main` is the id of the persona who says what names nobody.
+    pub fn new(main: &str, deny: &[String]) -> Self {
+        Self { mouth: Mouth::new(main, deny), commands: VecDeque::new(), left: None }
     }
 
     /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
@@ -237,6 +241,11 @@ impl ChatReaderNode {
     pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, deny: &[String], host_id: Option<String>) -> Self {
         Self { reader: ChatReader::new(every, gap_ms, viewer_gap_ms, deny), host_id }
     }
+
+    pub fn by(mut self, who: Who) -> Self {
+        self.reader.who = who;
+        self
+    }
 }
 
 impl Node for ChatReaderNode {
@@ -270,8 +279,8 @@ impl Node for ChatReaderNode {
             if let Some(done) = body::<Done>(sig) {
                 self.reader.finished(&done, now);
             }
-        } else if body::<host::Cmd>(sig).is_some_and(|c| c.cmd == "read")
-            && let Some(offer) = self.reader.read(now)
+        } else if let Some(cmd) = body::<host::Cmd>(sig).filter(|c| c.cmd == "read")
+            && let Some(offer) = self.reader.read(cmd.to, now)
         {
             out.say(persona::OFFER_READ, json!(offer));
         }
@@ -288,12 +297,18 @@ impl Node for ChatReaderNode {
 pub struct IdleNode {
     idle: Idle,
     book: Phrasebook,
+    who: Who,
     said: u64,
 }
 
 impl IdleNode {
     pub fn new(gap_ms: u64, book: Phrasebook) -> Self {
-        Self { idle: Idle::new(gap_ms), book, said: 0 }
+        Self { idle: Idle::new(gap_ms), book, who: Who::default(), said: 0 }
+    }
+
+    pub fn by(mut self, who: Who) -> Self {
+        self.who = who;
+        self
     }
 }
 
@@ -319,7 +334,7 @@ impl Node for IdleNode {
         {
             self.said += 1;
             let line_id = format!("idle-{}", self.said);
-            let offer = Offer { line_id, text: phrase.text, persona: None, mood: phrase.mood, about: None };
+            let offer = Offer { line_id, text: phrase.text, persona: self.who.turn(), mood: phrase.mood, about: None };
             out.say(persona::OFFER_THOUGHT, json!(offer));
         }
     }
@@ -334,6 +349,11 @@ pub struct ThanksNode {
 impl ThanksNode {
     pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
         Self { thanks: Thanks::new(lines, deny, seed) }
+    }
+
+    pub fn by(mut self, who: Who) -> Self {
+        self.thanks.who = who;
+        self
     }
 }
 
@@ -365,9 +385,10 @@ impl Node for ThanksNode {
 /// Speaks each line aloud. The program runs on its own thread, so a slow voice never
 /// holds up the bus, and the caption is already on screen while it works.
 pub struct VoiceNode {
-    lead: Synth,
-    /// The voices of the guests who have their own, by id.
-    guests: HashMap<String, Synth>,
+    /// The id of the main persona, whose voice the ones without their own have.
+    main: String,
+    /// By the id of each persona that has its own.
+    voices: HashMap<String, Synth>,
     making: Vec<Making>,
     /// Why the last line had no sound.
     down: Option<String>,
@@ -383,8 +404,8 @@ struct Making {
 
 impl VoiceNode {
     /// The servers that the voices ask are not its own, so they stay up when it does not.
-    pub fn new(lead: Synth, guests: HashMap<String, Synth>) -> Self {
-        Self { lead, guests, making: vec![], down: None }
+    pub fn new(main: &str, voices: HashMap<String, Synth>) -> Self {
+        Self { main: main.into(), voices, making: vec![], down: None }
     }
 }
 
@@ -399,9 +420,10 @@ impl Node for VoiceNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == persona::SPEAK {
-            if let Some(speak) = body::<Speak>(sig) {
+            if let Some(speak) = body::<Speak>(sig)
+                && let Some(synth) = self.voices.get(&speak.persona).or(self.voices.get(&self.main)).cloned()
+            {
                 let (send, ready) = channel();
-                let synth = self.guests.get(&speak.persona).unwrap_or(&self.lead).clone();
                 std::thread::spawn(move || send.send(synth.clip(&speak.text)));
                 self.making.push(Making { line_id: speak.line_id, speak: sig.n, ready });
             }

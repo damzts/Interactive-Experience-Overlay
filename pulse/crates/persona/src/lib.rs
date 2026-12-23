@@ -20,6 +20,5 @@ pub mod voice;
 pub use chat_asker::ChatAskerNode;
 pub use desk::DeskNode;
 pub use host_caption::HostCaption;
-pub use host_gate::Names;
 pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode};
 pub use now::NowNode;

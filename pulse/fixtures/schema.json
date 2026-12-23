@@ -644,7 +644,7 @@
           "type": "string"
         },
         "to": {
-          "description": "The persona the host called by name, unless it is the lead.",
+          "description": "The id of the persona that the host called by name, if any.",
           "type": [
             "string",
             "null"
@@ -816,7 +816,7 @@
           "default": "neutral"
         },
         "persona": {
-          "description": "Who says it. Nobody named means the lead.",
+          "description": "Who says it, by the id of its table. Nobody named means the main persona.",
           "type": [
             "string",
             "null"

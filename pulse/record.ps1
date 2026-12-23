@@ -1,5 +1,6 @@
-# Push to talk: records the default microphone while a key is held and prints the path of
-# one WAV file per press. It only records. [mic] transcribe turns the file into text.
+# Push to talk: records the default microphone while a key is held and prints "held " and the
+# path of one WAV file per press. "held " means that it was said to a persona, so it needs no
+# name. This only records. [mic] transcribe turns the file into text.
 param([string]$Key = "F9")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
@@ -32,7 +33,7 @@ while (-not $closed.IsCompleted) {
             if ($held.ElapsedMilliseconds -ge 300) {
                 $file = Join-Path $dir "$([DateTime]::Now.Ticks).wav"
                 Invoke-Mci "save mic `"$file`""
-                [Console]::Out.WriteLine($file)
+                [Console]::Out.WriteLine("held $file")
                 [Console]::Out.Flush()
             }
         } finally {

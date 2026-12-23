@@ -209,8 +209,7 @@ pub struct BanterNode {
 
 fn system(cast: &Cast) -> String {
     let mut system = String::from("These are the characters:\n");
-    for member in cast.members() {
-        let who = &member.who;
+    for who in cast.personas() {
         system += &format!("- {}, {}", who.name.trim(), who.character.trim());
         if !who.languages.is_empty() {
             system += &format!(" Speaks only: {}.", who.languages.join(", "));
@@ -221,7 +220,7 @@ fn system(cast: &Cast) -> String {
 }
 
 fn request<'a>(config: &Banter, cast: &Cast, system: &'a str, data: &'a str) -> Ask<'a> {
-    let names: Vec<&str> = cast.members().map(|member| member.who.name.trim()).collect();
+    let names: Vec<&str> = cast.personas().iter().map(|who| who.name.trim()).collect();
     let line = json!({
         "type": "object",
         "properties": {"who": {"type": "string", "enum": names}, "text": {"type": "string"}, "mood": moods()},
@@ -239,10 +238,10 @@ fn request<'a>(config: &Banter, cast: &Cast, system: &'a str, data: &'a str) -> 
 
 /// The lines up to the first one that is not fit to say or is nobody's, with ids for names. The
 /// rest would answer something that nobody heard.
-fn fit(script: Script, cast: &Cast, deny: &[String]) -> Result<Vec<Line>, &'static str> {
+fn fit(script: Script, cast: &Cast) -> Result<Vec<Line>, &'static str> {
     let line = |line: Line| {
-        let who = cast.members().find(|member| member.who.name.trim() == line.who.trim())?;
-        Some(Line { who: who.id.clone(), text: shortened(&line.text, deny, LINE_CHARS).ok()?, mood: line.mood })
+        let who = cast.personas().iter().find(|who| who.name.trim() == line.who.trim())?;
+        Some(Line { who: who.id.clone(), text: shortened(&line.text, &cast.deny, LINE_CHARS).ok()?, mood: line.mood })
     };
     let lines: Vec<Line> = script.lines.into_iter().take(MAX_LINES).map_while(line).collect();
     if lines.len() < MIN_LINES { Err("too little of the scene was fit to say") } else { Ok(lines) }
@@ -252,7 +251,7 @@ impl BanterNode {
     pub fn new(config: Banter, cast: &Cast, client: Option<Client>, budget: Budget) -> Self {
         let scene = Scene::new(config.every_minutes.saturating_mul(60_000));
         // A scene is a surprise, so its titles are not shown.
-        let watch = Watch::new(Work::Banter, &cast.get(None).who.deny, false);
+        let watch = Watch::new(Work::Banter, &cast.deny, false);
         Self {
             config,
             cast: cast.clone(),
@@ -279,10 +278,6 @@ impl BanterNode {
         self
     }
 
-    fn deny(&self) -> &[String] {
-        &self.cast.get(None).who.deny
-    }
-
     /// Has a scene written, or says why not in the log.
     fn write(&mut self, topic: &str, now: u64, out: &mut Out) -> Result<(), &'static str> {
         self.scene.asked(now);
@@ -292,7 +287,7 @@ impl BanterNode {
         }
         let topic = match topic.trim() {
             "" => String::new(),
-            topic => format!("<topic>{}</topic>", quoted(shortened(topic, self.deny(), TOPIC_CHARS)?)),
+            topic => format!("<topic>{}</topic>", quoted(shortened(topic, &self.cast.deny, TOPIC_CHARS)?)),
         };
         let earlier = match self.earlier.is_empty() {
             true => String::new(),
@@ -327,7 +322,7 @@ impl BanterNode {
         };
         let unwanted = self.calling.take().is_some_and(|calling| calling.unwanted);
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "banter spend");
-        let lines = fit(script?, &self.cast, self.deny())?;
+        let lines = fit(script?, &self.cast)?;
         if !unwanted {
             self.scene.begin(lines, now);
         }
@@ -412,7 +407,7 @@ impl Node for BanterNode {
             tracing::warn!(%why, "no scene");
         }
         if let Some((line_id, Line { who, text, mood })) = self.scene.next(now) {
-            self.offered = format!("{}: {text}", self.cast.get(Some(&who)).who.name.trim());
+            self.offered = format!("{}: {text}", self.cast.get(Some(&who)).name.trim());
             let offer = Offer { line_id, text, persona: Some(who), mood, about: None };
             out.say(persona::OFFER_BANTER, json!(offer));
         }

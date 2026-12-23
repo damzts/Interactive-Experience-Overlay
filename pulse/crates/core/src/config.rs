@@ -2,19 +2,16 @@
 //! say and hear is not here, it is part of the node.
 
 use crate::{
-    cast::{Cast, Member, words},
+    cast::{Cast, Persona, Shared, Who, by_id},
     lint::lint,
+    moved::moved,
     pass::{Pass, Passes},
     secret::{Secret, explain},
     viewers,
 };
-use pulse_wire::{
-    persona::{LEAD, Mood},
-    stage::Theme,
-    vote::Subject,
-};
+use pulse_wire::{stage::Theme, vote::Subject};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
 
@@ -37,11 +34,11 @@ pub struct Config {
 
     pub twitch: Option<Twitch>,
     pub chat: Option<Chat>,
-    pub persona: Option<Persona>,
-    /// Who else is on stream, by a short name of the owner's choice.
-    #[serde(default)]
-    pub cast: BTreeMap<String, Guest>,
-    pub voice: Option<Voice>,
+    /// What all personas share.
+    cast: Option<Shared>,
+    /// Everybody on stream, by a short name of the owner's choice.
+    #[serde(default, deserialize_with = "by_id")]
+    persona: Vec<Persona>,
     pub reader: Option<Reader>,
     pub idle: Option<Idle>,
     pub events: Option<Events>,
@@ -49,8 +46,6 @@ pub struct Config {
     pub lens: Option<Plain>,
     pub vote: Option<Vote>,
     pub hints: Option<Hints>,
-    /// Removed, and kept here only to say so.
-    recorder: Option<serde::de::IgnoredAny>,
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
@@ -120,6 +115,8 @@ pub enum Model {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Digest {
+    /// Who says the recaps, and who puts chat's questions to the host.
+    pub who: Who,
     pub model: Model,
     /// A recap this often when chat has moved. Zero is only on `!digest`.
     pub every_minutes: u64,
@@ -138,6 +135,7 @@ pub struct Digest {
 impl Default for Digest {
     fn default() -> Self {
         Self {
+            who: Who::default(),
             model: Model::default(),
             every_minutes: 10,
             min_messages: 8,
@@ -159,26 +157,21 @@ pub struct Mic {
     pub server: Option<Vec<String>>,
     /// Gets that path as its last argument, or in place of `{wav}`, and prints what was said.
     pub transcribe: Vec<String>,
-    /// What to call her when the mic is always open, as the transcriber may spell it, besides
-    /// her own name. Other lines are not for her. Empty means every line is, for a mic behind a key.
-    #[serde(default)]
-    pub names: Vec<String>,
+    /// Whether an open mic acts only on a line with the name of a persona. A held key needs none.
+    #[serde(default = "yes")]
+    pub needs_name: bool,
     /// Whether viewers see what the host says.
     #[serde(default = "yes")]
     pub captions: bool,
-}
-
-impl Mic {
-    /// Whether a line from the open mic must name somebody. Without `names` every line is hers.
-    pub fn needs_a_name(&self) -> bool {
-        !self.names.is_empty()
-    }
 }
 
 /// Jobs the host hands to cloud agents, which work on one GitHub repository.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Errand {
+    /// Who tells the host and viewers about one, from its code to its result.
+    #[serde(default)]
+    pub who: Who,
     /// A fine-grained token for that repository only.
     #[serde(default)]
     pub github_token: Secret,
@@ -382,8 +375,6 @@ pub struct Claude {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Responder {
-    /// Moved to `[persona]`. Read only to say so.
-    pub name: Option<String>,
     pub model: Model,
     /// The least time between two calls.
     pub gap_seconds: u64,
@@ -395,7 +386,7 @@ pub struct Responder {
 
 impl Default for Responder {
     fn default() -> Self {
-        Self { name: None, model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
+        Self { model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
     }
 }
 
@@ -447,6 +438,8 @@ impl Twitch {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Vote {
+    /// Who announces a vote and its result.
+    pub who: Who,
     /// What to ask about, in turn.
     pub about: Vec<Subject>,
     /// Asks by itself this long after the last vote, if chat is active. Zero is only on `!vote`.
@@ -462,6 +455,7 @@ pub struct Vote {
 impl Default for Vote {
     fn default() -> Self {
         Self {
+            who: Who::default(),
             about: vec![Subject::Weather, Subject::Theme],
             every_minutes: 15,
             seconds: 60,
@@ -497,73 +491,11 @@ impl Default for Hints {
     }
 }
 
-/// The program that speaks her lines.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Voice {
-    /// Program and arguments; `{out}` becomes the WAV file to write. The line is on stdin.
-    pub command: Vec<String>,
-    /// A program to keep running for `command` to ask. Its input closes when the hub ends.
-    #[serde(default)]
-    pub server: Vec<String>,
-}
-
-/// Who she is, her words and looks: host commands, one line at a time, and the caption and avatar.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Persona {
-    /// What she calls herself, and what viewers and an open mic call her.
-    pub name: String,
-    /// Finishes the sentence "You are <name>, ...". More sentences may follow.
-    pub character: String,
-    /// The languages she may use, best first. Empty means the one she is spoken to in.
-    pub languages: Vec<String>,
-    /// A line with any of these, ignoring case, is never said. Whole words, unless a `*` is at an end.
-    pub deny: Vec<String>,
-    /// Folder of pictures, relative to this file.
-    pub media: Option<String>,
-    /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
-    pub avatar: HashMap<Mood, String>,
-}
-
-impl Default for Persona {
-    fn default() -> Self {
-        Self {
-            name: "Ene".into(),
-            character: "a cheerful, slightly teasing companion on screen during a livestream.".into(),
-            languages: vec![],
-            deny: vec![],
-            media: None,
-            avatar: HashMap::new(),
-        }
-    }
-}
-
-/// Another persona on the same stream. The host and viewers call it by name. It shares the mouth,
-/// the spend cap, `deny` and `media` with the lead, so more of them do not say or cost more.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Guest {
-    pub name: String,
-    /// Finishes the sentence "You are <name>, ...". More sentences may follow.
-    pub character: String,
-    /// The languages it may use, best first. Empty means the one it is spoken to in.
-    #[serde(default)]
-    pub languages: Vec<String>,
-    /// Other spellings that a recognizer writes for its name.
-    #[serde(default)]
-    pub names: Vec<String>,
-    /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
-    #[serde(default)]
-    pub avatar: HashMap<Mood, String>,
-    /// Its own voice. Without one it has the lead's.
-    pub voice: Option<Voice>,
-}
-
 /// She reads chat aloud when she is free.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Reader {
+    pub who: Who,
     /// Reads once this many fit messages arrived. Zero is only on `!read`.
     pub every: u64,
     /// The least time between two messages read unasked.
@@ -574,7 +506,7 @@ pub struct Reader {
 
 impl Default for Reader {
     fn default() -> Self {
-        Self { every: 1, gap_seconds: 10, viewer_gap_seconds: 20 }
+        Self { who: Who::default(), every: 1, gap_seconds: 10, viewer_gap_seconds: 20 }
     }
 }
 
@@ -594,6 +526,7 @@ impl Reader {
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Idle {
+    pub who: Who,
     /// The lines, relative to this file.
     pub phrasebook: String,
     pub seconds: u64,
@@ -601,7 +534,7 @@ pub struct Idle {
 
 impl Default for Idle {
     fn default() -> Self {
-        Self { phrasebook: "phrasebook.toml".into(), seconds: 90 }
+        Self { who: Who::default(), phrasebook: "phrasebook.toml".into(), seconds: 90 }
     }
 }
 
@@ -609,13 +542,14 @@ impl Default for Idle {
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Events {
+    pub who: Who,
     /// The file whose `[events]` table has the lines, relative to this one.
     pub phrasebook: String,
 }
 
 impl Default for Events {
     fn default() -> Self {
-        Self { phrasebook: "phrasebook.toml".into() }
+        Self { who: Who::default(), phrasebook: "phrasebook.toml".into() }
     }
 }
 
@@ -626,82 +560,45 @@ fn default_bind() -> String {
 impl Config {
     /// What an open hub runs without a file.
     pub fn open() -> Self {
-        let bind = DEFAULT_BIND.into();
-        Self { bind, chat: Some(Chat::default()), persona: Some(Persona::default()), ..Self::default() }
+        let somebody = Persona::new("pulse", "Pulse", "a cheerful companion on screen during a livestream.");
+        Self { bind: DEFAULT_BIND.into(), chat: Some(Chat::default()), persona: vec![somebody], ..Self::default() }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        let config: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
+        let config: Self = toml::from_str(text).map_err(|e| moved(text).unwrap_or_else(|| explain(text, &e)))?;
         config.check()?;
         Ok(config)
     }
 
-    /// Everybody on stream, or nobody without `[persona]`.
-    pub fn cast(&self) -> Option<Cast> {
-        let lead = self.persona.clone()?;
-        let guest = |(id, guest): (&String, &Guest)| Member {
-            id: id.clone(),
-            names: guest.names.clone(),
-            who: Persona {
-                name: guest.name.clone(),
-                character: guest.character.clone(),
-                languages: guest.languages.clone(),
-                avatar: guest.avatar.clone(),
-                ..lead.clone()
-            },
-        };
-        let guests = self.cast.iter().map(guest).collect();
-        let names = self.mic.as_ref().map(|mic| mic.names.clone()).unwrap_or_default();
-        Some(Cast::new(Member { id: LEAD.into(), names, who: lead }, guests))
+    /// Everybody on stream, if anybody is.
+    pub fn cast(&self) -> Result<Option<Cast>, String> {
+        let shared = self.cast.clone().unwrap_or_default();
+        if self.persona.is_empty() { Ok(None) } else { Cast::new(shared, self.persona.clone()).map(Some) }
     }
 
-    /// A guest that nobody could call, or that would answer to another's name, is a mistake.
-    fn check_cast(&self) -> Result<(), String> {
-        for (id, guest) in &self.cast {
-            let at = format!("[cast.{id}]");
-            if id == LEAD || id.is_empty() || !id.chars().all(|c| c.is_ascii_lowercase()) {
-                return Err(format!("{at}: use one word in small letters, and not \"{LEAD}\""));
-            }
-            if guest.character.trim().is_empty() {
-                return Err(format!("{at} needs a `character`"));
-            }
-            if guest.voice.is_some() && self.voice.is_none() {
-                return Err(format!("{at} `voice` needs [voice], which turns voices on"));
-            }
-            if !guest.avatar.is_empty() && self.persona.as_ref().is_some_and(|p| p.media.is_none()) {
-                return Err(format!("{at} avatar needs `media` under [persona], the folder the pictures are in"));
-            }
-        }
-        // Compared as the mic gate hears them, for which "K.A.Z." is "Kaz".
-        let mut taken: Vec<(String, String)> = vec![];
-        for member in self.cast().iter().flat_map(Cast::members) {
-            for name in member.called() {
-                let heard = words(name).concat();
-                if heard.is_empty() {
-                    return Err(format!("[cast.{}] every name needs a letter or a number", member.id));
-                }
-                if let Some((other, _)) = taken.iter().find(|(id, n)| *n == heard && *id != member.id) {
-                    return Err(format!("[cast.{}] is called {name:?}, and so is {other}", member.id));
-                }
-                taken.push((member.id.clone(), heard));
-            }
-        }
-        Ok(())
+    /// Nobody can have a job who is not on stream.
+    fn check_who(&self) -> Result<(), String> {
+        let jobs = [
+            ("reader", self.reader.as_ref().map(|t| &t.who)),
+            ("idle", self.idle.as_ref().map(|t| &t.who)),
+            ("events", self.events.as_ref().map(|t| &t.who)),
+            ("vote", self.vote.as_ref().map(|t| &t.who)),
+            ("digest", self.digest.as_ref().map(|t| &t.who)),
+            ("errand", self.errand.as_ref().map(|t| &t.who)),
+        ];
+        let mut jobs = jobs.into_iter().filter_map(|(table, who)| Some((table, who?)));
+        jobs.try_for_each(|(table, who)| who.check(&self.persona).map_err(|why| format!("[{table}] {why}")))
     }
 
     /// Each feature with what it cannot work without, so a missing piece stops the hub
     /// instead of leaving the feature silent.
     fn check(&self) -> Result<(), String> {
-        if self.recorder.is_some() {
-            return Err("[recorder] was removed, because Pulse does not record chat: delete the table".into());
-        }
-        let (she, key) = (self.persona.is_some(), self.claude.api_key.reveal().is_some());
+        let (she, key) = (!self.persona.is_empty(), self.claude.api_key.reveal().is_some());
         let features = [
             ("twitch", self.twitch.is_some(), true, true),
             ("chat", self.chat.is_some(), true, true),
             ("persona", she, true, true),
-            ("cast", !self.cast.is_empty(), she, true),
-            ("voice", self.voice.is_some(), she, true),
+            ("cast", self.cast.is_some(), she, true),
             ("reader", self.reader.is_some(), she, true),
             ("idle", self.idle.is_some(), she, true),
             ("events", self.events.is_some(), she, true),
@@ -719,7 +616,7 @@ impl Config {
         ];
         for (name, on, persona, key) in features {
             if on && !persona {
-                return Err(format!("[{name}] needs [persona]"));
+                return Err(format!("[{name}] needs a persona: add a table [persona.<id>], see pulse.example.toml"));
             }
             if on && !key {
                 return Err(format!("[{name}] needs `api_key` under [claude]"));
@@ -737,24 +634,11 @@ impl Config {
         if self.twitch.as_ref().is_some_and(|t| !t.client_id.chars().all(|c| c.is_ascii_alphanumeric())) {
             return Err("[twitch] `client_id` must be only the Client ID of your app on dev.twitch.tv".into());
         }
-        if self.persona.as_ref().is_some_and(|p| !p.name.contains(char::is_alphanumeric)) {
-            return Err("[persona] `name` needs a letter or a number, so that she can be called".into());
+        if self.banter.is_some() && self.persona.len() < 2 {
+            return Err("[banter] needs somebody to talk to: add another table [persona.<id>]".into());
         }
-        if self.persona.as_ref().is_some_and(|p| p.character.trim().is_empty()) {
-            return Err("[persona] `character` is empty: say who she is, or delete it for the built-in one".into());
-        }
-        if self.responder.as_ref().is_some_and(|r| r.name.is_some()) {
-            return Err("[responder] `name` has moved: delete it, and set `name` under [persona]".into());
-        }
-        if self.persona.as_ref().is_some_and(|p| !p.avatar.is_empty() && p.media.is_none()) {
-            return Err("[persona] avatar needs `media`, the folder the pictures are in".into());
-        }
-        if self.banter.is_some() && self.cast.is_empty() {
-            return Err("[banter] needs somebody to talk to: add a table like [cast.shintaro]".into());
-        }
-        if !self.cast.is_empty() {
-            self.check_cast()?;
-        }
+        self.cast()?;
+        self.check_who()?;
         if let Some(chat) = &self.chat {
             chat.check()?;
         }
@@ -776,7 +660,7 @@ impl Config {
             }
             let votes = self.vote.as_ref().is_some_and(|vote| vote.every_minutes > 0);
             if !votes && viewers::can(self).is_empty() {
-                return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with [voice], \
+                return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with a voice, \
                             [digest], [vote] or [lens]"
                     .into());
             }
@@ -804,6 +688,8 @@ impl Config {
 mod tests {
     use super::*;
 
+    const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
+    const KAZ: &str = "[persona.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
     const ONE: &str = "[[pass]]\nwho = 'twitch'\nkey = 'k'\nsay = ['twitch.**']\n";
 
     #[test]
@@ -836,16 +722,8 @@ mod tests {
     }
 
     #[test]
-    fn a_table_for_the_recorder_is_refused_with_what_to_do() {
-        for table in ["[recorder]\n", "[chat]\n[recorder]\n"] {
-            let why = Config::parse(table).unwrap_err();
-            assert!(why.contains("[recorder]") && why.contains("delete the table"), "{why}");
-        }
-    }
-
-    #[test]
     fn printing_a_config_shows_no_key() {
-        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b', agents = { coder = { description = 'x' } } }\npersona = {}\n\
+        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b', agents = { coder = { description = 'x' } } }\npersona = { ene = { name = 'Ene', character = 'x' } }\n\
                     pass = [{ who = 'x', key = 'FAKE-3' }]";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.claude.api_key.reveal(), Some("FAKE-1"));
@@ -854,11 +732,11 @@ mod tests {
 
     #[test]
     fn a_table_turns_a_feature_on_with_its_defaults() {
-        let c = Config::parse("[persona]\n[reader]\n[idle]\nseconds = 5\n").unwrap();
+        let c = Config::parse(&format!("{ENE}[reader]\n[idle]\nseconds = 5\n")).unwrap();
         assert_eq!(c.reader.unwrap().every, 1);
         let idle = c.idle.unwrap();
         assert_eq!((idle.phrasebook.as_str(), idle.seconds), ("phrasebook.toml", 5));
-        assert!(c.voice.is_none() && c.chat.is_none());
+        assert!(c.events.is_none() && c.chat.is_none());
     }
 
     #[test]
@@ -871,7 +749,7 @@ mod tests {
 
     #[test]
     fn a_desk_needs_somebody_who_answers_and_rests_only_if_told() {
-        let claude = "[persona]\n[claude]\napi_key = 'k'\n";
+        let claude = format!("{ENE}[claude]\napi_key = 'k'\n");
         let rest = |more: &str| {
             Config::parse(&format!("{claude}[responder]\n[desk]\n{more}")).unwrap().desk.unwrap().cooldown_seconds
         };
@@ -881,105 +759,104 @@ mod tests {
     }
 
     #[test]
-    fn a_mic_shows_captions_and_needs_no_name_unless_told() {
+    fn a_mic_shows_captions_and_needs_a_name_unless_told() {
         let mic = |more: &str| {
-            Config::parse(&format!("[persona]\n[mic]\nrecord = ['r']\ntranscribe = ['t']\n{more}"))
-                .unwrap()
-                .mic
-                .unwrap()
+            Config::parse(&format!("{ENE}[mic]\nrecord = ['r']\ntranscribe = ['t']\n{more}")).unwrap().mic.unwrap()
         };
-        assert_eq!((mic("").names.len(), mic("").captions), (0, true));
-        assert!(!mic("captions = false").captions);
-        assert!(!mic("").needs_a_name() && mic("names = ['eny']").needs_a_name());
+        assert!(mic("").needs_name && mic("").captions);
+        assert!(!mic("needs_name = false").needs_name && !mic("captions = false").captions);
     }
 
     #[test]
-    fn a_guest_is_somebody_else_under_the_same_limits() {
-        let text = "[persona]\ndeny = ['x']\nmedia = 'm'\n[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
-        let cast = Config::parse(text).unwrap().cast().unwrap();
-        let (kaz, lead) = (cast.get(Some("kaz")), cast.get(None));
-        assert_eq!((lead.id.as_str(), kaz.id.as_str()), ("main", "kaz"));
-        assert_eq!((kaz.who.name.as_str(), &kaz.who.deny, &kaz.who.media), ("Kaz", &lead.who.deny, &lead.who.media));
-        assert!(Config::parse("[persona]").unwrap().cast().unwrap().guests().is_empty());
-        assert!(Config::parse("[chat]").unwrap().cast().is_none());
+    fn personas_have_the_same_table_and_share_the_rest() {
+        let voice =
+            "voice = { command = ['v'] }\nnames = ['cass']\nlanguages = ['Spanish']\navatar = { sad = 'x.png' }\n";
+        let shared = "[cast]\nmain = 'kaz'\ndeny = ['x']\nmedia = 'm'\n";
+        let cast = Config::parse(&format!("{shared}{ENE}{voice}{KAZ}")).unwrap().cast().unwrap().unwrap();
+        let ids: Vec<&str> = cast.personas().iter().map(|persona| persona.id.as_str()).collect();
+        assert_eq!((ids, cast.main().id.as_str()), (vec!["ene", "kaz"], "kaz"));
+        assert!(cast.personas()[0].voice.is_some() && cast.main().voice.is_none());
+        assert_eq!((cast.deny.as_slice(), cast.media.as_deref()), (["x".to_string()].as_slice(), Some("m")));
 
-        let kaz = "[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
-        let mic = "[mic]\nrecord = ['r']\ntranscribe = ['t']\nnames = ['K.A.Z.']\n";
-        let refused = [
-            (kaz.to_string(), "[cast] needs [persona]"),
-            (format!("[persona]\n{kaz}voice = {{ command = ['v'] }}"), "needs [voice]"),
-            (format!("[persona]\n{kaz}avatar = {{ neutral = 'x.png' }}"), "`media`"),
-            (format!("[persona]\nname = 'KAZ'\n{kaz}"), "and so is main"),
-            (format!("[persona]\n{mic}{kaz}"), "and so is main"),
-            (format!("[persona]\n{kaz}names = ['!']"), "needs a letter"),
-            ("[persona]\n[cast.main]\nname = 'Kaz'\ncharacter = 'x'".into(), "one word in small letters"),
-            ("[persona]\n[cast.kaz]\nname = 'Kaz'\ncharacter = ' '".into(), "needs a `character`"),
-        ];
-        for (text, says) in refused {
+        let alone = Config::parse(ENE).unwrap().cast().unwrap().unwrap();
+        assert_eq!(alone.main().id, "ene", "nobody else could be meant");
+        assert!(Config::parse("[chat]").unwrap().cast().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_cast_that_cannot_work_is_refused() {
+        let main = "[cast]\nmain = 'ene'\n";
+        for (text, says) in [
+            (main.to_string(), "[cast] needs a persona"),
+            (format!("{ENE}{KAZ}"), "[cast] `main` must be one of these: ene, kaz"),
+            (format!("[cast]\nmain = 'FAKE'\n{ENE}{KAZ}"), "[cast] `main` must be one of these: ene, kaz"),
+            (format!("{main}{ENE}avatar = {{ neutral = 'x.png' }}"), "[persona.ene] avatar needs `media` under [cast]"),
+            (format!("{main}{ENE}names = ['K.A.Z.']\n{KAZ}"), "[persona.kaz] is called \"Kaz\", and so is ene"),
+            (format!("{ENE}names = ['!']"), "needs a letter"),
+            (ENE.replace("'Ene'", "' !'"), "needs a letter"),
+            (ENE.replace("'a tease'", "' '"), "[persona.ene] `character` is empty"),
+            (ENE.replace(".ene", ".Ene"), "one word in small letters"),
+            ("[persona.ene]\nname = 'Ene'".into(), "missing field `character`"),
+            (format!("{ENE}mood = 'FAKE'"), "unknown field `mood`"),
+        ] {
             let why = Config::parse(&text).unwrap_err();
-            assert!(why.contains(says), "{text:?}: {why}");
+            assert!(why.contains(says) && !why.contains("FAKE"), "{text:?}: {why}");
+        }
+    }
+
+    #[test]
+    fn any_persona_can_have_any_job_and_nobody_else_can() {
+        let personas = format!("[claude]\napi_key = 'k'\n[cast]\nmain = 'ene'\n{ENE}{KAZ}");
+        let errand = "[errand]\nrepo = 'r'\nbase = 'b'\nagents = { coder = { description = 'x' } }";
+        for job in ["[reader]", "[idle]", "[events]", "[vote]\nabout = ['theme']", "[digest]", errand] {
+            let with = |who: &str| Config::parse(&format!("{personas}{job}\nwho = {who}"));
+            with("['kaz', 'ene']").unwrap();
+            with("[]").unwrap();
+            let why = with("['ene', 'FAKE']").unwrap_err();
+            let table = job.lines().next().unwrap();
+            assert_eq!(why, format!("{table} `who`: number 2 is not on stream. You have: ene, kaz"));
+        }
+        assert!(Config::parse("[vote]\nabout = ['theme']\nwho = ['ene']").unwrap_err().contains("You have: nobody"));
+    }
+
+    #[test]
+    fn a_table_for_the_recorder_is_refused_with_what_to_do() {
+        for table in ["[recorder]\n", "[chat]\n[recorder]\n"] {
+            let why = Config::parse(table).unwrap_err();
+            assert!(why.contains("[recorder]") && why.contains("delete the table"), "{why}");
+        }
+    }
+
+    #[test]
+    fn an_older_file_stops_the_hub_and_is_told_what_to_change() {
+        for (old, says) in [
+            ("[persona]\nname = 'Ene'\ncharacter = 'x'\n[chat]", "line 1: [persona] becomes [persona.<id>]"),
+            ("[persona]\n[chat]", "line 1: [persona] becomes [persona.<id>]"),
+            (&format!("{ENE}[voice]\ncommand = ['v']"), "line 4: [voice] becomes [persona.<id>.voice]"),
+            (&format!("{ENE}[cast.kaz]\nname = 'Kaz'"), "line 4: [cast.kaz] becomes [persona.kaz]"),
+            (&format!("{ENE}[mic]\nrecord = []\ntranscribe = []\nnames = ['eny']"), "line 7: move `names`"),
+            (&format!("{ENE}[responder]\nname = 'ene'"), "line 5: delete `name`"),
+        ] {
+            let why = Config::parse(old).unwrap_err();
+            assert!(why.contains(says), "{old:?}: {why}");
         }
     }
 
     #[test]
     fn a_feature_missing_something_is_refused_by_name() {
-        let refused = [
+        let alone = [
             ("", "nothing is turned on"),
             ("[chta]", "chta"),
             ("[chat]\nrows = 3", "rows"),
             ("[chat]\nlines = 0", "1 to 8"),
             ("[chat]\nlines = 9", "1 to 8"),
             ("[chat]\nseconds = 0", "at least 1"),
-            ("[persona]\n[reader]\ngap_seconds = 9", "at least 10"),
-            ("[persona]\n[digest]\nask_every_minutes = 0\n[claude]\napi_key = 'k'", "`ask = false`"),
             ("[vote]\nshow_seconds = 0", "`show_seconds` at least 1"),
-            ("[reader]", "[reader] needs [persona]"),
-            ("[events]", "[events] needs [persona]"),
-            ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs [persona]"),
-            ("[persona]\n[responder]", "[responder] needs `api_key`"),
-            ("[persona]\n[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
-            ("[persona]\n[banter]", "[banter] needs `api_key`"),
-            ("[persona]\n[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
-            ("[persona]\navatar = { neutral = 'x.png' }", "media"),
-            ("[persona]\nname = ' !'", "[persona] `name`"),
-            ("[persona]\ncharacter = ' '", "[persona] `character` is empty"),
-            ("[persona]\n[responder]\nname = 'ene'\n[claude]\napi_key = 'k'", "`name` under [persona]"),
+            ("[reader]", "[reader] needs a persona"),
+            ("[events]", "[events] needs a persona"),
+            ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs a persona"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[twitch]\nchannel = 'c'\nclient_id = 'https://dev.twitch.tv/x'", "only the Client ID"),
-            ("[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
-            (
-                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\nmax_usd = 0.0\n[errand.agents.coder]\ndescription = 'x'",
-                "at least 0.01",
-            ),
-            (
-                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.Coder-2]\ndescription = 'x'",
-                "one word in small letters",
-            ),
-            (
-                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = ''",
-                "needs a `description`",
-            ),
-            (
-                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
-                "expected `pull_request`",
-            ),
-            ("[persona]\n[errand]\nrepo = 'r'\nbase = 'b'\nroutine = 'trig_1'", "needs its `routine_token`"),
-            (
-                "[persona]\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'",
-                "or `routine` and `routine_token`",
-            ),
-            (
-                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nruns_on = 'subscription'",
-                "needs `routine` and `routine_token`",
-            ),
-            (
-                "[persona]\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\nroutine = 'https://x/trig_1'\nroutine_token = 't'",
-                "must be only the id",
-            ),
-            (
-                "[persona]\n[errand]\nrepo = 'https://github.com/o/r/x'\nbase = 'b'\nroutine = 'trig_1'\nroutine_token = 't'",
-                "needs a `repo` like",
-            ),
             ("[vote]\nabout = ['weather']", "needs [ambiance]"),
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
             ("[vote]\nabout = []", "`about` needs"),
@@ -990,17 +867,62 @@ mod tests {
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
-        for (text, says) in refused {
-            let why = Config::parse(text).unwrap_err();
+        let with_a_persona = [
+            ("[reader]\ngap_seconds = 9", "at least 10"),
+            ("[digest]\nask_every_minutes = 0\n[claude]\napi_key = 'k'", "`ask = false`"),
+            ("[responder]", "[responder] needs `api_key`"),
+            ("[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
+            ("[banter]", "[banter] needs `api_key`"),
+            ("[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
+            ("[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
+            (
+                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\nmax_usd = 0.0\n[errand.agents.coder]\ndescription = 'x'",
+                "at least 0.01",
+            ),
+            (
+                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.Coder-2]\ndescription = 'x'",
+                "one word in small letters",
+            ),
+            (
+                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = ''",
+                "needs a `description`",
+            ),
+            (
+                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
+                "expected `pull_request`",
+            ),
+            ("[errand]\nrepo = 'r'\nbase = 'b'\nroutine = 'trig_1'", "needs its `routine_token`"),
+            (
+                "[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'",
+                "or `routine` and `routine_token`",
+            ),
+            (
+                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nruns_on = 'subscription'",
+                "needs `routine` and `routine_token`",
+            ),
+            (
+                "[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\nroutine = 'https://x/trig_1'\nroutine_token = 't'",
+                "must be only the id",
+            ),
+            (
+                "[errand]\nrepo = 'https://github.com/o/r/x'\nbase = 'b'\nroutine = 'trig_1'\nroutine_token = 't'",
+                "needs a `repo` like",
+            ),
+        ];
+        let alone = alone.map(|(text, says)| (text.to_string(), says));
+        let with_a_persona = with_a_persona.map(|(text, says)| (format!("{ENE}{text}"), says));
+        for (text, says) in alone.into_iter().chain(with_a_persona) {
+            let why = Config::parse(&text).unwrap_err();
             assert!(why.contains(says), "{text:?}: {why}");
         }
     }
 
     #[test]
     fn errands_need_no_key_when_there_is_a_routine() {
-        let errand = "[persona]\n[errand]\nrepo = 'https://github.com/o/r.git'\nbase = 'b'\nroutine = 'trig_1'\n\
+        let errand = "[errand]\nrepo = 'https://github.com/o/r.git'\nbase = 'b'\nroutine = 'trig_1'\n\
                       routine_token = 'FAKE'\n[errand.agents.coder]\ndescription = 'x'\n";
-        let config = Config::parse(errand).unwrap();
+        let errand = format!("{ENE}{errand}");
+        let config = Config::parse(&errand).unwrap();
         assert_eq!(config.errand.as_ref().unwrap().on_github(), Some("o/r"));
         assert!(!format!("{config:?}").contains("FAKE"));
         let why = Config::parse(&format!("{errand}[digest]")).unwrap_err();
@@ -1013,7 +935,7 @@ mod tests {
     fn with_a_key_and_a_routine_each_agent_may_choose() {
         let on = |errand: &str, coder: &str| {
             let text = format!(
-                "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\n{errand}\n\
+                "{ENE}[claude]\napi_key = 'k'\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\n{errand}\n\
                  [errand.agents.coder]\ndescription = 'x'\n{coder}\n[errand.agents.writer]\ndescription = 'x'"
             );
             let errand = Config::parse(&text).unwrap().errand.unwrap();

@@ -40,7 +40,7 @@ impl Node for NowNode {
         let line_id = format!("now-{}", sig.n);
         out.say(
             persona::OFFER_ATTENTION,
-            json!(Offer { line_id, text, mood: Default::default(), about: None, persona: None }),
+            json!(Offer { line_id, text, mood: Default::default(), about: None, persona: cmd.to }),
         );
     }
 }

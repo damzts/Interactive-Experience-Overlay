@@ -10,6 +10,7 @@ pub mod clock;
 pub mod config;
 pub mod lint;
 pub mod log;
+mod moved;
 pub mod parts;
 pub mod pass;
 pub mod rate;

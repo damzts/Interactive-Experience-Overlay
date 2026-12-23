@@ -1,19 +1,19 @@
-# She thanks people
+# Thanking people
 
-`[events]` makes her react to subs, resubs, gift subs, raids and new followers. She thanks for everything that comes in
-while she waits to speak in one line, with the biggest news first. A follow is the smallest.
+`[events]` makes your personas react to subs, resubs, gift subs, raids and new followers. Everything that comes in while one
+of them waits to speak goes in one line, with the biggest news first. A follow is the smallest.
 
-She thanks a follower once, even if they follow again, until you restart the hub. More than five new followers in a second are
-a crowd, as follow bots bring. She says how many there were, in one line and without names.
+A follower is thanked once, even if they follow again, until you restart the hub. More than five new followers in a second are
+a crowd, as follow bots bring. The line then says how many there were, without names.
 
 ## What runs it
 
-`thanks` hears what happens on Twitch and when a line has ended. It offers her a line that goes before everything else, and one
+`thanks` hears what happens on Twitch and when a line has ended. It offers a line that goes before everything else, and one
 at a time.
 
 ## What it needs
 
-[`[persona]`](persona.md), [`[twitch]`](twitch.md), and `phrasebook.toml`, which comes with Pulse. New followers also need a
+[A persona](persona.md), [`[twitch]`](twitch.md), and `phrasebook.toml`, which comes with Pulse. New followers also need a
 login on Twitch, as the next part says. Without it, everything else on this page works.
 
 ## Set up new followers
@@ -49,12 +49,13 @@ in your Twitch settings, and empty `client_id`.
 
 | Setting | Default | Does |
 |---|---|---|
+| `who` | `main` | Who says thanks, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
 | `phrasebook` | `"phrasebook.toml"` | The file whose `[events]` table has your lines, next to `pulse.toml` |
 
-Without your own lines she uses built-in ones in English. To write your own, remove the `#` in front of `[events]` at the end of
+Without your own lines they use built-in ones in English. To write your own, remove the `#` in front of `[events]` at the end of
 `phrasebook.toml` and in front of the lines that you want to change:
 
-| List | For | She fills in |
+| List | For | Is filled in |
 |---|---|---|
 | `sub` | a new sub | `{name}` |
 | `resub` | a sub that goes on | `{name}`, `{months}` |
@@ -63,10 +64,10 @@ Without your own lines she uses built-in ones in English. To write your own, rem
 | `raid` | a raid | `{name}`, `{count}` |
 | `follow` | a new follower | `{name}` |
 | `follows` | a crowd of new followers | `{count}` |
-| `also` | what she adds when several things happen at once | `{names}` |
+| `also` | what is added when several things happen at once | `{names}` |
 
-A list replaces her lines for that event, and `[]` keeps her silent about it. `someone` is her word for a giver who stays
-anonymous. A name with something from `deny` is not thanked.
+A list replaces the built-in lines for that event, and with `[]` nobody says anything about it. `someone` is the word for a giver
+who stays anonymous. A name with something from `deny` is not thanked.
 
 ## If it does not work
 

@@ -73,15 +73,20 @@ impl Window {
     }
 }
 
-/// Things said to her, and her answers, since the last recap.
+/// Things the host told a persona, and what personas answered, since the last recap.
 const MAX_TALK: usize = 20;
+
+enum Said {
+    Host(String),
+    Persona { name: String, text: String },
+}
 
 /// What a recap covers besides chat. The names that answers begin with are left out.
 #[derive(Default)]
 pub struct Talk {
     /// Answers the mouth has not begun yet, by line id.
-    offered: VecDeque<(String, Option<Origin>, Value)>,
-    said: VecDeque<(Option<Origin>, Value)>,
+    offered: VecDeque<(String, Option<Origin>, Said)>,
+    said: VecDeque<(Option<Origin>, Said)>,
 }
 
 fn push<T>(list: &mut VecDeque<T>, new: T) {
@@ -94,21 +99,19 @@ fn push<T>(list: &mut VecDeque<T>, new: T) {
 impl Talk {
     pub fn host(&mut self, text: &str, deny: &[String]) {
         if let Ok(text) = shortened(text, deny, MAX_CHARS) {
-            push(&mut self.said, (None, json!({"host": text})));
+            push(&mut self.said, (None, Said::Host(text)));
         }
     }
 
-    pub fn offered(&mut self, offer: Offer) {
+    /// `name` is of the persona that says it.
+    pub fn offered(&mut self, offer: Offer, name: &str) {
         // An answer to a viewer begins with their name.
         let text = match (&offer.about, offer.text.split_once(", ")) {
             (Some(_), Some((_, answer))) => answer.to_string(),
             (Some(_), None) => return,
             (None, _) => offer.text,
         };
-        let said = match offer.persona {
-            None => json!({"you": text}),
-            Some(by) => json!({"by": by, "said": text}),
-        };
+        let said = Said::Persona { name: name.into(), text };
         push(&mut self.offered, (offer.line_id, offer.about, said));
     }
 
@@ -126,12 +129,19 @@ impl Talk {
         self.said.retain(|(about, _)| kept(about));
     }
 
-    /// All of it, oldest first, and the messages that were answered. Empties it.
-    pub fn take(&mut self) -> (String, Vec<Origin>) {
+    /// All of it as the persona called `me` is told, oldest first, and the messages that were
+    /// answered. Empties it.
+    pub fn take(&mut self, me: &str) -> (String, Vec<Origin>) {
         if self.said.is_empty() {
             return Default::default();
         }
         let (about, said): (Vec<_>, Vec<_>) = self.said.drain(..).unzip();
+        let told = |said: Said| match said {
+            Said::Host(text) => json!({"host": text}),
+            Said::Persona { name, text } if name == me => json!({"you": text}),
+            Said::Persona { name, text } => json!({"by": name, "said": text}),
+        };
+        let said: Vec<Value> = said.into_iter().map(told).collect();
         (format!("<talk>{}</talk>", quoted(said)), about.into_iter().flatten().collect())
     }
 }

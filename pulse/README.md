@@ -1,8 +1,8 @@
 # Pulse
 
 Pulse puts a character on your stream who takes part in it. Ene hears you, reads your Twitch chat, answers both, and speaks. You
-can add more characters beside her. Claude writes what they answer, and can also do jobs on your GitHub repository while you
-stream.
+can have several characters, and any of them can do any of this. Claude writes what they answer, and can also do jobs on your
+GitHub repository while you stream.
 
 It runs on your PC. OBS shows it as a web page over your game.
 
@@ -63,24 +63,23 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 |---|---|---|---|
 | [Reading your chat](docs/features/twitch.md) | `[twitch]` | Connects to your channel | your channel's name |
 | [Chat on screen](docs/features/chat.md) | `[chat]` | Shows the newest messages | `[twitch]` |
-| [Your persona](docs/features/persona.md) | `[persona]` | Ene: her character, captions and picture, and your commands | nothing |
-| [More than one character](docs/features/cast.md) | `[cast.<name>]` | More characters, who answer when they are called | `[responder]` to answer |
-| [Her voice](docs/features/voice.md) | `[voice]` | They speak aloud | nothing, or `setup-voice.ps1` for a natural voice |
+| [Your personas](docs/features/persona.md) | `[persona.<id>]`, `[cast]` | One or several characters with captions and pictures, who does what, and your commands | nothing |
+| [Voices](docs/features/voice.md) | `[persona.<id>.voice]` | They speak aloud | nothing, or `setup-voice.ps1` for a natural voice |
 | [Your mic](docs/features/mic.md) | `[mic]` | Hears you, and shows your words to viewers | `setup-whisper.ps1` for good recognition |
-| [She reads chat](docs/features/reader.md) | `[reader]` | Reads messages aloud when she is free | `[twitch]` |
-| [She talks when it is quiet](docs/features/idle.md) | `[idle]` | Says a line that you wrote | `phrasebook.toml` |
-| [She thanks people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs, raids and new followers | `[twitch]`, `phrasebook.toml` |
+| [Reading chat aloud](docs/features/reader.md) | `[reader]` | Reads messages aloud when nobody is talking | `[twitch]` |
+| [Talking when it is quiet](docs/features/idle.md) | `[idle]` | Says a line that you wrote | `phrasebook.toml` |
+| [Thanking people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs, raids and new followers | `[twitch]`, `phrasebook.toml` |
 | [Motes and pulses](docs/features/ambiance.md) | `[ambiance]`, `[lens]` | Motes on screen, and a pulse for each message | nothing |
 | [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the weather of the motes or the theme | `[twitch]` |
 | [Hints for viewers](docs/features/hints.md) | `[hints]` | Tells viewers what they can do, and when a vote is coming | `[twitch]`, and something that viewers can use |
-| [She answers](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |
+| [Answering](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |
 | [Recaps, chat's questions and memory](docs/features/digest.md) | `[digest]` | Sums up chat, asks you what chat wants to know, and remembers earlier streams | an API key, **costs money** |
-| [They talk to each other](docs/features/banter.md) | `[banter]` | Short scenes between your characters | `[cast]` and an API key, **costs money** |
+| [They talk to each other](docs/features/banter.md) | `[banter]` | Short scenes between your personas | two personas and an API key, **costs money** |
 | [Errands](docs/features/errand.md) | `[errand]` | Hands a job on your GitHub repository to a Claude agent | a GitHub token, and an API key, which **costs money**, or your Claude subscription |
 | [What Claude does, on screen](docs/features/backstage.md) | `[backstage]` | Shows what Claude is thinking about and what it used | one of the four above |
-| [A window for a viewer's question](docs/features/desk.md) | `[desk]` | Shows the question while she thinks and answers | `[responder]` |
+| [A window for a viewer's question](docs/features/desk.md) | `[desk]` | Shows the question while a persona thinks and answers | `[responder]` |
 
-All of them except `[twitch]`, `[chat]`, `[ambiance]`, `[lens]`, `[vote]`, `[hints]` and `[backstage]` also need `[persona]`.
+All of them except `[twitch]`, `[chat]`, `[ambiance]`, `[lens]`, `[vote]`, `[hints]` and `[backstage]` also need a persona.
 
 Three more parts of `pulse.toml` turn nothing on by themselves:
 
@@ -90,7 +89,7 @@ Three more parts of `pulse.toml` turn nothing on by themselves:
 | `[host]` | [Who can give commands](docs/commands.md#who-can-command) |
 | `[claude]` | [The API key, and what Claude costs](docs/claude.md) |
 
-## What you can say to her
+## What you can say to them
 
 Everything that you can type or say is in [the list of commands](docs/commands.md), such as `!say`, `!shush` and `!digest`.
 
@@ -100,10 +99,10 @@ Everything that you can type or say is in [the list of commands](docs/commands.m
 - **Before a stream**, close the hub and run `cargo run --release -p pulse-hub -- --check`. It looks for everything that your
   tables need: pictures, phrasebook, programs, scripts, keys and the port. It prints a line for each, and what to do if one is
   broken. It starts nothing and spends nothing, so it cannot tell whether a key is accepted or a channel exists.
-- **She was silent.** `cache/pulse.log` has the reasons and warnings of this run, and `cache/pulse.old.log` those of the one
+- **Nobody spoke.** `cache/pulse.log` has the reasons and warnings of this run, and `cache/pulse.old.log` those of the one
   before. They say why a message got no answer or a line was dropped. No chat, no names and nothing you said is in them.
 - **Something seems dead during a stream.** Open `http://127.0.0.1:7777/healthz` on the same PC. Under `parts`, `down` says what
-  is wrong with Twitch, her voice, the mic or any other part, and `stops` how often it happened. Viewers never see it.
+  is wrong with Twitch, a voice, the mic or any other part, and `stops` how often it happened. Viewers never see it.
 - **One feature does not work.** Its page ends with what you may see and what to do.
 
 ## For developers

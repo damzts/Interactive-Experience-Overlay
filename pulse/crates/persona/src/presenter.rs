@@ -1,7 +1,7 @@
 //! How a line looks: a caption, and the avatar while it lasts.
 
 use pulse_wire::{
-    persona::{Done, LEAD, Mood, Outcome, Speak},
+    persona::{Done, Mood, Outcome, Speak},
     stage::{self, Area, AvatarProps, CaptionProps},
 };
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ const AVATAR: &str = "avatar";
 
 /// Each persona has a prop of its own, so that one can fade while the next one talks.
 fn avatar_id(persona: &str) -> String {
-    if persona == LEAD { AVATAR.into() } else { format!("{AVATAR}-{persona}") }
+    format!("{AVATAR}-{persona}")
 }
 
 /// The pictures of each persona, by its id.

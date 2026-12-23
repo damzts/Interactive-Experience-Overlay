@@ -2,13 +2,13 @@
 
 Two tables put some life behind everything else on the overlay:
 
-- `[ambiance]` lets small motes drift by. They get busier when chat is lively, calm down while she talks, and now and then
+- `[ambiance]` lets small motes drift by. They get busier when chat is lively, calm down while a persona talks, and now and then
   glitch for some seconds.
 - `[lens]` lights a small pulse at the right edge of the screen for each chat message.
 
 ## What runs it
 
-- `ambiance` hears when she starts and stops talking, which weather chat [voted](vote.md) for, and that a message came, but
+- `ambiance` hears when a persona starts and stops talking, which weather chat [voted](vote.md) for, and that a message came, but
   not what it says.
 - `lens` hears only that a message came.
 

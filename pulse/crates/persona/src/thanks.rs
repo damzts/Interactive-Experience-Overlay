@@ -2,6 +2,7 @@
 //! speak is thanked in one line, led by the biggest news.
 
 use crate::{chat_reader, mouth::MAX_CHARS};
+use pulse_core::cast::Who;
 use pulse_link::rng::Rng;
 use pulse_wire::{
     persona::{Mood, Offer},
@@ -140,6 +141,7 @@ struct News {
 }
 
 pub struct Thanks {
+    pub(crate) who: Who,
     lines: Lines,
     deny: Vec<String>,
     rng: Rng,
@@ -151,7 +153,15 @@ pub struct Thanks {
 
 impl Thanks {
     pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
-        Self { lines, deny: deny.to_vec(), rng: Rng::new(seed), news: vec![], open: None, offered: 0 }
+        Self {
+            who: Who::default(),
+            lines,
+            deny: deny.to_vec(),
+            rng: Rng::new(seed),
+            news: vec![],
+            open: None,
+            offered: 0,
+        }
     }
 
     /// The name as she may say it.
@@ -232,7 +242,7 @@ impl Thanks {
         self.offered += 1;
         let line_id = format!("thanks-{}", self.offered);
         self.open = Some((line_id.clone(), now.saturating_add(GIVE_UP_MS)));
-        Some(Offer { line_id, text, mood: lead.mood, about: None, persona: None })
+        Some(Offer { line_id, text, mood: lead.mood, about: None, persona: self.who.turn() })
     }
 
     fn also(&mut self, mut names: Vec<String>) -> Option<String> {
@@ -353,6 +363,19 @@ mod tests {
         hear(&mut thanks, sub("Di"), 12_000);
         assert_eq!(thanks.due(60_000), None);
         assert!(thanks.due(11_000 + GIVE_UP_MS).is_some(), "a lost `done` does not silence her");
+    }
+
+    #[test]
+    fn thanks_go_round() {
+        let mut thanks = thanks(&[]);
+        thanks.who = vec!["kaz".to_string(), "ene".into()].into();
+        let mut by = |now| {
+            hear(&mut thanks, sub("Vee"), now);
+            let offer = thanks.due(now + 60_000).unwrap();
+            thanks.finished(&offer.line_id);
+            offer.persona
+        };
+        assert_eq!([by(0), by(100_000), by(200_000)].map(Option::unwrap), ["kaz", "ene", "kaz"]);
     }
 
     #[test]

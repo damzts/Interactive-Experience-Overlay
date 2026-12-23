@@ -1,5 +1,5 @@
 # Downloads sherpa-onnx and the Supertonic 3 voices into supertonic/, checking each against a
-# known hash. Run once. Then point [voice] in pulse.toml at them (see pulse.example.toml).
+# known hash. Run once. Then point a persona's voice in pulse.toml at them (see pulse.example.toml).
 # The program is Apache-2.0. The voices are OpenRAIL-M: free, also to earn money with, but its
 # Attachment A forbids some uses. Tell viewers that the voice is made by a machine.
 $ErrorActionPreference = "Stop"

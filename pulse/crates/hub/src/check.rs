@@ -46,36 +46,35 @@ pub fn check(setup: &Setup) -> Vec<Found> {
             add(format!("[{name}]"), Ok(()));
         }
     }
-    if let Some(persona) = &config.persona {
-        add("[persona]".into(), Ok(()));
-        if let Some(media) = &persona.media {
-            let dir = home.join(media);
+    // `Config` refuses a cast that cannot work.
+    if let Ok(Some(cast)) = config.cast() {
+        let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
+        if let Some(media) = &cast.media {
             let is = if dir.is_dir() {
                 Ok(())
             } else {
                 Err(format!("there is no folder {}. Make it or correct `media`", dir.display()))
             };
-            add(format!("[persona] media {media:?}"), is);
-            let guests = config.cast.iter().map(|(id, guest)| (format!("[cast.{id}]"), &guest.avatar));
-            for (table, avatar) in std::iter::once(("[persona]".to_string(), &persona.avatar)).chain(guests) {
-                let mut pictures: Vec<_> = avatar.iter().map(|(mood, file)| (format!("{mood:?}"), file)).collect();
-                pictures.sort();
-                for (mood, file) in pictures {
-                    add(format!("{table} {} picture {file:?}", mood.to_lowercase()), picture(&dir, file));
-                }
-            }
+            add(format!("[cast] media {media:?}"), is);
         }
-    }
-    let guests =
-        config.cast.iter().filter_map(|(id, guest)| Some((format!("[cast.{id}.voice]"), guest.voice.as_ref()?)));
-    for (table, voice) in config.voice.iter().map(|voice| ("[voice]".to_string(), voice)).chain(guests) {
-        let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
-        let command = program::find(&voice.command, home).and_then(|()| {
-            writes.then_some(()).ok_or("it needs `{out}` where the program takes the file to write".into())
-        });
-        add(format!("{table} command"), command);
-        if !voice.server.is_empty() {
-            add(format!("{table} server"), program::find(&voice.server, home));
+        add(format!("[cast] main is {}", cast.main().id), Ok(()));
+        for persona in cast.personas() {
+            let table = format!("persona.{}", persona.id);
+            add(format!("[{table}]"), Ok(()));
+            let mut pictures: Vec<_> = persona.avatar.iter().map(|(mood, file)| (format!("{mood:?}"), file)).collect();
+            pictures.sort();
+            for (mood, file) in pictures {
+                add(format!("[{table}] {} picture {file:?}", mood.to_lowercase()), picture(&dir, file));
+            }
+            let Some(voice) = &persona.voice else { continue };
+            let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
+            let command = program::find(&voice.command, home).and_then(|()| {
+                writes.then_some(()).ok_or("it needs `{out}` where the program takes the file to write".into())
+            });
+            add(format!("[{table}.voice] command"), command);
+            if !voice.server.is_empty() {
+                add(format!("[{table}.voice] server"), program::find(&voice.server, home));
+            }
         }
     }
     if let Some(mic) = &config.mic {

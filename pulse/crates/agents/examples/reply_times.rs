@@ -87,14 +87,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let calls: u64 = std::env::args().nth(1).map_or(Ok(20), |n| n.parse())?;
     let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let config = Config::parse(&std::fs::read_to_string(home.join("pulse.toml"))?)?;
-    let (cast, key) = (config.cast().ok_or("[persona] is missing")?, config.claude.api_key.reveal());
+    let (cast, key) = (config.cast()?.ok_or("there is no persona")?, config.claude.api_key.reveal());
     let client = anthropic::Client::builder().api_key(key.ok_or("[claude] has no `api_key`")?).max_retries(0);
     let client = client.timeout(Duration::from_secs(60)).build()?;
     let asked = config.responder.unwrap_or_default();
     let max_usd = asked.max_usd.min(MAX_USD);
     let responder = Responder { gap_seconds: 0, viewer_gap_seconds: 0, max_usd, ..asked };
     let budget = Budget::open(max_usd, &home, "reply-times");
-    let name = cast.get(None).who.name.clone();
+    let name = cast.main().name.clone();
     println!("model {:?}, cap ${max_usd}", responder.model);
 
     // Side by side, so that both meet the same network.

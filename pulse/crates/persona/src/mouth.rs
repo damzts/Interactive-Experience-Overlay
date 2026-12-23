@@ -58,7 +58,7 @@ pub struct Line {
     pub source: String,
     /// The host asked for it, so the limits that keep chat in check do not apply.
     pub asked: bool,
-    /// Who says it, or nobody for the lead.
+    /// Who says it, or nobody for the main persona.
     pub persona: Option<String>,
     /// The chat message it is about.
     pub about: Option<Origin>,
@@ -88,8 +88,8 @@ struct Playing {
 
 #[derive(Default)]
 pub struct Mouth {
-    /// The lead, who says what names nobody.
-    persona: String,
+    /// The main persona, who says what names nobody.
+    main: String,
     deny: Vec<String>,
     queue: Vec<Queued>,
     playing: Option<Playing>,
@@ -100,12 +100,12 @@ pub struct Mouth {
 }
 
 impl Mouth {
-    pub fn new(persona: &str, deny: &[String]) -> Self {
-        Self { persona: persona.into(), deny: deny.to_vec(), ..Default::default() }
+    pub fn new(main: &str, deny: &[String]) -> Self {
+        Self { main: main.into(), deny: deny.to_vec(), ..Default::default() }
     }
 
     fn speaker(&self, line: &Line) -> String {
-        line.persona.as_ref().unwrap_or(&self.persona).clone()
+        line.persona.as_ref().unwrap_or(&self.main).clone()
     }
 
     fn done(&self, line: &Line, why: Option<&str>, spoke: Option<u64>) -> Act {

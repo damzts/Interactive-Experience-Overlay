@@ -1,4 +1,4 @@
-//! Hands a job to one of the host's cloud agents, and is their go-between: Ene says when it
+//! Hands a job to one of the host's cloud agents, and is their go-between: a persona says when it
 //! starts, asks what the agent asks, and tells the result, while a card shows where it stands.
 //! No errand starts until the host repeats a code that is printed only in this program's log.
 //! One errand at a time, so there is never a queue of requests for the host's attention.
@@ -139,6 +139,8 @@ pub struct ErrandNode {
     calling: Option<Receiver<Reply>>,
     next_poll: u64,
     said: u64,
+    /// Who tells about the errand of the moment.
+    by: Option<String>,
     new_code: fn() -> String,
     /// Whether viewers may follow the agent's steps and what it uses.
     watched: bool,
@@ -181,7 +183,7 @@ fn capital(name: &str) -> String {
 impl ErrandNode {
     /// `client` is for the agents that run on a key, and to choose an agent.
     /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
-    pub fn new(config: Errand, deny: &[String], client: Option<Client>, home: &Path) -> Result<Self, String> {
+    pub fn new(mut config: Errand, deny: &[String], client: Option<Client>, home: &Path) -> Result<Self, String> {
         cloud::check_skills(&config, home)?;
         let accounts = Accounts { key: client, routine: Routine::of(&config)? };
         let read = load::<Kept>(&home.join(KEPT));
@@ -216,6 +218,7 @@ impl ErrandNode {
             }
             None => State::Free,
         };
+        let by = if matches!(state, State::Busy(_)) { config.who.turn() } else { None };
         let mut node = Self {
             private: Private::new(&config, deny),
             config,
@@ -228,6 +231,7 @@ impl ErrandNode {
             calling: None,
             next_poll: 0,
             said: 0,
+            by,
             new_code: code,
             watched: false,
             picks: vec![],
@@ -314,7 +318,7 @@ impl ErrandNode {
         self.config.on_stream.then(|| self.private.line(text, PUBLIC_CHARS)).flatten()
     }
 
-    /// Something for Ene to say. It is public, so agents' words come here through `public`.
+    /// Something for a persona to say. It is public, so agents' words come here through `public`.
     fn announce(&mut self, text: &str, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
         let offer = Offer {
@@ -322,7 +326,7 @@ impl ErrandNode {
             text: text.into(),
             mood,
             about: None,
-            persona: None,
+            persona: self.by.clone(),
         };
         match re {
             Some(re) => out.answer(re, persona::OFFER_ATTENTION, json!(offer)),
@@ -360,7 +364,13 @@ impl ErrandNode {
 
     fn command(&mut self, cmd: &Cmd, re: u64, now: u64, out: &mut Out) {
         match cmd.cmd.as_str() {
-            "errand" => self.ask(cmd.args.trim(), re, now, out),
+            "errand" => {
+                // One that is under way stays with whoever told of it so far.
+                if !matches!(self.state, State::Busy(_)) {
+                    self.by = cmd.to.clone().or_else(|| self.config.who.turn());
+                }
+                self.ask(cmd.args.trim(), re, now, out);
+            }
             "confirm" => self.confirm(&digits(&cmd.args), re, now, out),
             "answer" => self.answer(cmd.args.trim(), re, out),
             "cancel" => self.cancel(re, out),
@@ -702,7 +712,7 @@ impl ErrandNode {
     }
 }
 
-/// What Ene says about how it ended, and the report as viewers may get it.
+/// What is said about how it ended, and the report as viewers may get it.
 struct End {
     line: String,
     mood: Mood,

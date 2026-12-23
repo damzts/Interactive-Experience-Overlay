@@ -2,13 +2,10 @@
 
 use futures_util::{SinkExt, StreamExt};
 use pulse_agents::{DigestNode, ResponderNode, budget::Budget};
-use pulse_core::{
-    Limits,
-    config::{Config, Persona},
-};
+use pulse_core::{Limits, config::Config};
 use pulse_hub::{Hub, Pass, Passes, gate, host::host, minds::chat_wall::ChatWall};
 use pulse_link::{Join, Link};
-use pulse_persona::{ChatReaderNode, HostGate, MouthNode, Names};
+use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
 use pulse_wire::{Down, Signal, stage, twitch};
 use pulse_world::{AmbianceNode, LensNode};
 use std::{collections::BTreeMap, time::Duration};
@@ -66,8 +63,9 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
     // The key only satisfies the config. The nodes get no client, so no model is called.
-    let config = "claude = { api_key = 'none' }\npersona = {}\ndigest = {}\nresponder = {}";
+    let config = "claude = { api_key = 'none' }\npersona = { ene = { name = 'Ene', character = 'a tease' } }\ndigest = {}\nresponder = {}";
     let config = Config::parse(config).unwrap();
+    let cast = config.cast().unwrap().unwrap();
     let (digest, responder) = (config.digest.unwrap(), config.responder.unwrap());
     let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("raid");
     host(hub.clone(), move || Ok(ChatWall::default())).await.unwrap();
@@ -77,12 +75,10 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     host(hub.clone(), move || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], None))).await.unwrap();
     let budget = Budget::open(0.0, &home, "raid");
     let spent = budget.clone();
-    let cast = Config::parse("[persona]").unwrap().cast().unwrap();
-    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &Persona::default(), None, spent.clone())))
-        .await
-        .unwrap();
+    let (chatters, gate) = (cast.clone(), cast.clone());
+    host(hub.clone(), move || Ok(DigestNode::new(digest.clone(), &chatters, None, spent.clone()))).await.unwrap();
     host(hub.clone(), move || Ok(ResponderNode::new(responder.clone(), &cast, None, budget.clone()))).await.unwrap();
-    host(hub.clone(), move || Ok(HostGate::new(None, Names::default()))).await.unwrap();
+    host(hub.clone(), move || Ok(HostGate::new(None, gate.clone(), false))).await.unwrap();
     (hub, url)
 }
 

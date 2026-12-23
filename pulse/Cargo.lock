@@ -1282,6 +1282,7 @@ name = "pulse-persona"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "pulse-core",
  "pulse-link",
  "pulse-wire",
  "serde",

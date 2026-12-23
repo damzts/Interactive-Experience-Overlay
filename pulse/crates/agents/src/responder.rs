@@ -10,7 +10,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::{
-    cast::{Cast, Member},
+    cast::{Cast, Persona},
     config::{Model, Responder},
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
@@ -83,8 +83,8 @@ fn request<'a>(config: &Responder, system: &'a str, data: &'a str) -> Ask<'a> {
 }
 
 /// Who else is on stream, ahead of the rules. Nothing for somebody who is alone.
-fn beside(cast: &Cast, me: &Member) -> String {
-    let others: Vec<&str> = cast.members().filter(|m| m.id != me.id).map(|m| m.who.name.trim()).collect();
+fn beside(cast: &Cast, me: &Persona) -> String {
+    let others: Vec<&str> = cast.personas().iter().filter(|p| p.id != me.id).map(|p| p.name.trim()).collect();
     if others.is_empty() {
         return String::new();
     }
@@ -135,7 +135,7 @@ struct Viewer {
 
 /// Words that a persona should answer.
 struct Said {
-    /// The one they are for, or nobody for the lead.
+    /// The id of the one they are for, or nobody for the main persona.
     to: Option<String>,
     text: String,
     /// The signal they came in.
@@ -160,8 +160,6 @@ struct Lane {
 pub struct ResponderNode {
     config: Responder,
     cast: Cast,
-    /// The lead's, and everybody's.
-    deny: Vec<String>,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
     budget: Budget,
@@ -187,11 +185,10 @@ impl ResponderNode {
             last: None,
             viewers: HashMap::new(),
         };
-        let lane = |work| Lane { calling: None, watch: Watch::new(work, &cast.get(None).who.deny, true) };
+        let lane = |work| Lane { calling: None, watch: Watch::new(work, &cast.deny, true) };
         Self {
             config,
             cast: cast.clone(),
-            deny: cast.get(None).who.deny.clone(),
             client,
             budget,
             rest,
@@ -239,11 +236,11 @@ impl ResponderNode {
             return;
         }
         let words = chat.words();
-        let Some(to) = self.cast.named_in(&words).map(|member| member.id.clone()) else { return };
+        let Some(to) = self.cast.named_in(&words).map(|persona| persona.id.clone()) else { return };
         if self.viewers.calling.is_some() {
             return Self::ignored("she was thinking about another viewer's answer", re);
         }
-        let text = match shortened(&words, &self.deny, MESSAGE_CHARS) {
+        let text = match shortened(&words, &self.cast.deny, MESSAGE_CHARS) {
             Ok(text) => text,
             Err(why) => return Self::ignored(why, re),
         };
@@ -257,7 +254,7 @@ impl ResponderNode {
 
     /// The host is never made to wait out the gap between calls, only the cap.
     fn hear_host(&mut self, said: &str, to: Option<String>, re: u64, out: &mut Out) {
-        let text = match shortened(said, &self.deny, HOST_CHARS) {
+        let text = match shortened(said, &self.cast.deny, HOST_CHARS) {
             Ok(text) => text,
             Err(why) => return Self::unavailable(why.into(), re, out),
         };
@@ -276,15 +273,15 @@ impl ResponderNode {
         let me = self.cast.get(to.to.as_deref());
         let rules = if to.viewer.is_some() { VIEWER } else { HOST };
         let (known, of_known) = self.known.told();
-        let system = speaking_as(&me.who, &format!("{}{rules}{of_known}", beside(&self.cast, me)));
-        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.who.name, steady_ms());
+        let system = speaking_as(me, &format!("{}{rules}{of_known}", beside(&self.cast, me)));
+        let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.name, steady_ms());
         let data = format!("{}{known}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let worst = request(&self.config, &system, &data).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
         }
         if let Some(Viewer { from, display }) =
-            to.viewer.as_ref().filter(|v| self.desk && !denied(&v.display, &self.deny))
+            to.viewer.as_ref().filter(|v| self.desk && !denied(&v.display, &self.cast.deny))
         {
             let (viewer, text, about) = (display.clone(), to.text.clone(), from.clone());
             out.answer(to.re, responder::ASKED, json!(Asked { line_id: line_id(to.re), viewer, text, about }));
@@ -326,9 +323,9 @@ impl ResponderNode {
 
     /// Offers what came back, if it is fit to say.
     fn offer(&mut self, answer: &Answer, to: Said, out: &mut Out) {
-        let fit = shortened(&answer.reply, &self.deny, REPLY_CHARS).and_then(|reply| {
+        let fit = shortened(&answer.reply, &self.cast.deny, REPLY_CHARS).and_then(|reply| {
             let line = match &to.viewer {
-                Some(Viewer { display, .. }) => shortened(&format!("{display}, {reply}"), &self.deny, LINE_CHARS)?,
+                Some(Viewer { display, .. }) => shortened(&format!("{display}, {reply}"), &self.cast.deny, LINE_CHARS)?,
                 None => reply.clone(),
             };
             Ok((reply, line))
@@ -339,9 +336,10 @@ impl ResponderNode {
         };
         let line_id = line_id(to.re);
         let about = to.viewer.map(|v| v.from);
-        let by = self.cast.get(to.to.as_deref()).who.name.clone();
-        self.memory.offered(&line_id, Exchange { viewer: about.clone(), said: to.text, by, answer: reply });
-        let offer = Offer { line_id, text, persona: to.to, mood: answer.mood, about };
+        let me = self.cast.get(to.to.as_deref());
+        let said = Exchange { viewer: about.clone(), said: to.text, by: me.name.clone(), answer: reply };
+        self.memory.offered(&line_id, said);
+        let offer = Offer { line_id, text, persona: Some(me.id.clone()), mood: answer.mood, about };
         out.answer(to.re, persona::OFFER_REPLY, json!(offer));
     }
 }

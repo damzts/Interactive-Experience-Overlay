@@ -6,7 +6,7 @@ use crate::{
     watch::Teller,
 };
 use anthropic::Client;
-use pulse_core::config::{Model, Persona};
+use pulse_core::{cast::Persona, config::Model};
 use pulse_persona::chat_reader::{clean, shortened};
 use pulse_wire::persona::Mood;
 use serde::Deserialize;

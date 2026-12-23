@@ -18,7 +18,7 @@ impl Silence {
     }
 }
 
-/// Only for a hub with `[voice]`.
+/// Only for a hub where a persona has a voice.
 pub fn watch(hub: Arc<Hub>) {
     tokio::spawn(async move {
         let mut silence = Silence::default();

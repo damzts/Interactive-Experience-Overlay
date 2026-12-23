@@ -1,7 +1,7 @@
 # Errands
 
 `[errand]` hands a job on your GitHub repository to one of your own Claude agents, which works in Anthropic's cloud. You say what
-you want done. A character tells you who takes it, asks you what the agent asks, and says the result. A card at the top right
+you want done. A persona tells you who takes it, asks you what the agent asks, and says the result. A card at the top right
 shows where it stands. With a key it **costs money**.
 
 ## What runs it
@@ -11,7 +11,7 @@ runs at a time. The commands are in [the list](../commands.md#commands).
 
 ## What it needs
 
-[`[persona]`](persona.md), a GitHub token, and either [an API key](../claude.md) or a routine on your Claude subscription.
+[A persona](persona.md), a GitHub token, and either [an API key](../claude.md) or a routine on your Claude subscription.
 
 ## Set it up
 
@@ -86,6 +86,7 @@ Under `[errand]`:
 | Setting | Default | Does |
 |---|---|---|
 | `github_token` | none | A token for this repository only. Without it the hub runs, and `!errand` says what is missing |
+| `who` | `main` | Who tells you about errands, like `["ene", "shintaro"]`. They take turns, and one errand stays with one persona. See [who does what](persona.md#who-does-what) |
 | `repo` | none, you must set it | Like `"https://github.com/you/your_repo"` |
 | `base` | none, you must set it | The branch that agents start from and open pull requests into |
 | `routine`, `routine_token` | none | [The routine](#set-up-the-subscription) that does errands on your subscription |
@@ -134,4 +135,4 @@ runs in Anthropic's cloud and cannot see your PC.
 | The hub does not start, `must be only the id` | Set `routine` to the `trig_...` part of the address, not all of it |
 | `firing the routine failed: 401` | The token is wrong. Generate a new one and paste it again |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |
-| She says that the errand failed after two hours | Nothing with the errand's id was opened. Open the link in the hub's window to see why |
+| A persona says that the errand failed after two hours | Nothing with the errand's id was opened. Open the link in the hub's window to see why |

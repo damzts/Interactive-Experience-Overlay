@@ -1,7 +1,7 @@
 # Votes
 
-`[vote]` lets chat decide on the weather of the motes or on the theme. She announces the vote, and a card at the top right shows
-the answers and the count.
+`[vote]` lets chat decide on the weather of the motes or on the theme. A persona announces the vote, and a card at the top right
+shows the answers and the count.
 
 To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer counts once, and the last vote stands. With fewer
 than three voters nothing changes, and a tie is drawn by lot.
@@ -11,21 +11,22 @@ than three voters nothing changes, and a tie is drawn by lot.
 
 ## What runs it
 
-`vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the card, offers her the lines that announce
-the vote and the result, and tells `ambiance` or `theme` what won.
+`vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the card, offers the lines that announce the
+vote and the result, and tells `ambiance` or `theme` what won.
 
 It asks by itself when at least `min_voters` people wrote in the last five minutes. With [`[hints]`](hints.md), a card says so one
 to two minutes before.
 
 ## What it needs
 
-[`[twitch]`](twitch.md). For the weather, [`[ambiance]`](ambiance.md). For `!vote` and her announcements,
-[`[persona]`](persona.md).
+[`[twitch]`](twitch.md). For the weather, [`[ambiance]`](ambiance.md). For `!vote` and the announcements,
+[a persona](persona.md).
 
 ## Settings
 
 | Setting | Default | Does |
 |---|---|---|
+| `who` | `main` | Who announces the vote and its result, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
 | `about` | `["weather", "theme"]` | What to ask about, in turn. If chat must not change your look, set `["weather"]` |
 | `every_minutes` | `15` | The time from one vote to the next. `0` is only on `!vote` |
 | `seconds` | `60` | How long a vote is open, 10 or more |

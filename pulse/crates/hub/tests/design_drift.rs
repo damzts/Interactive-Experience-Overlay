@@ -228,8 +228,8 @@ fn every_table_has_a_page() {
     assert!(names.iter().any(|name| name == "twitch"), "{names:?}");
     let features = table(&readme, "Feature").into_iter().map(|row| (row[1], row[0]));
     let rows: Vec<_> = features.chain(table(&readme, "Setting").into_iter().map(|row| (row[0], row[1]))).collect();
-    // One was removed, and the other is for programs outside the hub.
-    for name in names.iter().filter(|name| !["recorder", "pass"].contains(&name.as_str())) {
+    // It is for programs outside the hub.
+    for name in names.iter().filter(|name| name.as_str() != "pass") {
         let forms = [format!("`{name}`"), format!("`[{name}]`"), format!("`[{name}.")];
         let named = |text: &str| forms.iter().any(|form| text.contains(form));
         let link = rows.iter().find(|(cell, _)| named(cell)).and_then(|(_, cell)| links(cell).next());

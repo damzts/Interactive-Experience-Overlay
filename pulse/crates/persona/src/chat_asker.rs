@@ -2,6 +2,7 @@
 //! talking, and once the host has answered she says whose it was. No model is called.
 
 use crate::{chat_reader::clean, host_gate::is_host, nodes::body};
+use pulse_core::cast::Who;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
@@ -49,6 +50,9 @@ enum Turn {
 
 #[derive(Default)]
 pub struct Asker {
+    who: Who,
+    /// Who asked the question of the moment, and so credits its viewer.
+    by: Option<String>,
     /// Between two questions.
     gap_ms: u64,
     deny: Vec<String>,
@@ -173,6 +177,7 @@ impl Asker {
             && waited(self.host_spoke, HOST_QUIET_MS)
             && waited(self.last_asked, self.gap_ms);
         let what = if quiet { self.waiting.pop_front()? } else { return None };
+        self.by = self.who.turn();
         let line = self.line(format!("Chat wants to know: {}", what.question.text), what.question.about.clone());
         self.turn = Turn::Offered { line_id: line.line_id.clone(), what, at: now };
         Some((persona::OFFER_THOUGHT, line))
@@ -180,7 +185,8 @@ impl Asker {
 
     fn line(&mut self, text: String, about: Option<Origin>) -> Offer {
         self.made += 1;
-        Offer { line_id: format!("ask-{}", self.made), text, mood: Default::default(), about, persona: None }
+        let persona = self.by.clone();
+        Offer { line_id: format!("ask-{}", self.made), text, mood: Default::default(), about, persona }
     }
 }
 
@@ -192,6 +198,11 @@ pub struct ChatAskerNode {
 impl ChatAskerNode {
     pub fn new(gap_ms: u64, deny: &[String], host_id: Option<String>) -> Self {
         Self { asker: Asker::new(gap_ms, deny), host_id }
+    }
+
+    pub fn by(mut self, who: Who) -> Self {
+        self.asker.who = who;
+        self
     }
 }
 
@@ -331,6 +342,21 @@ mod tests {
         assert_eq!((topic, line.text.as_str()), (persona::OFFER_ATTENTION, "That one was for Vee."));
         asker.host_spoke(11_000);
         assert!(asker.due(20_000).is_none(), "only once");
+    }
+
+    #[test]
+    fn whoever_asked_a_question_also_credits_its_viewer() {
+        let mut asker = Asker::new(0, &[]);
+        asker.who = vec!["ene".to_string(), "kaz".into()].into();
+        for (now, who) in [(0, "ene"), (100_000, "kaz"), (200_000, "ene")] {
+            asker.recap(vec![question(&format!("Why {now}?"), Some("Vee"))], now);
+            let (_, asks) = asker.due(now).unwrap();
+            asker.speaking(&asks.line_id, now);
+            asker.finished(&asks.line_id, Outcome::Spoken, now + 1_000);
+            asker.host_spoke(now + 5_000);
+            let (_, credits) = asker.due(now + 9_000).unwrap();
+            assert_eq!([asks.persona.as_deref(), credits.persona.as_deref()], [Some(who); 2]);
+        }
     }
 
     #[test]

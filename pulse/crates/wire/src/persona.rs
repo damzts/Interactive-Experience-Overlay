@@ -13,9 +13,6 @@ pub const OFFER_BANTER: &str = "persona.offer.banter";
 pub const SPEAK: &str = "persona.speak";
 pub const DONE: &str = "persona.done";
 
-/// The persona under `[persona]`. The others go by the name of their table under `[cast]`.
-pub const LEAD: &str = "main";
-
 /// How urgent a line is, lowest first. The topic of an offer carries it, so a pass can
 /// reserve a kind for one node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
@@ -60,7 +57,7 @@ pub enum Mood {
 pub struct Offer {
     pub line_id: String,
     pub text: String,
-    /// Who says it. Nobody named means the lead.
+    /// Who says it, by the id of its table. Nobody named means the main persona.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub persona: Option<String>,
     #[serde(default)]

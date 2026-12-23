@@ -1,6 +1,7 @@
 //! Which chat line the persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
+use pulse_core::cast::Who;
 use pulse_wire::{
     persona::{Done, Offer},
     text::invisible,
@@ -104,6 +105,7 @@ struct Candidate {
 /// out whatever is being said, so nothing is lost by arriving at a busy moment.
 #[derive(Default)]
 pub struct ChatReader {
+    pub(crate) who: Who,
     /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.
     every: u64,
     /// Between two unasked reads.
@@ -159,8 +161,8 @@ impl ChatReader {
         }
     }
 
-    /// The newest fit line, once. This is also what `!read` asks for.
-    pub fn read(&mut self, now: u64) -> Option<Offer> {
+    /// The newest fit line, once. This is also what `!read` asks for, `by` whoever the host named.
+    pub fn read(&mut self, by: Option<String>, now: u64) -> Option<Offer> {
         let next = self.latest.take()?;
         self.unread = 0;
         self.last_read = Some(now);
@@ -170,7 +172,8 @@ impl ChatReader {
         let line_id = format!("read-{}", self.reads);
         let (text, about) = (next.line.clone(), Some(next.from.clone()));
         self.offered = Some((line_id.clone(), next));
-        Some(Offer { line_id, text, persona: None, mood: Default::default(), about })
+        let persona = by.or_else(|| self.who.turn());
+        Some(Offer { line_id, text, persona, mood: Default::default(), about })
     }
 
     /// A line to read unasked, if this is the moment for one.
@@ -185,7 +188,7 @@ impl ChatReader {
             && waited(self.last_read, self.gap_ms)
             && waited(self.read_at.get(&next.from.user_id).copied(), self.viewer_gap_ms)
             && now.saturating_sub(next.at) < STALE_MS;
-        if ready { self.read(now) } else { None }
+        if ready { self.read(None, now) } else { None }
     }
 }
 
@@ -212,23 +215,23 @@ mod tests {
         let mut reader = reads(0);
         reader.hear(&chat("1", "one"), 0);
         for why in ["full", "stale", "rate"] {
-            let read = reader.read(0).expect(why);
+            let read = reader.read(None, 0).expect(why);
             assert_eq!(read.text, "U1 says: one");
             reader.finished(&ended(&read.line_id, Some(why)), 0);
         }
-        let read = reader.read(0).unwrap();
+        let read = reader.read(None, 0).unwrap();
         reader.hear(&chat("2", "two"), 1);
         reader.finished(&ended(&read.line_id, Some("full")), 2);
-        let read = reader.read(3).unwrap();
+        let read = reader.read(None, 3).unwrap();
         assert_eq!(read.text, "U2 says: two", "a newer one goes first");
         reader.finished(&ended(&read.line_id, None), 4);
-        assert_eq!(reader.read(5), None, "it was read");
+        assert_eq!(reader.read(None, 5), None, "it was read");
 
         reader.hear(&chat("3", "three"), 6);
-        let read = reader.read(7).unwrap();
+        let read = reader.read(None, 7).unwrap();
         reader.forget(&Removed::Viewer { user_id: "3".into() });
         reader.finished(&ended(&read.line_id, Some("full")), 8);
-        assert_eq!(reader.read(9), None, "a moderator removed it");
+        assert_eq!(reader.read(None, 9), None, "a moderator removed it");
     }
 
     #[test]
@@ -335,6 +338,18 @@ mod tests {
     }
 
     #[test]
+    fn readers_take_turns_and_one_that_the_host_names_goes_first() {
+        let mut reader = reads(0);
+        reader.who = vec!["ene".to_string(), "kaz".into()].into();
+        let mut by = |named: Option<&str>| {
+            reader.hear(&chat("1", "hi"), 0);
+            reader.read(named.map(Into::into), 0).unwrap().persona.unwrap()
+        };
+        assert_eq!([by(None), by(None), by(None)], ["ene", "kaz", "ene"]);
+        assert_eq!([by(Some("ana")), by(None)], ["ana", "kaz"], "nobody loses a turn");
+    }
+
+    #[test]
     fn the_gaps_are_the_owners() {
         let mut reader = ChatReader::new(1, 30_000, 60_000, &[]);
         reader.hear(&chat("1", "one"), 0);
@@ -352,8 +367,8 @@ mod tests {
         let mut quiet = reads(0);
         quiet.hear(&chat("1", "hi"), 0);
         assert_eq!(quiet.due(1), None);
-        assert!(quiet.read(2).is_some());
-        assert_eq!(quiet.read(3), None);
+        assert!(quiet.read(None, 2).is_some());
+        assert_eq!(quiet.read(None, 3), None);
 
         let mut third = reads(3);
         for i in 0..2 {
