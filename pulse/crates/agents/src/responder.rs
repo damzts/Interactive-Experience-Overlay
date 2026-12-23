@@ -78,6 +78,15 @@ fn limit(model: Model) -> Duration {
     }
 }
 
+/// The same for a reply that needed a lookup, so for two calls together.
+fn limit_with_lookup(model: Model) -> Duration {
+    match model {
+        // Twice the longest of 149 replies, of which some were two calls.
+        Model::Haiku => Duration::from_secs(10),
+        Model::Sonnet | Model::Opus => limit(model),
+    }
+}
+
 fn request<'a>(config: &Responder, system: &'a str, data: &'a str, tool: Option<&'a Tool>) -> Ask<'a> {
     let schema = json!({
         "type": "object",
@@ -85,7 +94,8 @@ fn request<'a>(config: &Responder, system: &'a str, data: &'a str, tool: Option<
         "required": ["reply", "mood"],
         "additionalProperties": false,
     });
-    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: limit(config.model), tool }
+    let (limit, tool) = (limit(config.model), tool.map(|tool| (tool, limit_with_lookup(config.model))));
+    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit, tool }
 }
 
 /// Who else is on stream, ahead of the rules. Nothing for somebody who is alone.

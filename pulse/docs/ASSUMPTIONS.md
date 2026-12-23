@@ -192,6 +192,9 @@ One line each: question, choice, why.
   streamed or not, on one PC within a minute. A busy hour may be slower, so the limit is about four times the longest.
   Sonnet and Opus keep 20 seconds, which is reasoned and not measured. `cargo run -p pulse-agents --example reply_times`
   measures the model in `pulse.toml`, and the log has the time of each call.
+- Replies, how long with a lookup in the memory? 10 seconds with Haiku for both calls. On 2026-12-22, 150 questions were asked
+  with Haiku, 8 at a time, some with a lookup. 149 were answered in 1.4 s (median), 2.7 s (90% of them) and 4.9 s (longest).
+  One was given up on at 5 s, which was then the limit for both calls together. The first call still has 5 seconds.
 - Memory, are the recaps in it the ones she says aloud? No. The same call also writes a note to herself, so it costs little
   more, and the spoken recap stays about chat.
 - Memory, does she remember what the host told her when captions are off? No, only her answers. She could tell viewers.
