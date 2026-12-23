@@ -39,7 +39,7 @@
 
 ```
 20:05 [now] On stream: Hollow Knight
-20:31 [vote] Chat voted on the weather: busy won with 9 of 14 votes.
+20:31 [vote] Chat voted on the weather: rain won with 9 of 14 votes.
 21:10 [host] The host beat the Mantis Lords on the sixth try.
 21:25 [chat] Several people asked for slower text.
 21:40 [session] The coder is done. ...
