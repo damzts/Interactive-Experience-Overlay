@@ -9,8 +9,9 @@ use pulse_core::{
 };
 use pulse_hub::{Hub, Pass, Passes, host::host};
 use pulse_link::{Join, Link};
-use pulse_persona::{DeskNode, MouthNode};
+use pulse_persona::MouthNode;
 use pulse_wire::Down;
+use pulse_world::DeskNode;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
