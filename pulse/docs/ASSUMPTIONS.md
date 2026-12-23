@@ -194,11 +194,16 @@ One line each: question, choice, why.
 - Cast, what does a wrong id in `who` do? It stops the hub, which says which one it is by its place in the list. It never quotes it.
 - Mic, why `needs_name` and not "no names"? Whether an open mic needs a name depended on whether `names` was empty, and that says
   nothing once each persona has its own. A held key never needs one.
-- Banter, why one call for a scene, and not one for each line? It costs a quarter, the lines fit together, and it has an end.
-- Banter, why a kind of its own? `thought` needs 20 seconds between lines, and a scene would block the idle lines.
-- Banter, does a scene go on after an interruption? No. Its next line would answer something that viewers have forgotten.
-- Banter, does chat's text go into it? No. It only learns that somebody wrote. The topic comes from the host.
-- Banter, do the replies remember a scene? Not yet. Its lines would push the talk with viewers out of the short memory.
+- Huddle, why one call for all of it, and not one for each line? It costs a quarter, the lines fit together, and it has an end.
+- Huddle, why a kind of its own? `thought` needs 20 seconds between lines, and a huddle would block the idle lines.
+- Huddle, does it go on after an interruption? Only what it ends in, because that makes sense to somebody who heard nothing else.
+- Huddle, what of one that comes too soon after another? It is left out. Its notes are there for the next one.
+- Huddle, may it build on an earlier idea? No. An idea is no fact, and ideas about ideas drift away from what happened.
+- Huddle, when is an idea a repetition? When three fifths of the words that tell something are the same, one way or the other. An idea
+  that reuses the words of an old one for something else is lost too.
+- Huddle, may a line have a number that no note has? No, except in an idea, like "for 5 minutes". Other made-up facts cannot be seen.
+- Huddle, does a vote that nobody won start one? No. There is nothing to talk about.
+- Huddle, is one unfit line dropped alone? No. Each answers the one before, so it is all of them or none.
 - Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.
 - Deny, is a letter that only looks like another one the same? No. Only what nobody can see is ignored. A list of lookalikes
   would never be complete, and the host can add a spelling.
@@ -252,7 +257,7 @@ One line each: question, choice, why.
   said on this stream. `!forget` with any other words deletes nothing. Before, it deleted everything.
 - Memory, is a note written twice? Not if four fifths of its words are the same and its numbers are.
 - Memory, does a quiet stream leave a trace? What Pulse sees itself always does. The rest needs a recap, and so `min_messages` new messages.
-- Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).
+- Memory, do all personas and the huddles use it? Yes, all personas share one (owner's choice).
 - Memory, what of a session or a task is in it? The goal and the line she said at its end, as one note. The report is not.
 - Memory, do they know of a session or a task that is still running? Yes (owner's choice), without a setting, and also without `[digest]`.
 - Memory, does she reflect on it unasked? No, only when somebody asks her. A line of her own would be a paid call that nobody

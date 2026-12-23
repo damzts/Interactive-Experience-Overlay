@@ -2,7 +2,7 @@ mod check;
 mod keep_log;
 
 use pulse_agents::{
-    BanterNode, Codes, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget, split_errand,
+    Codes, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget, split_errand,
 };
 use pulse_core::{
     Language,
@@ -241,11 +241,11 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             })
             .await?;
         }
-        if let Some(banter) = &config.banter {
-            let (client, budget) = (claude(setup)?, Budget::open(banter.max_usd, &setup.home, "banter"));
+        if let Some(huddle) = &config.huddle {
+            let (client, budget) = (claude(setup)?, Budget::open(huddle.max_usd, &setup.home, "huddle"));
             let known = known.clone();
             host(hub(), move || {
-                let node = BanterNode::new(banter.clone(), cast, client.clone(), budget.clone());
+                let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
                 Ok(node.watched(watched).knowing(known.clone()))
             })
             .await?;
@@ -274,7 +274,11 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(NowNode::new(cast))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
         let agents = config.session.iter().flat_map(|session| session.agents.keys().cloned());
-        let names = Names { effects: effects::open_to(&config.effects(), By::Host), agents: agents.collect() };
+        let names = Names {
+            effects: effects::open_to(&config.effects(), By::Host),
+            agents: agents.collect(),
+            huddle: config.huddle.is_some(),
+        };
         host(hub(), move || {
             Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).knowing(names.clone()))
         })

@@ -21,7 +21,7 @@ question, the answer or a viewer's name.
 
 ## What it needs
 
-One of [`[digest]`](digest.md), [`[responder]`](responder.md), [`[banter]`](banter.md) and [`[session]`](session.md), or it shows
+One of [`[digest]`](digest.md), [`[responder]`](responder.md), [`[huddle]`](huddle.md) and [`[session]`](session.md), or it shows
 nothing. A [task](task.md) on your subscription does not count, because nobody tells Pulse what it used.
 
 While a session and a task both have a card on screen, what Claude is thinking about is not shown, so that both fit.

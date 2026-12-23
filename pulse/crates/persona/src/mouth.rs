@@ -19,7 +19,7 @@ const MAX_CLIP_MS: u64 = 30_000;
 
 /// Never waits in line: it is said into silence or not at all.
 fn is_filler(kind: Kind) -> bool {
-    matches!(kind, Kind::Thought | Kind::Banter)
+    matches!(kind, Kind::Thought | Kind::Huddle)
 }
 
 /// A queued line older than this is no longer worth saying.
@@ -28,15 +28,15 @@ fn max_age_ms(kind: Kind) -> u64 {
         Kind::Attention | Kind::Digest => 60_000,
         Kind::Reply => 30_000,
         Kind::Read => 20_000,
-        Kind::Thought | Kind::Banter => 0,
+        Kind::Thought | Kind::Huddle => 0,
     }
 }
 
 /// Least time between two accepted lines of one kind.
 fn kind_gap_ms(kind: Kind) -> u64 {
     match kind {
-        // The lines of a scene follow each other, and `banter` decides how often there is one.
-        Kind::Attention | Kind::Banter => 0,
+        // The lines of a huddle follow each other, and `huddle` decides how often there is one.
+        Kind::Attention | Kind::Huddle => 0,
         Kind::Digest => 30_000,
         Kind::Reply => 3_000,
         Kind::Read => 10_000,

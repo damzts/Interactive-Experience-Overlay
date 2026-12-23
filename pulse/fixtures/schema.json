@@ -71,13 +71,13 @@
               "type": "string"
             },
             {
-              "const": "banter",
-              "description": "The personas among themselves. Plays only in silence.",
+              "const": "thought",
+              "description": "Filler. Plays only in silence.",
               "type": "string"
             },
             {
-              "const": "thought",
-              "description": "Filler. Plays only in silence.",
+              "const": "huddle",
+              "description": "The personas among themselves. Plays only in silence.",
               "type": "string"
             },
             {
@@ -573,7 +573,7 @@
             {
               "enum": [
                 "digest",
-                "banter",
+                "huddle",
                 "session"
               ],
               "type": "string"
@@ -643,7 +643,7 @@
             {
               "enum": [
                 "digest",
-                "banter",
+                "huddle",
                 "session"
               ],
               "type": "string"
@@ -682,7 +682,7 @@
             {
               "enum": [
                 "digest",
-                "banter",
+                "huddle",
                 "session"
               ],
               "type": "string"
@@ -813,6 +813,10 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "noted": {
+          "description": "It left a note of what several people in chat want or share.",
+          "type": "boolean"
         },
         "questions": {
           "description": "Questions chat asked that nobody has answered.",
@@ -1063,13 +1067,13 @@
               "type": "string"
             },
             {
-              "const": "banter",
-              "description": "The personas among themselves. Plays only in silence.",
+              "const": "thought",
+              "description": "Filler. Plays only in silence.",
               "type": "string"
             },
             {
-              "const": "thought",
-              "description": "Filler. Plays only in silence.",
+              "const": "huddle",
+              "description": "The personas among themselves. Plays only in silence.",
               "type": "string"
             },
             {
@@ -1517,6 +1521,36 @@
         }
       ],
       "title": "Removed"
+    },
+    "vote.open": {
+      "$defs": {
+        "Subject": {
+          "description": "What chat can be asked about.",
+          "enum": [
+            "weather",
+            "theme"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "about": {
+          "$ref": "#/$defs/Subject"
+        },
+        "for_ms": {
+          "description": "How long it is open. Nothing is said at its end if nobody won.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "about",
+        "for_ms"
+      ],
+      "title": "Open",
+      "type": "object"
     },
     "vote.result": {
       "$defs": {

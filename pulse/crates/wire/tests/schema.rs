@@ -29,6 +29,7 @@ fn current() -> Value {
             "responder.asked": schema_for!(responder::Asked),
             "cue.audio": schema_for!(cue::Audio),
             "cue.stop": schema_for!(cue::Stop),
+            "vote.open": schema_for!(vote::Open),
             "vote.result": schema_for!(vote::Outcome),
             "vote.soon": schema_for!(vote::Soon),
             "world.ask": schema_for!(world::Ask),

@@ -102,8 +102,8 @@ fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str
         Work::Reply => Some(("thinking-reply", reply, answering)),
         Work::Answer => Some(("thinking-answer", reply, answering)),
         Work::Digest => Some(("thinking-digest", recap, sums_up)),
-        // A session has a card of its own, and a scene comes as a surprise.
-        Work::Session | Work::Banter => None,
+        // A session has a card of its own, and a huddle comes as a surprise.
+        Work::Session | Work::Huddle => None,
     }
 }
 

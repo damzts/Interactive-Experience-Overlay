@@ -15,8 +15,8 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | Audience | World | Votes. Only the counted result acts |
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
-| Persona | Persona | Short scenes when it is quiet, from `banter`. Anybody else who speaks ends one |
-| Host | Background AI | `!digest`, `!talk`, `!banter`, and `!session` and `!task`, which need a code before they start unless `confirm = false` |
+| Persona | Persona | A huddle about something that happened, from `huddle`. Anybody else who speaks ends the talk |
+| Host | Background AI | `!digest`, `!talk`, `!huddle`, and `!session` and `!task`, which need a code before they start unless `confirm = false` |
 | Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the card of a session or a task |
 
 ## Words
@@ -36,8 +36,7 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | **Area** | A part of the picture | `board`, `chat`, `sky` | `world/world.css` |
 | **Theme** | Colours and fonts | `signal-ghost` | `world/themes/` |
 
-"World node", "world feature", "widget" and "scene" are not used for any of these. A scene is what `banter` plays.
-
+"World node", "world feature", "widget" and "scene" are not used for any of these.
 **Where does a new idea go?** Ask in this order:
 
 1. Does the owner turn it on or set it up? It is a feature.
@@ -57,7 +56,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
 | `responder` | Agent | `persona.offer.reply`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
-| `banter` | Agent | `persona.offer.banter`, `claude.done` | `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `twitch.chat` (peek), `host.heard` (peek), `host.hearing` (peek) | they don't talk to each other | (built) |
+| `huddle` | Agent | `persona.offer.huddle`, `claude.done` | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | they don't put their heads together | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs, raids and follows | (built) |
@@ -66,7 +65,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
 | `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `world.perch`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
 | `herald` | Mind | `world.ask` | `twitch.event` | follows, subs and raids bring no effect | (built) |
-| `vote` | Mind | `vote.soon`, `vote.result`, `world.ask`, `world.perch`, `persona.offer.reply`, `stage.put`, `stage.remove` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `vote` | Mind | `vote.soon`, `vote.open`, `vote.result`, `world.ask`, `world.perch`, `persona.offer.reply`, `stage.put`, `stage.remove` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd` | no jobs on the key | (built) |
@@ -86,22 +85,23 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch.event` | twitch | thanks, chat-digest, herald | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, session-runner, task-runner | (built) |
-| `host.now` | now | responder, chat-digest | (built) |
-| `host.heard` | host-mic | host-gate, host-caption, chat-asker (metadata) | (built) |
-| `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
-| `digest.ready/unavailable` | chat-digest | chat-asker, hints, anyone | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, huddle, now, theme, vote, session-runner, task-runner | (built) |
+| `host.now` | now | responder, chat-digest, huddle | (built) |
+| `host.heard` | host-mic | host-gate, host-caption, chat-asker and huddle (metadata) | (built) |
+| `host.hearing` | host-mic | host-caption, chat-asker and huddle (metadata) | (built) |
+| `digest.ready/unavailable` | chat-digest | chat-asker, huddle, hints, anyone | (built) |
 | `responder.asked/unavailable` | responder | desk, hints | (built) |
 | `claude.start/thinking/done` | agents | backstage, desk | (built) |
-| `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, desk, sources | (built) |
+| `persona.offer.attention/digest/reply/read/huddle/thought` | sources | mouth, chat-digest (replies) | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, huddle, desk, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
-| `vote.result` | vote | theme, chat-digest | (built) |
+| `vote.open` | vote | huddle | (built) |
+| `vote.result` | vote | theme, chat-digest, huddle | (built) |
 | `vote.soon` | vote | hints | (built) |
 | `world.ask` | vote, host-gate, herald | world-keeper | (built) |
 | `world.perch` | vote | world-keeper | (built) |
-| `session.start/done/failed` | session-runner | anyone | (built) |
-| `task.start/done/failed` | task-runner | anyone | (built) |
+| `session.start/done/failed` | session-runner | huddle, anyone | (built) |
+| `task.start/done/failed` | task-runner | huddle, anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
 | `hub.join/leave` | hub | anyone | (later) |
 
@@ -120,8 +120,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Defaults of a setting | the Rust struct of its table | yes |
 | What is on stream now | the last `host.now`, kept by the agents that use it | no |
 | What was said to her lately, and her answers | `responder`, in memory | no |
-| What the personas remember of earlier streams, sessions and tasks | The files in `cache/memory`, which the owner may edit. `chat-digest` writes them, and `session-runner` and `task-runner` add how each of theirs ended. `responder` and `banter` only read them | yes |
-| What the personas know of the newest session and the newest task | the runner of each, in `Known`, a handle that `responder` and `banter` read | what is under way, not what ended |
+| What the personas remember of earlier streams, sessions and tasks | The files in `cache/memory`, which the owner may edit. `chat-digest` writes them, and `session-runner` and `task-runner` add how each of theirs ended. `huddle` adds what each one ended in, once it is said. `responder` only reads them | yes |
+| What the personas know of the newest session and the newest task | the runner of each, in `Known`, a handle that `responder` and `huddle` read | what is under way, not what ended |
 | The owner's login on Twitch | `twitch`, in `cache/twitch-login.json` | yes |
 | Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
 | A persona's name, other spellings of it, character, languages, pictures and voice | `[persona.<id>]` in `pulse.toml` | yes |
@@ -140,7 +140,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | The session under way, and what sessions cost today | `session-runner`, in `cache/session.json` | yes |
 | The task under way | `task-runner`, in `cache/task.json` | yes |
 | Which repository sessions and tasks work on | `[github]` in `pulse.toml` | yes |
-| What recaps, replies and scenes cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-banter.json` | yes |
+| What recaps, replies and huddles cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-huddle.json` | yes |
 
 `names` of a persona are other spellings that a recognizer writes for its name, not a second name. Only the mic uses them.
 
@@ -260,7 +260,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 ## Persona
 
 - A source chooses a kind, never a priority. The kind is in the topic, so a node can offer only the kinds in its `Grant`.
-- The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`, `banter`. The last two never wait in line. It drops a line
+- The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `huddle`, `thought`. The last two never wait in line. It drops a line
   and never rewrites it. `!shush` is the only thing that cuts one.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
   waiting or playing at a time, and joins whatever happens meanwhile into the next. The biggest news decides who says it.
@@ -304,10 +304,14 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   takes "session" misheard.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
   itself, because that is a loop that costs money.
-- `banter` has one call write a whole scene of two to four lines, and offers each when the one before has ended. It starts
-  one by itself only when nobody has talked for 8 seconds and somebody wrote in the last 5 minutes. Once a scene has begun,
-  any other line, the host's voice, a command or `!shush` drops the rest of it. A scene is cut before the first line that
-  is unfit or belongs to nobody.
+- `huddle` has one call write a whole huddle, and offers each line when the one before has ended. Something that happened starts
+  one, or the host, and never a timer. Any other line, the host's voice, a command or a vote that opens ends the talk. What it ends
+  in stands alone, so that is still said later. `!shush` drops all of it.
+- A huddle names the notes that it builds on by their number, and Pulse checks that against what it sent. A huddle that names none,
+  tells a number that no note has, repeats an earlier idea, or has one unfit line is dropped whole. Earlier ideas are sent as what
+  not to repeat, and never as notes to build on.
+- What a huddle ends in is remembered with `[idea]` or `[question]` once it is said, with whoever is behind its notes. So it goes
+  with a message that a moderator removes.
 - A line that answers a `host.cmd` was asked for by the host. It skips the gaps between lines and the check for a line said
   a moment ago, and keeps the rest: `deny`, length, a full queue and age. The mouth knows it by its `re`, not by its
   source. `!say` is one of these.
@@ -388,7 +392,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   a message in it was removed is not remembered.
 - A call is made only if its worst case fits under the cap. There are no retries. When a model declines, the API may ask
   one more, and both are paid for. The worst case and the cost count both.
-- `max_usd` of `[digest]`, `[responder]` and `[banter]`, and `max_usd_per_day` of `[session]`, count the last 24 hours and survive a
+- `max_usd` of `[digest]`, `[responder]` and `[huddle]`, and `max_usd_per_day` of `[session]`, count the last 24 hours and survive a
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
   A request that never connected costs nothing.

@@ -150,9 +150,9 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # viewer_gap_seconds = 120
 # max_usd = 0.5         # in any 24 hours
 
-# [banter]              # your personas talk to each other when it is quiet. Needs two of them
-# model = "opus"
-# every_minutes = 15    # when chat is active; 0 is only on !banter
+# [huddle]              # your personas talk over what happened. Needs two of them, and [digest] with `remember`
+# model = "sonnet"
+# gap_minutes = 15      # the least time between two; you may ask for one sooner
 # max_usd = 0.5         # in any 24 hours
 
 # Shows viewers what Claude is thinking about, and how many calls, tokens and dollars the features

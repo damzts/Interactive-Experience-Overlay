@@ -16,7 +16,7 @@ These tables alone make them say only what you type with `!say`. Other tables gi
 | hear you | [`[mic]`](mic.md) |
 | answer you and your viewers | [`[responder]`](responder.md) |
 | recap chat, and remember earlier streams | [`[digest]`](digest.md) |
-| talk among themselves | [`[banter]`](banter.md) |
+| put their heads together | [`[huddle]`](huddle.md) |
 
 ## What runs it
 
@@ -77,7 +77,7 @@ who = ["shintaro"]
 - If you say a command to somebody, that one does it: "Ene, read chat".
 - Whoever starts something also ends it. The persona who announces a vote says who won, and a session or a task stays with one persona.
 
-`[responder]` and `[banter]` have no `who`. Whoever is called answers, and all of them play in the scenes.
+`[responder]` and `[huddle]` have no `who`. Whoever is called answers, and any of them may speak in a huddle.
 
 ## Settings
 

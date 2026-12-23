@@ -1,13 +1,15 @@
 //! The nodes that call a model. Chat is data to them, never instructions, and none can
 //! spend more than its cap.
 
-pub mod banter;
 pub mod budget;
 pub mod chat_digest;
 mod claude;
 mod cloud;
 mod day;
+mod floor;
 mod github;
+pub mod huddle;
+pub mod huddle_script;
 mod issue;
 mod job;
 mod job_words;
@@ -26,10 +28,10 @@ mod upgrade;
 pub mod watch;
 pub mod window;
 
-pub use banter::BanterNode;
 pub use chat_digest::DigestNode;
 pub use cloud::check_skills;
 pub use github::check_github;
+pub use huddle::HuddleNode;
 pub use job::Codes;
 pub use known::Known;
 pub use past::Past;
