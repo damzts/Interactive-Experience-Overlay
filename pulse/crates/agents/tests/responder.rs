@@ -587,6 +587,10 @@ async fn at_a_desk_the_question_is_told_before_the_answer_unless_the_name_is_den
 
 /// Remembers some days, on 2026-12-22.
 fn remembering(api: &MockHttpClient, name: &str, days: &[(&str, &str)]) -> ResponderNode {
+    node(api, Responder::default()).knowing(memory(name, days))
+}
+
+fn memory(name: &str, days: &[(&str, &str)]) -> Known {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("recall-{name}"));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join("cache/memory")).unwrap();
@@ -594,7 +598,7 @@ fn remembering(api: &MockHttpClient, name: &str, days: &[(&str, &str)]) -> Respo
         std::fs::write(home.join(format!("cache/memory/{day}.md")), text).unwrap();
     }
     let past = Past::open(&home, &["secretword".into()]).at("2026-12-22 21:30");
-    node(api, Responder::default()).knowing(Known::new(Some(past)))
+    Known::new(Some(past))
 }
 
 const DAYS: [(&str, &str); 4] = [
@@ -683,6 +687,32 @@ async fn small_talk_brings_nothing_from_before() {
     api.push_json(200, reply("Yes!"));
     hear(&mut remembering(&api, "no-days", &[]), "ene hi").await;
     assert!(api.last_request().json()["tools"].is_null());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lookup_gives_haiku_ten_seconds_in_all_and_without_one_it_has_five() {
+    for (looked, model, seconds) in
+        [(false, Model::Haiku, 5), (true, Model::Haiku, 10), (false, Model::Opus, 20), (true, Model::Opus, 20)]
+    {
+        let api = MockHttpClient::new();
+        if looked {
+            api.push_json(200, looks_up(json!({"words": ["Celeste"], "from": "", "to": ""})));
+        }
+        api.push_stall();
+        let node = patient(&api, Responder { model, ..Default::default() });
+        let mut node = node.knowing(memory(&format!("limit-{looked}-{seconds}"), &DAYS));
+        let mut out = Out::new(None);
+        node.on_signal(&chat(1, "ene ¿cuántas veces perdimos en Celeste?"), &mut out);
+        let gave_up = |out: &mut Out| out.drain().iter().any(|(topic, ..)| topic == "responder.unavailable");
+        ticks(&mut node, &mut out).await;
+        assert_eq!(api.requests().len(), if looked { 2 } else { 1 });
+        tokio::time::sleep(std::time::Duration::from_secs(seconds - 1)).await;
+        ticks(&mut node, &mut out).await;
+        assert!(!gave_up(&mut out), "{model:?}, looked: {looked}");
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        ticks(&mut node, &mut out).await;
+        assert!(gave_up(&mut out), "{model:?}, looked: {looked}");
+    }
 }
 
 #[tokio::test]

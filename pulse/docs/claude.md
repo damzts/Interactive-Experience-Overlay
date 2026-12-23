@@ -41,7 +41,7 @@ To show viewers what Claude uses, add [`[backstage]`](features/backstage.md).
 
 For each word that it reads or writes, Haiku costs a fortieth of what Opus costs, and a twentieth of Sonnet. So `max_usd` lasts for
 far more answers. An answer took about a second with Haiku. One that takes longer than 5 seconds, or 20 with the others, is given
-up on.
+up on. With Haiku it may take 10 if the persona looked something up in the memory first.
 
 Opus was the default of all four before. Whether Haiku plays your characters as well is for you to judge. To go back, set it and
 restart the hub:

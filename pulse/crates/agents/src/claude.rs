@@ -15,7 +15,7 @@ use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
-use tokio::time::timeout;
+use tokio::time::timeout_at;
 
 pub(crate) struct Ask<'a> {
     pub model: Model,
@@ -24,10 +24,11 @@ pub(crate) struct Ask<'a> {
     /// The JSON the reply must be.
     pub schema: Value,
     pub max_tokens: u64,
-    /// How long it may take, with the tool. A call that is given up on counts at its worst case.
+    /// How long it may take. A call that is given up on counts at its worst case.
     pub limit: Duration,
-    /// Something that the model may look up once before it replies, which makes a second call.
-    pub tool: Option<&'a Tool>,
+    /// Something that the model may look up once before it replies, which makes a second call, and how
+    /// long both may take together.
+    pub tool: Option<(&'a Tool, Duration)>,
 }
 
 /// A look at something that is here. It changes nothing.
@@ -49,7 +50,7 @@ impl Ask<'_> {
     pub fn worst_case(&self) -> u64 {
         let prompt = (self.system.len() + self.data.len()) as u64;
         let call = |prompt| budget::worst_case(self.model, prompt, self.max_tokens);
-        let Some(tool) = self.tool else { return call(prompt) };
+        let Some((tool, _)) = self.tool else { return call(prompt) };
         let first = prompt + (tool.name.len() + tool.description.len() + tool.input.to_string().len()) as u64;
         // The second call reads all of the first one again, and what was found.
         call(first) + call(first + self.max_tokens + tool.most as u64)
@@ -162,19 +163,25 @@ fn to_send_back(mut turn: BetaMessage) -> BetaMessage {
 async fn converse(
     client: &Client,
     params: MessageCreateParams,
-    tool: Option<&Tool>,
+    limit: Duration,
+    tool: Option<(&Tool, Duration)>,
     teller: &Teller,
     used: &mut Used,
 ) -> Result<BetaMessage, (String, bool)> {
-    let Some(tool) = tool else {
-        let reply = send(client, params, teller).await?;
+    let began = tokio::time::Instant::now();
+    let send = async |params, limit| {
+        let sent = timeout_at(began + limit, send(client, params, teller)).await;
+        sent.unwrap_or_else(|_| Err(("it took too long".into(), true)))
+    };
+    let Some((tool, with_tool)) = tool else {
+        let reply = send(params, limit).await?;
         used.add(&reply);
         return Ok(reply);
     };
     let takes = BetaTool::new(tool.name, BetaToolInputSchema::from_raw(tool.input.clone()));
     let params = params.add_tool(takes.description(tool.description.as_str()));
     let first = params.clone().tool_choice(BetaToolChoiceAuto::new().disable_parallel_tool_use(true));
-    let reply = send(client, first, teller).await?;
+    let reply = send(first, limit).await?;
     used.add(&reply);
     // After any other end, a call to the tool may be cut off.
     if reply.stop_reason != Some(BetaStopReason::ToolUse) {
@@ -196,7 +203,7 @@ async fn converse(
         .add_message(to_send_back(reply))
         .add_message(BetaMessageParam::user(found))
         .tool_choice(BetaToolChoiceNone::new());
-    let reply = send(client, second, teller).await?;
+    let reply = send(second, with_tool).await?;
     used.add(&reply);
     Ok(reply)
 }
@@ -220,8 +227,7 @@ pub(crate) async fn ask<T: DeserializeOwned>(
     };
     let began = Instant::now();
     let mut used = Used::default();
-    let sent = timeout(ask.limit, converse(client, params, ask.tool, teller, &mut used)).await;
-    let sent = sent.unwrap_or_else(|_| Err(("it took too long".into(), true)));
+    let sent = converse(client, params, ask.limit, ask.tool, teller, &mut used).await;
     tracing::info!(work = ?teller.work, ok = sent.is_ok(), took_ms = began.elapsed().as_millis() as u64, "model call");
     let cost = match &sent {
         Err((_, true)) => worst,

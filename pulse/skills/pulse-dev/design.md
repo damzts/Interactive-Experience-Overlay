@@ -372,7 +372,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
   A request that never connected costs nothing.
 - The host's answer and one viewer's reply are made side by side, so the host never waits for a viewer. Both must fit under
-  the cap. A reply has 5 seconds with Haiku and 20 with the other models, and other calls have 60. One that is given up on
+  the cap. A reply has 5 seconds with Haiku, or 10 in all once it has
+  looked something up, and 20 with the other models. Other calls have 60. One that is given up on
   counts at its worst case. A viewer whose call failed may ask again at once. The log says how long each call took.
 - `claude.*` says that a call runs, what the model is thinking about, and what it used. It never carries a prompt, an
   answer or a viewer's name. A title is a status line that the API writes, and it is cleaned like any other model text.
