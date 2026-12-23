@@ -102,6 +102,37 @@ pub struct CardProps {
     pub scroll_seconds: Option<u64>,
 }
 
+/// A job that is away, as a tag on the place that it left by. Where that place is not, it is the card.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TagProps {
+    /// The place, by name.
+    pub on: String,
+    /// How much of its limit is used, from 0 to 1, if that is known.
+    #[serde(default)]
+    pub used: Option<f64>,
+    #[serde(flatten)]
+    pub card: CardProps,
+}
+
+/// What was used so far, as a dial at the place `on`. Where that place is not, it is the card.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct MeterProps {
+    /// The place, by name.
+    pub on: String,
+    pub usd: f64,
+    /// The same in a few letters, or nothing if it cost nothing.
+    pub cost: String,
+    pub tokens: String,
+    #[serde(flatten)]
+    pub card: CardProps,
+}
+
+/// The light at the place `on`. It is lit for as long as it is there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LampProps {
+    pub on: String,
+}
+
 /// One of the signs of a question to chat: the question itself, or one of its answers. An answer is also a
 /// place, with the id of its prop as its name.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

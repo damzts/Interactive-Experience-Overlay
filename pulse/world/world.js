@@ -72,7 +72,7 @@ function render() {
     // Back before it was gone.
     if (el && fading.has(prop.id)) stay(prop.id, el);
     if (el?.dataset.kind !== prop.kind) {
-      el?.remove();
+      if (el) become(el, prop.kind);
       el = document.createElement("div");
       el.className = `prop ${prop.kind}`;
       el.dataset.kind = prop.kind;
@@ -114,6 +114,15 @@ function drop(id, el) {
 function leave(id, el, ms) {
   el.toggleAttribute("data-leaving", true);
   fading.set(id, setTimeout(() => { drop(id, el); wake(); }, ms));
+}
+
+/** The prop goes on as another kind. What it was leaves as its kind does, and may heed what it has become.
+ * @param {HTMLElement} el @param {string} kind */
+function become(el, kind) {
+  const ms = kinds.get(el.dataset.kind ?? "")?.LEAVE_MS;
+  if (!ms) return el.remove();
+  el.dataset.leaving = kind;
+  setTimeout(() => { el.remove(); wake(); }, ms);
 }
 
 /** @param {string} id @param {HTMLElement} el */

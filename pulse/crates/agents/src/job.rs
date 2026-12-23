@@ -17,7 +17,7 @@ use pulse_link::{Out, PRIVATE, unix_ms};
 use pulse_wire::{
     job::{self, Job},
     persona::{self, Mood, Offer},
-    stage::{self, Area, CardProps, CardTone},
+    stage::{self, Area, CardProps, CardTone, TagProps},
 };
 use serde_json::json;
 use std::{
@@ -294,6 +294,8 @@ pub(crate) struct News {
     by: Option<String>,
     said: u64,
     card: CardProps,
+    /// Once a job is under way, how much of its limit is used, if that is known.
+    away: Option<Option<f64>>,
     /// How many looks in a row have failed.
     unseen: u8,
     /// Where jobs work, if it is on GitHub.
@@ -315,6 +317,7 @@ impl News {
             by: None,
             said: 0,
             card: CardProps::default(),
+            away: None,
             unseen: 0,
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
@@ -492,7 +495,7 @@ impl News {
         self.say(&Line::CannotStart, Mood::Sad, Some(re), out);
     }
 
-    /// Shows a job under way and has the personas know of it.
+    /// Shows a job under way, which is a tag once it has left, and has the personas know of it.
     pub fn working(&mut self, of: &Subject, note: Note, told: Told, out: &mut Out) {
         self.unseen = 0;
         self.set_card(of, CardTone::Working, "", &note);
@@ -587,6 +590,7 @@ impl News {
     /// Without `text` it shows the goal.
     fn set_card(&mut self, of: &Subject, tone: CardTone, text: &str, note: &Note) {
         let text = self.public(if text.is_empty() { &of.goal } else { text }).unwrap_or_default();
+        self.away = (tone == CardTone::Working && *note != Note::Starting).then(|| note.used());
         // The card is for everybody, whoever tells of the job.
         let language = self.cast.main().language();
         let title = of.agent.clone().unwrap_or(self.kind.called(language).into());
@@ -594,9 +598,15 @@ impl News {
     }
 
     fn show_card(&self, ttl_ms: u64, out: &mut Out) {
-        let card =
-            json!({"id": self.kind.name, "kind": "card", "area": Area::Board, "props": self.card, "ttl_ms": ttl_ms});
-        out.say(stage::PUT, card);
+        let (id, card) = (self.kind.name, self.card.clone());
+        let put = match self.away {
+            Some(used) => {
+                let tag = TagProps { on: "pole".into(), used, card };
+                json!({"id": id, "kind": "tag", "area": Area::Board, "props": tag, "ttl_ms": ttl_ms})
+            }
+            None => json!({"id": id, "kind": "card", "area": Area::Board, "props": card, "ttl_ms": ttl_ms}),
+        };
+        out.say(stage::PUT, put);
     }
 }
 

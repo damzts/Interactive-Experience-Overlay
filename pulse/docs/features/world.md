@@ -9,6 +9,9 @@ the bird of a vote sits on the sign of its answer.
 
 Nothing moves without a reason. While nobody writes, the page draws nothing new, so it takes no power from your game.
 
+On the pole is a box with a lamp and a dial, which are dark and empty without [`[backstage]`](backstage.md). A
+[session](session.md) or a [task](task.md) that is under way has a tag below the box.
+
 ## Effects
 
 An effect crosses the whole picture once, stays at the top, and ends by itself. For example, say "make it rain" or "que llueva", or

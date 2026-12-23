@@ -1,16 +1,17 @@
-//! Shows viewers what Claude does for the stream: a card for each call that thinks, and a
-//! quiet one that adds up what was used. Speaking and drawing answers stays with others.
+//! Shows viewers what Claude does for the stream: a light for as long as it works, a card for each
+//! call that thinks, and a meter that adds up what was used. Speaking and drawing answers stays
+//! with others.
 
 use pulse_core::Language;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
     claude::{self, Done, Start, Thinking, Work},
-    stage::{self, Area, CardProps, CardTone},
+    stage::{self, Area, CardProps, CardTone, LampProps, MeterProps},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 
-/// Renewed by each title, so a card whose end was lost leaves by itself.
+/// Renewed by each title, so a card or a light whose end was lost leaves by itself.
 const THINKING_MS: u64 = 120_000;
 /// Under a session or a task, which stays longer.
 const THINKING_Z: i32 = 1;
@@ -77,6 +78,20 @@ fn money(language: Language, usd: f64) -> Option<String> {
     }
 }
 
+/// The same in a few letters, for the dial.
+fn cost(usd: f64) -> String {
+    match usd {
+        _ if usd <= 0.0 => String::new(),
+        _ if usd < 0.01 => "<$0.01".into(),
+        _ => format!("~${usd:.2}"),
+    }
+}
+
+/// The light of a kind of work. Each has its own, so that one goes out while another is on.
+fn lamp(work: Work) -> String {
+    format!("lamp-{}", json!(work).as_str().unwrap_or_default())
+}
+
 /// The card of a kind of work: its id, and its title and note for viewers.
 fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str, &'static str)> {
     let (reply, answering, recap, sums_up) = match language {
@@ -112,15 +127,24 @@ impl Backstage {
     }
 
     fn think(&self, work: Work, text: &str, out: &mut Out) {
+        let light = LampProps { on: "lamp".into() };
+        out.say(
+            stage::PUT,
+            json!({"id": lamp(work), "kind": "lamp", "area": Area::Sky, "props": light, "z": 1, "ttl_ms": THINKING_MS}),
+        );
         if self.desk && work == Work::Reply {
             return;
         }
         let Some((id, title, note)) = thinker(self.language, work) else { return };
         let props = CardProps { title: title.into(), text: text.into(), note: note.into(), ..CardProps::default() };
-        out.say(stage::PUT, card(id, props, THINKING_Z, Some(THINKING_MS)));
+        out.say(
+            stage::PUT,
+            json!({"id": id, "kind": "card", "area": Area::Board, "props": props, "z": THINKING_Z, "ttl_ms": THINKING_MS}),
+        );
     }
 
     fn done(&mut self, done: &Done, out: &mut Out) {
+        out.say(stage::REMOVE, json!({"id": lamp(done.work)}));
         if let Some((id, ..)) = thinker(self.language, done.work) {
             out.say(stage::REMOVE, json!({"id": id}));
         }
@@ -129,18 +153,19 @@ impl Backstage {
             Language::English => "Claude so far",
             Language::Spanish => "Claude hasta ahora",
         };
-        let props = CardProps {
+        let card = CardProps {
             title: title.into(),
             text: self.used.line(self.language),
             tone: CardTone::Done,
             ..CardProps::default()
         };
-        out.say(stage::PUT, card("usage", props, USAGE_Z, None));
+        let (cost, tokens) = (cost(self.used.usd), format!("{} tokens", short(self.used.tokens)));
+        let props = MeterProps { on: "dial".into(), usd: self.used.usd, cost, tokens, card };
+        out.say(
+            stage::PUT,
+            json!({"id": "usage", "kind": "meter", "area": Area::Board, "props": props, "z": USAGE_Z, "ttl_ms": null}),
+        );
     }
-}
-
-fn card(id: &str, props: CardProps, z: i32, ttl_ms: Option<u64>) -> Value {
-    json!({"id": id, "kind": "card", "area": Area::Board, "props": props, "z": z, "ttl_ms": ttl_ms})
 }
 
 impl Node for Backstage {
@@ -178,6 +203,7 @@ impl Node for Backstage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn hear(node: &mut Backstage, topic: &str, body: Value) -> Vec<(String, Value)> {
         let (topic, from) = (topic.into(), "responder".into());
@@ -193,6 +219,11 @@ mod tests {
             "thinking_tokens": thinking, "usd": usd})
     }
 
+    /// The kinds of what was put on the stage.
+    fn shown(said: Vec<(String, Value)>) -> Vec<String> {
+        said.iter().filter_map(|(_, body)| Some(body["kind"].as_str()?.to_string())).collect()
+    }
+
     /// The usage line after one more end.
     fn line(node: &mut Backstage, body: Value) -> String {
         let (topic, put) = hear(node, claude::DONE, body).pop().unwrap();
@@ -204,24 +235,26 @@ mod tests {
     fn a_call_has_a_card_from_its_start_to_its_end() {
         let mut node = Backstage::default();
         let up = hear(&mut node, claude::START, json!({"work": "reply"}));
-        assert_eq!(up.len(), 1);
-        let (topic, put) = &up[0];
+        assert_eq!(up.len(), 2);
+        assert_eq!((&up[0].1["id"], &up[0].1["ttl_ms"]), (&json!("lamp-reply"), &json!(120_000)));
+        let (topic, put) = &up[1];
         assert_eq!((topic.as_str(), &put["id"]), (stage::PUT, &json!("thinking-reply")));
         assert_eq!((&put["kind"], &put["area"], &put["ttl_ms"]), (&json!("card"), &json!("board"), &json!(120_000)));
         assert_eq!(put["props"]["text"], "thinking");
 
-        let (_, put) = hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "Weighing it"})).remove(0);
+        let (_, put) = hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "Weighing it"})).remove(1);
         assert_eq!((&put["id"], &put["ttl_ms"]), (&json!("thinking-reply"), &json!(120_000)), "the time is renewed");
         assert_eq!((&put["props"]["text"], &put["props"]["title"]), (&json!("Weighing it"), &json!("reply")));
 
         let end = hear(&mut node, claude::DONE, done("reply", [1, 1, 0], 0.0));
-        assert_eq!(end[0], (stage::REMOVE.into(), json!({"id": "thinking-reply"})));
+        assert_eq!(end[0], (stage::REMOVE.into(), json!({"id": "lamp-reply"})));
+        assert_eq!(end[1], (stage::REMOVE.into(), json!({"id": "thinking-reply"})));
     }
 
     #[test]
     fn its_cards_are_in_the_language_of_the_main_persona() {
         let mut node = Backstage::new(Language::Spanish);
-        let (_, put) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(0);
+        let (_, put) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(1);
         let CardProps { title, text, note, .. } = serde_json::from_value(put["props"].clone()).unwrap();
         assert_eq!([title, text, note], ["respuesta", "pensando", "Claude está respondiendo"]);
         assert_eq!(line(&mut node, done("reply", [1, 1, 0], 0.004)), "1 llamada · 2 tokens · menos de $0.01");
@@ -233,29 +266,30 @@ mod tests {
     fn two_kinds_at_once_have_a_card_each() {
         let mut node = Backstage::default();
         let ids =
-            ["reply", "digest"].map(|work| hear(&mut node, claude::START, json!({"work": work}))[0].1["id"].clone());
+            ["reply", "digest"].map(|work| hear(&mut node, claude::START, json!({"work": work}))[1].1["id"].clone());
         assert_eq!(ids, ["thinking-reply", "thinking-digest"]);
         let end = hear(&mut node, claude::DONE, done("digest", [1, 1, 0], 0.0));
         let removed: Vec<_> = end.iter().filter(|(topic, _)| topic == stage::REMOVE).map(|(_, b)| &b["id"]).collect();
-        assert_eq!(removed, ["thinking-digest"]);
+        assert_eq!(removed, ["lamp-digest", "thinking-digest"], "and the light of the other stays");
     }
 
     #[test]
     fn beside_a_desk_a_viewers_question_has_no_card_and_still_counts() {
         let mut node = Backstage::default().beside_desk(true);
-        assert!(hear(&mut node, claude::START, json!({"work": "reply"})).is_empty());
-        assert!(hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "x"})).is_empty());
-        assert_eq!(hear(&mut node, claude::START, json!({"work": "answer"})).len(), 1, "the host's has no window");
+        assert_eq!(shown(hear(&mut node, claude::START, json!({"work": "reply"}))), ["lamp"]);
+        assert_eq!(shown(hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "x"}))), ["lamp"]);
+        let answer = shown(hear(&mut node, claude::START, json!({"work": "answer"})));
+        assert_eq!(answer, ["lamp", "card"], "the host's has no window");
         assert_eq!(line(&mut node, done("reply", [1, 1, 0], 0.0)), "1 call · 2 tokens");
     }
 
     #[test]
     fn a_session_has_no_thinking_card_but_counts() {
         let mut node = Backstage::default();
-        assert!(hear(&mut node, claude::START, json!({"work": "session"})).is_empty());
-        assert!(hear(&mut node, claude::THINKING, json!({"work": "session", "title": "x"})).is_empty());
+        assert_eq!(shown(hear(&mut node, claude::START, json!({"work": "session"}))), ["lamp"]);
+        assert_eq!(shown(hear(&mut node, claude::THINKING, json!({"work": "session", "title": "x"}))), ["lamp"]);
         let end = hear(&mut node, claude::DONE, done("session", [1, 1, 0], 1.0));
-        assert_eq!((end.len(), &end[0].1["id"]), (1, &json!("usage")));
+        assert_eq!(shown(end), ["meter"]);
     }
 
     #[test]
@@ -270,8 +304,10 @@ mod tests {
             line(&mut node, done("session", [1_200_000, 0, 2_000], 2.5)),
             "3 calls · 1.2M tokens (2.6k thinking) · about $2.53"
         );
-        let (_, usage) = hear(&mut node, claude::DONE, done("session", [0; 3], 0.0)).remove(0);
-        let (_, thinking) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(0);
+        let (_, usage) = hear(&mut node, claude::DONE, done("session", [0; 3], 0.0)).remove(1);
+        let dial = ["on", "cost", "tokens"].map(|key| usage["props"][key].clone());
+        assert_eq!(dial, ["dial", "~$2.53", "1.2M tokens"]);
+        let (_, thinking) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(1);
         assert!(usage["z"].as_i64() > thinking["z"].as_i64());
         assert_eq!(usage["ttl_ms"], Value::Null, "it has no deadline");
     }

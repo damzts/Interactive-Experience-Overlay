@@ -66,18 +66,18 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
    must fit the board under a session with four lines. */
 #board { flex-flow: row wrap; align-content: flex-start; }
 #board > .card { flex: 1 1 100%; box-sizing: border-box; }
-#board > .card:is([data-id^="thinking-"], [data-id="usage"]) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
+#board > .card:is([data-id^="thinking-"], .meter) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
 #board > .card[data-id^="thinking-"] { flex-basis: 40%; align-content: flex-start; padding: 0.35em 0.7em; font-size: 0.72em; }
 .card[data-id^="thinking-"] p { order: 1; flex: 1 1 100%; margin: 0; max-height: 2.6em; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow: hidden; }
-#board > .card[data-id="usage"] { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
-.card[data-id="usage"] p { margin: 0; }
+#board > .meter { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
+.meter p { margin: 0; }
 /* A hint is last on the board, so it moves nothing. It gives way to a session, a task, and a vote that does not hang, which need the room. */
 .card[data-id="hint"] b { text-transform: none; }
-#board:has(> :is([data-id="vote"]:not([data-hung]), [data-id="session"], [data-id="task"])) > [data-id="hint"] { display: none; }
+#board:has(> :is([data-id="vote"]:not([data-hung]), [data-id="session"], [data-id="task"]):not([data-bolted])) > [data-id="hint"] { display: none; }
 /* With a session and a task at once, each has two lines, and what Claude thinks about waits, so that both fit. */
-#board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
-#board:has(> [data-id="session"]):has(> [data-id="task"]) > [data-id^="thinking-"] { display: none; }
+#board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]):not([data-bolted]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
+#board:has(> [data-id="session"]:not([data-bolted])):has(> [data-id="task"]:not([data-bolted])) > [data-id^="thinking-"] { display: none; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* A question to chat and its answers: rows on the board, or signs on the line. */
@@ -135,19 +135,49 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 #board[data-hung] { inset: 0 auto auto 0; height: auto; }
 .cords { position: absolute; left: 50%; top: 0; z-index: -1; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; fill: none; stroke-linecap: round; }
 [data-hung] > .card { position: relative; }
-[data-hung] > .card:not([data-id^="thinking-"])::before { content: ""; position: absolute; left: 14%; right: 14%; bottom: 100%; height: calc(1.2 * var(--u));
+[data-hung] > .card:not([data-id^="thinking-"], [data-bolted])::before { content: ""; position: absolute; left: 14%; right: 14%; bottom: 100%; height: calc(1.2 * var(--u));
   border: solid var(--wire); border-width: 0 calc(0.3 * var(--u)); filter: drop-shadow(0 0 calc(0.15 * var(--u)) var(--under)); }
-:not([data-lifts]) > .card[data-leaving] { display: none !important; }
+:not([data-lifts]) > .card[data-leaving]:not([data-bolted]) { display: none !important; }
 .window[data-hung] p { -webkit-line-clamp: 5; }
 .window[data-hung][data-leaving] > div { animation: none; }
 /* On a narrow canvas all of it hangs in one column. While a vote is there, a card keeps its title, its state and its money. */
 @media (max-aspect-ratio: 1) {
   #board:has(> .sign[data-hung]:not([data-leaving])) > .card { padding-block: 0.4em; }
-  #board:has(> .sign[data-hung]:not([data-leaving])) > .card:is([data-id="usage"], [data-id^="thinking-"]) { display: none; }
-  #board:has(> .sign[data-hung]:not([data-leaving])) > .card p { display: none; }
+  #board:has(> .sign[data-hung]:not([data-leaving])) > .card:is(.meter:not([data-bolted]), [data-id^="thinking-"]) { display: none; }
+  #board:has(> .sign[data-hung]:not([data-leaving])) > .card:not([data-bolted]) p { display: none; }
   body:has(.sign[data-hung]:not([data-leaving])) .window[data-hung] small { display: none; }
   body:has(.sign[data-hung]:not([data-leaving])) .window[data-hung] p { -webkit-line-clamp: 1; margin-block: 0.3em; }
 }
+/* What is on the pole, where nothing hangs: a light in its lamp, the numbers of its dial, and a tag under it for each job that is
+   away. They are in the area of the board, and without the pole they are cards on it. */
+#sky > .lamp { left: auto; width: calc(18 * var(--u)); height: calc(18 * var(--u)); margin: calc(-9 * var(--u)); border-radius: 50%; animation: lights 0.3s;
+  background: radial-gradient(closest-side, #fff 6%, var(--accent) 11%, color-mix(in srgb, var(--accent) 45%, transparent) 14%, #0000); }
+.lamp[data-leaving] { opacity: 0; transition: opacity 0.4s; }
+@keyframes lights { from { opacity: 0; } }
+.meter:not([data-bolted]) > :is(i, div), .tag:not([data-bolted]) > :is(i, svg) { display: none; }
+#board > .card[data-bolted] { position: fixed; visibility: visible; animation: none; opacity: 1; }
+#board > .meter[data-bolted] { display: block; width: 0; height: 0; padding: 0; border: 0; box-shadow: none; }
+.meter[data-bolted] > :is(b, p, small) { display: none; }
+.meter > i { position: absolute; left: calc(-0.2 * var(--u)); bottom: 0; width: calc(0.4 * var(--u)); height: calc(1.9 * var(--u)); border-radius: 1em; background: var(--spark);
+  transform-origin: 50% 100%; transition: rotate 1s; }
+.meter > div { position: absolute; left: calc(-6.7 * var(--u)); top: calc(-3.4 * var(--u)); width: calc(13.4 * var(--u)); box-sizing: border-box; padding: 0.15em 0 0.3em; text-align: center;
+  font-size: calc(2.1 * var(--u)); line-height: 1.15; border: solid var(--edge); border-width: var(--frame); border-radius: var(--corner); background: var(--panel);
+  opacity: 0; scale: 1 0; transition: opacity 0.25s, scale 0.25s; }
+.meter[data-open] > div { opacity: 1; scale: 1; }
+.meter strong { display: block; font-size: 1.6em; }
+.meter strong:empty { display: none; }
+#board > .tag[data-bolted] { right: calc(1 * var(--u)); top: calc(28.6 * var(--u)); width: calc(13.4 * var(--u)); padding: 0.3em 0.45em 0.5em; line-height: 1.2;
+  overflow: hidden; transform-origin: 50% 0; transition: top 0.4s; }
+#board > .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted] { top: calc(47.4 * var(--u)); }
+#board:has(> .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted]) > .tag > p { -webkit-line-clamp: 2; }
+.tag[data-bolted] > :is(b, p, small) { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 0; }
+.tag[data-bolted] > b { -webkit-line-clamp: 1; }
+#board > .tag[data-bolted] > small { animation: none; opacity: 1; font-size: 0.82em; -webkit-line-clamp: 4; }
+.tag > i { position: absolute; left: 0; bottom: 0; height: 0.3em; background: var(--tone); transition: width 0.5s; }
+.tag > svg { position: fixed; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
+.tag[data-packed] { visibility: hidden !important; }
+.tag[data-packed] > svg { visibility: visible; }
+.tag[data-leaving]:not([data-packed]) { opacity: 0 !important; transition: opacity 0.4s; }
 /* Chat gives way to what hangs over it. */
 .text[data-under] { opacity: 0; }
 

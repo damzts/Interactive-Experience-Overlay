@@ -566,6 +566,23 @@ async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() 
 }
 
 #[tokio::test]
+async fn a_session_is_a_tag_while_it_is_away_and_a_card_before_and_after() {
+    let api = MockHttpClient::new();
+    let (mut runner, mut out) = running(&api, "away", true);
+    let last = |all: Vec<(String, Value, Option<u64>)>| {
+        let put = all.into_iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap().1;
+        (put["id"].clone(), put["kind"].clone(), put["props"]["on"].clone(), put["props"]["used"].clone())
+    };
+    let now = steady_ms();
+    api.push_json(200, events(json!([does("agent.tool_use", "bash")]))).push_json(200, used(Some("250")));
+    run(&mut runner, &mut out, now).await;
+    assert_eq!(last(out.drain()), (json!("session"), json!("tag"), json!("pole"), json!(0.5)));
+    api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))]))).push_json(200, used(Some("500")));
+    run(&mut runner, &mut out, now + 20_000).await;
+    assert_eq!(last(out.drain()).1, "card", "it is back");
+}
+
+#[tokio::test]
 async fn a_session_nobody_may_follow_shows_no_step_and_no_cost() {
     let api = MockHttpClient::new();
     let (mut runner, mut out) = running(&api, "unwatched", false);

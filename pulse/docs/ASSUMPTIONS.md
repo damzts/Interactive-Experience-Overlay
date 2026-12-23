@@ -118,6 +118,9 @@ One line each: question, choice, why.
   Without the table it stays in the hub's window.
 - Backstage, does it need `[persona]` or a key? No. Alone it shows nothing and does no harm.
 - Backstage, from when does it count? The start of the hub, in memory. It is about this stream, not a bill.
+- Backstage, what is the end of the dial? 10 dollars, and the start one cent, by powers of ten. The limits belong to other features,
+  and one session can cost more than a whole evening of replies.
+- Backstage, is the lamp lit while a session is away? No, only while a call of Pulse runs. The session has its tag.
 - Backstage, is a session with `on_stream = false` counted? Yes. The totals say nothing about the job.
 - Backstage, and when a session and a task are both on the board? Their cards have two lines each, and thinking cards are hidden.
 - Backstage, what does a tiny or unknown cost look like? `under $0.01`, or no dollars at all for zero. `$0.00` would say it was free.

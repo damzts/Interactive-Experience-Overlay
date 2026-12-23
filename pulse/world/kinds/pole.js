@@ -1,8 +1,9 @@
-// The pole at the right edge, which holds the line. Its lamp and dial are still.
+// The pole at the right edge, which holds the line. Its lamp and its dial are places of their own, dark and empty until
+// somebody uses them.
 import { offer, width } from "../kit.js";
 
 /** Measured from the right edge of the picture. */
-const TIE = -12.68, SIDE = -8.98;
+const TIE = -12.68, SIDE = -8.98, BOX = -7.7;
 
 /** @param {HTMLElement} el */
 export default function pole(el) {
@@ -19,7 +20,9 @@ export default function pole(el) {
     <rect x="-11.6" y="15.6" width="7.8" height="11.6" rx="0.8" fill="url(#metal)"/>
     <circle cx="-7.7" cy="17.6" r="0.95" fill="#0009"/><circle cx="-7.7" cy="22.6" r="2.7" fill="#0008"/>
     <path d="M-9.6 23.8 A2.2 2.2 0 1 1 -5.8 23.8" fill="none" stroke="var(--wire)" stroke-width="0.35"/>
-    <path d="M-7.7 22.8 L-9.4 21.8" stroke="var(--spark)" stroke-width="0.45" stroke-linecap="round"/></svg>`;
+</svg>`;
   // At 0 the line is tied to it. Anything lower is a spot on its left side, that far down.
   offer(el, "pole", { at: (down) => (down > 0 ? [width() + SIDE, down] : [width() + TIE, 4.8]) });
+  offer(el, "lamp", { at: () => [width() + BOX, 17.6] });
+  offer(el, "dial", { at: () => [width() + BOX, 22.7] });
 }

@@ -31,7 +31,8 @@ You can change them at any time. There is nothing about size in `pulse.toml`.
 | `caption` | what a character says, and your words | 8% | 76% | 66% | 18% | 1267 x 194 |
 
 On the whole canvas with `[world]`, what is in `board` and `desk` hangs from the line, at the left of the pole and as wide as there is
-room. On a canvas that is higher than wide, a card shows only its title and its note during a vote.
+room. On a canvas that is higher than wide, a card shows only its title and its note during a vote. A session or a task that is
+under way is a tag on the pole, and what Claude used is on the dial of the pole. With one source for each part they are cards in `board`.
 
 ## One source for each part
 
