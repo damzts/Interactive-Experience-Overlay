@@ -228,13 +228,64 @@ fn session_for(words: &[&str], heard: &[&str], agents: &[String]) -> Option<Stri
 
 /// A line that is nothing but the name of an agent, which answers who should do it.
 fn only_agent<'a>(heard: &[&str], agents: &'a [String]) -> Option<&'a String> {
-    let heard = heard.strip_suffix(&["please"]).or(heard.strip_suffix(&["por", "favor"])).unwrap_or(heard);
+    let heard = politely(heard);
     let heard = heard.strip_prefix(&["for"]).or(heard.strip_prefix(&["para"])).unwrap_or(heard);
     match heard {
         [name] => agent(name, agents),
         [article, name] if ARTICLES.contains(article) => agent(name, agents),
         _ => None,
     }
+}
+
+/// The newest idea of the personas, as the host may call it. No accents or capitals, see [`fold`].
+#[rustfmt::skip]
+const THAT_ONE: [&str; 21] = [
+    "do that one", "do that idea", "do the idea", "do your idea", "lets do that one", "lets do that idea",
+    "hand it over", "hand that over", "hand that one over", "that one", "that idea",
+    "haz esa", "haz esa idea", "haz la idea", "hagan esa", "hagan esa idea", "hagamos esa", "pasa esa idea", "pasalo", "esa",
+    "esa idea",
+];
+/// Behind these comes the name of an agent.
+const GIVE_IT: [&str; 14] = [
+    "give that one to",
+    "give that idea to",
+    "give that to",
+    "hand that one to",
+    "hand that idea to",
+    "hand that to",
+    "dale esa",
+    "dale esa idea",
+    "pasale esa",
+    "pasale esa idea",
+    "dale esa a",
+    "dale esa idea a",
+    "pasale esa a",
+    "pasale esa idea a",
+];
+
+/// Whether these words are nothing but "that one", as what an agent should do.
+pub fn that_one(said: &str) -> bool {
+    let said = said.split_whitespace().map(fold).filter(|word| !word.is_empty()).collect::<Vec<_>>();
+    let said: Vec<&str> = said.iter().map(String::as_str).collect();
+    THAT_ONE.contains(&politely(&said).join(" ").as_str())
+}
+
+/// The words without a "please" at the end.
+fn politely<'a, 'b>(heard: &'a [&'b str]) -> &'a [&'b str] {
+    heard.strip_suffix(&["please"]).or(heard.strip_suffix(&["por", "favor"])).unwrap_or(heard)
+}
+
+/// "Do that one", or "give that one to the coder", with the agent.
+fn idea_for(heard: &[&str], agents: &[String]) -> Option<String> {
+    let said = politely(heard).join(" ");
+    // Alone these say too little to be a command.
+    if THAT_ONE.contains(&said.as_str()) && !["that one", "that idea", "esa", "esa idea"].contains(&said.as_str()) {
+        return Some(String::new());
+    }
+    GIVE_IT.iter().find_map(|give| {
+        let give: Vec<&str> = give.split(' ').collect();
+        only_agent(heard.strip_prefix(give.as_slice())?, agents).cloned()
+    })
 }
 
 /// What the host said into the mic. A phrase of the table is that command, and anything else is
@@ -258,6 +309,10 @@ pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
         return Some(Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None });
     }
     let heard: Vec<&str> = heard.iter().map(String::as_str).collect();
+    let ideas = names.huddle && !names.agents.is_empty();
+    if let Some(args) = idea_for(&heard, &names.agents).filter(|_| ideas) {
+        return Some(Cmd { cmd: "idea".into(), args, to: None });
+    }
     if let Some(args) = session_for(&words, &heard, &names.agents) {
         return Some(Cmd { cmd: "session".into(), args, to: None });
     }
@@ -428,6 +483,31 @@ mod tests {
         assert_eq!(heard("say"), is("talk", "say"));
         assert!(spoken(&format!("new task, {}", "a".repeat(1_000))).is_some(), "as long as a task may be");
         assert_eq!(spoken(&"a ".repeat(600)), None);
+    }
+
+    #[test]
+    fn that_one_is_an_idea_only_where_there_are_ideas_and_agents() {
+        let names = names(&["coder", "reviewer"]);
+        for (text, cmd, args) in [
+            ("Do that one.", "idea", ""),
+            ("Do that one, please!", "idea", ""),
+            ("Give that one to the coder.", "idea", "coder"),
+            ("Haz esa.", "idea", ""),
+            ("Hagan esa idea, por favor.", "idea", ""),
+            ("Dale esa al coder.", "idea", "coder"),
+            ("Pásale esa idea a la reviewer", "idea", "reviewer"),
+            ("Session for the coder, do that one.", "session", "coder, do that one."),
+            ("Do that one again", "talk", "Do that one again"),
+            ("That one.", "talk", "That one."),
+            ("Give that one to Bob", "talk", "Give that one to Bob"),
+        ] {
+            let got = super::spoken(text, &names).unwrap();
+            assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
+        }
+        assert!(that_one("do that one.") && that_one("esa idea") && !that_one("do that one twice") && !that_one(""));
+        for without in [Names { huddle: false, ..names.clone() }, Names { agents: vec![], ..names }] {
+            assert_eq!(super::spoken("Do that one.", &without).unwrap().cmd, "talk");
+        }
     }
 
     #[test]

@@ -207,6 +207,11 @@ One line each: question, choice, why.
 - Huddle, may a line have a number that no note has? No, except in an idea, like "for 5 minutes". Other made-up facts cannot be seen.
 - Huddle, does a vote that nobody won start one? No. There is nothing to talk about.
 - Huddle, is one unfit line dropped alone? No. Each answers the one before, so it is all of them or none.
+- Ideas, which one is "that one"? The newest of today. She says it before anything starts, so the host hears if it is the wrong one.
+- Ideas, when are words a persona's? When three fifths of them are in an idea, or in one of the last 50 lines and the mic heard them.
+  The host's own words may look like that by chance. Then a code is asked for, which costs a moment, and the other way costs money.
+- Ideas, does "yes" after "Shall I hand that over?" start it? No, "yes" is talk. "Do that one" is not said by accident.
+- Ideas, is an idea kept off the stream with `on_stream = false`? No, viewers heard it in the huddle. The card and the result are.
 - Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.
 - Deny, is a letter that only looks like another one the same? No. Only what nobody can see is ignored. A list of lookalikes
   would never be complete, and the host can add a spelling.

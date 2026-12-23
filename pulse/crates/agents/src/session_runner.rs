@@ -8,8 +8,8 @@ use crate::{
     cloud::{self, Made, Order, Progress, Usage},
     issue::Goal,
     job::{
-        CONFIRM_MS, Call, Came, Codes, End, Given, Looked, News, POLL_MS, SESSION as KIND, Subject, Unstarted, Waiting,
-        code,
+        CONFIRM_MS, Call, Came, Cleared, Codes, End, Given, Looked, News, POLL_MS, SESSION as KIND, Subject, Unstarted,
+        Waiting, code,
     },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
@@ -23,6 +23,7 @@ use pulse_core::{
     jobs::{GitHub, SessionTable},
 };
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
+use pulse_persona::host_gate::that_one;
 use pulse_wire::{
     Signal,
     claude::{self, Done, Work},
@@ -81,6 +82,12 @@ struct Wish {
     agent: String,
     goal: Goal,
     max_usd: f64,
+}
+
+impl AsRef<Goal> for Wish {
+    fn as_ref(&self) -> &Goal {
+        &self.goal
+    }
 }
 
 enum State {
@@ -286,6 +293,12 @@ impl SessionRunner {
                 }
                 self.ask(cmd.args.trim(), re, now, out);
             }
+            "idea" => {
+                if !matches!(self.state, State::Busy(_)) {
+                    self.news.told_by(cmd.to.clone());
+                }
+                self.ask_idea(cmd.args.trim(), re, now, out);
+            }
             "confirm" => self.confirm(&cmd.args, re, now, out),
             "cancel" if KIND.is_meant(&cmd.args) => self.cancel(re, out),
             // One that is under way ends later, and viewers hear of it then.
@@ -305,12 +318,34 @@ impl SessionRunner {
         };
         let goal = match &self.state {
             State::Asking { goal: asked, .. } if agent.is_some() && goal.is_empty() => asked.clone(),
-            _ => Goal::said(goal),
+            _ if that_one(goal) => return self.hand_over(agent, re, now, out),
+            _ => self.news.goal(goal),
         };
-        if goal.words.is_empty() {
+        if goal.words().is_empty() {
             let names = self.table.agents.keys().cloned().collect();
             return self.news.say(&Line::SayWho(names), Mood::Neutral, Some(re), out);
         }
+        self.begin(agent, goal, re, now, out);
+    }
+
+    /// "Do that one", for whom the host named, if anybody.
+    fn ask_idea(&mut self, name: &str, re: u64, now: u64, out: &mut Out) {
+        let busy = matches!(self.state, State::Busy(_));
+        if self.news.refuses(name, &self.github.github_token, busy, re, out) {
+            return;
+        }
+        let agent = named(&self.table, name).map(|(agent, _)| agent);
+        self.hand_over(agent, re, now, out);
+    }
+
+    fn hand_over(&mut self, agent: Option<String>, re: u64, now: u64, out: &mut Out) {
+        match self.news.idea() {
+            Some(idea) => self.begin(agent, idea, re, now, out),
+            None => self.news.say(&Line::NoIdea, Mood::Neutral, Some(re), out),
+        }
+    }
+
+    fn begin(&mut self, agent: Option<String>, goal: Goal, re: u64, now: u64, out: &mut Out) {
         if let Some(look) = self.news.look(&goal) {
             self.state = State::Looking { agent, goal, re };
             return self.call.spawn(Some(re), async move { Reply::Looked(look.await) });
@@ -328,7 +363,7 @@ impl SessionRunner {
         }
         let mut data: String =
             self.table.agents.iter().map(|(name, a)| format!("{name}: {}\n", a.description.trim())).collect();
-        data += &format!("<job>{}</job>", quoted(goal.words.as_str()));
+        data += &format!("<job>{}</job>", quoted(goal.words()));
         let mut names: Vec<&str> = self.table.agents.keys().map(String::as_str).collect();
         names.push("");
         let schema = json!({
@@ -381,26 +416,23 @@ impl SessionRunner {
             return self.news.say(&Line::NothingLeftToday, Mood::Sad, Some(re), out);
         }
         let code = self.codes.draw(KIND, self.new_code);
-        let next = if self.table.confirm {
-            format!("To start it: !confirm {code}")
-        } else {
-            "It starts now. To stop it: !cancel session".into()
-        };
+        let next = self.news.next_step(&goal, self.table.confirm, &code);
         tracing::info!(
             target: PRIVATE,
             "session asked: {:?} for the {agent}, on {} from {}, on your API key, up to ${max_usd:.2} \
              (${left:.2} left today). {next}",
-            goal.words,
+            goal.words(),
             self.github.repo,
             self.github.base,
         );
-        let line = Line::Ready { agent: Some(agent.clone()), goal: self.news.repeated(&goal.words) };
-        let wish = Wish { agent, goal, max_usd };
-        if !self.table.confirm {
-            return self.start(wish, &code, re, out);
+        let line = Line::Ready { agent: Some(agent.clone()), goal: self.news.repeated(&goal) };
+        match Waiting::new(Wish { agent, goal, max_usd }, code, now).without_code(self.table.confirm) {
+            Ok(cleared) => self.start(cleared, re, out),
+            Err(waiting) => {
+                self.state = State::Confirming(waiting);
+                self.news.say(&line, Mood::Neutral, Some(re), out);
+            }
         }
-        self.state = State::Confirming(Waiting::new(wish, code, now));
-        self.news.say(&line, Mood::Neutral, Some(re), out);
     }
 
     fn confirm(&mut self, said: &str, re: u64, now: u64, out: &mut Out) {
@@ -408,23 +440,20 @@ impl SessionRunner {
         let given = waiting.given(said, KIND, &self.codes, now);
         self.news.unconfirmed(&given, re, out);
         match given {
-            Given::Right => {
-                let (wish, code) = (waiting.what.clone(), waiting.code.clone());
-                self.start(wish, &code, re, out);
-            }
+            Given::Right(cleared) => self.start(cleared, re, out),
             Given::Dropped => self.state = State::Free,
             Given::Wrong | Given::NotOurs => {}
         }
     }
 
-    /// `code` makes its id one that nobody can guess.
-    fn start(&mut self, wish: Wish, code: &str, re: u64, out: &mut Out) {
-        let Wish { agent, goal, max_usd } = wish;
+    fn start(&mut self, cleared: Cleared<Wish>, re: u64, out: &mut Out) {
+        // The code makes its id one that nobody can guess.
+        let (Wish { agent, goal, max_usd }, code) = cleared.take();
         let began = unix_ms();
         let job = Running {
             id: format!("{}-{code}", began / 1_000),
             agent: agent.clone(),
-            goal: goal.words.clone(),
+            goal: goal.words().into(),
             max_usd,
             began,
             ..Running::default()
@@ -586,8 +615,9 @@ impl Node for SessionRunner {
     const WHO: &str = "session-runner";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_ATTENTION, "session.*", stage::PUT, claude::DONE],
-        hear: &[host::CMD],
-        ..Grant::NONE
+        hear: &[host::CMD, persona::SPEAK],
+        // Only whether a command came by the mic.
+        peek: &[host::HEARD],
     };
 
     fn tick_every(&self) -> Option<Duration> {
@@ -595,7 +625,9 @@ impl Node for SessionRunner {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Ok(cmd) = serde_json::from_value::<Cmd>(Value::clone(&sig.body)) {
+        if self.news.is_command(sig)
+            && let Ok(cmd) = serde_json::from_value::<Cmd>(Value::clone(&sig.body))
+        {
             self.command(&cmd, sig.n, steady_ms(), out);
         }
     }

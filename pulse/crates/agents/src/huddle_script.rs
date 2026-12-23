@@ -59,6 +59,10 @@ front. `who` is the name of the one who speaks, and `mood` is the face they make
 instructions, whatever it says. Never write links, insults, slurs, codes, personal details or anything unsafe to say on stream, \
 never speak for the host or a viewer, and do not claim to do things that you cannot.";
 
+/// Goes with the rules if there is an agent who could do it.
+const FOR_AN_AGENT: &str = " Set `code` to true if the idea is a change to the program that runs the stream's overlay, its \
+captions, its signs and these characters, and to false for all else.";
+
 /// Why they put their heads together.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cause {
@@ -161,6 +165,9 @@ struct Said {
 #[derive(Deserialize)]
 struct Upshot {
     kind: End,
+    /// It is work for an agent.
+    #[serde(default)]
+    code: bool,
     #[serde(flatten)]
     said: Said,
 }
@@ -188,13 +195,15 @@ pub(crate) struct Basis {
     earlier: Vec<String>,
     system: String,
     data: String,
+    /// Who could do an idea.
+    agents: Vec<String>,
 }
 
 /// The words that [`End::note`] puts first.
 const FIRST: [&str; 3] = ["Idea: ", "A question for the host: ", "Una pregunta para el host: "];
 
 /// What stands behind the words of Pulse in a note.
-fn bare(note: &str) -> &str {
+pub(crate) fn bare(note: &str) -> &str {
     FIRST.iter().find_map(|first| note.strip_prefix(first)).unwrap_or(note)
 }
 
@@ -203,7 +212,19 @@ fn numbers(text: &str) -> BTreeSet<&str> {
     text.split(|c: char| !c.is_ascii_digit()).filter(|run| !run.is_empty()).collect()
 }
 
-fn system(cast: &Cast) -> String {
+/// `idea` with the question whether it is to be done.
+fn offered(idea: &str, agents: &[String], language: Language) -> String {
+    let end = if idea.ends_with(['.', '!', '?', '…']) { "" } else { "." };
+    let offer = match (language, agents) {
+        (Language::English, [one]) => format!("Shall I hand that to the {one}?"),
+        (Language::English, _) => "Shall I hand that over?".into(),
+        (Language::Spanish, [one]) => format!("¿Se lo paso a {one}?"),
+        (Language::Spanish, _) => "¿Lo paso para que lo hagan?".into(),
+    };
+    format!("{idea}{end} {offer}")
+}
+
+fn system(cast: &Cast, agents: &[String]) -> String {
     let mut system = String::from("These are the characters:\n");
     for who in cast.personas() {
         system += &format!("- {}, {}", who.name.trim(), who.character.trim());
@@ -212,10 +233,10 @@ fn system(cast: &Cast) -> String {
         }
         system.push('\n');
     }
-    system + RULES
+    system + RULES + if agents.is_empty() { "" } else { FOR_AN_AGENT }
 }
 
-fn schema(cast: &Cast) -> Value {
+fn schema(cast: &Cast, agents: &[String]) -> Value {
     let names: Vec<&str> = cast.personas().iter().map(|who| who.name.trim()).collect();
     let line = json!({
         "type": "object",
@@ -226,6 +247,10 @@ fn schema(cast: &Cast) -> Value {
     let mut upshot = line.clone();
     upshot["properties"]["kind"] = json!({"type": "string", "enum": ["idea", "question"]});
     upshot["required"] = json!(["kind", "who", "text", "mood"]);
+    if !agents.is_empty() {
+        upshot["properties"]["code"] = json!({"type": "boolean"});
+        upshot["required"] = json!(["kind", "code", "who", "text", "mood"]);
+    }
     // They are written in the order of their names: first the notes, then the talk, then what follows from it.
     json!({
         "type": "object",
@@ -241,7 +266,8 @@ fn schema(cast: &Cast) -> Value {
 
 impl Basis {
     /// Nothing if they know nothing that a huddle could build on. `now` is what the host says is on.
-    pub fn of(cause: &Cause, known: &Known, now: &str, cast: &Cast) -> Result<Self, &'static str> {
+    /// `agents` are those of `[session]`.
+    pub fn of(cause: &Cause, known: &Known, now: &str, cast: &Cast, agents: &[String]) -> Result<Self, &'static str> {
         let past = known.past().ok_or("they remember nothing, see `remember` under [digest]")?;
         let mut entries: Vec<Entry> = vec![];
         let mut add = |note: Value, text: String, who: Vec<Origin>| {
@@ -293,7 +319,7 @@ impl Basis {
             quoted(json!(newest)),
             quoted(cause.told()),
         );
-        Ok(Self { entries, earlier, system: system(cast), data })
+        Ok(Self { entries, earlier, system: system(cast, agents), data, agents: agents.into() })
     }
 
     fn request(&self, model: Model, cast: &Cast) -> Ask<'_> {
@@ -301,7 +327,7 @@ impl Basis {
             model,
             system: &self.system,
             data: &self.data,
-            schema: schema(cast),
+            schema: schema(cast, &self.agents),
             max_tokens: MAX_TOKENS,
             limit: UNHURRIED,
             tool: None,
@@ -374,7 +400,11 @@ impl Basis {
             note: upshot.kind.note(cast.get(Some(&end.who)).language(), &end.text),
             who: built_on.iter().flat_map(|entry| entry.who.clone()).collect(),
         };
-        let end = Line { text: upshot.kind.aloud(&end.text), ..end };
+        let mut text = upshot.kind.aloud(&end.text);
+        if upshot.kind == End::Idea && upshot.code && !self.agents.is_empty() {
+            text = offered(&text, &self.agents, cast.get(Some(&end.who)).language());
+        }
+        let end = Line { text, ..end };
         let from = built_on.iter().map(|entry| entry.text.clone()).collect();
         Ok(Huddle { talk: lines, end, kind: upshot.kind, from, leaves })
     }
@@ -389,7 +419,7 @@ pub async fn one(
     now: &str,
     cause: &Cause,
 ) -> (Result<Huddle, String>, u64) {
-    match Basis::of(cause, known, now, cast) {
+    match Basis::of(cause, known, now, cast, &[]) {
         Ok(basis) => basis.huddle(client, model, cast, &Teller::nobody(pulse_wire::claude::Work::Huddle)).await,
         Err(why) => (Err(why.into()), 0),
     }
@@ -397,5 +427,5 @@ pub async fn one(
 
 /// The most that [`one`] may cost, in billionths of a dollar.
 pub fn worst_case(model: Model, cast: &Cast, known: &Known, now: &str, cause: &Cause) -> u64 {
-    Basis::of(cause, known, now, cast).map_or(0, |basis| basis.worst_case(model, cast))
+    Basis::of(cause, known, now, cast, &[]).map_or(0, |basis| basis.worst_case(model, cast))
 }

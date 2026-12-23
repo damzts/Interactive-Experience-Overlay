@@ -57,6 +57,8 @@ pub struct HuddleNode {
     client: Option<Client>,
     budget: Budget,
     known: Known,
+    /// Whom an idea can be handed to.
+    agents: Vec<String>,
     /// What the host says is on.
     now: String,
     /// What happened, and when to begin.
@@ -82,6 +84,7 @@ impl HuddleNode {
             client,
             budget,
             known: Known::default(),
+            agents: vec![],
             now: String::new(),
             wanted: None,
             last: None,
@@ -101,6 +104,12 @@ impl HuddleNode {
 
     pub fn knowing(mut self, known: Known) -> Self {
         self.known = known;
+        self
+    }
+
+    /// An idea can be handed to one of these.
+    pub fn handing_to(mut self, agents: Vec<String>) -> Self {
+        self.agents = agents;
         self
     }
 
@@ -125,7 +134,7 @@ impl HuddleNode {
 
     fn write(&mut self, cause: &Cause, asked: Asked, now: u64, out: &mut Out) -> Result<(), &'static str> {
         let client = self.client.clone().ok_or("no API key under [claude]")?;
-        let basis = Basis::of(cause, &self.known, &self.now, &self.cast)?;
+        let basis = Basis::of(cause, &self.known, &self.now, &self.cast, &self.agents)?;
         let (model, cast, budget) = (self.config.model, self.cast.clone(), self.budget.clone());
         let worst = basis.worst_case(model, &cast);
         if !budget.reserve(worst) {

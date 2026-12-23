@@ -10,7 +10,7 @@ there are [tasks](task.md). You can have both, and one of each can run at the sa
 
 ## What runs it
 
-`session-runner` hears only your commands. It prints a code in the hub's window, and starts the job when you repeat it. With
+`session-runner` hears your commands, and what the personas say, to know their words from yours. It prints a code in the hub's window, and starts the job when you repeat it. With
 `confirm = false` it starts at once. One session runs at a time. The commands are in [the list](../commands.md#commands).
 
 ## What it needs
@@ -64,6 +64,10 @@ Under each `[session.agents.<name>]`, where the name is one word in small letter
 
 With `confirm = false` you say "job for the coder, fix the typo in the README", and the coder starts. She says what she
 understood, and the card shows it. If it is wrong, say "cancel the session". What was spent until then is spent.
+
+An [idea of your personas](huddle.md#do-that-one) is different. It may come from chat, so it always waits for its code. The same
+goes for words that the mic hears just after a persona said them, because your speakers may have said them and not you. If she asks
+for a code for words of your own, confirm it or type the command.
 
 Only you can start one, as before, and `max_usd` and `max_usd_per_day` still hold. With an open mic, anybody whom it hears can
 start one, so think of a guest or a loud speaker in the room.
