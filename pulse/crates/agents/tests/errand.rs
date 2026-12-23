@@ -1027,6 +1027,35 @@ async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelle
 }
 
 #[tokio::test]
+async fn an_answer_given_while_the_session_is_read_is_passed_on() {
+    let api = MockHttpClient::new();
+    made(&api);
+    let mut runner = node(&api, "ghp_x", &home("held"));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let input = json!({"question": "Tabs?", "on_stream": "Tabs?"});
+    let question = events(json!([
+        idle(json!({"type": "requires_action", "event_ids": ["call_1"]})),
+        {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": input},
+    ]));
+    api.push_json(200, question.clone()).push_json(200, session("sesn_1", "10"));
+    let start = steady_ms();
+    run(&mut runner, &mut out, start).await;
+    said(&mut out);
+    // The session is read again, and the host answers before that is over.
+    api.push_json(200, question)
+        .push_json(200, session("sesn_1", "10"))
+        .push_json(200, json!({"data": []}).to_string());
+    runner.on_tick(start + 10_000, &mut out);
+    cmd(&mut runner, &mut out, "answer", "yes, tabs");
+    run(&mut runner, &mut out, start + 10_000).await;
+    let lines = said(&mut out);
+    assert_eq!(lines.last().map(String::as_str), Some("I passed that on."), "{lines:?}");
+    assert!(api.last_request().json().to_string().contains("yes, tabs"));
+}
+
+#[tokio::test]
 async fn she_always_says_what_came_of_a_command() {
     // One that does not start, and one that is cancelled. The mouth takes little from one source in a second.
     for (name, answer) in [("refused", (401, "{}".into())), ("cancelled", fired())] {

@@ -76,6 +76,9 @@ struct Job {
     open: Vec<String>,
     #[serde(skip)]
     answered: HashSet<String>,
+    /// What the host answered and with which command, until it is sent.
+    #[serde(skip)]
+    answer: Option<(String, u64)>,
     /// The command that cancelled it.
     #[serde(skip)]
     stopping: Option<u64>,
@@ -516,16 +519,12 @@ impl ErrandNode {
     }
 
     fn answer(&mut self, text: &str, re: u64, out: &mut Out) {
-        let State::Busy(job) = &self.state else { return };
-        let Some((account, session)) = self.session() else { return };
-        if job.open.is_empty() || text.is_empty() || self.calling.is_some() {
+        let State::Busy(job) = &mut self.state else { return };
+        if job.open.is_empty() || text.is_empty() || job.answer.is_some() {
             return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
         }
-        let (calls, text) = (job.open.clone(), text.to_string());
-        self.spawn(Some(re), async move {
-            let sent = account.answer(&session, &calls, &text).await;
-            Reply::Answered(calls, sent)
-        });
+        // Sent on a later tick, once no call is in flight.
+        job.answer = Some((text.into(), re));
     }
 
     fn cancel(&mut self, re: u64, out: &mut Out) {
@@ -767,12 +766,21 @@ impl Node for ErrandNode {
                 }
             }
         }
-        let State::Busy(job) = &self.state else { return };
         let Some((account, session)) = self.session() else { return };
-        if job.stopping.is_some() {
-            self.spawn(job.stopping, async move {
+        let State::Busy(job) = &mut self.state else { return };
+        if let re @ Some(_) = job.stopping {
+            self.spawn(re, async move {
                 let sent = account.stop(&session).await;
                 Reply::Stopped(sent, account.spent(&session).await)
+            });
+        } else if let Some((text, re)) = job.answer.take() {
+            let calls = job.open.clone();
+            if calls.is_empty() {
+                return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
+            }
+            self.spawn(Some(re), async move {
+                let sent = account.answer(&session, &calls, &text).await;
+                Reply::Answered(calls, sent)
             });
         } else if now >= self.next_poll {
             self.next_poll = now + POLL_MS;
