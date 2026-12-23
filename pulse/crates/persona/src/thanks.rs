@@ -10,11 +10,14 @@ use pulse_core::{
     config::{Alert, Events},
     text::clean,
 };
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
-    persona::Offer,
-    twitch::{Event, Happening, User},
+    Signal,
+    persona::{self, Done, Offer},
+    twitch::{self, Event, Happening, User},
 };
-use std::cmp::Reverse;
+use serde_json::json;
+use std::{cmp::Reverse, time::Duration};
 
 /// How long the first event waits for others, so that a burst is one line.
 const SETTLE_MS: u64 = 2_000;
@@ -35,7 +38,7 @@ struct News {
     at: u64,
 }
 
-pub struct Thanks {
+struct Thanks {
     events: Events,
     book: Phrasebook,
     deny: Vec<String>,
@@ -135,6 +138,43 @@ impl Thanks {
         }
         let names = [("names", Some(names.join(", ")))];
         Some(self.book.about(phrasebook::Event::Also, &names, persona, Some(language))?.text)
+    }
+}
+
+/// Thanks people for subs, gifts, raids and follows. As `attention`, because the gaps of the other
+/// kinds are shared with chat, and a line that meets one is lost.
+pub struct ThanksNode {
+    thanks: Thanks,
+}
+
+impl ThanksNode {
+    pub fn new(events: Events, book: Phrasebook, deny: &[String]) -> Self {
+        Self { thanks: Thanks::new(events, book, deny) }
+    }
+}
+
+impl Node for ThanksNode {
+    const WHO: &str = "thanks";
+    const MAY: Grant = Grant { say: &[persona::OFFER_ATTENTION], hear: &[twitch::EVENT, persona::DONE], ..Grant::NONE };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+        if sig.topic == twitch::EVENT {
+            if let Some(event) = sig.read() {
+                self.thanks.hear(&event, steady_ms());
+            }
+        } else if let Some(done) = sig.read::<Done>() {
+            self.thanks.finished(&done.line_id);
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some(offer) = self.thanks.due(now) {
+            out.say(persona::OFFER_ATTENTION, json!(offer));
+        }
     }
 }
 

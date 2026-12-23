@@ -1,16 +1,21 @@
 //! Which chat line the persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
+use crate::host_gate::is_host;
 use pulse_core::{
     Language,
     cast::{Cast, Who},
     text::{clean, denied},
 };
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
-    persona::{Done, Offer},
-    twitch::{Chat, Origin, Removed},
+    Signal,
+    host::{self, Command},
+    persona::{self, Done, Offer, Speak},
+    twitch::{self, Chat, Origin, Removed},
 };
-use std::collections::HashMap;
+use serde_json::json;
+use std::{collections::HashMap, time::Duration};
 
 const MAX_CHARS: usize = 150;
 /// Breathing room after any line before chat is read unasked.
@@ -43,7 +48,7 @@ struct Candidate {
 
 /// Reads chat by itself when the persona is free, newest fit line first. A line waits
 /// out whatever is being said, so nothing is lost by arriving at a busy moment.
-pub struct ChatReader {
+struct ChatReader {
     cast: Cast,
     pub(crate) who: Who,
     /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.
@@ -143,6 +148,67 @@ impl ChatReader {
             && waited(self.read_at.get(&next.from.user_id).copied(), self.viewer_gap_ms)
             && now.saturating_sub(next.at) < STALE_MS;
         if ready { self.read(None, now) } else { None }
+    }
+}
+
+pub struct ChatReaderNode {
+    reader: ChatReader,
+    host_id: Option<String>,
+}
+
+impl ChatReaderNode {
+    pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, cast: &Cast, host_id: Option<String>) -> Self {
+        Self { reader: ChatReader::new(every, gap_ms, viewer_gap_ms, cast), host_id }
+    }
+
+    pub fn by(mut self, who: Who) -> Self {
+        self.reader.who = who;
+        self
+    }
+}
+
+impl Node for ChatReaderNode {
+    const WHO: &str = "chat-reader";
+    const MAY: Grant = Grant {
+        say: &[persona::OFFER_READ],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, persona::SPEAK, persona::DONE],
+        ..Grant::NONE
+    };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(200))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        let now = steady_ms();
+        if sig.topic == twitch::CHAT {
+            // The host's own chatter is not something to read back.
+            if let Some(chat) = sig.read::<Chat>().filter(|c| !is_host(c, self.host_id.as_deref())) {
+                self.reader.hear(&chat, now);
+            }
+        } else if sig.topic == twitch::REMOVED {
+            if let Some(removed) = sig.read() {
+                self.reader.forget(&removed);
+            }
+        } else if sig.topic == persona::SPEAK {
+            if let Some(speak) = sig.read::<Speak>() {
+                self.reader.speaking(&speak.line_id, now, speak.est_ms);
+            }
+        } else if sig.topic == persona::DONE {
+            if let Some(done) = sig.read::<Done>() {
+                self.reader.finished(&done, now);
+            }
+        } else if let Some(cmd) = sig.read::<host::Cmd>().filter(|c| c.cmd == Command::Read)
+            && let Some(offer) = self.reader.read(cmd.to, now)
+        {
+            out.say(persona::OFFER_READ, json!(offer));
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some(offer) = self.reader.due(now) {
+            out.say(persona::OFFER_READ, json!(offer));
+        }
     }
 }
 

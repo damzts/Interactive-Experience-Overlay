@@ -7,11 +7,15 @@ use pulse_core::{
     when::one_day,
     words::{THAT_ONE, fold, politely},
 };
+use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
-    host::{Cmd, Command, Heard},
+    Signal,
+    host::{self, Cmd, Command, Heard},
     stage::Theme,
-    twitch::Chat,
+    twitch::{self, Chat},
+    world::{self, Ask, By},
 };
+use serde_json::json;
 
 /// Spoken lines longer than this are a mic left open, not somebody talking to her. A session or a
 /// task may have 1,000, and needs a few words before it.
@@ -33,7 +37,7 @@ pub struct Names {
 
 /// Who a line is for, and what is left of it.
 #[derive(Debug, PartialEq)]
-pub struct Meant {
+struct Meant {
     /// The id of a persona, or nobody if the line named none.
     pub to: Option<String>,
     pub text: String,
@@ -42,7 +46,7 @@ pub struct Meant {
 /// Who the host spoke to: the one whose name starts the line, or else ends it. Greetings may come
 /// first, and a name at the start is left out. A line that names nobody is for one of them only if
 /// it is `free`, as when a key is held.
-pub fn meant_for(text: &str, free: bool, cast: &Cast) -> Option<Meant> {
+fn meant_for(text: &str, free: bool, cast: &Cast) -> Option<Meant> {
     match called(text, cast) {
         Some((meant, _)) => Some(meant),
         None => free.then(|| Meant { to: None, text: text.into() }),
@@ -264,7 +268,7 @@ fn idea_for(heard: &[&str], agents: &[String]) -> Option<String> {
 /// What the host said into the mic. A phrase of the table is that command, and anything else is
 /// talk for her to answer. Nothing here does more than a typed command could, and the worst a
 /// misheard word does is one of these.
-pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
+fn spoken(text: &str, names: &Names) -> Option<Cmd> {
     let text = text.trim();
     if !text.chars().any(char::is_alphanumeric) {
         return None;
@@ -317,7 +321,7 @@ pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
 }
 
 /// The effect with this name, in any of the languages: `!effect rain`, `!effect lluvia`.
-pub fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
+fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
     let folded = |text: &str| text.split_whitespace().map(fold).collect::<Vec<_>>();
     let named = |effect: &Effect| {
         [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)]
@@ -328,14 +332,14 @@ pub fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
 }
 
 /// What a line from the mic asks for, and of whom. Nothing if it is for nobody here.
-pub fn asked(text: &str, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
+fn asked(text: &str, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
     let Meant { to, text } = meant_for(text, free, cast)?;
     Some(Cmd { to, ..spoken(&text, names)? })
 }
 
 /// As [`asked`], for a sentence that may have been cut into recordings. It is for whoever is named
 /// first at the start of one of them, because a name can follow a breath: "... anyway. Ana, shush".
-pub fn asked_in(heard: &Heard, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
+fn asked_in(heard: &Heard, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
     if heard.more {
         return None;
     }
@@ -349,7 +353,7 @@ pub fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
     chat.badges.iter().any(|b| b == "broadcaster") || host_id.is_some_and(|id| !id.is_empty() && id == chat.user_id)
 }
 
-pub fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
+fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
     typed(chat).filter(|_| is_host(chat, host_id))
 }
 
@@ -366,6 +370,55 @@ fn typed(chat: &Chat) -> Option<Cmd> {
     let named = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     let cmd = Cmd { cmd: Command::named(&name.to_ascii_lowercase()), args: args.trim().into(), to: None };
     named.then_some(cmd)
+}
+
+pub struct HostGate {
+    host_id: Option<String>,
+    cast: Cast,
+    /// Whether a line from an open mic must name somebody. If not, the main persona gets it.
+    needs_name: bool,
+    names: Names,
+}
+
+impl HostGate {
+    pub fn new(host_id: Option<String>, cast: Cast, needs_name: bool) -> Self {
+        Self { host_id, cast, needs_name, names: Names::default() }
+    }
+
+    /// What the host can name besides the personas.
+    pub fn knowing(self, names: Names) -> Self {
+        Self { names, ..self }
+    }
+}
+
+impl Node for HostGate {
+    const WHO: &str = "host-gate";
+    const MAY: Grant = Grant { say: &[host::CMD, world::ASK], hear: &[twitch::CHAT, host::HEARD], ..Grant::NONE };
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        let cmd = if sig.topic == host::HEARD {
+            let heard = sig.read::<Heard>();
+            heard.and_then(|h| asked_in(&h, h.held || !self.needs_name, &self.cast, &self.names))
+        } else {
+            let typed = sig.read().and_then(|chat| command(&chat, self.host_id.as_deref()));
+            // `!talk Kaz, hi` is for Kaz, as it would be aloud.
+            typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
+                Some(Meant { to, text }) if cmd.cmd == Command::Talk => Cmd { args: text, to, ..cmd },
+                _ => cmd,
+            })
+        };
+        let Some(cmd) = cmd else { return };
+        out.say(host::CMD, json!(cmd));
+        if cmd.cmd == Command::Effect {
+            match effect(&cmd.args, &self.names.effects) {
+                Some(effect) => out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Host })),
+                None => {
+                    let names: Vec<_> = self.names.effects.iter().map(|effect| effect.name.as_str()).collect();
+                    tracing::warn!("you cannot bring such an effect. Those you can: {}", names.join(", "));
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
