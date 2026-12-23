@@ -325,7 +325,7 @@ impl Node for IdleNode {
     }
 }
 
-/// Thanks people for subs, gifts and raids. As `attention`, because the gaps of the other
+/// Thanks people for subs, gifts, raids and follows. As `attention`, because the gaps of the other
 /// kinds are shared with chat, and a line that meets one is lost.
 pub struct ThanksNode {
     thanks: Thanks,

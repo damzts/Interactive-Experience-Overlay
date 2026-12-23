@@ -1187,6 +1187,41 @@
             "viewers"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "follow",
+              "type": "string"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "More followers at once than anybody could greet by name, as follow bots bring. They are\nnot told one by one.",
+          "properties": {
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "kind": {
+              "const": "follows",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ],
+          "type": "object"
         }
       ],
       "properties": {

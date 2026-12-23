@@ -125,6 +125,14 @@ pub enum Happening {
         from: User,
         viewers: u32,
     },
+    Follow {
+        who: User,
+    },
+    /// More followers at once than anybody could greet by name, as follow bots bring. They are
+    /// not told one by one.
+    Follows {
+        count: u32,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]
