@@ -1,3 +1,4 @@
+use super::Table;
 use serde::Deserialize;
 
 /// A window for the viewer's question she works on.
@@ -7,6 +8,8 @@ pub struct Desk {
     /// The least time from the end of one window to the next. A question within it is only answered.
     pub cooldown_seconds: u64,
 }
+
+impl Table for Desk {}
 
 #[cfg(test)]
 mod tests {

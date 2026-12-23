@@ -1,4 +1,4 @@
-use super::Model;
+use super::{Config, Model, Table};
 use crate::cast::Who;
 use serde::Deserialize;
 
@@ -41,8 +41,12 @@ impl Default for Digest {
     }
 }
 
-impl Digest {
-    pub(super) fn check(&self) -> Result<(), String> {
+impl Table for Digest {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
+    }
+
+    fn check(&self, _config: &Config) -> Result<(), String> {
         if self.ask_every_minutes < 1 {
             return Err("[digest] `ask_every_minutes` must be at least 1. For no questions, use `ask = false`".into());
         }

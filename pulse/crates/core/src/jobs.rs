@@ -1,7 +1,11 @@
 //! `[session]`, `[task]` and `[github]`: work that the host hands to Claude, on one repository. A
 //! session runs on the API key and a task on the Claude subscription. Neither knows the other.
 
-use crate::{cast::Who, config::Model, secret::Secret};
+use crate::{
+    cast::Who,
+    config::{Config, Model, Table},
+    secret::Secret,
+};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -121,8 +125,12 @@ pub enum Effort {
 /// Longer names do not fit in what is said about them.
 const AGENT_NAME: usize = 20;
 
-impl SessionTable {
-    pub(crate) fn check(&self) -> Result<(), String> {
+impl Table for SessionTable {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
+    }
+
+    fn check(&self, _config: &Config) -> Result<(), String> {
         if self.agents.is_empty() {
             return Err("[session] needs an agent: add [session.agents.coder] with a `description`".into());
         }
@@ -180,8 +188,12 @@ pub struct TaskTable {
     pub show_seconds: u64,
 }
 
-impl TaskTable {
-    pub(crate) fn check(&self, github: &GitHub) -> Result<(), String> {
+impl Table for TaskTable {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
+    }
+
+    fn check(&self, config: &Config) -> Result<(), String> {
         if self.routine.is_empty() || self.routine_token.reveal().is_none() {
             return Err(
                 "[task] needs `routine` and `routine_token`. docs/features/task.md says how to make them".into()
@@ -190,7 +202,7 @@ impl TaskTable {
         if !self.routine.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
             return Err("[task] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());
         }
-        if github.name().is_none() {
+        if config.github.as_ref().is_none_or(|github| github.name().is_none()) {
             return Err("[task] needs a `repo` under [github] like \"https://github.com/you/your_repo\"".into());
         }
         Ok(())
@@ -199,7 +211,7 @@ impl TaskTable {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::Config;
+    use super::*;
 
     const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
     const KEY: &str = "[claude]\napi_key = 'FAKE-KEY'\n";

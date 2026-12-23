@@ -1,4 +1,4 @@
-use super::Config;
+use super::{Config, Table};
 use crate::cast::Who;
 use pulse_wire::vote::Subject;
 use serde::Deserialize;
@@ -31,8 +31,12 @@ impl Default for Vote {
     }
 }
 
-impl Vote {
-    pub(super) fn check(&self, config: &Config) -> Result<(), String> {
+impl Table for Vote {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
+    }
+
+    fn check(&self, config: &Config) -> Result<(), String> {
         if self.about.is_empty() {
             return Err("[vote] `about` needs \"weather\" or \"theme\"".into());
         }

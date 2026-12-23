@@ -1,3 +1,4 @@
+use super::{Config, Table};
 use crate::cast::Who;
 use pulse_wire::world::By;
 use serde::Deserialize;
@@ -94,8 +95,14 @@ impl Events {
         let (set, others) = self.set(kind);
         set.who.as_mut().unwrap_or(others)
     }
+}
 
-    pub(super) fn check(&self) -> Result<(), String> {
+impl Table for Events {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
+    }
+
+    fn check(&self, _config: &Config) -> Result<(), String> {
         let sized = ["events.resub", "events.gifts", "events.raid"];
         match self.kinds().into_iter().find(|(kind, _, set)| set.least.is_some() && !sized.contains(kind)) {
             Some((kind, ..)) => {

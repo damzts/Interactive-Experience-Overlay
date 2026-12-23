@@ -3,6 +3,10 @@
 
 use super::{Setup, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{check_github, check_skills};
+use pulse_core::{
+    cast::Cast,
+    config::{Feature, Need},
+};
 use pulse_hub::gate;
 use pulse_link::program;
 use pulse_twitch::login;
@@ -12,128 +16,151 @@ use std::{net::TcpListener, path::Path};
 type Found = (String, Result<(), String>);
 
 pub async fn check(setup: &Setup) -> Vec<Found> {
-    let (config, home) = (&setup.config, setup.home.as_path());
+    look(setup, &setup.config.features()).await
+}
+
+/// Each of `features` that is on has a line, whatever else there is to say about it.
+async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
+    let on: Vec<_> = features.iter().filter(|feature| feature.table.is_some()).collect();
+    // `Config` refuses a cast that cannot work.
+    let cast = setup.config.cast().ok().flatten();
+    let mut found = address_and_page(setup);
+    found.extend(twitch(setup));
+    // Comes after the features with nothing more to say.
+    let mut more: Vec<Found> = setup.config.off_but_seen().map(|told| (told, Ok(()))).into_iter().collect();
+    if let Some(cast) = &cast {
+        more.extend(on_stage(cast, &setup.home));
+    }
+    more.extend(mic(setup));
+    if let Some(cast) = &cast {
+        more.extend(lines(setup, cast));
+    }
+    // The error may quote the key, so it is not passed on.
+    let key = || claude(setup).map(drop).map_err(|_| "`api_key` under [claude] is not a key. Paste it again".into());
+    let with_key = on.iter().filter(|feature| feature.needs.contains(&Need::Key));
+    more.extend(with_key.map(|feature| (format!("[{}] key, not tried", feature.name), key())));
+    more.extend(jobs(setup).await);
+
+    let about = |what: &str, name: &str| {
+        let rest = what.strip_prefix('[').and_then(|what| what.strip_prefix(name));
+        rest.is_some_and(|rest| rest.starts_with([']', '.']))
+    };
+    let told = |name: &str| found.iter().chain(&more).any(|(what, _)| about(what, name));
+    let plain = on.iter().filter(|feature| !told(feature.name));
+    let plain: Vec<Found> = plain.map(|feature| (format!("[{}]", feature.name), Ok(()))).collect();
+    found.into_iter().chain(plain).chain(more).collect()
+}
+
+fn address_and_page(setup: &Setup) -> Vec<Found> {
+    let free = TcpListener::bind(setup.bind)
+        .map(drop)
+        .map_err(|e| format!("{e}. Close the other Pulse or program that uses it, or change `bind`"));
+    let page = gate::has_page();
+    let page = page.then_some(()).ok_or("this pulse was built without its `world` folder. Build it again".into());
+    vec![(format!("address {}", setup.bind), free), ("overlay page".into(), page)]
+}
+
+fn twitch(setup: &Setup) -> Vec<Found> {
+    let Some(twitch) = &setup.config.twitch else { return vec![] };
+    let follows = match twitch.client_id() {
+        Some(id) => ("[twitch] login for follows, not tried".into(), login::missing(&twitch_login(setup), id)),
+        None => ("[twitch] no news of follows, because there is no `client_id`".into(), Ok(())),
+    };
+    vec![(format!("[twitch] {}, not looked up on Twitch", twitch.channel), Ok(())), follows]
+}
+
+/// The pictures and voices of the personas.
+fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
     let mut found: Vec<Found> = vec![];
     let mut add = |what: String, is: Result<(), String>| found.push((what, is));
+    let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
+    if let Some(media) = &cast.media {
+        let is = if dir.is_dir() {
+            Ok(())
+        } else {
+            Err(format!("there is no folder {}. Make it or correct `media`", dir.display()))
+        };
+        add(format!("[cast] media {media:?}"), is);
+    }
+    add(format!("[cast] main is {}", cast.main().id), Ok(()));
+    for persona in cast.personas() {
+        let table = format!("persona.{}", persona.id);
+        add(format!("[{table}]"), Ok(()));
+        let mut pictures: Vec<_> = persona.avatar.iter().map(|(mood, file)| (format!("{mood:?}"), file)).collect();
+        pictures.sort();
+        for (mood, file) in pictures {
+            add(format!("[{table}] {} picture {file:?}", mood.to_lowercase()), picture(&dir, file));
+        }
+        let Some(voice) = &persona.voice else { continue };
+        let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
+        let command = program::find(&voice.command, home).and_then(|()| {
+            writes.then_some(()).ok_or("it needs `{out}` where the program takes the file to write".into())
+        });
+        add(format!("[{table}.voice] command"), command);
+        if !voice.server.is_empty() {
+            add(format!("[{table}.voice] server"), program::find(&voice.server, home));
+        }
+    }
+    found
+}
 
-    add(
-        format!("address {}", setup.bind),
-        TcpListener::bind(setup.bind)
-            .map(drop)
-            .map_err(|e| format!("{e}. Close the other Pulse or program that uses it, or change `bind`")),
-    );
-    add(
-        "overlay page".into(),
-        gate::has_page().then_some(()).ok_or("this pulse was built without its `world` folder. Build it again".into()),
-    );
-    if let Some(twitch) = &config.twitch {
-        add(format!("[twitch] {}, not looked up on Twitch", twitch.channel), Ok(()));
-        match twitch.client_id() {
-            Some(id) => add("[twitch] login for follows, not tried".into(), login::missing(&twitch_login(setup), id)),
-            None => add("[twitch] no news of follows, because there is no `client_id`".into(), Ok(())),
-        }
+fn mic(setup: &Setup) -> Vec<Found> {
+    let Some(mic) = &setup.config.mic else { return vec![] };
+    let mut programs = vec![("record", &mic.record), ("transcribe", &mic.transcribe)];
+    if !mic.server.is_empty() {
+        programs.push(("server", &mic.server));
     }
-    for (name, on) in [
-        ("chat", config.chat.is_some()),
-        ("world", config.world.is_some()),
-        ("hints", config.hints.is_some()),
-        ("reader", config.reader.is_some()),
-        ("desk", config.desk.is_some()),
-    ] {
-        if on {
-            add(format!("[{name}]"), Ok(()));
-        }
-    }
-    if let Some(told) = config.off_but_seen() {
-        add(told, Ok(()));
-    }
-    // `Config` refuses a cast that cannot work.
-    let cast = config.cast().ok().flatten();
-    if let Some(cast) = &cast {
-        let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
-        if let Some(media) = &cast.media {
-            let is = if dir.is_dir() {
-                Ok(())
-            } else {
-                Err(format!("there is no folder {}. Make it or correct `media`", dir.display()))
-            };
-            add(format!("[cast] media {media:?}"), is);
-        }
-        add(format!("[cast] main is {}", cast.main().id), Ok(()));
-        for persona in cast.personas() {
-            let table = format!("persona.{}", persona.id);
-            add(format!("[{table}]"), Ok(()));
-            let mut pictures: Vec<_> = persona.avatar.iter().map(|(mood, file)| (format!("{mood:?}"), file)).collect();
-            pictures.sort();
-            for (mood, file) in pictures {
-                add(format!("[{table}] {} picture {file:?}", mood.to_lowercase()), picture(&dir, file));
-            }
-            let Some(voice) = &persona.voice else { continue };
-            let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
-            let command = program::find(&voice.command, home).and_then(|()| {
-                writes.then_some(()).ok_or("it needs `{out}` where the program takes the file to write".into())
-            });
-            add(format!("[{table}.voice] command"), command);
-            if !voice.server.is_empty() {
-                add(format!("[{table}.voice] server"), program::find(&voice.server, home));
-            }
-        }
-    }
-    if let Some(mic) = &config.mic {
-        add("[mic] record".into(), program::find(&mic.record, home));
-        add("[mic] transcribe".into(), program::find(&mic.transcribe, home));
-        if !mic.server.is_empty() {
-            add("[mic] server".into(), program::find(&mic.server, home));
-        }
-    }
-    let book = |file: &str| cast.as_ref().map(|cast| phrasebook(setup, file, cast, 0));
+    let found = |(what, command): (_, &Vec<_>)| (format!("[mic] {what}"), program::find(command, &setup.home));
+    programs.into_iter().map(found).collect()
+}
+
+/// The phrasebooks, and whether everybody who fills the quiet has a line.
+fn lines(setup: &Setup, cast: &Cast) -> Vec<Found> {
+    let config = &setup.config;
+    let mut found = vec![];
+    let book = |file: &str| phrasebook(setup, file, cast, 0);
     for (table, file) in [
         ("idle", config.idle.as_ref().map(|t| &t.phrasebook)),
         ("events", config.events.as_ref().map(|t| &t.phrasebook)),
     ] {
-        let Some((file, book)) = file.and_then(|file| Some((file, book(file)?))) else { continue };
+        let Some(file) = file else { continue };
+        let book = book(file);
         let absent: Vec<_> = book.iter().flat_map(|book| book.absent()).collect();
         let absent = match absent.as_slice() {
             [] => String::new(),
             ids => format!(", which also has lines for somebody who is not on stream: {}", ids.join(", ")),
         };
-        add(format!("[{table}] {file:?}{absent}"), book.map(drop));
+        found.push((format!("[{table}] {file:?}{absent}"), book.map(drop)));
     }
-    if let (Some(idle), Some(cast)) = (&config.idle, &cast)
-        && let Some(Ok(book)) = book(&idle.phrasebook)
+    if let Some(idle) = &config.idle
+        && let Ok(book) = book(&idle.phrasebook)
     {
         for persona in cast.doing(&idle.who) {
             let why = "has no line that it may say. Add a [[line]] without `event`, in one of its `languages`, \
                        and with nobody or with this id in `who`";
             let is = book.is_for(persona).then_some(()).ok_or(format!("{:?} {why}", idle.phrasebook));
-            add(format!("[idle] lines for {}", persona.id), is);
+            found.push((format!("[idle] lines for {}", persona.id), is));
         }
     }
-    // The error may quote the key, so it is not passed on.
-    let key = || claude(setup).map(drop).map_err(|_| "`api_key` under [claude] is not a key. Paste it again".into());
-    for (name, on) in [
-        ("digest", config.digest.is_some()),
-        ("responder", config.responder.is_some()),
-        ("huddle", config.huddle.is_some()),
-    ] {
-        if on {
-            add(format!("[{name}] key, not tried"), key());
-        }
-    }
+    found
+}
+
+async fn jobs(setup: &Setup) -> Vec<Found> {
+    let config = &setup.config;
+    let mut found = vec![];
     if let Some(session) = &config.session {
-        add("[session] key, not tried".into(), key());
-        add("[session] skills".into(), check_skills(session, home));
+        found.push(("[session] skills".into(), check_skills(session, &setup.home)));
     }
     if config.task.is_some() {
         // The config is refused without its id and token.
-        add("[task] routine on your Claude subscription, not tried".into(), Ok(()));
+        found.push(("[task] routine on your Claude subscription, not tried".into(), Ok(())));
     }
     if let Some(github) = &config.github {
         let is = match github.github_token.reveal() {
             None => Err("`github_token` is empty. docs/github.md says how to make one".into()),
             Some(_) => check_github(github, fake_github().as_deref()).await,
         };
-        add("[github] token, repo and base, looked up on GitHub".into(), is);
+        found.push(("[github] token, repo and base, looked up on GitHub".into(), is));
     }
     found
 }
@@ -164,4 +191,27 @@ pub fn print(found: &[Found]) -> bool {
         n => println!("\nBroken: {n}."),
     }
     broken == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pulse_core::config::Plain;
+
+    #[tokio::test]
+    async fn a_feature_that_is_only_on_the_list_has_a_line() {
+        let file = std::env::temp_dir().join(format!("pulse-check-{}.toml", std::process::id()));
+        std::fs::write(&file, "[chat]\n[twitch]\nchannel = 'c'\n").unwrap();
+        let args = ["--check", "--bind", "127.0.0.1:0", "--config", file.to_str().unwrap()].map(String::from);
+        let setup = crate::setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
+        std::fs::remove_file(&file).unwrap();
+
+        let mut features = setup.config.features();
+        features.push(Feature { name: "doorman", needs: &[], table: Some(&Plain {}) });
+        features.push(Feature { name: "butler", needs: &[], table: None });
+        let found: Vec<_> = look(&setup, &features).await.into_iter().map(|(what, _)| what).skip(2).collect();
+        let twitch =
+            ["[twitch] c, not looked up on Twitch", "[twitch] no news of follows, because there is no `client_id`"];
+        assert_eq!(found, [&twitch[..], &["[chat]", "[doorman]"]].concat());
+    }
 }

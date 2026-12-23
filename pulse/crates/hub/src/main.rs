@@ -2,40 +2,15 @@ mod check;
 #[cfg(test)]
 mod demo_tests;
 mod keep_log;
+mod start;
 
-use pulse_agents::{
-    Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget,
-};
-use pulse_core::{
-    Language,
-    cast::{Cast, Voice},
-    config::Config,
-    effects, viewers,
-};
-use pulse_hub::{
-    Hub, Passes, gate,
-    host::{host, keep_program},
-    unheard,
-};
-use pulse_link::program::keep;
-use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
-    ViewerGate, VoiceNode,
-    host_gate::Names,
-    host_mic::HostMic,
-    phrasebook::Phrasebook,
-    presenter::Pictures,
-    voice::{self, Synth},
-};
-use pulse_twitch::{Reader, TwitchNode, follows};
-use pulse_wire::{vote::Subject, world::By};
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_core::{cast::Cast, config::Config};
+use pulse_hub::{Hub, Passes, gate};
+use pulse_persona::phrasebook::Phrasebook;
 use std::{
-    collections::HashMap,
     net::SocketAddr,
     path::{Path, PathBuf},
     process::exit,
-    sync::Arc,
     time::Duration,
 };
 
@@ -140,210 +115,6 @@ fn fake_github() -> Option<String> {
     fake("PULSE_FAKE_GITHUB").map(|at| format!("http://{at}"))
 }
 
-/// Starts every feature that has a table. Listeners come before those who speak to them.
-/// Each is given as a way to make its node, so that the hub can make another one.
-async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::Error> {
-    let config = &setup.config;
-    let hub = || hub.clone();
-    // Every demo picks the same lines, so that two of them can be compared.
-    let seed = if setup.demo { 0 } else { pulse_hub::hub::now().unix_ms };
-    // Kept as long as the hub, like the config that it is made from.
-    let cast: Option<&'static Cast> = config.cast()?.map(|cast| &*Box::leak(Box::new(cast)));
-    if let Some(chat) = &config.chat {
-        host(hub(), || Ok(ChatWall::new(chat))).await?;
-    }
-    host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
-    if let Some(told) = config.off_but_seen() {
-        tracing::info!("{told}");
-    }
-    if let Some(world) = &config.world {
-        host(hub(), || Ok(WorldKeeper::new(config.effects()).viewers_rest(world.viewers_rest_seconds))).await?;
-        host(hub(), || Ok(Herald::new(config.effects()))).await?;
-        let open = effects::open_to(&config.effects(), By::Viewer);
-        if !open.is_empty() {
-            host(hub(), move || Ok(ViewerGate::new(config.host.user_id.clone(), open.clone()))).await?;
-        }
-    }
-    // Of what is shown and names nobody.
-    let language = cast.map_or(Language::default(), |cast| cast.main().language());
-    if let Some(hints) = &config.hints {
-        host(hub(), move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language))).await?;
-    }
-    if let Some(vote) = &config.vote {
-        let mut vote = vote.clone();
-        let weathers = config.weathers();
-        vote.about.retain(|subject| *subject != Subject::Weather || !weathers.is_empty());
-        tracing::info!(seed, "ties in a vote are seeded");
-        host(hub(), move || Ok(VoteNode::new(vote.clone(), weathers.clone(), cast.cloned(), seed))).await?;
-    }
-    let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
-    if watched {
-        host(hub(), move || Ok(Backstage::new(language).beside_desk(desk))).await?;
-    }
-    if let Some(desk) = &config.desk {
-        host(hub(), move || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000), language))).await?;
-    }
-    // Everything here speaks through a persona, so `Config` refuses it without one.
-    if let Some(cast) = cast {
-        let deny = &cast.deny;
-        if let Some(dir) = &cast.media {
-            hub().serve_media(setup.home.join(dir));
-        }
-        let pictures: Pictures = cast.personas().iter().map(|p| (p.id.clone(), p.avatar.clone())).collect();
-        host(hub(), move || Ok(Presenter::new(pictures.clone()))).await?;
-        if cast.personas().iter().any(|persona| persona.voice.is_some()) {
-            // Absolute, because the program runs in the config's folder.
-            let here = if setup.home.as_os_str().is_empty() { Path::new(".") } else { &setup.home };
-            let home = std::path::absolute(here)?;
-            let cache = home.join("cache").join("voice");
-            let deleted = voice::prune(&cache, voice::CACHE_BYTES);
-            if deleted > 0 {
-                tracing::info!(deleted, "old clips made room in {}", cache.display());
-            }
-            hub().serve_cues(cache.clone());
-            let synth = |voice: &Voice| Synth {
-                command: voice.command.clone(),
-                server: voice.server.clone(),
-                answers: Arc::default(),
-                home: home.clone(),
-                cache: cache.clone(),
-            };
-            let voices = cast.personas().iter().filter_map(|p| Some((p.id.clone(), synth(p.voice.as_ref()?))));
-            let voices: HashMap<String, Synth> = voices.collect();
-            for voice in voices.values().filter(|v| !v.server.is_empty()) {
-                let (server, home) = (voice.server.clone(), voice.home.clone());
-                keep_program(hub(), "voice server", voice.answers.clone(), move || keep(&server, &home))?;
-            }
-            host(hub(), move || Ok(VoiceNode::new(&cast.main().id, voices.clone()))).await?;
-            unheard::watch(hub());
-        }
-        let bus = hub();
-        host(hub(), move || Ok(MouthNode::new(&cast.main().id, deny).after(bus.bus().recent()))).await?;
-        if let Some(reader) = &config.reader {
-            let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
-            host(hub(), move || {
-                let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
-                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, cast, config.host.user_id.clone());
-                Ok(node.by(reader.who.clone()))
-            })
-            .await?;
-        }
-        if let Some(idle) = &config.idle {
-            tracing::info!(seed, "phrasebook picks are seeded");
-            let book = phrasebook(setup, &idle.phrasebook, cast, seed)?;
-            let gap_ms = idle.seconds.saturating_mul(1_000);
-            host(hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()))).await?;
-        }
-        if let Some(events) = &config.events {
-            tracing::info!(seed, "lines for events are seeded");
-            let book = phrasebook(setup, &events.phrasebook, cast, seed)?;
-            host(hub(), move || Ok(ThanksNode::new(events.clone(), book.clone(), deny))).await?;
-        }
-        let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
-        let known = Known::new(past.clone());
-        if let Some(digest) = &config.digest {
-            if digest.ask {
-                let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
-                let host_id = &config.host.user_id;
-                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, cast, host_id.clone()).by(digest.who.clone())))
-                    .await?;
-            }
-            let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
-            let (past, public) = (past.clone(), config.mic.as_ref().is_none_or(|mic| mic.captions));
-            host(hub(), move || {
-                let node = DigestNode::new(digest.clone(), cast, client.clone(), budget.clone());
-                Ok(node.watched(watched).remembering(past.clone(), public))
-            })
-            .await?;
-        }
-        if let Some(responder) = &config.responder {
-            let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
-            let known = known.clone();
-            host(hub(), move || {
-                let node = ResponderNode::new(responder.clone(), cast, client.clone(), budget.clone());
-                Ok(node.watched(watched).at_desk(desk).knowing(known.clone()))
-            })
-            .await?;
-        }
-        if let Some(huddle) = &config.huddle {
-            let (client, budget) = (claude(setup)?, Budget::open(huddle.max_usd, &setup.home, "huddle"));
-            let known = known.clone();
-            let agents: Vec<_> = config.session.iter().flat_map(|session| session.agents.keys().cloned()).collect();
-            host(hub(), move || {
-                let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
-                let node = node.watched(watched).knowing(known.clone()).handing_to(agents.clone());
-                let login = config.twitch.as_ref().is_some_and(|twitch| twitch.client_id().is_some());
-                Ok(node.counting(config.twitch.is_some(), login && twitch_login(setup).exists()))
-            })
-            .await?;
-        }
-        if let Some(github) = &config.github {
-            let codes = Codes::default();
-            if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
-                let (known, codes) = (known.clone(), codes.clone());
-                host(hub(), move || {
-                    let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
-                    let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                    Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
-                })
-                .await?;
-            }
-            if let Some(task) = &config.task {
-                host(hub(), move || {
-                    let node = TaskRunner::new(task, github, cast, &setup.home)?;
-                    let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                    Ok(node.sharing(codes.clone()).knowing(known.clone()))
-                })
-                .await?;
-            }
-        }
-        host(hub(), || Ok(NowNode::new(cast))).await?;
-        let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
-        let agents = config.session.iter().flat_map(|session| session.agents.keys().cloned());
-        let names = Names {
-            effects: effects::open_to(&config.effects(), By::Host),
-            agents: agents.collect(),
-            huddle: config.huddle.is_some(),
-        };
-        host(hub(), move || {
-            Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).knowing(names.clone()))
-        })
-        .await?;
-        if let Some(mic) = &config.mic {
-            if mic.captions {
-                host(hub(), || Ok(HostCaption::new(deny))).await?;
-            }
-            if !mic.server.is_empty() {
-                keep_program(hub(), "mic server", Arc::default(), || keep(&mic.server, &setup.home))?;
-            }
-            host(hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
-        }
-        // Last, so that everybody hears it.
-        if setup.demo {
-            host(hub(), || Ok(DemoNode::new(cast, &config.effects()))).await?;
-        }
-    }
-    if let Some(twitch) = &config.twitch {
-        let fake = fake("PULSE_FAKE_TWITCH");
-        let reader = Reader::new(pulse_twitch::Config {
-            channel: twitch.channel.clone(),
-            irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),
-            follows: twitch.client_id().map(|client_id| follows::Config {
-                client_id: client_id.into(),
-                login: twitch_login(setup),
-                urls: fake.map_or_else(Default::default, |at| follows::Urls {
-                    id: format!("http://{at}/oauth2"),
-                    api: format!("http://{at}/helix"),
-                    events: format!("ws://{at}/ws"),
-                }),
-            }),
-            timing: Default::default(),
-        });
-        host(hub(), move || Ok(TwitchNode::start(reader.clone()))).await?;
-    }
-    Ok(())
-}
-
 /// Lets Ctrl+C stop the hub, and the programs it starts. A terminal or a tool that ignores Ctrl+C
 /// hands that on to every program it starts.
 #[cfg(windows)]
@@ -384,7 +155,7 @@ async fn main() {
     keep_log::start((!setup.open && !setup.demo).then_some(logs.as_path()));
     // Read once and kept for as long as the hub runs, so every node can be made from it again.
     let setup: &'static Setup = Box::leak(Box::new(setup));
-    if let Err(e) = start(&hub, setup).await {
+    if let Err(e) = start::start(&hub, setup).await {
         eprintln!("pulse: {e}");
         exit(2)
     }

@@ -1,3 +1,4 @@
+use super::{Config, Table};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -17,8 +18,10 @@ impl Default for Chat {
 impl Chat {
     /// As many as fit in the area when each is as long as it can be.
     const MOST_LINES: usize = 8;
+}
 
-    pub(super) fn check(&self) -> Result<(), String> {
+impl Table for Chat {
+    fn check(&self, _config: &Config) -> Result<(), String> {
         if !(1..=Self::MOST_LINES).contains(&self.lines) || self.seconds < 1 {
             return Err(format!("[chat] `lines` must be 1 to {}, and `seconds` at least 1", Self::MOST_LINES));
         }

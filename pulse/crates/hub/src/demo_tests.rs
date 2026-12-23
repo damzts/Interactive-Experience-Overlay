@@ -1,6 +1,6 @@
 //! `pulse --demo` with every node that it starts, on a clock that jumps to whatever comes next.
 
-use super::{setup, start};
+use super::{setup, start::start};
 use pulse_hub::{Hub, Pass, session::serve};
 use pulse_link::{Join, Link};
 use pulse_wire::{Down, Signal, persona, stage, twitch};

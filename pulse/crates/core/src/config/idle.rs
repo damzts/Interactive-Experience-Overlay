@@ -1,3 +1,4 @@
+use super::Table;
 use crate::cast::Who;
 use serde::Deserialize;
 
@@ -14,5 +15,11 @@ pub struct Idle {
 impl Default for Idle {
     fn default() -> Self {
         Self { who: Who::default(), phrasebook: "phrasebook.toml".into(), seconds: 90 }
+    }
+}
+
+impl Table for Idle {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
     }
 }
