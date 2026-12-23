@@ -133,6 +133,7 @@ of slurs and threats to start from.
 
 | What you see | What to do |
 |---|---|
+| `this file has the shape of an older Pulse` | Change each line that the message names. `pulse.example.toml` shows where everything goes now |
 | ``[cast] `main` must be one of these`` | Set `main` to the id of the persona who gets what you say without a name |
 | ``number 1 is not on stream`` | An id in `who` has no `[persona.<id>]` table. The message lists the ids that you have |
 | `use one word in small letters` | The id has a capital, a number or a space |

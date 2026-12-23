@@ -118,6 +118,8 @@ One line each: question, choice, why.
   stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
 - Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
   and resume, and it keeps no position on disk: a program that is started again begins from now.
+- Persona, does an older `pulse.toml` keep working? No. The hub stops and names each line to change and into what. Two shapes
+  for one thing would both need tests and docs for ever, and the change is made once.
 - Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
   words as before. The recap now has her character too.
 - Persona, may a built-in rule ask for a tone? No. The recap asked for "friendly" sentences, against a character who is not.
