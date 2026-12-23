@@ -1,12 +1,25 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
-use pulse_link::program::{self, Answers, finish};
+use pulse_link::{
+    Grant, Node, Out,
+    program::{self, Answers, finish},
+    steady_ms,
+};
+use pulse_wire::{
+    Signal, cue, part,
+    persona::{self, Done, Outcome, Speak},
+};
+use serde_json::json;
 use std::{
+    collections::HashMap,
     io::Write,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Receiver, TryRecvError, channel},
+    },
     time::Duration,
 };
 
@@ -134,6 +147,99 @@ impl Synth {
         }
         let ms = wav_ms(&std::fs::read(&file).map_err(|e| e.to_string())?).ok_or("the voice wrote no WAV")?;
         Ok(Clip { file: name, ms, made })
+    }
+}
+
+/// Speaks each line aloud. The program runs on its own thread, so a slow voice never
+/// holds up the bus, and the caption is already on screen while it works.
+pub struct VoiceNode {
+    /// The id of the main persona, whose voice the ones without their own have.
+    main: String,
+    /// By the id of each persona that has its own.
+    voices: HashMap<String, Synth>,
+    making: Vec<Making>,
+    /// Why the last line had no sound.
+    down: Option<String>,
+}
+
+/// A line whose clip is being made.
+struct Making {
+    line_id: String,
+    /// The `n` of its `speak`.
+    speak: u64,
+    said_at: u64,
+    /// How the line ended. It may do so before its clip is there.
+    ended: Option<Outcome>,
+    answers: Arc<Answers>,
+    ready: Receiver<Result<Clip, String>>,
+}
+
+impl VoiceNode {
+    /// The servers that the voices ask are not its own, so they stay up when it does not.
+    pub fn new(main: &str, voices: HashMap<String, Synth>) -> Self {
+        Self { main: main.into(), voices, making: vec![], down: None }
+    }
+}
+
+impl Node for VoiceNode {
+    const WHO: &str = "voice";
+    const MAY: Grant =
+        Grant { say: &[cue::AUDIO, cue::STOP, part::STATUS], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(30))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        if sig.topic == persona::SPEAK {
+            if let Some(speak) = sig.read::<Speak>()
+                && let Some(synth) = self.voices.get(&speak.persona).or(self.voices.get(&self.main)).cloned()
+            {
+                let (send, ready) = channel();
+                let answers = synth.answers.clone();
+                std::thread::spawn(move || send.send(synth.clip(&speak.text)));
+                let (line_id, speak, said_at) = (speak.line_id, sig.n, steady_ms());
+                self.making.push(Making { line_id, speak, said_at, ended: None, answers, ready });
+            }
+        } else if let Some(done) = sig.read::<Done>() {
+            // A line is over long before its program gives up on a server that hangs. So what comes of the
+            // clip still counts, but it is too late to play.
+            for made in self.making.iter_mut().filter(|made| made.line_id == done.line_id) {
+                made.ended = Some(done.outcome);
+            }
+            if done.outcome == Outcome::Dropped {
+                out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
+            }
+        }
+    }
+
+    fn on_tick(&mut self, _now: u64, out: &mut Out) {
+        let was = self.down.clone();
+        self.making.retain(|Making { line_id, speak, said_at, ended, answers, ready }| match ready.try_recv() {
+            Err(TryRecvError::Empty) => true,
+            Err(TryRecvError::Disconnected) => false,
+            Ok(Err(_)) if *ended == Some(Outcome::Dropped) => false,
+            Ok(Err(why)) => {
+                answers.no_clip(*said_at);
+                tracing::warn!(%why, "a line was not voiced");
+                self.down = Some(why);
+                false
+            }
+            Ok(Ok(Clip { file, ms: duration_ms, made })) => {
+                if made {
+                    answers.clip();
+                }
+                self.down = None;
+                if ended.is_none() {
+                    let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };
+                    out.answer(*speak, cue::AUDIO, json!(audio));
+                }
+                false
+            }
+        });
+        if self.down != was {
+            out.say(part::STATUS, json!(part::Status { down: self.down.clone() }));
+        }
     }
 }
 

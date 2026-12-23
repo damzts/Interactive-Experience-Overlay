@@ -1,13 +1,20 @@
 //! One output, many sources. The mouth is idle or speaking one line; everything else
-//! waits in a queue or is dropped, and every line ends in exactly one `done`. It reads
-//! no clock: the time comes in with each call.
+//! waits in a queue or is dropped, and every line ends in exactly one `done`. `Mouth`
+//! reads no clock: the time comes in with each call.
 
 use pulse_core::text::{denied, fold};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
-    persona::{Done, Kind, Mood, Outcome, Speak},
-    twitch::{Origin, Removed},
+    Signal, cue,
+    host::{self, Command},
+    persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
+    twitch::{self, Origin, Removed},
 };
-use std::collections::HashMap;
+use serde_json::json;
+use std::{
+    collections::{HashMap, VecDeque},
+    time::Duration,
+};
 
 pub(crate) const MAX_CHARS: usize = 200;
 const MAX_QUEUED: usize = 16;
@@ -228,5 +235,127 @@ impl Mouth {
         let playing = self.playing.take().map(|p| self.done(&p.line, Some("shush"), p.n));
         let queued: Vec<_> = std::mem::take(&mut self.queue);
         playing.into_iter().chain(queued.iter().map(|q| self.done(&q.line, Some("shush"), None))).collect()
+    }
+}
+
+/// How many commands of the host the mouth remembers, to know the lines that answer them.
+const COMMANDS: usize = 64;
+
+pub struct MouthNode {
+    mouth: Mouth,
+    /// The `n` of the last commands.
+    commands: VecDeque<u64>,
+    /// The end of a line that the mouth before this one left open, and the `n` of its `speak`.
+    left: Option<(Done, u64)>,
+}
+
+impl MouthNode {
+    /// `main` is the id of the persona who says what names nobody.
+    pub fn new(main: &str, deny: &[String]) -> Self {
+        Self { mouth: Mouth::new(main, deny), commands: VecDeque::new(), left: None }
+    }
+
+    /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
+    /// the voice, the caption and the sources wait for it.
+    pub fn after<'a>(mut self, log: impl Iterator<Item = &'a Signal>) -> Self {
+        for sig in log {
+            if sig.topic == host::CMD {
+                self.commanded(sig.n);
+            } else if sig.topic == persona::SPEAK {
+                self.left = sig.read::<Speak>().map(|Speak { persona, line_id, .. }| {
+                    let why = Some("restart".into());
+                    (Done { persona, line_id, outcome: Outcome::Dropped, why }, sig.n)
+                });
+            } else if sig.topic == persona::DONE {
+                self.left.take_if(|(open, _)| sig.body["line_id"] == open.line_id.as_str());
+            }
+        }
+        self
+    }
+
+    fn commanded(&mut self, n: u64) {
+        self.commands.push_back(n);
+        if self.commands.len() > COMMANDS {
+            self.commands.pop_front();
+        }
+    }
+}
+
+fn say(acts: Vec<Act>, out: &mut Out) {
+    for act in acts {
+        match act {
+            Act::Speak(speak) => out.say(persona::SPEAK, json!(speak)),
+            Act::Done { done, spoke } => {
+                if let Some(why) = &done.why {
+                    tracing::info!(line = %done.line_id, %why, "a line was dropped");
+                }
+                match spoke {
+                    Some(n) => out.answer(n, persona::DONE, json!(done)),
+                    None => out.say(persona::DONE, json!(done)),
+                }
+            }
+        }
+    }
+}
+
+impl Node for MouthNode {
+    const WHO: &str = "mouth";
+    const MAY: Grant = Grant {
+        say: &[persona::SPEAK, persona::DONE],
+        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO, twitch::REMOVED],
+        ..Grant::NONE
+    };
+
+    fn tick_every(&self) -> Option<Duration> {
+        Some(Duration::from_millis(100))
+    }
+
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        if let Some(kind) = Kind::from_offer_topic(&sig.topic) {
+            if let Some(Offer { line_id, text, persona, mood, about }) = sig.read() {
+                let asked = sig.re.is_some_and(|re| self.commands.contains(&re));
+                let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), asked, persona, about };
+                say(self.mouth.offer(line, steady_ms()), out);
+            }
+        } else if sig.topic == persona::SPEAK {
+            if let Some(speak) = sig.read::<Speak>() {
+                self.mouth.committed(&speak.line_id, sig.n);
+            }
+        } else if sig.topic == cue::AUDIO {
+            if let Some(audio) = sig.read::<cue::Audio>() {
+                self.mouth.voiced(&audio.line_id, steady_ms(), audio.duration_ms);
+            }
+        } else if sig.topic == twitch::REMOVED {
+            if let Some(removed) = sig.read() {
+                say(self.mouth.forget(&removed), out);
+            }
+        } else if let Some(cmd) = sig.read::<host::Cmd>() {
+            self.commanded(sig.n);
+            match cmd.cmd {
+                Command::Say => {
+                    let id = format!("say-{}", sig.n);
+                    let line = Line {
+                        id,
+                        text: cmd.args,
+                        kind: Kind::Attention,
+                        mood: Mood::Neutral,
+                        source: sig.from.clone(),
+                        asked: true,
+                        persona: cmd.to,
+                        about: None,
+                    };
+                    say(self.mouth.offer(line, steady_ms()), out);
+                }
+                Command::Shush => say(self.mouth.shush(), out),
+                _ => {}
+            }
+        }
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        if let Some((done, speak)) = self.left.take() {
+            out.answer(speak, persona::DONE, json!(done));
+        }
+        say(self.mouth.tick(now), out);
     }
 }
