@@ -102,6 +102,26 @@ pub struct CardProps {
     pub scroll_seconds: Option<u64>,
 }
 
+/// One of the signs of a question to chat: the question itself, or one of its answers. An answer is also a
+/// place, with the id of its prop as its name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SignProps {
+    /// The place it hangs from, by name.
+    pub on: String,
+    /// What to type for an answer.
+    pub title: String,
+    pub text: String,
+    pub note: String,
+    pub tone: CardTone,
+    /// Which answer it is, from 1. 0 is the question.
+    pub at: usize,
+    /// How many answers there are.
+    pub of: usize,
+    /// How many chose it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
+}
+
 /// Something she has open, for as long as she works on it. It holds text and nothing else.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WindowProps {

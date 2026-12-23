@@ -219,6 +219,80 @@
       "title": "ImageProps",
       "type": "object"
     },
+    "sign": {
+      "$defs": {
+        "CardTone": {
+          "oneOf": [
+            {
+              "enum": [
+                "working",
+                "done",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "asks",
+              "description": "Somebody is needed: the host, or chat in a vote.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One of the signs of a question to chat: the question itself, or one of its answers. An answer is also a\nplace, with the id of its prop as its name.",
+      "properties": {
+        "at": {
+          "description": "Which answer it is, from 1. 0 is the question.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "count": {
+          "description": "How many chose it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "of": {
+          "description": "How many answers there are.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on": {
+          "description": "The place it hangs from, by name.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "description": "What to type for an answer.",
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/CardTone"
+        }
+      },
+      "required": [
+        "on",
+        "title",
+        "text",
+        "note",
+        "tone",
+        "at",
+        "of"
+      ],
+      "title": "SignProps",
+      "type": "object"
+    },
     "text": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
@@ -1426,6 +1500,20 @@
         "by"
       ],
       "title": "Ask",
+      "type": "object"
+    },
+    "world.perch": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "on": {
+          "description": "The place, by name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "title": "Perch",
       "type": "object"
     }
   }

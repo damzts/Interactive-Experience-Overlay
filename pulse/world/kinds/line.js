@@ -58,6 +58,7 @@ export default function line(el) {
       const i = node(x), a = Math.floor(i);
       return [x, still(x) + y[a] + (y[a + 1] - y[a]) * (i - a)];
     },
+    ends: () => [2, Math.min(right, width()) - 2.5],
     seat(who) {
       const taken = [...held].filter(([other]) => other !== who).map(([, spot]) => spot.x);
       let x = FIRST + Math.random() * (right - 2 * FIRST);

@@ -32,6 +32,7 @@ fn current() -> Value {
             "vote.result": schema_for!(vote::Outcome),
             "vote.soon": schema_for!(vote::Soon),
             "world.ask": schema_for!(world::Ask),
+            "world.perch": schema_for!(world::Perch),
         },
         "props": {
             "text": schema_for!(stage::TextProps),
@@ -41,6 +42,7 @@ fn current() -> Value {
             "bird": schema_for!(stage::BirdProps),
             "effect": schema_for!(stage::EffectProps),
             "card": schema_for!(stage::CardProps),
+            "sign": schema_for!(stage::SignProps),
             "window": schema_for!(stage::WindowProps),
             "theme": schema_for!(stage::ThemeProps),
         },

@@ -8,18 +8,22 @@ use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
     Signal, host,
     persona::{self, Mood, Offer},
-    stage::{self, Area, CardProps, CardTone, Theme},
+    stage::{self, Area, CardTone, SignProps, Theme},
     twitch,
     vote::{self, Choice, Outcome, Soon, Subject},
-    world::{self, Ask, By},
+    world::{self, Ask, By, Perch},
 };
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
 
 /// A vote that opens by itself is announced this long before, or up to a minute later than that.
 const NOTICE_MS: u64 = 2 * 60_000;
-/// The card changes at most this often, however fast chat is.
+/// The signs change at most this often, however fast chat is.
 const TICK: Duration = Duration::from_millis(500);
+/// The least time between two birds that go to a sign, so that a raid leaves room for the counts.
+const PERCH_GAP_MS: u64 = 50;
+/// Of the question. An answer has this and its number.
+const SIGN: &str = "vote";
 /// The countdown moves in steps of this many seconds.
 const COUNTDOWN_S: u64 = 5;
 
@@ -47,6 +51,11 @@ fn title(language: Language, subject: Subject) -> &'static str {
         (Language::Spanish, Subject::Weather) => "Votación: clima",
         (Language::Spanish, Subject::Theme) => "Votación: aspecto",
     }
+}
+
+/// The prop of an answer, counted from zero, and the place that it is.
+fn sign(answer: usize) -> String {
+    format!("{SIGN}-{}", answer + 1)
 }
 
 /// A theme keeps its name, because `!theme` takes no other.
@@ -97,22 +106,27 @@ impl Ballot {
         Some(Outcome { won, votes: most, voters: self.votes.len() as u32 })
     }
 
-    fn card(&self, language: Language, weathers: &[Effect], now: u64) -> CardProps {
-        let answers = self.choices.iter().zip(self.counts()).enumerate();
-        let lines: Vec<String> =
-            answers.map(|(i, (c, n))| format!("!{} {}: {n}", i + 1, label(language, c, weathers))).collect();
+    /// The question, and then each of its answers.
+    fn signs(&self, language: Language, weathers: &[Effect], now: u64) -> Vec<SignProps> {
         let left = self.until.saturating_sub(now).div_ceil(COUNTDOWN_S * 1_000) * COUNTDOWN_S;
-        let last = self.choices.len();
-        CardProps {
-            title: title(language, self.subject).into(),
-            text: lines.join("\n"),
-            note: match language {
-                Language::English => format!("Type !1 to !{last} in chat. {left} s left"),
-                Language::Spanish => format!("Escribe de !1 a !{last} en el chat. Quedan {left} s"),
-            },
-            tone: CardTone::Asks,
-            scroll_seconds: None,
-        }
+        let of = self.choices.len();
+        let (text, note) = match language {
+            Language::English => (format!("Type !1 to !{of} in chat"), format!("{left} s left")),
+            Language::Spanish => (format!("Escribe de !1 a !{of} en el chat"), format!("Quedan {left} s")),
+        };
+        let on = "line".to_string();
+        let title = title(language, self.subject).into();
+        let question = SignProps { on: on.clone(), title, text, note, tone: CardTone::Asks, of, ..Default::default() };
+        let answers = self.choices.iter().zip(self.counts()).enumerate().map(|(i, (choice, count))| SignProps {
+            on: on.clone(),
+            title: format!("!{}", i + 1),
+            text: label(language, choice, weathers),
+            at: i + 1,
+            of,
+            count: Some(count),
+            ..Default::default()
+        });
+        std::iter::once(question).chain(answers).collect()
     }
 }
 
@@ -142,18 +156,17 @@ impl Votes {
         self.config.every_minutes.saturating_mul(60_000)
     }
 
-    pub fn hear(&mut self, user_id: &str, text: &str, now: u64) {
+    /// The answer that this message gave, counted from zero, if it changed the count.
+    pub fn hear(&mut self, user_id: &str, text: &str, now: u64) -> Option<usize> {
         if user_id.is_empty() {
-            return;
+            return None;
         }
         if self.config.every_minutes > 0 {
             self.crowd.hear(user_id, now);
         }
-        if let Some(ballot) = self.open.as_mut().filter(|b| now < b.until)
-            && let Some(choice) = pick(text).filter(|i| *i < ballot.choices.len())
-        {
-            ballot.votes.insert(user_id.into(), choice);
-        }
+        let ballot = self.open.as_mut().filter(|b| now < b.until)?;
+        let choice = pick(text).filter(|i| *i < ballot.choices.len())?;
+        (ballot.votes.insert(user_id.into(), choice) != Some(choice)).then_some(choice)
     }
 
     fn in_turn(&self) -> Option<Subject> {
@@ -195,38 +208,38 @@ impl Votes {
     }
 
     /// Ends the vote if its time is up.
-    pub fn close(&mut self, now: u64) -> Option<(Subject, Option<Outcome>)> {
+    fn close(&mut self, now: u64) -> Option<(Ballot, Option<Outcome>)> {
         let ballot = self.open.take_if(|b| b.until <= now)?;
         self.next_at = Some(now.saturating_add(self.every_ms()));
-        Some((ballot.subject, ballot.outcome(self.config.min_voters, &mut self.rng)))
+        let outcome = ballot.outcome(self.config.min_voters, &mut self.rng);
+        Some((ballot, outcome))
     }
 }
 
 pub struct VoteNode {
     votes: Votes,
-    /// Nobody can be on stream, and then there is only the card.
+    /// Nobody can be on stream, and then there are only the signs.
     cast: Option<Cast>,
     /// Who announced the last vote, and so its result.
     by: Option<String>,
-    /// The card on screen while a vote is open, so that only a change is sent.
-    shown: Option<CardProps>,
+    /// The signs on screen while a vote is open, so that only a change is sent.
+    shown: Vec<SignProps>,
+    /// When a bird last went to a sign.
+    perched_at: Option<u64>,
 }
 
 impl VoteNode {
     pub fn new(config: Vote, weathers: Vec<Effect>, cast: Option<Cast>, seed: u64) -> Self {
-        Self { votes: Votes::new(config, weathers, seed), cast, by: None, shown: None }
+        Self { votes: Votes::new(config, weathers, seed), cast, by: None, shown: vec![], perched_at: None }
     }
 
-    /// The language of the persona with this id. The card is in that of the main one.
+    /// The language of the persona with this id. The signs are in that of the main one.
     fn language(&self, id: Option<&str>) -> Language {
         self.cast.as_ref().map(|cast| cast.get(id).language()).unwrap_or_default()
     }
 
-    fn show(card: &CardProps, ttl_ms: u64, out: &mut Out) {
-        out.say(
-            stage::PUT,
-            json!({"id": "vote", "kind": "card", "area": Area::Board, "props": card, "ttl_ms": ttl_ms}),
-        );
+    fn show(id: &str, props: &SignProps, ttl_ms: u64, out: &mut Out) {
+        out.say(stage::PUT, json!({"id": id, "kind": "sign", "area": Area::Board, "props": props, "ttl_ms": ttl_ms}));
     }
 
     fn offer(&self, part: &str, text: String, out: &mut Out) {
@@ -248,25 +261,33 @@ impl VoteNode {
         self.offer("open", text, out);
     }
 
-    fn finish(&mut self, subject: Subject, outcome: Option<Outcome>, out: &mut Out) {
-        self.shown = None;
+    /// The winner stays up beside the result, and the other answers go.
+    fn finish(&mut self, ballot: &Ballot, outcome: Option<Outcome>, now: u64, out: &mut Out) {
+        self.shown.clear();
         let language = self.language(None);
+        let weathers = &self.votes.weathers;
         let (text, tone) = match (language, &outcome) {
-            (Language::English, Some(Outcome { won, votes, voters })) => (
-                format!("{} wins with {votes} of {voters}", label(language, won, &self.votes.weathers)),
-                CardTone::Done,
-            ),
+            (Language::English, Some(Outcome { won, votes, voters })) => {
+                (format!("{} wins with {votes} of {voters}", label(language, won, weathers)), CardTone::Done)
+            }
             (Language::Spanish, Some(Outcome { won, votes, voters })) => {
-                (format!("Gana {} con {votes} de {voters}", label(language, won, &self.votes.weathers)), CardTone::Done)
+                (format!("Gana {} con {votes} de {voters}", label(language, won, weathers)), CardTone::Done)
             }
             (Language::English, None) => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
             (Language::Spanish, None) => ("Faltaron votos. Nada cambia.".into(), CardTone::Failed),
         };
-        Self::show(
-            &CardProps { title: title(language, subject).into(), text, tone, ..CardProps::default() },
-            self.votes.config.show_seconds.saturating_mul(1_000),
-            out,
-        );
+        let ttl_ms = self.votes.config.show_seconds.saturating_mul(1_000);
+        let mut signs = ballot.signs(language, weathers, now).into_iter();
+        if let Some(question) = signs.next() {
+            Self::show(SIGN, &SignProps { text, note: String::new(), tone, ..question }, ttl_ms, out);
+        }
+        for (i, (props, choice)) in signs.zip(&ballot.choices).enumerate() {
+            if outcome.as_ref().is_some_and(|outcome| outcome.won == *choice) {
+                Self::show(&sign(i), &SignProps { tone, ..props }, ttl_ms, out);
+            } else {
+                out.say(stage::REMOVE, json!({"id": sign(i)}));
+            }
+        }
         if let Some(outcome) = outcome {
             let language = self.language(self.by.as_deref());
             let won = label(language, &outcome.won, &self.votes.weathers);
@@ -286,7 +307,7 @@ impl VoteNode {
 impl Node for VoteNode {
     const WHO: &str = "vote";
     const MAY: Grant = Grant {
-        say: &[vote::SOON, vote::RESULT, world::ASK, persona::OFFER_REPLY, stage::PUT],
+        say: &[vote::SOON, vote::RESULT, world::ASK, world::PERCH, persona::OFFER_REPLY, stage::PUT, stage::REMOVE],
         hear: &[twitch::CHAT, host::CMD],
         ..Grant::NONE
     };
@@ -298,7 +319,13 @@ impl Node for VoteNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == twitch::CHAT {
             let text = |key: &str| sig.body[key].as_str().unwrap_or("");
-            self.votes.hear(text("user_id"), text("text"), steady_ms());
+            let now = steady_ms();
+            if let Some(answer) = self.votes.hear(text("user_id"), text("text"), now)
+                && self.perched_at.is_none_or(|at| now.saturating_sub(at) >= PERCH_GAP_MS)
+            {
+                self.perched_at = Some(now);
+                out.say(world::PERCH, json!(Perch { on: sign(answer) }));
+            }
         } else if sig.body["cmd"] == "vote" {
             let args = sig.body["args"].as_str().unwrap_or("").to_lowercase();
             // Nothing after it means the next subject in turn.
@@ -315,20 +342,21 @@ impl Node for VoteNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        if let Some((subject, outcome)) = self.votes.close(now) {
-            self.finish(subject, outcome, out);
+        if let Some((ballot, outcome)) = self.votes.close(now) {
+            self.finish(&ballot, outcome, now, out);
         } else if self.votes.due(now) {
             self.announce(None, out);
         } else if let Some(soon) = self.votes.coming(now) {
             out.say(vote::SOON, json!(soon));
         }
         if let Some(ballot) = &self.votes.open {
-            let card = ballot.card(self.language(None), &self.votes.weathers, now);
-            if self.shown.as_ref() != Some(&card) {
+            let signs = ballot.signs(self.language(None), &self.votes.weathers, now);
+            for (i, props) in signs.iter().enumerate().filter(|(i, props)| self.shown.get(*i) != Some(*props)) {
+                let id = i.checked_sub(1).map_or_else(|| SIGN.into(), sign);
                 // It outlives the vote a little, so that a crash leaves nothing stuck.
-                Self::show(&card, ballot.until.saturating_sub(now) + 2_000, out);
-                self.shown = Some(card);
+                Self::show(&id, props, ballot.until.saturating_sub(now) + 2_000, out);
             }
+            self.shown = signs;
         }
     }
 }
@@ -384,6 +412,15 @@ mod tests {
     }
 
     #[test]
+    fn only_what_changes_the_count_sends_a_bird() {
+        let mut votes = open();
+        let mut hear = |who: &str, text: &str| votes.hear(who, text, 1);
+        assert_eq!((hear("a", "!1"), hear("a", "!1"), hear("a", "hi")), (Some(0), None, None));
+        assert_eq!((hear("a", "!3"), hear("b", "!3")), (Some(2), Some(2)), "a new mind, and another viewer");
+        assert_eq!((hear("", "!1"), hear("c", "!9")), (None, None));
+    }
+
+    #[test]
     fn ordinary_chat_is_never_a_vote() {
         let mut votes = open();
         let chat =
@@ -404,7 +441,9 @@ mod tests {
         assert!(votes.close(MINUTE - 1).is_none(), "still open");
         assert_eq!(result(&mut votes), None);
         let mut enough = open();
-        ["a", "b", "c"].iter().for_each(|who| enough.hear(who, "!2", 1));
+        ["a", "b", "c"].iter().for_each(|who| {
+            enough.hear(who, "!2", 1);
+        });
         assert_eq!(result(&mut enough), weather("wind", 3, 3));
     }
 
@@ -414,9 +453,9 @@ mod tests {
         for seed in 0..40 {
             let mut votes = new_votes(Vote::default(), seed);
             votes.open(Some(Subject::Weather), 0);
-            [("a", "!1"), ("b", "!1"), ("c", "!3"), ("d", "!3")]
-                .iter()
-                .for_each(|(who, text)| votes.hear(who, text, 1));
+            [("a", "!1"), ("b", "!1"), ("c", "!3"), ("d", "!3")].iter().for_each(|(who, text)| {
+                votes.hear(who, text, 1);
+            });
             match result(&mut votes).unwrap().won {
                 Choice::Weather(name) if name == "rain" => wins[0] += 1,
                 Choice::Weather(name) if name == "snow" => wins[1] += 1,
@@ -428,7 +467,9 @@ mod tests {
 
     /// Whether a vote opens by itself, with this many viewers writing at `wrote`.
     fn opens(votes: &mut Votes, viewers: usize, wrote: u64, now: u64) -> bool {
-        (0..viewers).for_each(|i| votes.hear(&i.to_string(), "hi", wrote));
+        (0..viewers).for_each(|i| {
+            votes.hear(&i.to_string(), "hi", wrote);
+        });
         votes.due(now)
     }
 
@@ -443,10 +484,10 @@ mod tests {
         assert!(opens(&mut quiet, 3, 22 * MINUTE, 22 * MINUTE), "as soon as chat wakes up");
 
         assert!(opens(&mut votes, 3, 15 * MINUTE, 15 * MINUTE));
-        assert_eq!(votes.close(16 * MINUTE).unwrap().0, Subject::Weather);
+        assert_eq!(votes.close(16 * MINUTE).unwrap().0.subject, Subject::Weather);
         assert!(!opens(&mut votes, 3, 30 * MINUTE, 31 * MINUTE - 1), "the wait starts at the end");
         assert!(opens(&mut votes, 3, 31 * MINUTE, 31 * MINUTE));
-        assert_eq!(votes.close(32 * MINUTE).unwrap().0, Subject::Theme);
+        assert_eq!(votes.close(32 * MINUTE).unwrap().0.subject, Subject::Theme);
 
         let mut by_hand = new_votes(Vote { every_minutes: 0, ..Vote::default() }, 1);
         assert!(!by_hand.due(0) && !opens(&mut by_hand, 9, 99 * MINUTE, 99 * MINUTE));
@@ -484,7 +525,7 @@ mod tests {
         assert!(!votes.open(Some(Subject::Weather), 0));
         assert!(votes.open(None, 0));
         assert!(!votes.open(None, 1));
-        assert_eq!(votes.close(MINUTE).unwrap().0, Subject::Theme);
+        assert_eq!(votes.close(MINUTE).unwrap().0.subject, Subject::Theme);
     }
 
     fn chat(node: &mut VoteNode, topic: &str, body: Value) -> Vec<(String, Value)> {
@@ -501,29 +542,37 @@ mod tests {
     }
 
     #[test]
-    fn a_flood_of_votes_changes_the_card_once_a_tick_and_the_result_is_said_once() {
+    fn a_flood_of_votes_changes_the_signs_once_a_tick_and_the_result_is_said_once() {
         let who = vec!["ene".to_string(), "kaz".into()].into();
         let mut node = new_node(Vote { show_seconds: 20, who, ..Vote::default() }, None, 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
         assert_eq!(offers[0].1["persona"], "ene");
         assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
         let now = steady_ms();
-        assert_eq!(tick(&mut node, now).len(), 1);
+        let signs = tick(&mut node, now);
+        let ids: Vec<_> = signs.iter().map(|(_, body)| body["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["vote", "vote-1", "vote-2", "vote-3"], "the question and a sign for each answer");
+        let mut birds = vec![];
         for i in 0..1_000 {
-            assert!(chat(&mut node, twitch::CHAT, json!({"user_id": i.to_string(), "text": "!2"})).is_empty());
+            birds.extend(chat(&mut node, twitch::CHAT, json!({"user_id": i.to_string(), "text": "!2"})));
         }
-        let cards = tick(&mut node, now);
-        assert_eq!((cards.len(), cards[0].0.as_str()), (1, stage::PUT));
-        assert_eq!(cards[0].1["props"]["text"], "!1 rain: 0\n!2 wind: 1000\n!3 snow: 0");
+        let most = 1 + (steady_ms() - now) as usize / PERCH_GAP_MS as usize;
+        assert!((1..=most).contains(&birds.len()), "{} birds", birds.len());
+        assert_eq!(birds[0], (world::PERCH.to_string(), json!({"on": "vote-2"})));
+        let signs = tick(&mut node, now);
+        assert_eq!((signs.len(), signs[0].0.as_str()), (1, stage::PUT), "only the one that changed");
+        let shown = &signs[0].1["props"];
+        assert_eq!((&shown["title"], &shown["text"], &shown["count"]), (&json!("!2"), &json!("wind"), &json!(1000)));
         assert!(tick(&mut node, now).is_empty(), "nothing changed");
 
         let end = tick(&mut node, now + 2 * MINUTE);
         assert_eq!(
             end.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
-            [stage::PUT, persona::OFFER_REPLY, vote::RESULT, world::ASK]
+            [stage::PUT, stage::REMOVE, stage::PUT, stage::REMOVE, persona::OFFER_REPLY, vote::RESULT, world::ASK]
         );
+        let end = [&end[2..3], &end[4..]].concat();
         assert_eq!(end[1].1["persona"], "ene", "whoever announced it");
-        assert_eq!(end[0].1["ttl_ms"], 20_000, "as long as the owner says");
+        assert_eq!((&end[0].1["id"], &end[0].1["ttl_ms"]), (&json!("vote-2"), &json!(20_000)), "the winner stays");
         assert_eq!(end[2].1, json!({"about": "weather", "pick": "wind", "votes": 1000, "voters": 1000}));
         assert_eq!(end[3].1, json!({"effect": "wind", "by": "vote"}));
         assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
@@ -532,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn the_card_is_in_the_language_of_main_and_a_line_in_that_of_whoever_says_it() {
+    fn the_signs_are_in_the_language_of_main_and_a_line_in_that_of_whoever_says_it() {
         let speaks =
             |id: &str, language: &str| Persona { languages: vec![language.into()], ..Persona::new(id, id, "a tease") };
         let shared = Shared { main: Some("ene".into()), ..Shared::default() };
@@ -546,14 +595,15 @@ mod tests {
                 chat(&mut node, twitch::CHAT, json!({"user_id": "1", "text": "!1"}));
             }
             let mut said = [opens, tick(&mut node, now), tick(&mut node, now + 2 * MINUTE)].concat();
-            said.retain(|(topic, _)| topic != vote::RESULT && topic != world::ASK);
+            said.retain(|(topic, body)| *topic == persona::OFFER_REPLY || body["props"].is_object());
             let text = |body: &Value| body["text"].as_str().or(body["props"]["text"].as_str()).unwrap().to_string();
             said.iter().map(|(_, body)| text(body)).collect::<Vec<_>>()
         };
-        let card = |rain: u32| format!("!1 lluvia: {rain}\n!2 viento: 0\n!3 nieve: 0");
-        let kaz = ["Chat, vote on the weather! The answers are on screen.", &card(1), "Gana lluvia con 1 de 1"];
+        let signs = ["Escribe de !1 a !3 en el chat", "lluvia", "viento", "nieve"];
+        let opens = ["Chat, vote on the weather! The answers are on screen."];
+        let kaz = [&opens[..], &signs, &["Gana lluvia con 1 de 1", "lluvia"]].concat();
         assert_eq!(vote(true), [&kaz[..], &["The votes are in. Chat chose rain!"]].concat());
-        let ene = ["¡Chat, a votar por el clima! Las opciones están en pantalla.", &card(0)];
+        let ene = [&["¡Chat, a votar por el clima! Las opciones están en pantalla."][..], &signs].concat();
         assert_eq!(vote(false), [&ene[..], &["Faltaron votos. Nada cambia."]].concat());
     }
 }

@@ -1,23 +1,24 @@
-// A message of chat. It lands on the place in `on`, hops when it stands for a newer message, and flies off at its end.
+// A message of chat. It lands on the place in `on`, and on the line if that is full or gone. It hops when it stands for a newer
+// message, and flies off at its end.
 import { air, animate, place } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 1500;
-const WEIGHT = 48, LANDING = 26;
+const HOME = "line", WEIGHT = 48, LANDING = 26;
 /** Where it sits when there is no such place: at the top of the sky. @type {import("../kit.js").Place} */
-const NOWHERE = { at: (x) => [x, 9], seat: () => 9 + Math.random() * 50, hold() {}, free() {}, touch() {}, bend() {} };
+const NOWHERE = { at: (x) => [x, 9], ends: () => [9, 59], seat: () => 9 + Math.random() * 50, hold() {}, free() {}, touch() {}, bend() {} };
 const SITTING = `<path d="M-3.3 1.7 L-1.7 -0.9 C-1.3 -1.9 -0.6 -2.6 0 -3.1 C0.2 -3.8 0.8 -4.2 1.4 -4.1 C2 -4 2.4 -3.6 2.4 -3.1 L3.2 -2.7 L2.3 -2.5 C2.4 -1.5 1.8 -0.4 0.6 -0.1 C-0.2 0.1 -1 0 -1.5 0.1 Z"/>
   <path d="M-2.2 0 C-1.8 -1.5 -0.7 -2.4 0.6 -2.3 C0.7 -1.3 -0.4 -0.4 -2.2 0 Z" stroke-width="0.22"/><circle fill="var(--rim)" stroke="none" cx="1.55" cy="-3.2" r="0.27"/>`;
 const FLYING = `<path d="M-3.9 -1.3 L-1.9 -1.9 C-0.6 -2.9 1 -3 1.9 -2.9 C2.5 -3 3 -2.7 3.1 -2.3 L3.9 -2 L3 -1.8 C2.2 -1 0 -0.7 -1.7 -1.2 L-3.7 -0.5 Z"/>
   <circle fill="var(--rim)" stroke="none" cx="2.4" cy="-2.4" r="0.24"/><g><path d="M1.1 -2 C0.5 -4.3 -0.9 -6.2 -2.9 -7.1 C-2.7 -5 -2.2 -3.3 -1.3 -1.8 Z"/></g>`;
 
-/** Tells a bird that it stands for another message. @type {WeakMap<HTMLElement, (message: number) => void>} */
+/** Tells a bird what it stands for, and where. @type {WeakMap<HTMLElement, (on: string, message: number) => void>} */
 const birds = new WeakMap();
 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
 export default function bird(el, props) {
   if (!birds.has(el)) birds.set(el, hatch(el, String(props.on), props.message));
-  birds.get(el)?.(props.message);
+  birds.get(el)?.(String(props.on), props.message);
 }
 
 /** @param {HTMLElement} el @param {string} on @param {number} message */
@@ -35,9 +36,22 @@ function hatch(el, on, message) {
   let flight = null;
   const fly = (/** @type {number} */ ms, /** @type {number} */ arc) => (flight = { from: 0, ms, x, y, arc });
 
-  function sit(/** @type {import("../kit.js").Place} */ to) {
-    perch = to;
-    along = to.seat(el);
+  /** Where it was refused a seat. @type {import("../kit.js").Place | null} */
+  let full = null;
+  /** Takes a seat on the first place that has one. */
+  function sit() {
+    for (const to of [place(on), place(HOME), NOWHERE]) {
+      if (!to || to === full) continue;
+      if (to === perch) return;
+      const spot = to.seat(el);
+      if (spot === null) {
+        full = to;
+        continue;
+      }
+      perch?.free(el);
+      [perch, along] = [to, spot];
+      return;
+    }
   }
 
   animate(el, (_, now) => {
@@ -47,12 +61,12 @@ function hatch(el, on, message) {
       perch?.free(el);
       if (!leaving) perch = null;
     }
-    const to = place(on) ?? NOWHERE;
-    if (perch !== to && !leaving) {
+    const was = perch;
+    if (!leaving) sit();
+    const to = perch ?? NOWHERE;
+    if (was !== to && !leaving) {
       // The first time it flies in, unless the page was opened later. It moves if its place comes or goes.
-      const first = !perch;
-      sit(to);
-      if (first && "live" in el.dataset) fly(900, 9);
+      if (was ? was !== NOWHERE : "live" in el.dataset) fly(was ? 750 : 900, was ? 7 : 9);
       else if (!flight) to.hold(el, along, WEIGHT);
     }
     if (!flight) {
@@ -83,7 +97,8 @@ function hatch(el, on, message) {
     if (flight) wing.setAttribute("transform", `translate(0 -1.9) scale(1 ${Math.sin(now / 42).toFixed(2)}) translate(0 1.9)`);
     return flight !== null;
   });
-  return (/** @type {number} */ newer) => {
+  return (/** @type {string} */ to, /** @type {number} */ newer) => {
+    if (to !== on) [on, full] = [to, null];
     if (newer === message) return;
     message = newer;
     if (!flight) fly(500, 5);

@@ -4,7 +4,8 @@
 through everywhere else.
 
 Each message in chat is a bird. It lands on the line, the line shakes, and it flies off after 45 seconds. There are 12 birds at
-most. When the line is full, the bird that has sat longest hops for a new message and stays.
+most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
+the bird of a vote sits on the sign of its answer.
 
 Nothing moves without a reason. While nobody writes, the page draws nothing new, so it takes no power from your game.
 
