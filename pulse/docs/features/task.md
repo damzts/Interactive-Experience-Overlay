@@ -28,6 +28,7 @@ You do this once. Claude now calls a routine a **scheduled task**, also when it 
    repository: choose **Only select repositories** and add it. Without this Claude can read a public repository, but not push
    to it.
 3. Copy the routine's prompt. In PowerShell, from the `pulse` folder: `Get-Content -Raw task-routine.md | Set-Clipboard`
+   Each time that this file changes, paste it into your routine again. The id and the token stay the same.
 4. At [claude.ai/code/routines](https://claude.ai/code/routines), click **New task** and fill it in. What you do not see is
    under **Advanced settings**:
    - **Prompt:** paste it, all of it.
@@ -58,11 +59,6 @@ that pull request is merged or closed. Then ask for a new task.
 Each round is a run of its own on your plan, so it needs its code like a task does, and it knows only what is in the pull
 request and what you say now. "On the task" always means the newest one. Once a new task runs, change an older pull request by
 hand. A task that opened an issue has no more rounds.
-
-### If you used errands before
-
-`errand-routine.md` is now `task-routine.md`, and its words changed. Open your routine on claude.ai and paste the new prompt in
-place of the old one, as in step 3. The id and the token stay the same. Do this again each time that `task-routine.md` changes.
 
 A task made from an [idea of your personas](huddle.md#do-that-one) always waits for its code, also with `confirm = false`.
 
@@ -116,5 +112,5 @@ can tell what it is doing at the moment or what it uses.
 | She says that she can't see how the task is going | It may go on all the same. The hub's window says why. She follows it again when GitHub can be read |
 | The task's page on claude.ai says `403`, or that Claude has no GitHub access | Install the Claude GitHub App, as in [step 2](#set-it-up). If it is there, connect GitHub again |
 | "There is no open task" | Your newest task opened no pull request, or it is merged or closed. Ask for a new task |
-| Another round opens a second pull request | [Paste the new prompt](#if-you-used-errands-before) |
-| A persona says that the task failed after two hours | Nothing with the task's id was opened. Open the link in the hub's window to see why. If you used errands before, [paste the new prompt](#if-you-used-errands-before) |
+| Another round opens a second pull request | Your routine has an old prompt. [Paste it again](#set-it-up), as in step 3 |
+| A persona says that the task failed after two hours | Nothing with the task's id was opened. Open the link in the hub's window to see why |

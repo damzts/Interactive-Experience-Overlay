@@ -39,7 +39,7 @@ use std::{
 };
 
 /// Under the folder of `pulse.toml`.
-pub(crate) const KEPT: &str = "cache/session.json";
+const KEPT: &str = "cache/session.json";
 const PICK_TOKENS: u64 = 2_000;
 /// With less than this left for the day a session would stop before doing anything.
 const LEAST_USD: f64 = 0.10;

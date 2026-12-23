@@ -2,7 +2,7 @@ mod check;
 mod keep_log;
 
 use pulse_agents::{
-    Codes, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget, split_errand,
+    Codes, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget,
 };
 use pulse_core::{
     Language,
@@ -258,7 +258,6 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             .await?;
         }
         if let Some(github) = &config.github {
-            split_errand(&setup.home).map_err(|e| format!("cache/errand.json cannot be renewed: {e}"))?;
             let codes = Codes::default();
             if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
                 let (known, codes) = (known.clone(), codes.clone());
