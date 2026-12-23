@@ -6,7 +6,10 @@ use crate::{
     budget::{Spent, load, save, worst_case},
     claude::{Ask, UNHURRIED, ask, quoted},
     cloud::{self, Made, Order, Progress, Usage},
-    job::{Call, Came, Codes, End, Given, News, POLL_MS, SESSION as KIND, Subject, Unstarted, Waiting, code},
+    job::{
+        CONFIRM_MS, Call, Came, Codes, End, Given, Looked, News, POLL_MS, SESSION as KIND, Subject, Unstarted, Waiting,
+        code,
+    },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
     watch::Watch,
@@ -81,6 +84,17 @@ struct Wish {
 
 enum State {
     Free,
+    /// She asked who should do it.
+    Asking {
+        goal: String,
+        until: u64,
+    },
+    /// GitHub is looked at, before the first session.
+    Looking {
+        agent: Option<String>,
+        goal: String,
+        re: u64,
+    },
     /// A model is choosing the agent.
     Choosing {
         goal: String,
@@ -105,6 +119,7 @@ struct Pick {
 }
 
 enum Reply {
+    Looked(Looked),
     /// The agent, and what choosing cost above the worst case already counted, in dollars.
     Picked(Result<Pick, String>, f64),
     Started(Made, Result<String, Unstarted>),
@@ -206,6 +221,18 @@ impl SessionRunner {
         self
     }
 
+    /// Asks `url` instead of GitHub, so a test can answer.
+    pub fn served_by(mut self, url: &str) -> Self {
+        self.news.at(url);
+        self
+    }
+
+    /// Leaves out the look at GitHub before the first session, for tests.
+    pub fn trusting_github(mut self) -> Self {
+        self.news.trusting();
+        self
+    }
+
     /// Shares the codes with the other nodes that wait for one.
     pub fn sharing(mut self, codes: Codes) -> Self {
         self.codes = codes;
@@ -249,8 +276,11 @@ impl SessionRunner {
     fn command(&mut self, cmd: &Cmd, re: u64, now: u64, out: &mut Out) {
         match cmd.cmd.as_str() {
             "session" => {
-                // One that is under way stays with whoever told of it so far.
-                if !matches!(self.state, State::Busy(_)) {
+                // One that is under way stays with whoever told of it so far, and so does one that
+                // only lacked a name.
+                let only_name = named(&self.table, cmd.args.trim()).is_some_and(|(_, goal)| goal.is_empty());
+                let answers = matches!(self.state, State::Asking { .. }) && only_name && cmd.to.is_none();
+                if !matches!(self.state, State::Busy(_)) && !answers {
                     self.news.told_by(cmd.to.clone());
                 }
                 self.ask(cmd.args.trim(), re, now, out);
@@ -268,18 +298,36 @@ impl SessionRunner {
         if self.news.refuses(goal, &self.github.github_token, busy, re, out) {
             return;
         }
-        if let Some((agent, goal)) = named(&self.table, goal).filter(|(_, goal)| !goal.is_empty()) {
-            return self.prepare(agent, goal.into(), re, now, out);
+        let (agent, goal) = match named(&self.table, goal) {
+            Some((agent, goal)) => (Some(agent), goal),
+            None => (None, goal),
+        };
+        let goal = match &self.state {
+            State::Asking { goal: asked, .. } if agent.is_some() && goal.is_empty() => asked.clone(),
+            _ => goal.to_string(),
+        };
+        if goal.is_empty() {
+            let names = self.table.agents.keys().cloned().collect();
+            return self.news.say(&Line::SayWho(names), Mood::Neutral, Some(re), out);
         }
-        if goal.is_empty() || named(&self.table, goal).is_some() {
-            return self.who(re, out);
+        if let Some(look) = self.news.look() {
+            self.state = State::Looking { agent, goal, re };
+            return self.call.spawn(Some(re), async move { Reply::Looked(look.await) });
+        }
+        self.assign(agent, goal, re, now, out);
+    }
+
+    /// Finds somebody for a job if the host named nobody.
+    fn assign(&mut self, agent: Option<String>, goal: String, re: u64, now: u64, out: &mut Out) {
+        if let Some(agent) = agent {
+            return self.prepare(agent, goal, re, now, out);
         }
         if let (Some(only), 1) = (self.table.agents.keys().next(), self.table.agents.len()) {
-            return self.prepare(only.clone(), goal.into(), re, now, out);
+            return self.prepare(only.clone(), goal, re, now, out);
         }
         let mut data: String =
             self.table.agents.iter().map(|(name, a)| format!("{name}: {}\n", a.description.trim())).collect();
-        data += &format!("<job>{}</job>", quoted(goal));
+        data += &format!("<job>{}</job>", quoted(goal.as_str()));
         let mut names: Vec<&str> = self.table.agents.keys().map(String::as_str).collect();
         names.push("");
         let schema = json!({
@@ -291,7 +339,7 @@ impl SessionRunner {
         // Counted before it is spent, so that nothing is forgotten if this node stops meanwhile.
         let worst = worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, PICK_TOKENS) as f64 / 1e9;
         self.spent.add(unix_ms(), worst);
-        self.state = State::Choosing { goal: goal.into(), re };
+        self.state = State::Choosing { goal, re };
         self.keep();
         let mut pick = Watch::new(Work::Session, &self.deny, false);
         pick.on = self.watched;
@@ -315,10 +363,11 @@ impl SessionRunner {
         });
     }
 
-    /// Says who can be sent.
-    fn who(&mut self, re: u64, out: &mut Out) {
+    /// Asks who should do it, and keeps what that is.
+    fn who(&mut self, goal: String, re: u64, now: u64, out: &mut Out) {
+        self.state = State::Asking { goal, until: now + CONFIRM_MS };
         let names = self.table.agents.keys().cloned().collect();
-        self.news.say(&Line::SayWho(names), Mood::Neutral, Some(re), out);
+        self.news.say(&Line::Who(names), Mood::Neutral, Some(re), out);
     }
 
     fn prepare(&mut self, agent: String, goal: String, re: u64, now: u64, out: &mut Out) {
@@ -343,7 +392,7 @@ impl SessionRunner {
             self.github.repo,
             self.github.base,
         );
-        let line = Line::Ready { agent: Some(agent.clone()) };
+        let line = Line::Ready { agent: Some(agent.clone()), goal: self.news.repeated(&goal) };
         let wish = Wish { agent, goal, max_usd };
         if !self.table.confirm {
             return self.start(wish, &code, re, out);
@@ -396,7 +445,9 @@ impl SessionRunner {
     fn cancel(&mut self, re: u64, out: &mut Out) {
         match &mut self.state {
             State::Free => return,
-            State::Choosing { .. } | State::Confirming(_) => self.state = State::Free,
+            State::Asking { .. } | State::Looking { .. } | State::Choosing { .. } | State::Confirming(_) => {
+                self.state = State::Free;
+            }
             // Stopped on a later tick, once it exists and no call is in flight.
             State::Busy(job) => job.stopping = Some(re),
         }
@@ -428,10 +479,10 @@ impl SessionRunner {
         self.state = State::Free;
         match pick {
             Ok(pick) if self.table.agents.contains_key(&pick.agent) => self.prepare(pick.agent, goal, re, now, out),
-            Ok(_) => self.who(re, out),
+            Ok(_) => self.who(goal, re, now, out),
             Err(why) => {
                 tracing::warn!(%why, "no agent was chosen");
-                self.who(re, out)
+                self.who(goal, re, now, out)
             }
         }
     }
@@ -439,6 +490,16 @@ impl SessionRunner {
     fn take(&mut self, reply: Reply, re: Option<u64>, now: u64, out: &mut Out) {
         let reply = match reply {
             Reply::Picked(pick, usd) => return self.picked(pick, usd, now, out),
+            Reply::Looked(found) => {
+                // Cancelled or replaced meanwhile, and what replaced it stays.
+                let State::Looking { agent, goal, re } = &self.state else { return };
+                let (agent, goal, re) = (agent.clone(), goal.clone(), *re);
+                self.state = State::Free;
+                if self.news.goes_on(found, re, out) {
+                    self.assign(agent, goal, re, now, out);
+                }
+                return;
+            }
             reply => reply,
         };
         let State::Busy(job) = &mut self.state else { return };
@@ -451,7 +512,7 @@ impl SessionRunner {
         }
         let cost = job.used.usd.unwrap_or(cap);
         match reply {
-            Reply::Picked(..) => {}
+            Reply::Picked(..) | Reply::Looked(_) => {}
             Reply::Started(made, Ok(session)) => {
                 tracing::info!("session {id} is running: {}", cloud::page(&session));
                 job.session = Some(session);
@@ -547,6 +608,9 @@ impl Node for SessionRunner {
             news.into_iter().for_each(|(topic, body, _)| out.say(&topic, body));
             !over
         });
+        if matches!(self.state, State::Asking { until, .. } if now > until) {
+            self.state = State::Free;
+        }
         match self.call.came() {
             Came::NotYet => return,
             Came::Idle => {}

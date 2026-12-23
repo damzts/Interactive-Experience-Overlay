@@ -6,7 +6,9 @@
 use crate::{
     budget::{load, save},
     github::Repo,
-    job::{Call, Came, Codes, End, Finished, Given, News, POLL_MS, Subject, TASK as KIND, Unstarted, Waiting, code},
+    job::{
+        Call, Came, Codes, End, Finished, Given, Looked, News, POLL_MS, Subject, TASK as KIND, Unstarted, Waiting, code,
+    },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
     routine::{self, Routine},
@@ -63,6 +65,11 @@ impl Running {
 
 enum State {
     Free,
+    /// GitHub is looked at, before the first task.
+    Looking {
+        goal: String,
+        re: u64,
+    },
     Confirming(Waiting<String>),
     Busy(Box<Running>),
 }
@@ -75,6 +82,7 @@ struct Kept {
 }
 
 enum Reply {
+    Looked(Looked),
     Started(Result<String, Unstarted>),
     /// What it opened, if anything.
     Seen(Result<Option<Finished>, String>),
@@ -139,6 +147,13 @@ impl TaskRunner {
     /// Asks `url` instead of claude.ai and GitHub, so a test can answer.
     pub fn served_by(mut self, url: &str) -> Self {
         (self.routine, self.repo) = (self.routine.at(url), self.repo.at(url));
+        self.news.at(url);
+        self
+    }
+
+    /// Leaves out the look at GitHub before the first task, for tests.
+    pub fn trusting_github(mut self) -> Self {
+        self.news.trusting();
         self
     }
 
@@ -200,6 +215,15 @@ impl TaskRunner {
         if goal.is_empty() {
             return self.news.say(&Line::SayWhat, Mood::Neutral, Some(re), out);
         }
+        let goal = goal.to_string();
+        if let Some(look) = self.news.look() {
+            self.state = State::Looking { goal, re };
+            return self.call.spawn(Some(re), async move { Reply::Looked(look.await) });
+        }
+        self.prepare(goal, re, now, out);
+    }
+
+    fn prepare(&mut self, goal: String, re: u64, now: u64, out: &mut Out) {
         let code = self.codes.draw(KIND, self.new_code);
         let next = if self.confirm {
             format!("To start it: !confirm {code}")
@@ -208,10 +232,11 @@ impl TaskRunner {
         };
         tracing::info!(target: PRIVATE, "task asked: {goal:?}, on your Claude subscription. {next}");
         if !self.confirm {
-            return self.start(goal.into(), &code, re, out);
+            return self.start(goal, &code, re, out);
         }
-        self.state = State::Confirming(Waiting::new(goal.into(), code, now));
-        self.news.say(&Line::Ready { agent: None }, Mood::Neutral, Some(re), out);
+        let line = Line::Ready { agent: None, goal: self.news.repeated(&goal) };
+        self.state = State::Confirming(Waiting::new(goal, code, now));
+        self.news.say(&line, Mood::Neutral, Some(re), out);
     }
 
     fn confirm(&mut self, said: &str, re: u64, now: u64, out: &mut Out) {
@@ -247,7 +272,7 @@ impl TaskRunner {
     fn cancel(&mut self, re: u64, out: &mut Out) {
         match &mut self.state {
             State::Free => {}
-            State::Confirming(_) => {
+            State::Looking { .. } | State::Confirming(_) => {
                 self.state = State::Free;
                 self.news.say(&Line::Cancelling, Mood::Neutral, Some(re), out);
             }
@@ -271,12 +296,25 @@ impl TaskRunner {
         self.keep();
     }
 
-    fn take(&mut self, reply: Reply, re: Option<u64>, out: &mut Out) {
+    fn take(&mut self, reply: Reply, re: Option<u64>, now: u64, out: &mut Out) {
+        let reply = match reply {
+            Reply::Looked(found) => {
+                let State::Looking { goal, re } = &self.state else { return };
+                let (goal, re) = (goal.clone(), *re);
+                self.state = State::Free;
+                if self.news.goes_on(found, re, out) {
+                    self.prepare(goal, re, now, out);
+                }
+                return;
+            }
+            reply => reply,
+        };
         let State::Busy(job) = &mut self.state else { return };
         let id = job.id.clone();
         // One that ends by itself just after it was cancelled answers that too.
         let re = re.or(job.stopping);
         match reply {
+            Reply::Looked(_) => {}
             Reply::Started(Ok(session)) => {
                 tracing::info!("task {id} is running: {}", routine::page(&session));
                 job.session = Some(session);
@@ -331,7 +369,7 @@ impl Node for TaskRunner {
         match self.call.came() {
             Came::NotYet => return,
             Came::Idle => {}
-            Came::Reply(reply, re) => self.take(reply, re, out),
+            Came::Reply(reply, re) => self.take(reply, re, now, out),
         }
         let State::Busy(job) = &self.state else { return };
         if job.session.is_some() && now >= self.next_poll {

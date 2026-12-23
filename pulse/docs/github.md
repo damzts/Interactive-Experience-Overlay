@@ -18,7 +18,9 @@ table turns nothing on by itself.
 
 3. Protect your main branches on GitHub, with rules that you cannot bypass either. Only the instructions of an agent keep it on
    its own branch: the token can push, and a task acts on GitHub as you.
-4. Restart the hub.
+4. Close the hub and run `cargo run --release -p pulse-hub -- --check`. The line `[github]` says whether the token is accepted, and
+   whether `base` exists and is protected. It cannot tell whether you may bypass the rules, or whether the token may write.
+5. Start the hub again. It looks for the same things before the first session and the first task, and she says what is missing.
 
 ## Settings
 
@@ -33,4 +35,8 @@ table turns nothing on by itself.
 | What you see | What to do |
 |---|---|
 | The hub does not start, `needs a table [github]` | Add the table as above |
+| "GitHub does not accept the token" | Make a new one, as above. The old one may have expired |
+| "GitHub can't find the repository" | Correct `repo`, or give the token access to that repository |
+| "The base branch is not on GitHub" | Correct `base`, or push that branch |
+| "Careful, GitHub does not protect the base branch" | [Protect it](#set-it-up). The job starts all the same |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |

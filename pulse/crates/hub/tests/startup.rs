@@ -101,7 +101,7 @@ fn a_check_names_each_thing_that_is_missing() {
         ("[events]", "may only use {name}"),
         ("[idle] lines for kaz", "no line that it may say"),
         ("[session] skills", "skills/dev"),
-        ("[github] github_token", "empty"),
+        ("[github] token", "`github_token` is empty"),
     ];
     assert_eq!(broken.len(), want.len(), "{said}");
     for (line, (what, why)) in broken.iter().zip(want) {

@@ -82,8 +82,8 @@ One line each: question, choice, why.
 - Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
 - Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
-- Sessions, why is "session" alone no command, as "encargo" is? It is an ordinary word on a stream. So it takes "session for
-  the", "job for the" or "new session". "Encargo" stays, because it is seldom said by chance.
+- Sessions, why is "session" alone no command, as "encargo" is? It is an ordinary word on a stream. So it takes the name of
+  an agent after it, or "new session". "Encargo" stays, because it is seldom said by chance.
 - Sessions, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
 - Sessions and tasks, why two features? One that hid where it ran made both harder (owner's choice). The words of the host
   choose. A task never moves to the key when the plan's limit is reached. Usage credits of the plan can still pay for it, and
@@ -256,3 +256,9 @@ One line each: question, choice, why.
 - Languages, in which one is the card of a session or a task? That of `main`, like the card of a vote, also when somebody else tells of it.
 - Languages, who decides the one of the result of a session? Whoever tells of it, so the agent is asked for its `ON STREAM:` line in that one.
   A task has only the title on GitHub, and that is the owner's repository, so nothing asks for its language.
+- Sessions, which words may be misheard? "Session" by two letters, also cut in two, and an agent's name by one letter more, as
+  whisper wrote "codera". It needs the name, so talk about a session is still talk.
+- Sessions, what if the host says only an agent's name and nobody asked? She asks who and what, which costs nothing.
+- GitHub, does a base branch without protection stop a job? No, she warns once. Not every plan has protection for private
+  repositories.
+- GitHub, which rules count as protection? Classic protection, or a ruleset that asks for a pull request or restricts updates.

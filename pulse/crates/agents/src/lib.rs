@@ -28,6 +28,7 @@ pub mod window;
 pub use banter::BanterNode;
 pub use chat_digest::DigestNode;
 pub use cloud::check_skills;
+pub use github::check_github;
 pub use job::Codes;
 pub use known::Known;
 pub use past::Past;

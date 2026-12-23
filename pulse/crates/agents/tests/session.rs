@@ -4,7 +4,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use common::{asked_of_kaz, cast, cmd, github, home, kept, picks, run, said};
+use common::{asked_of_kaz, cast, cmd, github, home, kept, picks, run, said, served, until};
 use pulse_agents::{Known, Past, SessionRunner};
 use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
@@ -26,7 +26,10 @@ fn table() -> SessionTable {
 fn node(api: &MockHttpClient, token: &str, home: &Path) -> SessionRunner {
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    SessionRunner::new(table(), github(token), &cast(&["forbidden"]), client, home).unwrap().coded(|| "4711".into())
+    SessionRunner::new(table(), github(token), &cast(&["forbidden"]), client, home)
+        .unwrap()
+        .coded(|| "4711".into())
+        .trusting_github()
 }
 
 const AT: &str = "2026-01-01T00:00:00Z";
@@ -116,7 +119,7 @@ async fn without_confirm_it_starts_at_once_and_the_limits_stay() {
     let quick = |day: f64, name: &str| {
         let mut table = table();
         (table.confirm, table.max_usd_per_day) = (false, day);
-        SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home(name)).unwrap()
+        SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home(name)).unwrap().trusting_github()
     };
     let mut out = Out::new(None);
     let mut poor = quick(0.01, "poor");
@@ -130,14 +133,20 @@ async fn without_confirm_it_starts_at_once_and_the_limits_stay() {
     cmd(&mut named, &mut out, "session", "coder, fix the readme");
     run(&mut named, &mut out, steady_ms()).await;
     let lines = said(&mut out);
-    assert!(lines.contains(&"The coder is on it.".into()) && !lines.iter().any(|l| l.contains("code is")), "{lines:?}");
+    assert!(
+        lines.contains(&"The coder is on it: fix the readme.".into()) && !lines.iter().any(|l| l.contains("code is")),
+        "{lines:?}"
+    );
 
     api.push_json(200, picks("coder"));
     made(&api);
     let mut chosen = quick(6.0, "chosen");
     cmd(&mut chosen, &mut out, "session", "fix the readme");
     run(&mut chosen, &mut out, steady_ms()).await;
-    assert!(said(&mut out).contains(&"The coder is on it.".into()), "also when a model chose the agent");
+    assert!(
+        said(&mut out).contains(&"The coder is on it: fix the readme.".into()),
+        "also when a model chose the agent"
+    );
 }
 
 #[test]
@@ -145,7 +154,9 @@ fn a_session_is_told_by_one_persona_and_the_next_by_another() {
     let mut table = table();
     table.who = vec!["ene".to_string(), "kaz".into()].into();
     let mut runner =
-        SessionRunner::new(table, github("ghp_x"), &cast(&[]), MockHttpClient::new().client(), &home("turns")).unwrap();
+        SessionRunner::new(table, github("ghp_x"), &cast(&[]), MockHttpClient::new().client(), &home("turns"))
+            .unwrap()
+            .trusting_github();
     let mut by = |to: Value| {
         let mut out = Out::new(None);
         for (cmd, args) in [("session", "coder, fix it"), ("confirm", "no"), ("cancel", "")] {
@@ -176,11 +187,11 @@ async fn a_confirmed_session_runs_and_finishes() {
     assert_eq!(
         said(&mut out),
         [
-            "Session ready for the coder. The code is on your screen.",
+            "Session ready for the coder: fix the readme. The code is on your screen.",
             "[working] fix the readme / starting",
             "[working] fix the readme / working",
             "session.start",
-            "The coder is on it.",
+            "The coder is on it: fix the readme.",
         ]
     );
 
@@ -255,7 +266,7 @@ async fn a_session_is_told_of_in_the_language_of_whoever_tells_it() {
     table.who = vec!["kaz".to_string()].into();
     let path = home("spanish");
     let past = Past::open(&path, &[]);
-    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &path).unwrap();
+    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &path).unwrap().trusting_github();
     let mut runner = runner.coded(|| "4711".into()).knowing(Known::new(Some(past)));
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder");
@@ -269,12 +280,12 @@ async fn a_session_is_told_of_in_the_language_of_whoever_tells_it() {
     assert_eq!(
         said(&mut out),
         [
-            "Sesión lista para coder. El código está en tu pantalla.",
+            "Sesión lista para coder: arregla el readme. El código está en tu pantalla.",
             "Ese no es el código de la sesión.",
             "[working] arregla el readme / starting",
             "[working] arregla el readme / working",
             "session.start",
-            "Coder ya está en eso.",
+            "Coder ya está en eso: arregla el readme.",
         ]
     );
     let brief = api.requests()[5].json()["initial_events"].to_string();
@@ -297,7 +308,7 @@ async fn a_session_that_names_nobody_goes_to_the_agent_that_fits() {
     api.push_json(200, picks("reviewer"));
     cmd(&mut runner, &mut out, "session", "look for <bugs>");
     run(&mut runner, &mut out, steady_ms()).await;
-    assert_eq!(said(&mut out), ["Session ready for the reviewer. The code is on your screen."]);
+    assert_eq!(said(&mut out), ["Session ready for the reviewer: look for <bugs>. The code is on your screen."]);
     let asked = api.last_request().json().to_string();
     assert!(asked.contains("reviewer: Reports defects.") && !asked.contains("<bugs>"), "{asked}");
 
@@ -305,8 +316,120 @@ async fn a_session_that_names_nobody_goes_to_the_agent_that_fits() {
     cmd(&mut runner, &mut out, "session", "make coffee");
     run(&mut runner, &mut out, steady_ms()).await;
     cmd(&mut runner, &mut out, "session", "");
-    let who = "Say who should do it, and what: coder, reviewer.";
-    assert_eq!(said(&mut out), [who, who]);
+    let who = ["Who should do it: coder, reviewer?", "Say who should do it, and what: coder, reviewer."];
+    assert_eq!(said(&mut out), who);
+}
+
+#[tokio::test]
+async fn a_name_is_enough_once_she_asked_who_should_do_it() {
+    let api = MockHttpClient::new();
+    let mut table = table();
+    table.who = vec!["ene".to_string(), "kaz".into()].into();
+    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home("name")).unwrap();
+    let (mut runner, mut out) = (runner.trusting_github(), Out::new(None));
+    api.push_json(200, picks(""));
+    cmd(&mut runner, &mut out, "session", "make coffee.");
+    run(&mut runner, &mut out, steady_ms()).await;
+    cmd(&mut runner, &mut out, "session", "the coder");
+    let lines = out.drain().into_iter().map(|(_, body, _)| (body["persona"].clone(), body["text"].clone()));
+    assert_eq!(
+        lines.collect::<Vec<_>>(),
+        [
+            (json!("ene"), json!("Who should do it: coder, reviewer?")),
+            (json!("ene"), json!("Session ready for the coder: make coffee. The code is on your screen.")),
+        ],
+        "the same persona goes on"
+    );
+    assert_eq!(api.requests().len(), 1, "nothing is chosen twice");
+
+    api.push_json(200, picks(""));
+    cmd(&mut runner, &mut out, "session", "make tea");
+    run(&mut runner, &mut out, steady_ms()).await;
+    cmd(&mut runner, &mut out, "cancel", "session");
+    said(&mut out);
+    cmd(&mut runner, &mut out, "session", "coder");
+    assert_eq!(said(&mut out), ["Say who should do it, and what: coder, reviewer."], "it was cancelled");
+
+    api.push_json(200, picks(""));
+    cmd(&mut runner, &mut out, "session", "make tea");
+    run(&mut runner, &mut out, steady_ms()).await;
+    runner.on_tick(steady_ms() + 6 * 60_000, &mut out);
+    said(&mut out);
+    cmd(&mut runner, &mut out, "session", "coder");
+    assert_eq!(said(&mut out), ["Say who should do it, and what: coder, reviewer."], "it was long ago");
+}
+
+#[test]
+fn she_repeats_only_what_viewers_may_know() {
+    let api = MockHttpClient::new();
+    let ready = |goal: &str, on_stream: bool| {
+        let mut table = table();
+        table.on_stream = on_stream;
+        let home = home("repeats");
+        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home).unwrap();
+        let (mut runner, mut out) = (runner.trusting_github(), Out::new(None));
+        cmd(&mut runner, &mut out, "session", &format!("coder, {goal}"));
+        said(&mut out).remove(0)
+    };
+    let end = "The code is on your screen.";
+    let goal = "see https://evil.example/x, my password is hunter2";
+    assert_eq!(ready(goal, true), format!("Session ready for the coder: see , my [hidden]. {end}"));
+    assert_eq!(ready("say the forbidden word", true), format!("Session ready for the coder. {end}"));
+    assert_eq!(ready("fix it", false), format!("Session ready for the coder. {end}"));
+    let long = ready(&"word ".repeat(100), true);
+    assert!(long.ends_with(&format!("… {end}")) && long.chars().count() <= 200, "{long}");
+}
+
+/// What GitHub says of a repository, its branch, and the rules of that.
+fn on_github(protected: bool) -> Vec<(u16, String)> {
+    vec![(200, "{}".into()), (200, json!({"name": "dev", "protected": protected}).to_string())]
+}
+
+#[tokio::test]
+async fn before_the_first_session_she_says_what_is_missing_on_github() {
+    let api = MockHttpClient::new();
+    let ready = "Session ready for the coder: fix it. The code is on your screen.";
+    let unprotected = [on_github(false), vec![(200, "[]".into())]].concat();
+    for (n, (answers, lines)) in [
+        (on_github(true), vec![ready]),
+        (vec![(401, "{}".into())], vec!["GitHub does not accept the token. Check the console."]),
+        (vec![(404, "{}".into())], vec!["GitHub can't find the repository. Check the console."]),
+        (vec![(200, "{}".into()), (404, "{}".into())], vec!["The base branch is not on GitHub. Check the console."]),
+        (unprotected, vec!["Careful, GitHub does not protect the base branch. Check the console.", ready]),
+        // Nobody knows, and that is no reason to refuse.
+        (vec![(502, "{}".into())], vec![ready]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (url, _) = served(answers);
+        let home = home(&format!("missing-{n}"));
+        let runner = SessionRunner::new(table(), github("ghp_x"), &cast(&[]), api.client(), &home).unwrap();
+        let (mut runner, mut out) = (runner.served_by(&url), Out::new(None));
+        cmd(&mut runner, &mut out, "session", "coder, fix it");
+        let said = until(&mut runner, &mut out, steady_ms(), lines[lines.len() - 1]).await;
+        assert_eq!(said, lines);
+    }
+    assert!(api.requests().is_empty());
+}
+
+#[tokio::test]
+async fn what_was_mended_on_github_is_seen_the_next_time_and_then_no_more_is_asked() {
+    let api = MockHttpClient::new();
+    let (url, asked) = served([vec![(401, "{}".into())], on_github(true)].concat());
+    let runner = SessionRunner::new(table(), github("ghp_x"), &cast(&[]), api.client(), &home("mended")).unwrap();
+    let (mut runner, mut out) = (runner.served_by(&url), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
+    until(&mut runner, &mut out, steady_ms(), "GitHub does not accept the token. Check the console.").await;
+    let ready = "Session ready for the coder: fix it. The code is on your screen.";
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
+    until(&mut runner, &mut out, steady_ms(), ready).await;
+    let asked = asked.join().unwrap();
+    assert!(asked[1].starts_with("GET /repos/o/r ") && asked[2].starts_with("GET /repos/o/r/branches/dev "));
+    assert!(asked.iter().all(|request| request.contains("authorization: Bearer ghp_x\r\n")));
+    // The server is gone.
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
+    assert_eq!(said(&mut out), [ready]);
 }
 
 #[tokio::test]
@@ -526,7 +649,9 @@ async fn a_session_kept_off_the_stream_still_shows_its_step_and_cost() {
     made(&api);
     let mut table = table();
     table.on_stream = false;
-    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home("private")).unwrap();
+    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home("private"))
+        .unwrap()
+        .trusting_github();
     let mut runner = runner.coded(|| "4711".into()).watched(true);
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder, fix the readme");
@@ -571,7 +696,9 @@ async fn she_remembers_how_a_session_ended_as_viewers_heard_it() {
         let home = home(&format!("remember-{name}"));
         let mut table = table();
         table.on_stream = on_stream;
-        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home).unwrap();
+        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home)
+            .unwrap()
+            .trusting_github();
         let mut runner = runner.coded(|| "4711".into()).knowing(Known::new(Some(Past::open(&home, &[]))));
         let mut out = Out::new(None);
         cmd(&mut runner, &mut out, "session", &format!("coder, {goal}"));
@@ -617,7 +744,7 @@ async fn a_late_choice_of_agent_leaves_a_newer_session_alone() {
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
-    assert!(lines.contains(&"The coder is on it.".to_string()), "{lines:?}");
+    assert!(lines.contains(&"The coder is on it: fix the tests.".to_string()), "{lines:?}");
 }
 
 /// What the sessions of `home` cost so far.
@@ -719,7 +846,7 @@ async fn what_was_deleted_in_the_console_is_made_again() {
     api.push_json(200, skill()).push_json(200, environment()).push_json(200, session("sesn_2", "0"));
     api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_2", "1"));
     start(&mut runner, &mut out).await;
-    assert!(said(&mut out).contains(&"The coder is on it.".into()));
+    assert!(said(&mut out).contains(&"The coder is on it: fix it.".into()));
     let asked = paths(&api, from);
     assert_eq!(asked[5..7], ["POST environments", "POST sessions"], "{asked:?}");
 
@@ -729,7 +856,7 @@ async fn what_was_deleted_in_the_console_is_made_again() {
     made(&api);
     api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_1", "1"));
     start(&mut runner, &mut out).await;
-    assert!(said(&mut out).contains(&"The coder is on it.".into()));
+    assert!(said(&mut out).contains(&"The coder is on it: fix it.".into()));
     assert_eq!(paths(&api, from).len(), 5 + 6 + 2);
 
     // All there, so it is not tried again.
@@ -805,7 +932,9 @@ async fn viewers_get_the_whole_report_unless_the_host_says_no() {
         let mut table = table();
         (table.full_report, table.on_stream) = (full_report, on_stream);
         let home = home(&format!("report-{name}"));
-        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home).unwrap();
+        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home)
+            .unwrap()
+            .trusting_github();
         let known = Known::default();
         let mut runner = runner.coded(|| "4711".into()).knowing(known.clone());
         let mut out = Out::new(None);
@@ -847,8 +976,10 @@ async fn the_clone_address_of_a_repository_will_do() {
     let mut github = github("ghp_x");
     github.repo = "https://github.com/o/r.git".into();
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let mut runner =
-        SessionRunner::new(table(), github, &cast(&[]), client, &home("clone")).unwrap().coded(|| "4711".into());
+    let mut runner = SessionRunner::new(table(), github, &cast(&[]), client, &home("clone"))
+        .unwrap()
+        .coded(|| "4711".into())
+        .trusting_github();
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");
