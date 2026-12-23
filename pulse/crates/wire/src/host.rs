@@ -39,11 +39,47 @@ pub struct Now {
     pub text: String,
 }
 
+/// What the host can ask for. Names of effects, themes and agents are in `args`, so none of them is here.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Command {
+    Say,
+    Shush,
+    Clear,
+    Read,
+    Theme,
+    Vote,
+    Effect,
+    Digest,
+    Forget,
+    Remember,
+    Talk,
+    Huddle,
+    Now,
+    Session,
+    Idea,
+    Task,
+    Round,
+    Confirm,
+    Cancel,
+    /// Any other word. No node does what it says, but some only ask whether the host turned to the hub.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl Command {
+    /// The command with this word, which is in small letters.
+    pub fn named(word: &str) -> Self {
+        serde_json::from_value(word.into()).unwrap_or_else(|_| Self::Other(word.into()))
+    }
+}
+
 /// `!say hello there` is `cmd: "say"`, `args: "hello there"`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Cmd {
     /// Lowercase, without the `!`.
-    pub cmd: String,
+    #[schemars(with = "String")]
+    pub cmd: Command,
     /// The rest of the line, trimmed. Empty if there was none.
     #[serde(default)]
     pub args: String,

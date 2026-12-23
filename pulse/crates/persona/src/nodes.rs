@@ -16,7 +16,9 @@ use pulse_core::{
 };
 use pulse_link::{Grant, Node, Out, program::Answers, steady_ms};
 use pulse_wire::{
-    Signal, cue, host, part,
+    Signal, cue,
+    host::{self, Command},
+    part,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
     responder, stage, twitch,
     world::{self, Ask, By},
@@ -62,13 +64,13 @@ impl Node for HostGate {
             let typed = sig.read().and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
             typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
-                Some(Meant { to, text }) if cmd.cmd == "talk" => host::Cmd { args: text, to, ..cmd },
+                Some(Meant { to, text }) if cmd.cmd == Command::Talk => host::Cmd { args: text, to, ..cmd },
                 _ => cmd,
             })
         };
         let Some(cmd) = cmd else { return };
         out.say(host::CMD, json!(cmd));
-        if cmd.cmd == "effect" {
+        if cmd.cmd == Command::Effect {
             match host_gate::effect(&cmd.args, &self.names.effects) {
                 Some(effect) => out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Host })),
                 None => {
@@ -173,8 +175,8 @@ impl Node for MouthNode {
             }
         } else if let Some(cmd) = sig.read::<host::Cmd>() {
             self.commanded(sig.n);
-            match cmd.cmd.as_str() {
-                "say" => {
+            match cmd.cmd {
+                Command::Say => {
                     let id = format!("say-{}", sig.n);
                     let line = Line {
                         id,
@@ -188,7 +190,7 @@ impl Node for MouthNode {
                     };
                     say(self.mouth.offer(line, steady_ms()), out);
                 }
-                "shush" => say(self.mouth.shush(), out),
+                Command::Shush => say(self.mouth.shush(), out),
                 _ => {}
             }
         }
@@ -353,7 +355,7 @@ impl Node for ChatReaderNode {
             if let Some(done) = sig.read::<Done>() {
                 self.reader.finished(&done, now);
             }
-        } else if let Some(cmd) = sig.read::<host::Cmd>().filter(|c| c.cmd == "read")
+        } else if let Some(cmd) = sig.read::<host::Cmd>().filter(|c| c.cmd == Command::Read)
             && let Some(offer) = self.reader.read(cmd.to, now)
         {
             out.say(persona::OFFER_READ, json!(offer));

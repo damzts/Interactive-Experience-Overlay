@@ -17,7 +17,7 @@ use pulse_wire::{
     Signal,
     claude::{self, Work},
     digest::{self, Question, Ready, Unavailable},
-    host::{self, Now},
+    host::{self, Cmd, Command, Now},
     persona::{self, Offer, Speak},
     twitch::{self, Chat, Event, Happening, Origin, Removed},
     vote,
@@ -416,7 +416,6 @@ impl Node for DigestNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let named = || sig.body["to"].as_str().map(String::from);
         if sig.topic == twitch::CHAT {
             if let Some(chat) = sig.read::<Chat>() {
                 self.window.hear(&chat, &self.cast.deny);
@@ -465,20 +464,20 @@ impl Node for DigestNode {
             if let Some(speak) = sig.read::<Speak>() {
                 self.talk.spoken(&speak.line_id);
             }
-        } else if sig.body["cmd"] == "talk" {
-            if self.host_is_public {
-                self.talk.host(sig.body["args"].as_str().unwrap_or_default(), &self.cast.deny);
+        } else if let Some(Cmd { cmd, args, to }) = sig.read() {
+            match cmd {
+                Command::Talk if self.host_is_public => self.talk.host(&args, &self.cast.deny),
+                Command::Forget => self.forget(&args, to, sig.n, out),
+                Command::Remember => self.keep(&args, to, sig.n, out),
+                Command::Digest => {
+                    let now = steady_ms();
+                    if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
+                        return Self::unavailable("asked again too soon", Some(sig.n), out);
+                    }
+                    self.start(now, to, Some(sig.n), out);
+                }
+                _ => {}
             }
-        } else if sig.body["cmd"] == "forget" {
-            self.forget(sig.body["args"].as_str().unwrap_or_default(), named(), sig.n, out);
-        } else if sig.body["cmd"] == "remember" {
-            self.keep(sig.body["args"].as_str().unwrap_or_default(), named(), sig.n, out);
-        } else if sig.body["cmd"] == "digest" {
-            let now = steady_ms();
-            if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
-                return Self::unavailable("asked again too soon", Some(sig.n), out);
-            }
-            self.start(now, named(), Some(sig.n), out);
         }
     }
 

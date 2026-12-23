@@ -12,6 +12,7 @@ fn round_trips<T: Serialize + DeserializeOwned>(body: Value) {
 #[test]
 fn persona_and_host_bodies_round_trip() {
     round_trips::<host::Cmd>(json!({"cmd":"say","args":"hello there"}));
+    round_trips::<host::Cmd>(json!({"cmd":"lurk","args":"no such command"}));
     round_trips::<digest::Ready>(
         json!({"summary":"s","questions":[{"text":"Why?","viewer":"Vee"},{"text":"When?"}],"covers":2}),
     );

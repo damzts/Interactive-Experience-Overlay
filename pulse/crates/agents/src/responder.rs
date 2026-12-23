@@ -19,7 +19,7 @@ use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
-    host::{self, Cmd, Now},
+    host::{self, Cmd, Command, Now},
     persona::{self, Mood, Offer, Speak},
     responder::{self, Asked, Unavailable},
     twitch::{self, Chat, Origin, Removed},
@@ -398,8 +398,10 @@ impl Node for ResponderNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == host::CMD {
             match sig.read::<Cmd>() {
-                Some(cmd) if cmd.cmd == "talk" => self.hear_host(&cmd.args, cmd.to, sig.n, out),
-                Some(cmd) if cmd.cmd == "forget" && self.known.remembers() && self.known.forgets_now(&cmd.args) => {
+                Some(cmd) if cmd.cmd == Command::Talk => self.hear_host(&cmd.args, cmd.to, sig.n, out),
+                Some(cmd)
+                    if cmd.cmd == Command::Forget && self.known.remembers() && self.known.forgets_now(&cmd.args) =>
+                {
                     self.memory = Memory::default()
                 }
                 _ => {}

@@ -5,7 +5,7 @@ use pulse_core::{Language, cast::Cast, text::clean};
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
-    host::{self, Cmd, Now},
+    host::{self, Cmd, Command, Now},
     persona::{self, Offer},
 };
 use serde_json::json;
@@ -27,7 +27,7 @@ impl Node for NowNode {
     const MAY: Grant = Grant { say: &[host::NOW, persona::OFFER_ATTENTION], hear: &[host::CMD], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let Some(cmd) = sig.read::<Cmd>().filter(|c| c.cmd == "now") else { return };
+        let Some(cmd) = sig.read::<Cmd>().filter(|c| c.cmd == Command::Now) else { return };
         let told = if cmd.args.is_empty() { Some(String::new()) } else { clean(&cmd.args, &self.cast.deny, MAX_CHARS) };
         let on = told.as_ref().map(|on| on.trim_end_matches('.'));
         let text = match (self.cast.get(cmd.to.as_deref()).language(), on) {

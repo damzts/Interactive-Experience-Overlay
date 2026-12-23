@@ -17,7 +17,7 @@ use pulse_wire::{
     Signal,
     claude::{self, Work},
     digest::{self, Ready},
-    host::{self, Cmd, Now},
+    host::{self, Cmd, Command, Now},
     job,
     persona::{self, Done, Mood, Offer, Speak},
     twitch::{self, Event, Happening, Origin, Removed},
@@ -293,13 +293,15 @@ impl HuddleNode {
 
     fn ordered(&mut self, cmd: Cmd, re: u64, now: u64, out: &mut Out) {
         self.floor.host_spoke(now);
-        match cmd.cmd.as_str() {
-            "shush" => self.drop(),
-            "forget" if self.known.forgets_now(&cmd.args) => {
+        match cmd.cmd {
+            Command::Shush => self.drop(),
+            Command::Forget if self.known.forgets_now(&cmd.args) => {
                 self.drop();
                 self.bet = None;
             }
-            "huddle" => self.begin(&Cause::Host(cmd.args.trim().into()), Asked { re: Some(re), by: cmd.to }, now, out),
+            Command::Huddle => {
+                self.begin(&Cause::Host(cmd.args.trim().into()), Asked { re: Some(re), by: cmd.to }, now, out)
+            }
             _ => {}
         }
     }

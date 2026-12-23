@@ -3,7 +3,8 @@
 use pulse_core::config::Chat;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
-    Signal, host,
+    Signal,
+    host::{self, Cmd, Command},
     stage::{self, Area},
     twitch::{self, Origin, Removed},
 };
@@ -109,7 +110,7 @@ impl Node for ChatWall {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         // `!clear` from the host, typed or spoken. It removes only what the wall put up.
         if sig.topic == host::CMD {
-            if sig.body["cmd"] == "clear" {
+            if sig.read::<Cmd>().is_some_and(|cmd| cmd.cmd == Command::Clear) {
                 self.column.clear();
                 out.say(stage::CLEAR, json!({}));
             }
