@@ -7,7 +7,7 @@ use serde::Deserialize;
 use std::{collections::BTreeSet, sync::LazyLock};
 
 /// From this length on an effect is a long one, and only one of those is on at a time.
-const LONG_SECONDS: u64 = 30;
+pub(crate) const LONG_SECONDS: u64 = 30;
 /// A vote takes one digit.
 const MOST_ANSWERS: usize = 9;
 

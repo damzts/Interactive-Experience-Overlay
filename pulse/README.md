@@ -52,6 +52,9 @@ You need Rust. From this folder:
 
 `pulse.toml` holds your keys and is not committed.
 
+To see it first, `cargo run --release -p pulse-hub -- --demo` shows it with made-up viewers. It needs no `pulse.toml` and
+[connects to nothing](docs/overlay.md#see-it-without-a-stream).
+
 [The overlay](docs/overlay.md) explains sizes, themes, and how to place each part yourself.
 
 ## Features
