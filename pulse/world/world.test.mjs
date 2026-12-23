@@ -175,6 +175,20 @@ test("the needle turns with every dollar and stays on the dial", async () => {
   assert.deepEqual(turns, [-115, -115, -115, -38, 38, 115, 115]);
 });
 
+test("a flock sits closer, and is told when there is no room", async (t) => {
+  const { el } = browser(t);
+  const [{ default: line }, { place }] = await Promise.all([import("./kinds/line.js"), import("./kit.js")]);
+  const wire = el();
+  line(wire);
+  const { seat } = place("line");
+  const seats = Array.from({ length: 99 }, () => seat(el(), true));
+  const sat = seats.filter((x) => x !== null).sort((a, b) => a - b);
+  assert.ok(sat.length > 30 && sat.length < 99, `${sat.length} sit`);
+  assert.ok(sat.every((x, i) => !i || x - sat[i - 1] > 1.4), "nobody sits on another");
+  assert.notEqual(seat(el()), null, "a message always finds a seat");
+  wire.isConnected = false;
+});
+
 test("a voice is as loud as its clip, or as its letters", async () => {
   const { pieces } = await import("./loudness.js");
   const clip = Float32Array.from({ length: 1600 }, (_, i) => (i < 640 ? 0 : i < 1280 ? 0.5 : 0.25) * (i % 2 ? 1 : -1));

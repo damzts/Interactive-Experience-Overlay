@@ -86,7 +86,7 @@ export function dress(name, styles) {
  * @typedef {object} Place
  * @property {(along: number) => [number, number]} at Where the spot is now.
  * @property {() => [number, number]} ends Between which spots something may hang.
- * @property {(who: HTMLElement) => number | null} seat Finds a free spot and keeps it for `who`, as long as that is there.
+ * @property {(who: HTMLElement, flock?: boolean) => number | null} seat Finds a free spot and keeps it for `who`, as long as that is there.
  * @property {(who: HTMLElement, along: number, weight: number) => void} hold `who` is at the spot, and weighs on it.
  * @property {(who: HTMLElement) => void} free `who` has left.
  * @property {(along: number, force: number) => void} touch Something strikes it there. Down is more than 0.

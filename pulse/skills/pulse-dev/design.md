@@ -64,8 +64,8 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `world.perch`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
-| `herald` | Mind | `world.ask` | `twitch.event` | follows, subs and raids bring no effect | (built) |
+| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `world.perch`, `world.flock`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `herald` | Mind | `world.ask`, `world.flock` | `twitch.event` | follows, subs and raids bring no effect | (built) |
 | `vote` | Mind | `vote.soon`, `vote.open`, `vote.result`, `world.ask`, `world.perch`, `persona.offer.reply`, `stage.put`, `stage.remove` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
@@ -101,6 +101,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `vote.soon` | vote | hints | (built) |
 | `world.ask` | vote, host-gate, herald | world-keeper | (built) |
 | `world.perch` | vote | world-keeper | (built) |
+| `world.flock` | herald | world-keeper | (built) |
 | `session.start/done/failed` | session-runner | huddle, anyone | (built) |
 | `task.start/done/failed` | task-runner | huddle, anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
@@ -212,7 +213,10 @@ Votes, sessions and questions stay features of their own. They say what happened
 - Whatever moves has a signal as its cause, and an end. Chance decides where a bird sits, never whether something happens. When
   nothing moves, the page draws no frame. Large parts change less than three times a second, because faster flashes can harm viewers.
 - `world-keeper` learns that a message came, and nothing about it. A node that knows more can answer the message with
-  `world.perch` and the name of a place, and the bird of that message goes there. If the place is full or gone, it sits on the line. There are 12 birds at most, and one moves at most every 200 ms.
+  `world.perch` and the name of a place, and the bird of that message goes there. If the place is full or gone, it sits on the line. There are 12 birds
+  for messages at most, and one moves at most every 200 ms.
+- A raid is a flock. `herald` says only how many came, and `world-keeper` lets in 24 birds at most besides those of the messages. They
+  land one after the other, those who find no room fly by, and the line sags under what sits on it.
 
 These are the rules for effects:
 

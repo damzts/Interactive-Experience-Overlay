@@ -3,8 +3,8 @@
 `[world]` puts a telephone line over the top of the picture, with a pole at the right edge. It stays on screen, and the game shows
 through everywhere else.
 
-Each message in chat is a bird. It lands on the line, the line shakes, and it flies off after 45 seconds. There are 12 birds at
-most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
+Each message in chat is a bird. It lands on the line, the line shakes, and it flies off after 45 seconds. There are 12 birds for
+messages at most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
 the bird of a vote sits on the sign of its answer.
 
 When a persona talks, her voice runs along the line, and the birds turn to her. The line shakes as loud as she is. In a browser
@@ -31,7 +31,9 @@ What happens on Twitch brings effects too:
 
 - A new **follower** sends a **spark** down the line to the pole. It takes three seconds, because follows come often.
 - A **sub**, a resub or a gift lights **lanterns** along the line for 15 seconds.
-- A **raid** launches **fireworks** over the whole picture for 14 seconds.
+- A **raid** launches **fireworks** over the whole picture for 14 seconds. Its viewers land on the line as a flock, one bird for
+  each and at most 24, and the line sags under them. They leave after 45 seconds. On a tall
+  canvas the line is short, and those who find no room fly by.
 
 They show no name. If [`[events]`](events.md) is on, a persona says who it was. Rain, wind and static take three minutes. The
 others are short, and can pass over them.

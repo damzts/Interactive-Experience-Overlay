@@ -1,4 +1,4 @@
-//! What is in the world, and for how long: the line, the pole, a bird for each message, and the effects
+//! What is in the world, and for how long: the line, the pole, a bird for each message, a flock for a raid, and the effects
 //! that others ask for. The page draws them. It is given only that a message happened, never who
 //! wrote it or what. Another node may say that the bird of a message belongs somewhere else.
 
@@ -15,6 +15,8 @@ use std::{collections::HashMap, time::Duration};
 
 /// More would hide the line.
 const BIRDS: usize = 12;
+/// The birds of a raid, besides those. More would say nothing more.
+const FLOCK: u32 = 24;
 const SITS_MS: u64 = 45_000;
 /// A burst of chat is a flutter, not a strobe.
 const MIN_GAP_MS: u64 = 200;
@@ -41,7 +43,14 @@ impl Flock {
         let slot = (0..BIRDS).min_by_key(|slot| self.until[*slot])?;
         self.until[slot] = now + SITS_MS;
         self.of[slot] = n;
-        Some((slot, BirdProps { on: "line".into(), message: self.messages }))
+        Some((slot, BirdProps { on: "line".into(), message: self.messages, turn: None }))
+    }
+
+    /// The birds of a raid. Those of the one before, if they are still there, hop for this one.
+    fn raid(&mut self, birds: u32) -> impl Iterator<Item = (u32, BirdProps)> {
+        self.messages += 1;
+        let message = self.messages;
+        (0..birds.min(FLOCK)).map(move |i| (i, BirdProps { on: "line".into(), message, turn: Some(i) }))
     }
 
     /// The bird of this message, if it has one and that is still there.
@@ -126,8 +135,11 @@ impl WorldKeeper {
 impl Node for WorldKeeper {
     // Not `world`, which is the name of every page.
     const WHO: &str = "world-keeper";
-    const MAY: Grant =
-        Grant { say: &[stage::PUT, stage::REMOVE], hear: &[world::ASK, world::PERCH], peek: &[twitch::CHAT] };
+    const MAY: Grant = Grant {
+        say: &[stage::PUT, stage::REMOVE],
+        hear: &[world::ASK, world::PERCH, world::FLOCK],
+        peek: &[twitch::CHAT],
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_secs(1))
@@ -143,6 +155,15 @@ impl Node for WorldKeeper {
             if let (Some(slot), Ok(perch)) = (bird, serde_json::from_value::<Perch>(sig.body.clone())) {
                 let id = format!("bird-{slot}");
                 out.say(stage::PUT, json!({"id": id, "kind": "bird", "props": {"on": perch.on}}));
+            }
+        } else if sig.topic == world::FLOCK {
+            let birds = serde_json::from_value(sig.body.clone()).map_or(0, |flock: world::Flock| flock.birds);
+            for (i, props) in self.flock.raid(birds) {
+                let id = format!("raid-{i}");
+                out.say(
+                    stage::PUT,
+                    json!({"id": id, "kind": "bird", "area": Area::Sky, "props": props, "z": 1, "ttl_ms": SITS_MS}),
+                );
             }
         } else if let Some((slot, props)) = self.flock.message(sig.n, steady_ms()) {
             let id = format!("bird-{slot}");
@@ -201,6 +222,26 @@ mod tests {
         assert_eq!((&moved[0]["id"], &moved[0]["props"]), (&landed[0]["id"], &json!({"on": "vote-2"})));
         assert!(moved[0].get("ttl_ms").is_none(), "it stays no longer than it would have");
         assert!(hear(world::PERCH, 9, Some(5), json!({"on": "vote-2"})).is_empty(), "that one has no bird");
+    }
+
+    #[test]
+    fn a_raid_brings_a_bird_for_each_of_them_and_never_too_many() {
+        let raid = |keeper: &mut WorldKeeper, birds: u32| {
+            let (topic, body) = (world::FLOCK.into(), json!({"birds": birds}));
+            let mut out = Out::new(Some(1));
+            keeper.on_signal(
+                &Signal { n: 1, at: 0, topic, from: "x".into(), re: None, root: 1, depth: 0, body },
+                &mut out,
+            );
+            out.drain().into_iter().map(|(_, body, _)| body).collect::<Vec<_>>()
+        };
+        let mut keeper = WorldKeeper::new(vec![]);
+        let few = raid(&mut keeper, 3);
+        assert_eq!(few.iter().map(|bird| bird["id"].clone()).collect::<Vec<_>>(), ["raid-0", "raid-1", "raid-2"]);
+        assert_eq!(few[2]["props"], json!({"on": "line", "message": 1, "turn": 2}));
+        let many = raid(&mut keeper, 5_000);
+        assert_eq!((many.len(), &many[0]["props"]["message"]), (24, &json!(2)));
+        assert!(raid(&mut keeper, 0).is_empty());
     }
 
     /// Two long ones and a short one. Only a vote brings the short one.

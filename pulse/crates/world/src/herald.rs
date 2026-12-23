@@ -1,12 +1,13 @@
 //! Asks for the effects of what happens on Twitch. Which event brings which effect is in
 //! `world/effects.toml` and `[world.effects.<name>]`, and `world-keeper` decides whether it happens.
+//! A raid also brings a flock, by its size alone.
 
 use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
     twitch::{self, Event, Happening},
-    world::{self, Ask, By},
+    world::{self, Ask, By, Flock},
 };
 use serde_json::json;
 
@@ -36,10 +37,13 @@ impl Herald {
 
 impl Node for Herald {
     const WHO: &str = "herald";
-    const MAY: Grant = Grant { say: &[world::ASK], hear: &[twitch::EVENT], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &[world::ASK, world::FLOCK], hear: &[twitch::EVENT], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let Ok(event) = serde_json::from_value::<Event>(sig.body.clone()) else { return };
+        if let Happening::Raid { viewers, .. } = event.what {
+            out.say(world::FLOCK, json!(Flock { birds: viewers }));
+        }
         let by = trigger(&event.what);
         for effect in self.effects.iter().filter(|effect| effect.by.contains(&by)) {
             out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by }));
@@ -60,7 +64,7 @@ mod tests {
             Signal { n: 1, at: 0, topic: twitch::EVENT.into(), from: "x".into(), re: None, root: 1, depth: 0, body };
         let mut out = Out::new(Some(1));
         Herald::new(effects.to_vec()).on_signal(&sig, &mut out);
-        out.drain().into_iter().map(|(_, body, _)| body).collect()
+        out.drain().into_iter().filter(|(topic, ..)| topic == world::ASK).map(|(_, body, _)| body).collect()
     }
 
     fn vee() -> User {
@@ -86,6 +90,17 @@ mod tests {
                 assert_eq!(ask, json!({"effect": ask["effect"], "by": by}));
             }
         }
+    }
+
+    #[test]
+    fn a_raid_is_a_flock_of_its_size_and_nothing_says_whose_it_is() {
+        let what = Happening::Raid { from: vee(), viewers: 42 };
+        let body = json!(Event { id: "e".into(), room: "r".into(), at: 0, what });
+        let sig =
+            Signal { n: 1, at: 0, topic: twitch::EVENT.into(), from: "x".into(), re: None, root: 1, depth: 0, body };
+        let mut out = Out::new(Some(1));
+        Herald::new(vec![]).on_signal(&sig, &mut out);
+        assert_eq!(out.drain(), [(world::FLOCK.to_string(), json!({"birds": 42}), Some(1))]);
     }
 
     #[test]

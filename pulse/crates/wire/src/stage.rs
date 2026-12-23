@@ -169,13 +169,16 @@ pub struct WindowProps {
     pub about: Option<String>,
 }
 
-/// A message of chat, as a bird. It says nothing of who wrote it.
+/// A message of chat, or somebody of a raid, as a bird. It says nothing of who that is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct BirdProps {
     /// The place it sits on, by name.
     pub on: String,
     /// Which message it stands for, counted from the start. With another one it hops.
     pub message: u64,
+    /// Its turn in a flock, from 0, because they land one after the other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u32>,
 }
 
 /// Something that happens in the world. The hub takes it away when it is over.
