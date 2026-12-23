@@ -29,6 +29,10 @@ One line each: question, choice, why.
   after its cause. Only what a vote chose ends the other and needs no rest, because viewers were told that it won.
 - World, does the page read `world/effects.toml`? No. The name in the prop finds the file, so the page has no list to keep.
 - World, which effects are long? Those of 30 seconds or more. The length says it, so the list needs no setting for it.
+- World, why are the effects of follows, subs and raids short? A short one passes over a weather that chat chose, so neither is lost.
+- World, what if ten people follow at once? One spark. It rests for two seconds, and more would only flicker.
+- World, does the size of a raid matter? No. The line that thanks for it has the number.
+- World, why is `herald` a node of its own? It says `world.ask` like every other trigger, and `world-keeper` needs no event and no name.
 - World, why does `host.cmd` also carry an effect? The persona's nodes learn from it that the host spoke to the hub, and not to them.
 - World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
