@@ -455,15 +455,16 @@ pub enum Alert {
 }
 
 impl Events {
-    fn kinds(&self) -> [(&'static str, &Reaction); 6] {
+    /// Each with its table, and with its name as a trigger of an effect.
+    fn kinds(&self) -> [(&'static str, By, &Reaction); 6] {
         let Self { follow, sub, resub, gift, gifts, raid, .. } = self;
         [
-            ("events.follow", follow),
-            ("events.sub", sub),
-            ("events.resub", resub),
-            ("events.gift", gift),
-            ("events.gifts", gifts),
-            ("events.raid", raid),
+            ("events.follow", By::Follow, follow),
+            ("events.sub", By::Sub, sub),
+            ("events.resub", By::Resub, resub),
+            ("events.gift", By::Gift, gift),
+            ("events.gifts", By::Gifts, gifts),
+            ("events.raid", By::Raid, raid),
         ]
     }
 
@@ -493,8 +494,8 @@ impl Events {
 
     fn check(&self) -> Result<(), String> {
         let sized = ["events.resub", "events.gifts", "events.raid"];
-        match self.kinds().into_iter().find(|(kind, set)| set.least.is_some() && !sized.contains(kind)) {
-            Some((kind, _)) => {
+        match self.kinds().into_iter().find(|(kind, _, set)| set.least.is_some() && !sized.contains(kind)) {
+            Some((kind, ..)) => {
                 Err(format!("[{kind}] has no size, so delete its `least`. Only [{}] can have one", sized.join("], [")))
             }
             None => Ok(()),
@@ -560,6 +561,20 @@ impl Config {
         self.world.as_ref().map(World::effects).unwrap_or_default()
     }
 
+    /// One line about what is off in `[events]` and still brings an effect. That is allowed, but it surprises.
+    pub fn off_but_seen(&self) -> Option<String> {
+        let effects = self.effects();
+        let off = self.events.iter().flat_map(Events::kinds).filter(|(.., set)| !set.on);
+        let seen: Vec<_> = off
+            .filter_map(|(table, by, _)| {
+                let brings: Vec<_> = effects::open_to(&effects, by).iter().map(|e| format!("`{}`", e.name)).collect();
+                (!brings.is_empty()).then(|| format!("[{table}] brings {}", brings.join(" and ")))
+            })
+            .collect();
+        let where_to = "To stop an effect, leave the event out of `by` in [world.effects.<name>]";
+        (!seen.is_empty()).then(|| format!("off in [events], but still seen: {}. {where_to}", seen.join(", ")))
+    }
+
     /// The answers of a vote on the weather. Nothing if there are not two to choose from.
     pub fn weathers(&self) -> Vec<Effect> {
         Some(effects::open_to(&self.effects(), By::Vote)).filter(|found| found.len() > 1).unwrap_or_default()
@@ -576,7 +591,7 @@ impl Config {
             ("session", self.session.as_ref().map(|t| &t.who)),
             ("task", self.task.as_ref().map(|t| &t.who)),
         ];
-        let alerts = self.events.iter().flat_map(Events::kinds).map(|(table, set)| (table, set.who.as_ref()));
+        let alerts = self.events.iter().flat_map(Events::kinds).map(|(table, _, set)| (table, set.who.as_ref()));
         let mut jobs = jobs.into_iter().chain(alerts).filter_map(|(table, who)| Some((table, who?)));
         jobs.try_for_each(|(table, who)| who.check(&self.persona).map_err(|why| format!("[{table}] {why}")))
     }
@@ -888,6 +903,24 @@ mod tests {
         assert!(config(&one).weathers().is_empty(), "one answer is no vote");
         one += "[vote]\nabout = ['weather']";
         assert!(Config::parse(&one).unwrap_err().contains("two effects or more"));
+    }
+
+    #[test]
+    fn an_event_that_is_off_and_still_brings_an_effect_is_told() {
+        let told = |more: &str| Config::parse(&format!("{ENE}{more}")).unwrap().off_but_seen();
+        let off = "[events.follow]\non = false\n[events.raid]\non = false\n";
+        let says = told(&format!("[world]\n{off}")).unwrap();
+        for part in ["[events.follow] brings `spark`", "[events.raid] brings `fireworks`", "[world.effects.<name>]"] {
+            assert!(says.contains(part), "{says}");
+        }
+        assert!(!says.contains("events.sub") && !says.contains('\n'), "{says}");
+        let both = told(&format!("[world.effects.rain]\nby = ['raid']\n{off}")).unwrap();
+        assert!(both.contains("[events.raid] brings `rain` and `fireworks`"), "{both}");
+
+        let quiet = "[world.effects.spark]\nby = ['host']\n[world.effects.fireworks]\non = false\n";
+        for nothing in ["[world]", "[world]\n[events]", off, &format!("{quiet}{off}")] {
+            assert_eq!(told(nothing), None, "{nothing}");
+        }
     }
 
     #[test]

@@ -44,6 +44,9 @@ pub async fn check(setup: &Setup) -> Vec<Found> {
             add(format!("[{name}]"), Ok(()));
         }
     }
+    if let Some(told) = config.off_but_seen() {
+        add(told, Ok(()));
+    }
     // `Config` refuses a cast that cannot work.
     let cast = config.cast().ok().flatten();
     if let Some(cast) = &cast {

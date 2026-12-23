@@ -276,7 +276,7 @@ fn voiced(test: &str, text: &str, ms: u32) -> (Synth, String) {
     wav.extend(ms.to_le_bytes());
     wav.extend(vec![0; ms as usize]);
     std::fs::write(cache.join(&name), wav).unwrap();
-    (Synth { command, server: vec![], home: cache.clone(), cache }, format!("/cue/{name}"))
+    (Synth { command, server: vec![], answers: Arc::default(), home: cache.clone(), cache }, format!("/cue/{name}"))
 }
 
 #[tokio::test]

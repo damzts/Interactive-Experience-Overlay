@@ -8,7 +8,11 @@
 use crate::{hub::Hub, session::serve};
 use futures_util::FutureExt;
 use pulse_core::{Limits, Pass, Trust};
-use pulse_link::{Backoff, Error, Join, Link, Node, node::run, program::Running};
+use pulse_link::{
+    Backoff, Error, Join, Link, Node,
+    node::run,
+    program::{Answers, Running},
+};
 use pulse_wire::{Down, part, stage};
 use serde_json::json;
 use std::{
@@ -120,25 +124,40 @@ where
 /// How often a program is looked at.
 const LOOK: Duration = Duration::from_millis(250);
 
+/// The longest that a program may load, in times of `Waits::well`.
+const LOADS: u32 = 10;
+
 /// Keeps a program up that others ask, such as a voice that stays loaded. `start` runs it, and
-/// only the first time can fail.
-pub fn keep_program<F>(hub: Arc<Hub>, who: &'static str, mut start: F) -> std::io::Result<()>
+/// only the first time can fail. One that hangs is replaced if somebody tells `answers` of it.
+pub fn keep_program<F>(hub: Arc<Hub>, who: &'static str, answers: Arc<Answers>, mut start: F) -> std::io::Result<()>
 where
     F: FnMut() -> std::io::Result<Running> + Send + 'static,
 {
+    let mut waits = Waits::new(hub.bus().limits());
+    // Longer each time, or one that loads slowly would be started again for ever.
+    let mut loading = Backoff::new(waits.well, waits.well * LOADS);
     let mut running = start()?;
+    answers.started(loading.step());
     tokio::spawn(async move {
-        let mut waits = Waits::new(hub.bus().limits());
         loop {
             tell(&hub, who, None);
             let started = Instant::now();
-            let mut why = loop {
-                match running.ended() {
-                    Some(why) => break why,
-                    None => tokio::time::sleep(LOOK).await,
+            let (mut why, hung) = loop {
+                if let Some(why) = running.ended() {
+                    break (why, false);
                 }
+                if let Some(why) = answers.hung() {
+                    break (why, true);
+                }
+                tokio::time::sleep(LOOK).await;
             };
-            let mut ran = started.elapsed();
+            if answers.any() {
+                loading.reset();
+            }
+            // One that never answered was not well, however long it ran.
+            let mut ran = if hung && !answers.any() { Duration::ZERO } else { started.elapsed() };
+            // The next one needs its port. This waits for it to end.
+            let _ = spawn_blocking(move || drop(running)).await;
             running = loop {
                 tell(&hub, who, Some(&why));
                 waits.next(who, &why, ran).await;
@@ -148,6 +167,7 @@ where
                     Err(e) => why = e.to_string(),
                 }
             };
+            answers.started(loading.step());
         }
     });
     Ok(())

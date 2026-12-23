@@ -145,6 +145,26 @@ fn a_bare_mic_runs_the_scripts_that_come_with_pulse() {
 }
 
 #[test]
+fn an_event_that_is_off_and_still_brings_an_effect_is_told_by_the_check_and_at_the_start() {
+    use std::io::BufRead;
+    let config = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[world]\n[events.follow]\non = false\n";
+    let (code, said) = check("still-seen", config, &[("phrasebook.toml", "")], 0);
+    let line = said.lines().find(|line| line.contains("`spark`")).unwrap_or_default();
+    assert!(code == Some(0) && line.starts_with("ok ") && line.contains("[world.effects."), "{said}");
+
+    let config = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-still-seen/pulse.toml");
+    let mut hub = command(&["--config", config.to_str().unwrap(), "--bind", "127.0.0.1:0"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let lines = std::io::BufReader::new(hub.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let start: Vec<String> = lines.take_while(|line| !line.contains("hub up on")).collect();
+    let _ = hub.kill();
+    hub.wait().unwrap();
+    assert_eq!(start.iter().filter(|line| line.contains("`spark`")).count(), 1, "{start:?}");
+}
+
+#[test]
 fn a_check_reads_the_config_as_the_hub_does() {
     let (code, said) = check("config", "[reader]\n", &[], 0);
     assert_eq!(code, Some(2), "{said}");
