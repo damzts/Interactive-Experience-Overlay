@@ -3,9 +3,9 @@
 pub mod claude;
 pub mod cue;
 pub mod digest;
-pub mod errand;
 pub mod frame;
 pub mod host;
+pub mod job;
 pub mod part;
 pub mod persona;
 pub mod responder;

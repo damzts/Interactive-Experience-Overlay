@@ -18,7 +18,7 @@ pub enum Work {
     Answer,
     Digest,
     Banter,
-    Errand,
+    Session,
 }
 
 /// A call began whose thinking can be followed. One `claude.done` ends it.
@@ -34,7 +34,7 @@ pub struct Thinking {
     pub title: String,
 }
 
-/// A call or an errand ended, well or not, and this is what it used.
+/// A call or a session ended, well or not, and this is what it used.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Done {
     pub work: Work,

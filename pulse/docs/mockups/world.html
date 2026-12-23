@@ -5,7 +5,7 @@
 <title>The line, a mock-up</title>
 <!-- The world that #129 recommends. It is a picture to judge and not part of the overlay.
      Everything runs on one clock of its own, so `?play=rain&at=9000&theme=signal-ghost` is one still.
-     play: rest, chat, question, ene, shintaro, konoha, errand, rain, wind, static, raid, bar, place. game: day, cave, snow, none. -->
+     play: rest, chat, question, ene, shintaro, konoha, session, rain, wind, static, raid, bar, place. game: day, cave, snow, none. -->
 <style>
   /* The plain look, as in world.css. The other three are the real files in world/themes/. */
   :root {
@@ -59,7 +59,7 @@
   .sign u { position: absolute; left: 0; bottom: 0; height: 0.22em; background: var(--tone); text-decoration: none; }
   .sign.won > div { --tone: var(--done); }
 
-  /* What is bolted to the pole: the meter of [backstage] and the tag of an errand that is away. */
+  /* What is bolted to the pole: the meter of [backstage] and the tag of a session that is away. */
   .bolted { right: calc(100% - 165.4 * var(--u)); opacity: 0; display: flex; align-items: center; gap: 0.6em; padding: 0.2em 0.7em; white-space: nowrap; border: var(--frame-w) solid var(--tone, var(--accent));
     border-radius: var(--corner); background: var(--panel); transform-origin: 100% 50%; }
   #meter { top: calc(29 * var(--u)); --tone: var(--edge); }
@@ -430,18 +430,16 @@
   };
   const say = (name) => () => { peek(name); at(500, () => speak(name, LINES[name])); return 5200; };
 
-  function errand() {
-    hostSays("Ene, errand coder: add a dark mode to the site.", 2600);
+  function session() {
+    hostSays("Ene, session for the coder: add a dark mode to the site.", 2600);
     let paper;
-    at(2400, () => { why("errand.start", "the job is hung up, packed, and sent out over the pole"); paper = hang('<header><span>coder</span><span>errand</span></header><p>add a dark mode to the site</p>', { x: 138, w: 46, cord: 5 }); });
+    at(2400, () => { why("session.start", "the job is hung up, packed, and sent out over the pole"); paper = hang('<header><span>coder</span><span>session</span></header><p>add a dark mode to the site</p>', { x: 138, w: 46, cord: 5 }); });
     at(3000, () => speak("ene", "On it. Coder, this one is yours."));
     at(5600, () => { unhang(paper, 300); send(138, 183, 1100); });
     at(6700, () => { tag("coder", "reading the code", 8); why("claude.*", "while it is away, only this tag stays"); });
     at(8300, () => { tag("coder", "writing", 31); why("claude.*", "a new kind of step swings the tag"); });
-    at(9900, () => { tag("coder", "asks the host", 38, "asks"); glow("asks"); why("errand.need", "the lamp turns amber"); });
-    at(11100, () => hostSays("Answer: follow the system, and add a switch.", 2300));
-    at(13300, () => { tag("coder", "running tests", 64); glow(null); });
-    at(15000, () => { unfold($("tag"), false); send(183, 138, 1100, true); why("errand.done", "the parcel comes back down the line"); });
+    at(11600, () => tag("coder", "running tests", 64));
+    at(15000, () => { unfold($("tag"), false); send(183, 138, 1100, true); why("session.done", "the parcel comes back down the line"); });
     let news;
     at(16100, () => {
       glow("done");
@@ -716,7 +714,7 @@
     if (name === "plain") $("theme").removeAttribute("href"); else $("theme").href = `../../world/themes/${name}.css`;
   }
   const PLAYS = {
-    rest: () => 0, chat: () => (chatter(), 2500), question, ene: say("ene"), shintaro: say("shintaro"), konoha: say("konoha"), errand,
+    rest: () => 0, chat: () => (chatter(), 2500), question, ene: say("ene"), shintaro: say("shintaro"), konoha: say("konoha"), session,
     rain: () => vote("rain"), wind: () => vote("wind"), static: () => vote("static"), raid,
   };
   function stop() {
@@ -739,7 +737,7 @@
   function tour() {
     stop();
     let t = 300;
-    for (const [name, ms] of [["chat", 1500], ["chat", 1800], ["question", 15200], ["shintaro", 4600], ["errand", 26000], ["rain", 24000], ["raid", 11000]]) { at(t, () => PLAYS[name]()); t += ms; }
+    for (const [name, ms] of [["chat", 1500], ["chat", 1800], ["question", 15200], ["shintaro", 4600], ["session", 26000], ["rain", 24000], ["raid", 11000]]) { at(t, () => PLAYS[name]()); t += ms; }
     wake();
   }
   let nav;
@@ -755,7 +753,7 @@
   button("Play everything", tour, "main");
   button("Chat message", () => play("chat")); button("Viewer’s question", () => play("question"));
   button("Ene speaks", () => play("ene")); button("Shintaro", () => play("shintaro")); button("Konoha", () => play("konoha"));
-  button("Errand", () => play("errand")); button("Raid", () => play("raid"));
+  button("Session", () => play("session")); button("Raid", () => play("raid"));
   row(); word("Vote, won by"); for (const w of WEATHERS) button(w, () => play(w));
   button("End the weather", () => { bring(null); wake(); });
   row(); word("Theme"); choice(THEMES.map((n) => [n.replace("-", " "), n]), wear, THEMES.includes(query.get("theme")) ? query.get("theme") : "plain");

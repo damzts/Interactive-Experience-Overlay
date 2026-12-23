@@ -1,6 +1,6 @@
 ---
 name: pulse-review
-description: How to look for real defects in Pulse and write them up as one GitHub issue. Use when the errand is to review, audit, check or investigate rather than to change code.
+description: How to look for real defects in Pulse and write them up as one GitHub issue. Use when the job is to review, audit, check or investigate rather than to change code.
 ---
 
 # Reviewing Pulse
@@ -28,5 +28,5 @@ not open an issue.
 - Worst problem first. For each, give the file and line, what makes it happen, what the streamer sees, and the
   smallest fix.
 - At most five problems. Leave out style.
-- The repository is public. Describe a security problem without a ready-made way to use it, and ask the owner first
-  with `ask_owner`.
+- The repository is public. Of a security problem, say only which file it is in and how bad it is, and not how
+  to use it.

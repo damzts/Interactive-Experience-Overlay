@@ -28,11 +28,13 @@ does nothing.
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |
 | `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene | [`[banter]`](features/banter.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |
-| `!errand <goal>` | "errand ..." | "encargo ..." | Picks an agent, prepares the job and prints a code. With `confirm = false` it starts at once | [`[errand]`](features/errand.md) |
-| `!errand <agent> <goal>` | "job for the coder, ...", "errand coder, ..." | "encargo para el coder, ...", "tarea para el coder, ..." | The same, with the agent you name | `[errand]` |
-| `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts it | `[errand]` |
-| `!answer <text>` | "tell the agent ..." | "dile al agente ..." | Answers its question | `[errand]` |
-| `!cancel` | "cancel the job", "cancel errand" | "cancela el encargo", "cancela la tarea" | Stops it | `[errand]` |
+| `!session <agent> <goal>` | "session for the coder, ...", "job for the coder, ..." | "sesión para el coder, ...", "encargo para el coder, ..." | Prepares a job for that agent, on your API key, and prints a code. With `confirm = false` it starts at once | [`[session]`](features/session.md) |
+| `!session <goal>` | "new session, ..." | "nueva sesión, ...", "encargo, ..." | The same, and Claude picks the agent | `[session]` |
+| `!task <goal>` | "new task, ..." | "nueva tarea, ..." | Prepares a job on your Claude subscription, and prints a code. With `confirm = false` it starts at once | [`[task]`](features/task.md) |
+| `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts the one with this code | `[session]` or `[task]` |
+| `!cancel session` | "cancel the session", "cancel the job" | "cancela la sesión", "cancela el encargo" | Stops it | `[session]` |
+| `!cancel task` | "cancel the task" | "cancela la tarea" | Stops following it | `[task]` |
+| `!cancel` | | | Both of these | `[session]` or `[task]` |
 
 `!shush`, `!clear` and the others without a text work only if the phrase is all that you say. "Shush, that was loud" is talk, and
 gets an answer.

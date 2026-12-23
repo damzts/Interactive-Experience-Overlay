@@ -7,7 +7,7 @@
 | Call a persona by name | [`[responder]`](responder.md) is on. Each persona has its own hint |
 | Write something, which may be read aloud | [`[reader]`](reader.md) is on, somebody in its `who` has [a voice](voice.md), and `every` is not `0` |
 | Leave a question for you | [`[digest]`](digest.md) is on with `ask`, and `every_minutes` is not `0` |
-| Light a pulse with a message | [`[lens]`](ambiance.md) is on |
+| Send a bird to the line with a message | [`[world]`](world.md) is on |
 | A vote opens in one or two minutes | [`[vote]`](vote.md) is about to ask by itself. This one does not wait for its turn |
 
 Your own commands are never shown.
@@ -17,7 +17,7 @@ Your own commands are never shown.
 `hints` shows the hints in turn, for 20 seconds each, while chat is active: at least two people wrote in the last five minutes.
 `vote` tells it when a vote is coming, and only if enough people are there for the vote to open.
 
-While a vote or an errand is on screen, hints are hidden. An errand can take long, and there are no hints until its card leaves.
+While a vote, a session or a task is on screen, hints are hidden. A session can take long, and there are no hints until its card leaves.
 If an answer or a recap fails, for example because its `max_usd` is reached, its hint rests for 15 minutes.
 
 The text is in Spanish or English. The first of the two in `languages` of the [`main` persona](persona.md) decides, and without one

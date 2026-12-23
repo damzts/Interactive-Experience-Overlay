@@ -19,11 +19,13 @@ One line each: question, choice, why.
 - Which page is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? Yes. When the hub starts and `cache/voice` holds more than 200 MB, the oldest go, some hundreds of
   lines are kept, and a deleted line is made again in half a second. There is no setting. Files with other names stay.
-- Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
-- Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
-- Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
 - Which model answers and writes the digest? `claude-haiku-5-5` by default (owner's choice), because somebody waits for it or it
   is simple. `model` under `[digest]` or `[responder]` picks another one.
+- World, is it on by default? Yes in the example, because it is meant to be seen.
+- World, what does a message do when 12 birds sit on the line? The one that has sat longest hops and stays. If it left for a new
+  one, a busy chat would be nothing but birds that come and go.
+- World, does each message of a raid move a bird? No, one in 200 ms, because more than that is only flicker.
+- World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
 - What if a file with spending is damaged? Its whole limit counts as used for 24 hours, because nobody knows what was
@@ -44,13 +46,13 @@ One line each: question, choice, why.
 - Is the mic muted while she speaks, as the plan says? No. You talk to her whenever you hold the key, and
   muting would drop what you said while she was reading chat. Use headphones so she is not heard back.
 - With an open mic, what is meant for her? Only lines that start or end with her name. Each answer costs money,
-  and "say" or "errand" are ordinary words.
+  and "say" is an ordinary word.
 - Which key opens and closes the mic? F10, next to F9. It beeps, because the overlay does not show the state.
 - Are captions word by word? Nearly. The phrase so far is transcribed again and again, so a word can change
   until the pause. The model stays loaded in a server, on the processor, to leave the graphics card to the game.
 - A sentence that is cut at a breath, when does she act? After a pause of 0.7 s, on all of it. If a part after a breath
   starts with a name, the command starts there.
-- The mic is closed halfway through a cut sentence, does the first half count? No, half an errand is worse than none.
+- The mic is closed halfway through a cut sentence, does the first half count? No, half a session is worse than none.
 - Spanish commands, is "cállate" inside a longer sentence one? No. As in English, only the whole line is.
 - Why "clear chat" and not "clear"? Longer phrases are harder to hear by mistake.
 - Can free talk be typed? Yes, `!talk how are you` in chat does the same as saying it.
@@ -59,42 +61,49 @@ One line each: question, choice, why.
   A transcriber that loads a large model loads it again at each press.
 - Which Whisper setup? CPU build, so it does not compete with a game for the graphics card, the
   multilingual `base` model, and a voice detector. Without the detector it wrote words for noise.
-- M9, where do errands run? Anthropic's cloud (owner's choice), with their API key and a cap of 5 USD each.
-- M9, is a separate doorman needed? No. With one errand at a time there is nothing to queue.
+- Sessions, where do they run? Anthropic's cloud (owner's choice), with their API key and a cap of 5 USD each.
+- M9, is a separate doorman needed? No. An agent never asks, so nothing waits for the host's attention.
 - M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
-- Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
-- Refactor, where does a prop without an area go? `world`, so a node that names none still shows.
+- Refactor, may [github] have an empty token? Yes. `!session` and `!task` then say what is missing, and the hub runs.
+- Refactor, where does a prop without an area go? `sky`, so a node that names none still shows.
 - Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
 - Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
 - Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
-- Errands, how does the recognizer learn the word "errand"? It does not. With it in whisper's `-Prompt`, "uh" and humming became
-  "Errand coder, fix it." in the captions. So the gate knows how it is misspelled, and "job for the coder" is another way.
-- Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
-- Errands, key or subscription? Both may be set, and the agent decides, because the host already names it. With a routine
-  the subscription is the default, because the owner made the routine for that and it costs no more.
-- Errands, does one move to the key when the plan's limit is reached? No. The host confirmed another account. Usage credits
-  of the plan can still pay for it, and only claude.ai can turn those off.
-- Errands, why a routine for the subscription? `claude --cloud` starts sessions only from a terminal with a person at it, and
-  running Claude on the host's PC would let an errand see it.
-- Errands, how long may one on a subscription take? Two hours, because nothing says that it failed.
-- Errands, does the card show the cost? Only with `[backstage]`. The personas always know it (owner's choice), so a viewer who
+- Sessions, why is "session" alone no command, as "encargo" is? It is an ordinary word on a stream. So it takes "session for
+  the", "job for the" or "new session". "Encargo" stays, because it is seldom said by chance.
+- Sessions, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
+- Sessions and tasks, why two features? One that hid where it ran made both harder (owner's choice). The words of the host
+  choose. A task never moves to the key when the plan's limit is reached. Usage credits of the plan can still pay for it, and
+  only claude.ai can turn those off.
+- Tasks, do they have agents? No. A routine has one saved prompt and one model, so an agent was only words added to it. What the
+  host says goes to Claude word for word, so `instructions` can hold any roles, and nothing has to be chosen with a paid call.
+- Sessions and tasks, what does `!cancel` alone stop? Both. Something that goes on by mistake is worse than one more start.
+- Sessions and tasks, what if both wait for a code? Each takes only its own. They share the list of codes, so that a code for
+  one is no wrong try for the other.
+- Sessions, what of an errand from before the update? What was spent today still counts, and one under way is followed. The hub
+  splits `cache/errand.json` at its first start and deletes it.
+- Tasks, why a routine? `claude --cloud` starts sessions only from a terminal with a person at it, and
+  running Claude on the host's PC would let a task see it.
+- Tasks, how long may one take? Two hours, because nothing says that it failed.
+- Sessions, does the card show the cost? Only with `[backstage]`. The personas always know it (owner's choice), so a viewer who
   asks may hear it.
-- Errands, is the agent's report shown? Yes, all of it (owner's choice), up to 3,000 characters, which take two and a half
+- Sessions and tasks, is the report shown? Yes, all of it (owner's choice), up to 3,000 characters, which take two and a half
   minutes to scroll by. `full_report = false` turns it off.
-- Errands, what counts as sensitive in it? What a pattern in `private.rs` finds, and `deny`. A model could judge better, but it
+- Sessions and tasks, what counts as sensitive in it? What a pattern in `private.rs` finds, and `deny`. A model could judge better, but it
   is one more paid call that can also be wrong. When in doubt it hides, so the rest of a line after "token:" is lost too.
-- Errands, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
-- Errands, may several agents work on one errand? No. One agent, one errand at a time.
+- Sessions, what is a day? The last 24 hours, so no time zone is needed. The default limit is 10 USD.
+- Sessions, may several agents work on one? No. One agent, one session at a time.
 - Backstage, may viewers see money? Yes, if the owner adds `[backstage]`, because they asked for usage on stream.
   Without the table it stays in the hub's window.
 - Backstage, does it need `[persona]` or a key? No. Alone it shows nothing and does no harm.
 - Backstage, from when does it count? The start of the hub, in memory. It is about this stream, not a bill.
-- Backstage, is an errand with `on_stream = false` counted? Yes. The totals say nothing about the job.
+- Backstage, is a session with `on_stream = false` counted? Yes. The totals say nothing about the job.
+- Backstage, and when a session and a task are both on the board? Their cards have two lines each, and thinking cards are hidden.
 - Backstage, what does a tiny or unknown cost look like? `under $0.01`, or no dollars at all for zero. `$0.00` would say it was free.
 - Backstage, how are tokens shortened? Cut to one decimal, never rounded up, so `999,999` is `999.9k`.
-- Backstage, which cards give way on a full board? Thinking cards share a row and show two lines, because the errand stays longer.
+- Backstage, which cards give way on a full board? Thinking cards share a row and show two lines, because a session stays longer.
 - Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
 - Raids, does a Twitch reader run as its own program get the higher rate? Only with `rate = "300/s"` in its `[[pass]]`.
 - Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.
@@ -123,7 +132,7 @@ One line each: question, choice, why.
   cause may pass. The hub's window says why each time.
 - Restart, does the new node get the signals it missed? No. One of them may be what broke the old one, and a read-out of old
   chat is worse than a gap. The recording goes on in the same file, with that gap.
-- Restart, what does an errand cost that was cut off while starting? Its whole limit, because its session may be running.
+- Restart, what does a session cost that was cut off while starting? Its whole limit, because its session may be running.
 - Restart, is a node that hangs replaced? Only if it hears enough to lag. Rust cannot stop code that does not return.
 - How long can a signal be answered? For 131,072 signals, which is two minutes at 1,000 a second and hours on a normal
   stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
@@ -188,12 +197,12 @@ One line each: question, choice, why.
   (calculated), and stops before $0.12.
 - Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).
-- Memory, what of an errand is in it? The goal and the line she said at its end, as one more recap. The report is not, because
+- Memory, what of a session or a task is in it? The goal and the line she said at its end, as one more recap. The report is not, because
   a recap has 300 characters. A recap later folds it into the lasting text.
-- Memory, do they know of an errand that is still running? Yes (owner's choice), without a setting, and also without `[digest]`.
+- Memory, do they know of a session or a task that is still running? Yes (owner's choice), without a setting, and also without `[digest]`.
 - Memory, does she reflect on it unasked? No, only when somebody asks her. A line of her own would be a paid call that nobody
   asked for.
-- Memory, does `!forget` cover an errand under way? No. It ends later, and viewers hear of it then.
+- Memory, does `!forget` cover a session under way? No. It ends later, and viewers hear of it then.
 - Desk, is it on by default? No, `[desk]` turns it on, because it puts viewers' words over the game in a new place.
 - Desk, does what the host says get a window? No. Captions already show it, and the scene is about viewers.
 - Desk, what does it show with Haiku? Mostly "thinking", because an answer takes about a second. The window stays while she speaks.
@@ -206,4 +215,4 @@ One line each: question, choice, why.
 - Hints, how long does one stay? 20 seconds, which is time to read it twice.
 - Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
   The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
-- Settings, why none for `[lens]`, `[ambiance]` and `[backstage]`? Their look is the theme's.
+- Settings, why none for `[backstage]`? Its look is the theme's.
