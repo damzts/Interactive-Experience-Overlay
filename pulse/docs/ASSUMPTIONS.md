@@ -230,3 +230,6 @@ One line each: question, choice, why.
 - Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
   The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
 - Settings, why none for `[backstage]`? Its look is the theme's.
+- Languages, in which one is the card of a session or a task? That of `main`, like the card of a vote, also when somebody else tells of it.
+- Languages, who decides the one of the result of a session? Whoever tells of it, so the agent is asked for its `ON STREAM:` line in that one.
+  A task has only the title on GitHub, and that is the owner's repository, so nothing asks for its language.

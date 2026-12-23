@@ -35,7 +35,10 @@ use anthropic::{
     },
     types::skills::versions::VersionCreateParams,
 };
-use pulse_core::jobs::{Agent, Effort, GitHub, Opens, SessionTable};
+use pulse_core::{
+    Language::{self, English, Spanish},
+    jobs::{Agent, Effort, GitHub, Opens, SessionTable},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -111,14 +114,20 @@ pub enum Step {
 }
 
 impl Step {
-    pub fn words(self) -> &'static str {
-        match self {
-            Self::Thinking => "thinking",
-            Self::Command => "running a command",
-            Self::Reading => "reading files",
-            Self::Editing => "editing files",
-            Self::GitHub => "using GitHub",
-            Self::Other => "working",
+    pub fn words(self, language: Language) -> &'static str {
+        match (language, self) {
+            (English, Self::Thinking) => "thinking",
+            (Spanish, Self::Thinking) => "pensando",
+            (English, Self::Command) => "running a command",
+            (Spanish, Self::Command) => "ejecutando un comando",
+            (English, Self::Reading) => "reading files",
+            (Spanish, Self::Reading) => "leyendo archivos",
+            (English, Self::Editing) => "editing files",
+            (Spanish, Self::Editing) => "editando archivos",
+            (English, Self::GitHub) => "using GitHub",
+            (Spanish, Self::GitHub) => "usando GitHub",
+            (English, Self::Other) => "working",
+            (Spanish, Self::Other) => "trabajando",
         }
     }
 
@@ -355,7 +364,7 @@ async fn vault(client: &Client, github: &GitHub, made: &mut Made) -> Result<(), 
 
 /// Starts a session on the job and returns its id.
 async fn start(client: &Client, github: &GitHub, made: &Made, agent: &str, order: &Order) -> Result<String, Fault> {
-    let Order { id, goal, max_usd, .. } = order;
+    let Order { id, goal, max_usd, language, .. } = order;
     let cents = (max_usd * 100.0).round().max(1.0) as u64;
     let cap = BetaMonetaryAmount::builder().amount(cents.to_string()).currency(BetaCurrency::Usd).build();
     // The API refuses an address that ends in `.git` or a slash.
@@ -364,7 +373,8 @@ async fn start(client: &Client, github: &GitHub, made: &Made, agent: &str, order
         .authorization_token(github.github_token.reveal().unwrap_or_default().to_string())
         .checkout(BetaManagedAgentsBranchCheckout::new(&github.base))
         .mount_path("/workspace/repo".to_string());
-    let asked = format!("Session id: {id}\nThe owner asks: {goal}");
+    // A persona reads that line out, and speaks one language.
+    let asked = format!("Session id: {id}\nWrite the `{ON_STREAM}` line in {language:?}.\nThe owner asks: {goal}");
     let params = SessionCreateParams::builder()
         .agent(agent)
         .environment_id(&made.environment)
@@ -383,6 +393,8 @@ pub struct Order {
     pub agent: String,
     pub goal: String,
     pub max_usd: f64,
+    /// Of whoever tells of it.
+    pub language: Language,
 }
 
 /// Where the owner sees a session.

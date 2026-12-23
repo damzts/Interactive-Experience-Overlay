@@ -7,11 +7,13 @@ use crate::{
     budget::{load, save},
     github::Repo,
     job::{Call, Came, Codes, End, Finished, Given, News, POLL_MS, Subject, TASK as KIND, Unstarted, Waiting, code},
+    job_words::{Line, Note},
     known::{Cost, Known, Told},
     routine::{self, Routine},
 };
 use pulse_core::{
     Secret,
+    cast::Cast,
     jobs::{GitHub, TaskTable},
 };
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
@@ -50,7 +52,7 @@ struct Running {
 
 impl Running {
     fn subject(&self) -> Subject {
-        Subject { id: self.id.clone(), title: "task".into(), called: "task".into(), goal: self.goal.clone() }
+        Subject { id: self.id.clone(), agent: None, goal: self.goal.clone() }
     }
 
     /// What the personas know of it when it is at `state`.
@@ -94,7 +96,7 @@ pub struct TaskRunner {
 
 impl TaskRunner {
     /// `home` is the folder of `pulse.toml`, where state is kept.
-    pub fn new(table: &TaskTable, github: &GitHub, deny: &[String], home: &Path) -> Result<Self, String> {
+    pub fn new(table: &TaskTable, github: &GitHub, cast: &Cast, home: &Path) -> Result<Self, String> {
         let file = home.join(KEPT);
         let kept = load::<Kept>(&file).map(Option::unwrap_or_default).unwrap_or_else(|_| {
             tracing::warn!("{} is damaged, so a task that was under way is not followed", file.display());
@@ -117,7 +119,7 @@ impl TaskRunner {
             routine: Routine::of(table, &github.base)?,
             repo: Repo::of(github)?,
             file,
-            news: News::new(KIND, table.into(), github, &[&table.routine_token], deny),
+            news: News::new(KIND, table.into(), github, &[&table.routine_token], cast),
             codes: Codes::default(),
             new_code: code,
             state,
@@ -196,7 +198,7 @@ impl TaskRunner {
             return;
         }
         if goal.is_empty() {
-            return self.news.say("Say what the task is.", Mood::Neutral, Some(re), out);
+            return self.news.say(&Line::SayWhat, Mood::Neutral, Some(re), out);
         }
         let code = self.codes.draw(KIND, self.new_code);
         let next = if self.confirm {
@@ -209,7 +211,7 @@ impl TaskRunner {
             return self.start(goal.into(), &code, re, out);
         }
         self.state = State::Confirming(Waiting::new(goal.into(), code, now));
-        self.news.say("Task ready. The code is on your screen.", Mood::Neutral, Some(re), out);
+        self.news.say(&Line::Ready { agent: None }, Mood::Neutral, Some(re), out);
     }
 
     fn confirm(&mut self, said: &str, re: u64, now: u64, out: &mut Out) {
@@ -236,7 +238,7 @@ impl TaskRunner {
             self.state = State::Free;
             return self.news.cannot_start(re, out);
         }
-        self.news.working(&job.subject(), "starting", job.told("starting"), out);
+        self.news.working(&job.subject(), Note::Starting, job.told("starting"), out);
         let routine = self.routine.clone();
         self.call.spawn(Some(re), async move { Reply::Started(routine.fire(&id, &goal).await) });
     }
@@ -247,7 +249,7 @@ impl TaskRunner {
             State::Free => {}
             State::Confirming(_) => {
                 self.state = State::Free;
-                self.news.say("Cancelling the task.", Mood::Neutral, Some(re), out);
+                self.news.say(&Line::Cancelling, Mood::Neutral, Some(re), out);
             }
             State::Busy(job) if job.session.is_some() => self.let_go(re, out),
             // As soon as it is known where it is.
@@ -260,8 +262,7 @@ impl TaskRunner {
             let page = job.session.as_deref().map(routine::page).unwrap_or_default();
             tracing::warn!("task {} may still be running. Stop it there: {page}", job.id);
         }
-        let line = "I stopped following the task, but it may still be running.";
-        self.end(End::failed(line, "cancelled", true), Some(re), out);
+        self.end(End::failed(Line::LetGo, Note::Cancelled, true), Some(re), out);
     }
 
     fn end(&mut self, end: End, re: Option<u64>, out: &mut Out) {
@@ -279,8 +280,8 @@ impl TaskRunner {
             Reply::Started(Ok(session)) => {
                 tracing::info!("task {id} is running: {}", routine::page(&session));
                 job.session = Some(session);
-                self.news.working(&job.subject(), "working", job.told("working"), out);
-                self.news.started(&id, "The task is under way.", re, out);
+                self.news.working(&job.subject(), Note::Working, job.told("working"), out);
+                self.news.started(&job.subject(), re, out);
                 let stopping = job.stopping;
                 self.keep();
                 if let Some(re) = stopping {
@@ -290,18 +291,18 @@ impl TaskRunner {
             Reply::Started(Err(Unstarted { why, may_run })) => {
                 let page = if may_run { ". It may be running: look on claude.ai/code" } else { "" };
                 tracing::warn!(%why, "task {id} did not start{page}");
-                self.end(self.news.unstarted(may_run), re, out);
+                self.end(News::unstarted(may_run), re, out);
             }
             Reply::Seen(Ok(Some(came))) => {
                 tracing::info!(target: PRIVATE, "task {id} is done:\n{}\n{}", came.report, came.on_stream);
-                self.end(self.news.finished("The task", &came), re, out);
+                self.end(self.news.finished(None, &came), re, out);
             }
             Reply::Seen(Ok(None)) if unix_ms().saturating_sub(job.began) > GIVE_UP_MS => {
                 let page = job.session.as_deref().map(routine::page).unwrap_or_default();
                 tracing::warn!("task {id} opened nothing in two hours. Look at its page: {page}");
-                self.end(End::failed("The task failed. Check the console.", "failed", false), re, out);
+                self.end(End::failed(Line::Failed, Note::Failed, false), re, out);
             }
-            Reply::Seen(Ok(None)) => self.news.working(&job.subject(), "working", job.told("working"), out),
+            Reply::Seen(Ok(None)) => self.news.working(&job.subject(), Note::Working, job.told("working"), out),
             // It says nothing about the task, so it never ends one.
             Reply::Seen(Err(why)) => {
                 tracing::warn!(%why, "task {id}");

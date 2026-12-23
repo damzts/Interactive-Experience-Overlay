@@ -1,8 +1,11 @@
 mod common;
 
-use common::{asked_of_kaz, asks, cmd, github, home, kept, run, said, served, unsaid, until};
+use common::{asked_of_kaz, asks, cast, cmd, github, home, kept, run, said, served, unsaid, until};
 use pulse_agents::{Codes, Known, SessionRunner, TaskRunner};
-use pulse_core::jobs::TaskTable;
+use pulse_core::{
+    cast::{Cast, Shared},
+    jobs::TaskTable,
+};
 use pulse_link::{Node, Out, steady_ms};
 use pulse_persona::MouthNode;
 use serde_json::{Value, json};
@@ -14,7 +17,7 @@ fn table() -> TaskTable {
 }
 
 fn node(home: &Path, url: &str) -> TaskRunner {
-    TaskRunner::new(&table(), &github("ghp_x"), &[], home).unwrap().coded(|| "4711".into()).served_by(url)
+    TaskRunner::new(&table(), &github("ghp_x"), &cast(&[]), home).unwrap().coded(|| "4711".into()).served_by(url)
 }
 
 fn fired() -> (u16, String) {
@@ -64,6 +67,35 @@ async fn a_task_runs_on_the_subscription_and_ends_with_what_it_opened() {
     assert!(all.iter().any(|line| line.contains(r"pull request 12\nAll tests pass.")), "{all:?}");
     assert!(!all.iter().any(|line| line.contains("Task id")), "{all:?}");
     assert_eq!(kept(&home, "task"), json!({"job": null}));
+}
+
+#[tokio::test]
+async fn a_spanish_main_persona_has_its_card_and_its_news_in_spanish() {
+    let (url, _) = served(vec![fired(), (502, "{}".into())]);
+    let cast = Cast::new(Shared::default(), vec![cast(&[]).get(Some("kaz")).clone()]).unwrap();
+    let runner = TaskRunner::new(&table(), &github("ghp_x"), &cast, &home("spanish")).unwrap();
+    let (mut runner, mut out) = (runner.coded(|| "4711".into()).served_by(&url), Out::new(None));
+    cmd(&mut runner, &mut out, "task", "arregla el readme");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let titles = |out: &mut Out| {
+        let cards = out.drain().into_iter().filter(|(topic, ..)| topic == "stage.put");
+        cards
+            .map(|(_, body, _)| {
+                [&body["props"]["title"], &body["props"]["note"]].map(|v| v.as_str().unwrap().to_string())
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(titles(&mut out), [["tarea", "empezando"]]);
+    until(&mut runner, &mut out, steady_ms(), "La tarea está en marcha.").await;
+    cmd(&mut runner, &mut out, "cancel", "");
+    assert_eq!(
+        said(&mut out),
+        [
+            "[failed] arregla el readme / cancelada",
+            "task.failed",
+            "Dejé de seguir la tarea, pero puede que siga en marcha."
+        ]
+    );
 }
 
 #[tokio::test]
@@ -163,7 +195,8 @@ async fn a_session_and_a_task_wait_and_run_side_by_side() {
     let (home, codes, known) = (home("both"), Codes::default(), Known::default());
     let sessions = json!({"agents": {"coder": {"description": "x"}}});
     let client = anthropic::transport::mock::MockHttpClient::new().client();
-    let session = SessionRunner::new(serde_json::from_value(sessions).unwrap(), github("ghp_x"), &[], client, &home);
+    let session =
+        SessionRunner::new(serde_json::from_value(sessions).unwrap(), github("ghp_x"), &cast(&[]), client, &home);
     let mut session = session.unwrap().coded(|| "1234".into()).sharing(codes.clone()).knowing(known.clone());
     let (url, _) = served(vec![fired(), (200, "[]".into())]);
     let mut task = node(&home, &url).sharing(codes).knowing(known.clone());
@@ -201,7 +234,7 @@ async fn without_confirm_a_task_starts_at_once() {
     let (url, _) = served(vec![fired()]);
     let mut table = table();
     table.confirm = false;
-    let runner = TaskRunner::new(&table, &github("ghp_x"), &[], &home("quick")).unwrap();
+    let runner = TaskRunner::new(&table, &github("ghp_x"), &cast(&[]), &home("quick")).unwrap();
     let (mut runner, mut out) = (runner.served_by(&url), Out::new(None));
     cmd(&mut runner, &mut out, "task", "fix it");
     let all = until(&mut runner, &mut out, steady_ms(), "The task is under way.").await;
