@@ -5,10 +5,12 @@ use crate::{
     day::CHAT,
     past::Past,
     summarize::{Noted, Reply, request, summarize, system},
+    tidy::Missed,
     watch::Watch,
     window::{MAX_MESSAGES, Talk, Window},
 };
 use anthropic::Client;
+use chrono::NaiveDate;
 use pulse_core::{cast::Cast, config::Digest};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_persona::chat_reader::denied;
@@ -29,6 +31,13 @@ use std::{
 
 /// `!digest` is answered no more often than this.
 const MIN_GAP_MS: u64 = 60_000;
+
+/// How often to look whether a day of the memory needs tidying, and how long to wait after a failure.
+const LOOK_MS: u64 = 60_000;
+const AGAIN_MS: u64 = 60 * 60_000;
+
+/// A day that is tidied, and whether it was over.
+type Turn = (NaiveDate, bool);
 
 /// The most notes of one recap.
 const MAX_NOTES: usize = 3;
@@ -71,6 +80,13 @@ pub struct DigestNode {
     talk: Talk,
     /// Whether viewers can read what the host says. If not, it goes in no recap.
     host_is_public: bool,
+    /// The end of a day that is being tidied, and why it was not.
+    tidying: Option<(Turn, Receiver<Result<(), Missed>>)>,
+    /// What is not paid for again while the hub runs.
+    given_up: Vec<Turn>,
+    next_look: u64,
+    /// Of the tidying. Viewers see nothing of it but what it used.
+    tidy_watch: Watch,
 }
 
 /// Where a note is from and whose messages are behind it, or nothing if it may not be kept. The model
@@ -103,12 +119,17 @@ impl DigestNode {
             past: None,
             talk: Talk::default(),
             host_is_public: false,
+            tidying: None,
+            given_up: vec![],
+            next_look: 0,
+            tidy_watch: Watch::new(Work::Digest, &cast.deny, false),
         }
     }
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
         self.watch.on = on;
+        self.tidy_watch.on = on;
         self
     }
 
@@ -145,6 +166,65 @@ impl DigestNode {
         for note in notes.iter().take(MAX_NOTES).filter(|note| !denied(&note.text, &names)) {
             if let Some((from, who)) = source(note, viewers) {
                 past.add_from(from, &note.text, who);
+            }
+        }
+    }
+
+    /// Tidies a day of the memory that is over or full, one at a time.
+    fn tidy(&mut self, now: u64, out: &mut Out) {
+        self.tidy_watch.pass_on(out);
+        if let Some((turn, end)) = &self.tidying {
+            let end = match end.try_recv() {
+                Err(TryRecvError::Empty) => return,
+                // Nobody knows what it cost.
+                Err(TryRecvError::Disconnected) => Err(Missed::Never("the call broke off".into())),
+                Ok(end) => end,
+            };
+            let turn = *turn;
+            self.tidying = None;
+            if let Err(why) = end {
+                self.missed(turn, why, now);
+            }
+        }
+        let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else { return };
+        if now < self.next_look {
+            return;
+        }
+        self.next_look = now.saturating_add(LOOK_MS);
+        let Some(job) = past.untidy(&self.given_up) else { return };
+        if !job.is_worth_it() {
+            if let Err(why) = past.name(&job) {
+                self.missed(job.turn(), why, now);
+            }
+            return;
+        }
+        let (budget, model) = (self.budget.clone(), self.config.tidy_model);
+        let worst = job.worst_case(model);
+        if !budget.reserve(worst) {
+            return self.missed(job.turn(), Missed::Later("the spend cap is reached".into()), now);
+        }
+        let teller = self.tidy_watch.start(out);
+        let (turn, (send, end)) = (job.turn(), channel());
+        tokio::spawn(async move {
+            let (tidied, cost) = past.tidy(&job, &client, model, &teller).await;
+            budget.settle(worst, cost);
+            // The node may be gone by now, and then nobody asks.
+            let _ = send.send(tidied);
+        });
+        self.tidying = Some((turn, end));
+    }
+
+    fn missed(&mut self, turn: Turn, missed: Missed, now: u64) {
+        let (day, _) = turn;
+        match missed {
+            Missed::Later(why) => {
+                tracing::warn!(%why, "{day} was not tidied up. The next try is in an hour");
+                self.next_look = now.saturating_add(AGAIN_MS);
+            }
+            // The next day need not wait for this one.
+            Missed::Never(why) => {
+                tracing::warn!(%why, "{day} was not tidied up, and its notes stay as they are");
+                self.given_up.push(turn);
             }
         }
     }
@@ -356,6 +436,7 @@ impl Node for DigestNode {
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         self.watch.pass_on(out);
         self.finish(out);
+        self.tidy(now, out);
         let every = self.config.every_minutes.saturating_mul(60_000);
         let started = *self.started.get_or_insert(now);
         let waited = now.saturating_sub(self.last_try.unwrap_or(started)) >= every;

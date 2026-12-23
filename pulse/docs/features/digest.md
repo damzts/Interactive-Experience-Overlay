@@ -30,6 +30,7 @@
 | `ask` | `true` | `false` turns chat's questions off |
 | `ask_every_minutes` | `4` | The least time between two questions, 1 or more |
 | `remember` | `true` | `false` turns the memory of earlier streams off |
+| `tidy_model` | `"sonnet"` | Who tidies up a day of the memory, once for each stream. The same names as `model` |
 | `max_usd` | `0.5` | The most to spend in any 24 hours |
 
 ### What they remember
@@ -62,6 +63,15 @@ What you told them becomes a note only while `captions` under [`[mic]`](mic.md) 
 take it as your word. The rest is Pulse's.
 
 With each answer go `always.md`, the notes of today, and a line for each of the last seven days that have notes.
+
+**Tidying up.** At 5 in the morning, or when you next start the hub, Claude goes over the day before. It joins what repeats, drops
+what was about a moment only, and puts a headline above it that starts with `#`. What came up on several days moves to
+`always.md`, and what is done leaves it. This is one call for each day with streams, and one or two cents with Sonnet (calculated). A day with
+fewer than four notes needs no call. A day with 40 notes is tidied before it is over.
+
+Your own lines are never changed by it. When Claude cannot be reached, Pulse tries again an hour later. A call that was paid for
+and brought nothing is not repeated: the notes stay as they are, and the headline is made of them. To have a day tidied once
+more, delete its headline.
 
 **To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
 word in brackets is your own words, and stays. `!forget` deletes all of it, for good.

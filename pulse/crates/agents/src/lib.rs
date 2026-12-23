@@ -18,6 +18,7 @@ mod routine;
 pub mod session_runner;
 pub mod summarize;
 pub mod task_runner;
+mod tidy;
 mod upgrade;
 pub mod watch;
 pub mod window;

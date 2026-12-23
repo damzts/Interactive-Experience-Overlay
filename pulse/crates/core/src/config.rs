@@ -176,6 +176,8 @@ pub struct Digest {
     pub ask_every_minutes: u64,
     /// Whether she remembers earlier streams, in `cache/memory`.
     pub remember: bool,
+    /// Who tidies up a day of the memory. Nobody waits for it, and what it drops is gone.
+    pub tidy_model: Model,
     /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
@@ -191,6 +193,7 @@ impl Default for Digest {
             ask: true,
             ask_every_minutes: 4,
             remember: true,
+            tidy_model: Model::Sonnet,
             max_usd: 0.5,
         }
     }
