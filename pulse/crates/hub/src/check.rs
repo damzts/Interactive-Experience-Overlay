@@ -79,8 +79,8 @@ pub async fn check(setup: &Setup) -> Vec<Found> {
     if let Some(mic) = &config.mic {
         add("[mic] record".into(), program::find(&mic.record, home));
         add("[mic] transcribe".into(), program::find(&mic.transcribe, home));
-        if let Some(server) = &mic.server {
-            add("[mic] server".into(), program::find(server, home));
+        if !mic.server.is_empty() {
+            add("[mic] server".into(), program::find(&mic.server, home));
         }
     }
     let book = |file: &str| cast.as_ref().map(|cast| phrasebook(setup, file, cast, 0));

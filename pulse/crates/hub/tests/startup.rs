@@ -2,10 +2,16 @@
 
 use std::process::{Command, Output};
 
-fn pulse(args: &[&str]) -> Output {
+fn command(args: &[&str]) -> Command {
     let dir = std::env::temp_dir().join(format!("pulse-startup-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    Command::new(env!("CARGO_BIN_EXE_pulse")).args(args).current_dir(dir).output().unwrap()
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pulse"));
+    command.args(args).current_dir(dir);
+    command
+}
+
+fn pulse(args: &[&str]) -> Output {
+    command(args).output().unwrap()
 }
 
 #[test]
@@ -108,6 +114,34 @@ fn a_check_names_each_thing_that_is_missing() {
         assert!(line.contains(what) && line.contains(why), "{what}: {line}");
     }
     assert!(!said.contains("FAKE"), "{said}");
+}
+
+#[test]
+fn a_bare_mic_runs_the_scripts_that_come_with_pulse() {
+    let bare = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[mic]\n";
+    let ours = [
+        ("listen.ps1", include_str!("../../../listen.ps1")),
+        ("transcribe.ps1", include_str!("../../../transcribe.ps1")),
+    ];
+    if cfg!(windows) {
+        let (code, said) = check("mic-alone", bare, &[], 0);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(ours.iter().all(|(script, _)| said.contains(script)), "{said}");
+        let (code, said) = check("mic", bare, &ours, 0);
+        assert_eq!(code, Some(0), "{said}");
+    }
+
+    // Without programs to find, as on a system that has no `powershell`.
+    check("mic-elsewhere", bare, &ours, 0);
+    let config = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-mic-elsewhere/pulse.toml");
+    let args = ["--check", "--config", config.to_str().unwrap(), "--bind", "127.0.0.1:0"];
+    let out = command(&args).env("PATH", "").output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{said}");
+    for what in ["record", "transcribe"] {
+        let line = said.lines().find(|line| line.starts_with(&format!("BROKEN  [mic] {what}"))).unwrap_or_default();
+        assert!(line.contains("no program powershell") && line.contains("need Windows"), "{said}");
+    }
 }
 
 #[test]

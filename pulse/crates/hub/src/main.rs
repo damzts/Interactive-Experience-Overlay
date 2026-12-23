@@ -293,8 +293,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if mic.captions {
                 host(hub(), || Ok(HostCaption::new(deny))).await?;
             }
-            if let Some(server) = &mic.server {
-                keep_program(hub(), "mic server", || keep(server, &setup.home))?;
+            if !mic.server.is_empty() {
+                keep_program(hub(), "mic server", || keep(&mic.server, &setup.home))?;
             }
             host(hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
         }

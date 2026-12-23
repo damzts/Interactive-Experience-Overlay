@@ -86,7 +86,13 @@ pub fn find(command: &[String], home: &Path) -> Result<(), String> {
     let on_path = Path::new(&name).components().count() == 1
         && std::env::split_paths(&folders).any(|folder| there(&folder.join(&name)));
     if !on_path && !there(&home.join(&name)) && !there(Path::new(&name)) {
-        return Err(format!("there is no program {}. Install it or correct its name", name.to_string_lossy()));
+        // It may be a default, so the owner has no name to correct.
+        let what_to_do = if name == "powershell" {
+            "It runs the scripts that come with Pulse, which need Windows. Elsewhere, set a program of your own"
+        } else {
+            "Install it or correct its name"
+        };
+        return Err(format!("there is no program {}. {what_to_do}", name.to_string_lossy()));
     }
     let script = |arg: &&String| [".ps1", ".py", ".sh", ".bat", ".cmd", ".js"].iter().any(|end| arg.ends_with(end));
     let Some(script) = command[1..].iter().find(script) else { return Ok(()) };

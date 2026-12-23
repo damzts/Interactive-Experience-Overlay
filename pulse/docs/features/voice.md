@@ -25,15 +25,20 @@ overlay to play it. It keeps clips in `cache/voice` for the next time, up to 200
 
 ## Set it up
 
-`pulse.example.toml` turns Windows speech on for Ene. To switch between the two:
+`pulse.example.toml` turns Windows speech on for Ene. For the natural voice:
 
-1. For the natural voice, run `powershell -ExecutionPolicy Bypass -File setup-voice.ps1` once.
-2. In `pulse.toml`, find `[persona.ene.voice]`. Only one voice may be on in it. A line with a `#` in front is off.
-   - Natural voice: `server` and the `command` that starts with `curl.exe` on, the `command` with `voice.ps1` off.
-   - Windows speech: the `command` with `voice.ps1` on, the other two off.
-3. Restart the hub. For the natural voice its window says `the neural voice is ready`.
+1. Run `powershell -ExecutionPolicy Bypass -File setup-voice.ps1` once.
+2. In `pulse.toml`, replace what is under `[persona.ene.voice]`:
 
-`pulse.example.toml` has all three lines to copy. If both `command` lines are on, the hub does not start.
+   ```toml
+   [persona.ene.voice]
+   server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "1", "-Pitch", "3", "-Robot", "0.6", "-Steps", "3", "-Language", "es"]
+   command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7791/"]
+   ```
+
+3. Restart the hub. Its window says `the neural voice is ready`.
+
+To go back, copy `command` from `pulse.example.toml` and delete `server`.
 
 The natural voice is Supertonic 3. Its licence lets you earn money with it, but you must say that it is machine-made, so
 write it in your channel's description.
@@ -65,8 +70,13 @@ open that folder.
 ### Several voices
 
 Give each persona its own table, like `[persona.shintaro.voice]`. With `neural-voice.ps1`, each needs its own `server` with another
-`-Port`, and that port in `command`. Each one loads the voice again, so watch your memory. `pulse.example.toml` has the lines to
-copy.
+`-Port`, and that port in `command`. Each one loads the voice again, so watch your memory.
+
+```toml
+[persona.shintaro.voice]
+server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "neural-voice.ps1", "-Voice", "7", "-Steps", "3", "-Language", "es", "-Port", "7792"]
+command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7792/"]
+```
 
 ## If it does not work
 
