@@ -68,6 +68,8 @@ One line each: question, choice, why.
 - Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
 - Themes, is there a switch to turn them off? No. The node always runs and starts with `plain`, which looks as before.
+- Errands, how does the recognizer learn the word "errand"? It does not. With it in whisper's `-Prompt`, "uh" and humming became
+  "Errand coder, fix it." in the captions. So the gate knows how it is misspelled, and "job for the coder" is another way.
 - Errands, who chooses the agent? The host by name, or else Haiku by the descriptions, before the code. It costs well under a cent.
 - Errands, key or subscription? Both may be set, and the agent decides, because the host already names it. With a routine
   the subscription is the default, because the owner made the routine for that and it costs no more.

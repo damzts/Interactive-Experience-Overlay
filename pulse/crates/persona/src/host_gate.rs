@@ -108,12 +108,16 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ("now", Told(any), &["now playing", "ahora jugando", "ahora jugando a"]),
     ("theme", Told(theme), &["theme", "tema"]),
     ("say", Told(any), &["say", "di"]),
-    ("errand", Told(any), &["errand", "encargo", "recado"]),
+    ("errand", Told(any), &[
+        "errand", "job for the", "the job for the", "task for the", "the task for the",
+        "encargo", "en cargo", "recado", "tarea para el", "tarea para la",
+    ]),
     ("confirm", Told(code), &["confirm", "confirma", "confirmo"]),
     ("answer", Told(any), &["tell the agent", "dile al agente"]),
     ("cancel", Fixed(""), &[
-        "cancel errand", "cancel the errand",
-        "cancela encargo", "cancela el encargo", "cancela recado", "cancela el recado",
+        "cancel errand", "cancel the errand", "cancel the job", "cancel the task",
+        "cancela encargo", "cancela el encargo", "cancel el encargo", "cancela en cargo", "cancela el en cargo",
+        "cancela recado", "cancela el recado", "cancela la tarea", "cancel la tarea", "cancel a la tarea",
     ]),
 ];
 
@@ -304,6 +308,30 @@ mod tests {
             "ahora vamos a jugar",
             "diciembre es frío",
         ] {
+            assert_eq!(spoken(text).unwrap().cmd, "talk", "{text:?}");
+        }
+    }
+
+    /// As whisper wrote them for ten voices. It has "Aaron Coder" for "errand coder", which is why
+    /// there are other ways to say it.
+    #[test]
+    fn an_errand_is_understood_as_recognizers_write_it() {
+        for (text, cmd, args) in [
+            ("Job for the coder, fix the readme.", "errand", "coder, fix the readme."),
+            ("The task for the reviewer look for bugs.", "errand", "reviewer look for bugs."),
+            ("En cargo, coder arregla el readme.", "errand", "coder arregla el readme."),
+            ("En cargo para el coder, agrega una prueba.", "errand", "para el coder, agrega una prueba."),
+            ("Tarea para el coder, arregla el readme.", "errand", "coder, arregla el readme."),
+            ("Cancel the job.", "cancel", ""),
+            ("Cancel the task.", "cancel", ""),
+            ("Cancel el encargo.", "cancel", ""),
+            ("Cancela en cargo.", "cancel", ""),
+            ("Cancel a la tarea.", "cancel", ""),
+        ] {
+            let got = spoken(text).unwrap();
+            assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
+        }
+        for text in ["Good job, everyone", "The job was hard", "cancel the job I gave you", "en cargos así no"] {
             assert_eq!(spoken(text).unwrap().cmd, "talk", "{text:?}");
         }
     }

@@ -21,7 +21,7 @@ runs at a time. The commands are in [the list](../commands.md#commands).
    on its own `errand/...` branch.
 3. Give it at least one agent, `[errand.agents.<name>]`. `pulse.example.toml` has a coder, a reviewer and a writer.
 4. Choose [what errands run on](#key-or-subscription).
-5. Restart the hub and say what you want done, like "errand coder, fix the typo in the README".
+5. Restart the hub and say what you want done, like "job for the coder, fix the typo in the README".
 
 **Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
@@ -136,6 +136,7 @@ runs in Anthropic's cloud and cannot see your PC.
 | What you see | What to do |
 |---|---|
 | The hub does not start, `must be only the id` | Set `routine` to the `trig_...` part of the address, not all of it |
+| She talks about somebody called Aaron | Recognizers often write "Aaron" for "errand". Say "job for the coder, ..." |
 | `firing the routine failed: 401` | The token is wrong. Generate a new one and paste it again |
 | She says that she can't see how the errand is going | It may go on all the same. The hub's window says why. She follows it again when it can be read, and `!cancel` lets go of it |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |
