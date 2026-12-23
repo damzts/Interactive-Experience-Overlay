@@ -222,6 +222,30 @@ async fn a_quiet_persona_says_a_phrase() {
 }
 
 #[tokio::test]
+async fn an_effect_comes_with_the_line_that_names_it_and_not_with_one_that_is_dropped() {
+    let (hub, mut bus) = start_with("persona.**, world.ask", true).await;
+    let book = Phrasebook::parse("[[line]]\ntext = 'so dry'\neffect = 'rain'", &cast(), 1).unwrap();
+    host(hub.clone(), move || Ok(IdleNode::new(1_000, book.clone()))).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    let said = heard(&mut bus).await;
+    let (speak, ask) = (of(&said, persona::SPEAK), of(&said, "world.ask"));
+    assert_eq!((speak[0]["text"].as_str(), ask), (Some("so dry"), vec![&json!({"effect": "rain", "by": "persona"})]));
+
+    // Another line is said in its place.
+    let book = Phrasebook::parse("[[line]]\ntext = 'so dry'\neffect = 'rain'", &cast(), 1).unwrap();
+    let (mut idle, mut out) = (IdleNode::new(1_000, book), Out::new(None));
+    idle.on_tick(0, &mut out);
+    idle.on_tick(1_000, &mut out);
+    assert_eq!(out.drain()[0].1["line_id"], "idle-1");
+    let other =
+        json!({"persona": "ene", "line_id": "reply-9", "text": "x", "kind": "reply", "mood": "neutral", "est_ms": 1});
+    let (topic, from) = (persona::SPEAK.into(), "mouth".into());
+    let sig = Signal { n: 9, at: 0, topic, from, re: None, root: 9, depth: 0, body: other };
+    idle.on_signal(&sig, &mut out);
+    assert!(out.drain().is_empty());
+}
+
+#[tokio::test]
 async fn a_viewer_line_is_read_without_being_asked() {
     let (hub, mut bus) = start().await;
     host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &cast(), Some("7".into())))).await.unwrap();

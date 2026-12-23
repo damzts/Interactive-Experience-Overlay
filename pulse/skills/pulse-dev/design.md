@@ -60,7 +60,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `responder` | Agent | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `huddle` | Agent | `persona.offer.huddle`, `claude.done` | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.event`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek), `twitch.chat` (peek) | they don't put their heads together | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
-| `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
+| `idle` | Mind | `persona.offer.thought`, `world.ask` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs, raids and follows | (built) |
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
@@ -100,7 +100,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `vote.open` | vote | huddle | (built) |
 | `vote.result` | vote | theme, chat-digest, huddle | (built) |
 | `vote.soon` | vote | hints | (built) |
-| `world.ask` | vote, host-gate, viewer-gate, herald | world-keeper | (built) |
+| `world.ask` | vote, host-gate, viewer-gate, idle, herald | world-keeper | (built) |
 | `world.perch` | vote | world-keeper | (built) |
 | `world.flock` | herald | world-keeper | (built) |
 | `session.start/done/failed` | session-runner | huddle, anyone | (built) |
@@ -234,6 +234,8 @@ These are the rules for effects:
 - Viewers bring an effect with `!effect <name>`, and no effect is open to them until the owner puts `viewer` in its `by`. Of what they
   type, `viewer-gate` lets only a name of the list through. After the end of what one viewer brought, all of them wait together for
   `viewers_rest_seconds`, besides the rest of the effect itself. They end nothing, and a long effect of theirs ends for anybody else's.
+- A persona brings an effect only with a line of `phrasebook.toml` that names it, at the moment when she says it. The owner wrote the
+  line, so no text of chat can choose. No model chooses an effect.
 - When its strength is 0, an effect has undone all that it did outside its own element. A test checks it for every file.
 - `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 

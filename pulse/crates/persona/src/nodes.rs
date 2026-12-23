@@ -374,11 +374,13 @@ pub struct IdleNode {
     book: Phrasebook,
     who: Who,
     said: u64,
+    /// The last line that brings an effect, until it is said.
+    brings: Option<(String, String)>,
 }
 
 impl IdleNode {
     pub fn new(gap_ms: u64, book: Phrasebook) -> Self {
-        Self { idle: Idle::new(gap_ms), book, who: Who::default(), said: 0 }
+        Self { idle: Idle::new(gap_ms), book, who: Who::default(), said: 0, brings: None }
     }
 
     pub fn by(mut self, who: Who) -> Self {
@@ -389,14 +391,18 @@ impl IdleNode {
 
 impl Node for IdleNode {
     const WHO: &str = "idle";
-    const MAY: Grant = Grant { say: &[persona::OFFER_THOUGHT], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
+    const MAY: Grant =
+        Grant { say: &[persona::OFFER_THOUGHT, world::ASK], hear: &[persona::SPEAK, persona::DONE], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(200))
     }
 
-    fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(speak) = body::<Speak>(sig).filter(|_| sig.topic == persona::SPEAK) {
+            if let Some((_, effect)) = self.brings.take_if(|(line_id, _)| *line_id == speak.line_id) {
+                out.say(world::ASK, json!(Ask { effect, by: By::Persona }));
+            }
             self.idle.speaking(steady_ms(), speak.est_ms);
         } else if body::<Done>(sig).is_some_and(|d| d.why.as_deref() == Some("shush")) {
             self.idle.cut(steady_ms());
@@ -409,6 +415,7 @@ impl Node for IdleNode {
         {
             self.said += 1;
             let line_id = format!("idle-{}", self.said);
+            self.brings = said.effect.map(|effect| (line_id.clone(), effect));
             let offer = Offer { line_id, text: said.text, persona, mood: said.mood, about: None };
             out.say(persona::OFFER_THOUGHT, json!(offer));
         }

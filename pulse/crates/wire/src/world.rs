@@ -21,6 +21,8 @@ pub enum By {
     Host,
     /// One viewer, who types `!effect` and its name. Nothing is open to them until the owner says so.
     Viewer,
+    /// Somebody on stream, with a line that the owner wrote.
+    Persona,
     Follow,
     Sub,
     Resub,

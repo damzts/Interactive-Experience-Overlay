@@ -35,6 +35,8 @@ What happens on Twitch brings effects too:
   each and at most 24, and the line sags under them. They leave after 45 seconds. On a tall
   canvas the line is short, and those who find no room fly by.
 
+A **persona** brings an effect when she says a line of yours [that names it](idle.md#settings).
+
 You can open an effect to **viewers**, who then type `!effect rain`. See [Open an effect to viewers](#open-an-effect-to-viewers).
 
 They show no name. If [`[events]`](events.md) is on, a persona says who it was. Rain, wind and static take three minutes. The
@@ -73,7 +75,7 @@ For one effect, add a table with its name, such as `[world.effects.static]`:
 | Setting | Default | Does |
 |---|---|---|
 | `on` | `true` | `false` turns this effect off for everybody |
-| `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"viewer"`, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
+| `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"viewer"`, `"persona"`, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
 
 `by` replaces the whole list of that effect. So this makes it rain in a raid, also when you or a vote bring it, and leaves the
 fireworks to you:

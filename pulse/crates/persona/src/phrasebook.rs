@@ -7,6 +7,7 @@ use crate::{built_in::BUILT_IN, mouth::MAX_CHARS};
 use pulse_core::{
     Language,
     cast::{Cast, Persona, Who},
+    effects,
 };
 use pulse_link::rng::Rng;
 use pulse_wire::persona::Mood;
@@ -68,6 +69,8 @@ struct Phrase {
     /// Without one it is for when it is quiet.
     event: Option<Event>,
     mood: Option<Mood>,
+    /// What happens in the world when it is said, by its name in `world/effects.toml`.
+    effect: Option<String>,
 }
 
 impl Phrase {
@@ -89,6 +92,18 @@ impl Phrase {
         };
         if filled.chars().count() > MAX_CHARS {
             return Err(format!("this line is too long to say, with a long name in it if it has one: {text:?}"));
+        }
+        if let Some(effect) = &self.effect {
+            let names: Vec<_> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
+            if !names.contains(&effect.as_str()) {
+                return Err(format!("{effect:?} is no effect. There are: {}. The line is {text:?}", names.join(", ")));
+            }
+            if self.event.is_some() {
+                return Err(format!(
+                    "a line for an event has no `effect`, because [world.effects.{effect}] says what an event \
+                     brings: {text:?}"
+                ));
+            }
         }
         Ok(())
     }
@@ -153,6 +168,8 @@ pub struct Said {
     pub text: String,
     pub mood: Mood,
     pub language: Language,
+    /// What it brings when it is said.
+    pub effect: Option<String>,
 }
 
 #[derive(Clone)]
@@ -220,9 +237,9 @@ impl Phrasebook {
         let mut roll = self.rng.range(0, total);
         let (i, _) = ready.into_iter().find(|&(_, w)| roll.checked_sub(w).map(|rest| roll = rest).is_none())?;
         self.said[i] = Some(now);
-        let Phrase { text, mood, language, .. } = self.lines[i].clone();
+        let Phrase { text, mood, language, effect, .. } = self.lines[i].clone();
         let language = language.unwrap_or(persona.language());
-        Some(Said { text, mood: mood.unwrap_or_default(), language })
+        Some(Said { text, mood: mood.unwrap_or_default(), language, effect })
     }
 
     /// A line of this persona about `event`, in `language` if one is given. There always is one,
@@ -245,7 +262,7 @@ impl Phrasebook {
         };
         let word = |(place, word): &Word| (*place, word.clone().unwrap_or(someone.into()));
         let text = fill(&line.text, &words.iter().map(word).collect::<Vec<_>>())?;
-        Some(Said { text, mood: line.mood.unwrap_or(event.mood()), language })
+        Some(Said { text, mood: line.mood.unwrap_or(event.mood()), language, effect: None })
     }
 }
 
@@ -265,6 +282,7 @@ fn built_in(own: &[Phrase], cast: &Cast) -> Vec<Phrase> {
                 who: who.clone().into(),
                 event: Some(event),
                 mood: None,
+                effect: None,
             }));
         }
     }
@@ -321,6 +339,16 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_line_may_bring_an_effect_of_the_list_and_no_other() {
+        let book = |line: &str| Phrasebook::parse(&format!("[[line]]\ntext = 'a'\n{line}"), &three(), 1);
+        let name = &effects::all()[0].name;
+        let said = book(&format!("effect = '{name}'")).unwrap().quiet(None, 0).unwrap();
+        assert_eq!(said.effect.as_ref(), Some(name));
+        assert!(book("effect = 'meteor'").err().unwrap().contains(name), "it says which there are");
+        assert!(book(&format!("effect = '{name}'\nevent = 'raid'")).err().unwrap().contains("[world.effects."));
+    }
+
+    #[test]
     fn a_line_rests_after_it_is_said() {
         let mut book = Phrasebook::parse(BOOK, &three(), 1).unwrap();
         let mut first = vec![book.quiet(None, 0).unwrap().text, book.quiet(Some("kaz"), 1).unwrap().text];
@@ -368,7 +396,8 @@ pub(crate) mod tests {
         for (event, language, texts) in BUILT_IN {
             for text in texts {
                 let (text, who) = (text.into(), Who::default());
-                let phrase = Phrase { text, language: Some(language), who, event: Some(event), mood: None };
+                let phrase =
+                    Phrase { text, language: Some(language), who, event: Some(event), mood: None, effect: None };
                 phrase.check().unwrap();
                 assert!(event.places().iter().all(|place| phrase.text.contains(place)), "{phrase:?}");
             }

@@ -1707,6 +1707,11 @@
               "type": "string"
             },
             {
+              "const": "persona",
+              "description": "Somebody on stream, with a line that the owner wrote.",
+              "type": "string"
+            },
+            {
               "const": "gifts",
               "description": "Several gifts at once.",
               "type": "string"
