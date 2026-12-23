@@ -354,6 +354,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Notes of earlier days are found by words and dates, without a model or an index. A question that clearly asks about before gets at
   most 20 of them, or 4,000 bytes, with the request. For the others `responder` gives the model one tool, `recall`, which may
   be used once and only reads. The time limit covers both calls, and so does the worst case.
+- Only the host adds to the host's part of `always.md`, by hand or with `!remember`. It may be refused, and she says why. `!forget`
+  with a day deletes that one file, and with words that are no single day nothing.
 - Who is behind a note is in memory, never in the file. When a moderator removes one of the messages, the note goes too. After a
   restart nobody knows any more.
 - A request has at most 8,000 characters of it, however many days there are: `always.md`, today, and a line for each of the last

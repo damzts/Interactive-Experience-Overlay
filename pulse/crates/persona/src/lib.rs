@@ -17,6 +17,7 @@ pub mod presenter;
 pub mod program;
 pub mod thanks;
 pub mod voice;
+pub mod when;
 
 pub use chat_asker::ChatAskerNode;
 pub use desk::DeskNode;
