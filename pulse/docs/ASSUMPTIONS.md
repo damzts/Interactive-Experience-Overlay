@@ -201,6 +201,8 @@ One line each: question, choice, why.
 - Memory, when is a day tidied up? At 5 in the morning or at the next start, not after some hours without a note, because a
   pause is not the end of a stream. A full day is tidied at 40 notes, and gets its headline later.
 - Memory, who tidies up? Sonnet, because what it drops is gone. It is one call for each day with streams.
+- Memory, what if a day was paid for and the answer is no use? It gets its own notes as a headline, and is not paid for again. A
+  day of small talk may end like this. A full day has one more turn when it is over.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
 - Memory, may chat tell them who somebody is? No. A note from chat about a real name, an address or a phone number is neither
   kept nor used, and they are told not to repeat such things as a rumour either. What the host wrote by hand is up to the host.
