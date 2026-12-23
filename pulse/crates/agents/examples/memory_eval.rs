@@ -12,7 +12,7 @@ use anthropic::transport::mock::MockHttpClient;
 use pulse_agents::{Known, Past, ResponderNode, budget::Budget};
 use pulse_core::{
     cast::{Cast, Persona, Shared},
-    config::{Config, Model, Responder},
+    config::{Model, Responder},
 };
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
@@ -468,8 +468,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if is_trial {
         return Ok(());
     }
-    let config = Config::parse(&std::fs::read_to_string(path)?)?;
-    let key = config.claude.api_key.reveal().ok_or("[claude] has no `api_key`")?;
+    // Only the key, so that a mistake elsewhere in the file does not matter. What `toml` says about a
+    // mistake quotes the line, which may be the one with the key.
+    let file: toml::Table = std::fs::read_to_string(path)?.parse().map_err(|_| "the config is not valid TOML")?;
+    let key = file.get("claude").and_then(|claude| claude.get("api_key")).and_then(|key| key.as_str());
+    let key = key.filter(|key| !key.is_empty()).ok_or("[claude] has no `api_key`")?;
     let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(Duration::from_secs(60)).build()?;
     let budget = Budget::open(MAX_USD, &memories.home, "run");
     let (free, stop) = (Arc::new(Semaphore::new(SIDE_BY_SIDE)), Arc::new(AtomicBool::new(false)));
