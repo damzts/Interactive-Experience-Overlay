@@ -41,4 +41,3 @@ chat may bring. Without it, only the theme is asked about. For `!vote` and the a
 
 `no vote started` in the hub's window means that one is open already, or that you asked for something that is not in `about`.
 
-If the weather wins and does not change, another effect was still on. The window says so.

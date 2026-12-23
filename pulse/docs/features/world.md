@@ -20,8 +20,8 @@ type `!effect rain`. Chat can choose one in a [vote](vote.md) on the weather.
 [The list of effects](../../world/effects.toml) has all of them, with the words for each in English and Spanish, and how long it
 lasts. These three take three minutes.
 
-Only one long effect is on at a time, and after its end the same one rests for a while. An effect that is asked for too early does
-not happen, and is not kept for later.
+Only one long effect is on at a time, and after its end the same one rests for a while. An effect that you ask for
+too early does not happen, and is not kept for later. What chat chose in a vote always happens, and ends the one that is on.
 
 ## What runs it
 

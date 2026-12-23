@@ -64,7 +64,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `world-keeper` | Mind | `stage.put` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
 | `vote` | Mind | `vote.soon`, `vote.result`, `world.ask`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
@@ -207,7 +207,7 @@ These are the rules for effects:
 - A trigger names an effect, an effect names no trigger, and an effect file imports no other. All triggers say the same signal,
   `world.ask`. Only `world-keeper` decides whether it happens.
 - One long effect at a time. A short one may pass over it. What does not fit is dropped and never waits, so an effect always comes
-  right after its cause.
+  right after its cause. What chat chose always happens, and ends the one that is on.
 - When its strength is 0, an effect has undone all that it did outside its own element. A test checks it for every file.
 - `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 
