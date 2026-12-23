@@ -3,7 +3,8 @@
 // transparent browser source. `?area=chat` shows that area alone, so OBS can place it.
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
-import { report, stir, wake } from "./kit.js";
+import { report, stir, voice, wake } from "./kit.js";
+import { loudness } from "./loudness.js";
 import { empty, expire, layers, reduce } from "./reduce.js";
 
 const query = new URLSearchParams(location.search);
@@ -54,10 +55,16 @@ function painter(kind) {
 function cue(topic, body) {
   if (topic === "cue.stop" && playing?.line !== body.line_id) return;
   playing?.audio.pause();
-  playing = null;
+  playing = voice.loud = null;
   if (topic !== "cue.audio" || !String(body.url).startsWith("/cue/")) return;
-  playing = { line: body.line_id, audio: new Audio(body.url) };
-  playing.audio.play().catch((e) => report(`cannot play: ${e.message}`));
+  const now = (playing = { line: body.line_id, audio: new Audio(body.url) });
+  now.audio.play().catch((e) => report(`cannot play: ${e.message}`));
+  voice.sounds = true;
+  loudness(body.url).then((loud) => {
+    if (playing !== now) return;
+    voice.loud = () => (now.audio.ended ? null : loud(now.audio.currentTime));
+    wake();
+  }, (e) => report(`cannot measure a clip: ${e.message}`));
 }
 
 /** Updates elements in place, keyed by id, so a fresh snapshot never flickers. */

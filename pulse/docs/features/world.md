@@ -7,6 +7,9 @@ Each message in chat is a bird. It lands on the line, the line shakes, and it fl
 most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
 the bird of a vote sits on the sign of its answer.
 
+When a persona talks, her voice runs along the line, and the birds turn to her. The line shakes as loud as she is. In a browser
+without sound, and before her first voice, it goes by the letters.
+
 Nothing moves without a reason. While nobody writes, the page draws nothing new, so it takes no power from your game.
 
 On the pole is a box with a lamp and a dial, which are dark and empty without [`[backstage]`](backstage.md). A

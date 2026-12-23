@@ -74,6 +74,9 @@ pub struct ImageProps {
 pub struct AvatarProps {
     pub mood: Mood,
     pub talking: bool,
+    /// Works on an answer, and only looks in from the edge.
+    #[serde(default)]
+    pub thinking: bool,
     /// A picture under `/media/`. Without one the page draws its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,

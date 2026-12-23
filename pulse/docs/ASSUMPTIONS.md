@@ -118,6 +118,9 @@ One line each: question, choice, why.
   Without the table it stays in the hub's window.
 - Backstage, does it need `[persona]` or a key? No. Alone it shows nothing and does no harm.
 - Backstage, from when does it count? The start of the hub, in memory. It is about this stream, not a bill.
+- Persona, when does she look in? Only while `responder` makes an answer, to the host or a viewer. A scene is a surprise, and a recap
+  and a session are not hers to think about.
+- Persona, what if she thinks about one answer while she says another? She talks, and looks in again after the line.
 - Backstage, what is the end of the dial? 10 dollars, and the start one cent, by powers of ten. The limits belong to other features,
   and one session can cost more than a whole evening of replies.
 - Backstage, is the lamp lit while a session is away? No, only while a call of Pulse runs. The session has its tag.

@@ -175,6 +175,17 @@ test("the needle turns with every dollar and stays on the dial", async () => {
   assert.deepEqual(turns, [-115, -115, -115, -38, 38, 115, 115]);
 });
 
+test("a voice is as loud as its clip, or as its letters", async () => {
+  const { pieces } = await import("./loudness.js");
+  const clip = Float32Array.from({ length: 1600 }, (_, i) => (i < 640 ? 0 : i < 1280 ? 0.5 : 0.25) * (i % 2 ? 1 : -1));
+  assert.deepEqual(pieces(clip, 16000), [0, 1, 0.5]);
+  assert.deepEqual(pieces(new Float32Array(700), 16000), [0, 0], "silence");
+  const { guess } = await import("./kinds/caption.js");
+  const at = [0, 260, 320, 380, 440].map((ms) => guess("sí a", ms));
+  assert.deepEqual(at, [0, 0.5, 1, 0.1, 1]);
+  assert.equal(guess("sí a", 600), null, "and then it is over");
+});
+
 const effects = readdirSync(new URL("./effects/", import.meta.url));
 
 test("an effect knows kit.js and no other file, so that none depends on another", () => {
