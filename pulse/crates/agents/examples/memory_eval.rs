@@ -364,17 +364,31 @@ impl Drop for Memories {
     }
 }
 
-fn reply(text: &str) -> String {
-    let answer = json!({"reply": text, "mood": "happy"}).to_string();
+fn message(stop: &str, block: Value) -> String {
     json!({"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
-        "stop_reason": "end_turn", "stop_sequence": null, "content": [{"type": "text", "text": answer}],
+        "stop_reason": stop, "stop_sequence": null, "content": [block],
         "usage": {"input_tokens": 1, "output_tokens": 1}})
     .to_string()
 }
 
+fn reply(text: &str) -> String {
+    message("end_turn", json!({"type": "text", "text": json!({"reply": text, "mood": "happy"}).to_string()}))
+}
+
+/// For the trial: what a model may look for, where the words of the question alone do not find the fact.
+const LOOKS: &[(&str, &[&str])] = &[
+    ("Finished Celeste", &["Celeste", "finished", "terminar"]),
+    ("412 deaths", &["Celeste", "muertes", "deaths"]),
+    ("120 viewers", &["raid", "Balatro"]),
+    ("Pull request 88", &["subtítulos", "captions", "subtitles"]),
+    ("la vaca", &["lucky", "deck", "baraja"]),
+    ("Greenpath", &["lost", "hour", "perdido"]),
+];
+
 /// Checks this program without the API, and what it would cost.
 async fn trial(memories: &Memories) -> Result<(), Box<dyn std::error::Error>> {
     let (mut there, mut bytes) = (BTreeMap::<Kind, (usize, usize)>::new(), 0);
+    let mut calls = 0;
     for question in QUESTIONS {
         // Of each kind one that is right and, if there can be one, some that are wrong.
         let good = question.want.first().copied().unwrap_or("Sure.");
@@ -388,6 +402,14 @@ async fn trial(memories: &Memories) -> Result<(), Box<dyn std::error::Error>> {
         }
         for (text, is) in said {
             let api = MockHttpClient::new();
+            let looks = LOOKS.iter().find(|(fact, _)| *fact == question.fact);
+            if let Some((_, words)) = looks {
+                let input = json!({"words": words, "from": "", "to": ""});
+                api.push_json(
+                    200,
+                    message("tool_use", json!({"type": "tool_use", "id": "t", "name": "recall", "input": input})),
+                );
+            }
             api.push_json(200, reply(text));
             let budget = Budget::open(MAX_USD, &memories.home, "trial");
             let answered = ask(memories.node(question.kind, api.client(), budget), question).await?;
@@ -395,8 +417,11 @@ async fn trial(memories: &Memories) -> Result<(), Box<dyn std::error::Error>> {
                 return Err(format!("{:?} to {:?} should be right: {is}", text, question.asked).into());
             }
             if is {
-                let request = api.requests()[0].json();
-                bytes += request.to_string().len();
+                let requests = api.requests();
+                calls += requests.len();
+                bytes += requests.iter().map(|request| request.json().to_string().len()).sum::<usize>();
+                // The last one has all that came before it.
+                let request = api.last_request().json();
                 if question.kind.remembered() {
                     let (found, of) = there.entry(question.kind).or_default();
                     *found += usize::from(request["messages"].to_string().contains(question.fact));
@@ -407,11 +432,10 @@ async fn trial(memories: &Memories) -> Result<(), Box<dyn std::error::Error>> {
     }
     println!("Each right answer counts as right, and each wrong one as wrong.");
     for (kind, (found, of)) in there {
-        println!("{kind:?}: the answer to {found} of {of} is in the prompt");
+        println!("{kind:?}: the answer to {found} of {of} is in the prompt or is found");
     }
-    let calls = QUESTIONS.len() * TIMES;
-    let usd = TIMES as f64 * (bytes as f64 / 2.5 * 1e-7 + QUESTIONS.len() as f64 * 100.0 * 5e-7);
-    println!("A paid run makes {calls} calls, for about ${usd:.3}. It stops before ${MAX_USD}");
+    let usd = TIMES as f64 * (bytes as f64 / 2.5 * 1e-7 + calls as f64 * 100.0 * 5e-7);
+    println!("A paid run makes about {} calls, for about ${usd:.3}. It stops before ${MAX_USD}", calls * TIMES);
     if usd > MAX_USD * 0.8 { Err("that is too near its limit".into()) } else { Ok(()) }
 }
 

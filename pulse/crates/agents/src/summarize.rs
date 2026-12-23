@@ -112,7 +112,7 @@ pub(crate) fn request<'a>(model: Model, remember: bool, system: &'a str, block: 
         schema["properties"]["notes"] = json!({"type": "array", "items": note});
         schema["required"] = json!(["summary", "questions", "mood", "notes"]);
     }
-    Ask { model, system, data: block, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED }
+    Ask { model, system, data: block, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED, tool: None }
 }
 
 /// Source-side filter on the way out: what the model wrote is held to the same rules

@@ -233,7 +233,7 @@ fn request<'a>(config: &Banter, cast: &Cast, system: &'a str, data: &'a str) -> 
         "required": ["lines"],
         "additionalProperties": false,
     });
-    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED }
+    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED, tool: None }
 }
 
 /// The lines up to the first one that is not fit to say or is nobody's, with ids for names. The

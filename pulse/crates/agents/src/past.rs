@@ -29,6 +29,8 @@ const DAYS_ROOM: usize = 1_500;
 /// Days before today that a request tells of.
 const DAYS: usize = 7;
 const DAY_CHARS: usize = 200;
+/// The most notes that were asked about, for the next tidying.
+const RECALLED: usize = 10;
 
 /// Whether what follows in `always.md` is Pulse's.
 pub(crate) fn is_learned(line: &str) -> bool {
@@ -63,6 +65,8 @@ pub struct Past {
     now: Option<NaiveDateTime>,
     /// Held while a file is changed.
     behind: Arc<Mutex<Vec<Behind>>>,
+    /// What somebody asked about, for the next tidying.
+    recalled: Arc<Mutex<Vec<String>>>,
 }
 
 /// What was in the one file that came before the days.
@@ -122,7 +126,13 @@ impl Past {
     /// `home` is the folder of `pulse.toml`.
     pub fn open(home: &Path, deny: &[String]) -> Self {
         let cache = home.join("cache");
-        let past = Self { dir: cache.join("memory"), deny: deny.to_vec(), now: None, behind: Default::default() };
+        let past = Self {
+            dir: cache.join("memory"),
+            deny: deny.to_vec(),
+            now: None,
+            behind: Default::default(),
+            recalled: Default::default(),
+        };
         past.take_over(&cache.join("memory.json"));
         past
     }
@@ -148,6 +158,23 @@ impl Past {
 
     pub(crate) fn always(&self) -> PathBuf {
         self.dir.join("always.md")
+    }
+
+    /// Somebody asked about a note of an earlier day.
+    pub(crate) fn was_recalled(&self, note: &str) {
+        let mut recalled = self.asked_about();
+        recalled.retain(|other| other != note);
+        recalled.push(note.into());
+        let over = recalled.len().saturating_sub(RECALLED);
+        recalled.drain(..over);
+    }
+
+    pub(crate) fn recalled(&self) -> Vec<String> {
+        self.asked_about().clone()
+    }
+
+    fn asked_about(&self) -> MutexGuard<'_, Vec<String>> {
+        self.recalled.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn lock(&self) -> MutexGuard<'_, Vec<Behind>> {
@@ -206,6 +233,7 @@ impl Past {
         if gone.is_empty() {
             return;
         }
+        self.asked_about().clear();
         let is_gone = |line: &str| {
             Note::read(line).is_some_and(|note| note.from == CHAT && gone.iter().any(|b| b.text == note.text))
         };
@@ -225,6 +253,7 @@ impl Past {
     pub(crate) fn forget(&self) {
         let mut behind = self.lock();
         behind.clear();
+        self.asked_about().clear();
         let old = self.dir.with_extension("old.json");
         for file in self.days().into_iter().map(|day| self.file(day)).chain([self.always(), old]) {
             if let Err(e) = std::fs::remove_file(&file)
@@ -249,13 +278,13 @@ impl Past {
     }
 
     /// A note as it goes to a model.
-    fn told(&self, note: Note, chars: usize) -> Option<String> {
+    pub(crate) fn told(&self, note: Note, chars: usize) -> Option<String> {
         let text = self.fit(note.text, chars)?;
         Some(Note { text: &text, ..note }.written())
     }
 
     /// One line about a day that is over: its headline, or else how its notes begin.
-    fn day(&self, day: NaiveDate) -> Option<String> {
+    pub(crate) fn day(&self, day: NaiveDate) -> Option<String> {
         let text = read(&self.file(day));
         let headline = text.lines().find_map(|line| line.trim_start_matches('\u{feff}').strip_prefix("# "));
         let about = headline.and_then(|line| self.fit(line, DAY_CHARS)).or_else(|| {

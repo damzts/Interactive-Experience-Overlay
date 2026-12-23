@@ -193,6 +193,10 @@ One line each: question, choice, why.
   pause is not the end of a stream. A full day is tidied at 40 notes, and gets its headline later.
 - Memory, who tidies up? Sonnet, because what it drops is gone. It is one call for each day with streams.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
+- Memory, when does Pulse look something up by itself? When the question names a day in the past, or says something like
+  "remember when" or "la última vez". A persona that is not sure may look once with a tool.
+- Memory, does "on Tuesday" mean the last one? Yes, and on a Tuesday the one a week ago. "Next Tuesday" is no question about before.
+- Memory, what if there is too little left under `max_usd` for a second call? She answers without looking anything up.
 - Memory, is a note written twice? Not if four fifths of its words are the same and its numbers are.
 - Memory, does a quiet stream leave a trace? What Pulse sees itself always does. The rest needs a recap, and so `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).

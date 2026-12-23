@@ -4,6 +4,7 @@
 use crate::{
     claude::quoted,
     past::{self, Past},
+    recall::Recalled,
 };
 use pulse_link::unix_ms;
 use serde_json::json;
@@ -101,6 +102,11 @@ impl Known {
             errand["report"] = json!(report);
         }
         format!("<errand>{}</errand>", quoted(errand))
+    }
+
+    /// What there is about something from before, and a tool to look for it.
+    pub(crate) fn recall(&self, question: &str) -> Recalled {
+        self.past.as_ref().map(|past| past.recall(question)).unwrap_or_default()
     }
 
     /// What goes with a request, and the rules for it. Both are empty when there is nothing to know.

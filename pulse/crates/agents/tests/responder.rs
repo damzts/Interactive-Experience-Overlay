@@ -5,6 +5,8 @@ use anthropic::{
 use pulse_agents::{
     ResponderNode,
     budget::{self, Budget},
+    known::Known,
+    past::Past,
 };
 use pulse_core::{
     cast::{Cast, Persona, Shared},
@@ -581,4 +583,161 @@ async fn at_a_desk_the_question_is_told_before_the_answer_unless_the_name_is_den
     let shy = alone(ene(), "vee");
     let mut node = ResponderNode::new(Responder::default(), &shy, Some(api.client()), budget(0.5)).at_desk(true);
     assert!(hear(&mut node, "ene hi").await.iter().all(|(topic, _)| topic != "responder.asked"));
+}
+
+/// Remembers some days, on 2026-12-22.
+fn remembering(api: &MockHttpClient, name: &str, days: &[(&str, &str)]) -> ResponderNode {
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("recall-{name}"));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("cache/memory")).unwrap();
+    for (day, text) in days {
+        std::fs::write(home.join(format!("cache/memory/{day}.md")), text).unwrap();
+    }
+    let past = Past::open(&home, &["secretword".into()]).at("2026-12-22 21:30");
+    node(api, Responder::default()).knowing(Known::new(Some(past)))
+}
+
+const DAYS: [(&str, &str); 4] = [
+    ("2026-11-03", "22:40 [host] Finished Celeste after 412 deaths.\n22:50 [chat] Chat sang a song.\n"),
+    ("2026-11-10", "20:05 [now] On stream: Subnautica\n21:15 [host] The power went out.\n21:16 [host] A secretword.\n"),
+    ("2026-11-17", "20:02 [now] On stream: Balatro\nA line of the host's own.\n"),
+    ("2026-12-22", "20:05 [now] On stream: Hollow Knight\n"),
+];
+
+fn looks_up(input: Value) -> String {
+    json!({"id":"msg_0","type":"message","role":"assistant","model":"claude-haiku-5-5","stop_reason":"tool_use",
+        "stop_sequence":null,"content":[
+            {"type":"thinking","thinking":"","signature":"signed"},
+            {"type":"text","text":""},
+            {"type":"tool_use","id":"toolu_1","name":"recall","input":input}],
+        "usage":{"input_tokens":1000,"output_tokens":50}})
+    .to_string()
+}
+
+/// The block of a request, as it was sent.
+fn recalled(request: &Value) -> Option<Value> {
+    let sent = request["messages"][0]["content"].as_str().map(str::to_string);
+    let sent = sent.or_else(|| request["messages"][0]["content"][0]["text"].as_str().map(str::to_string))?;
+    let (_, after) = sent.split_once("<recalled>")?;
+    serde_json::from_str(after.split_once("</recalled>")?.0).ok()
+}
+
+#[tokio::test]
+async fn a_question_about_a_day_brings_its_notes_without_a_second_call() {
+    for (at, (asked, found)) in [
+        (
+            "ene what did we do on November 10?",
+            json!([
+                "2026-11-10 Tuesday 20:05 [now] On stream: Subnautica",
+                "2026-11-10 Tuesday 21:15 [host] The power went out."
+            ]),
+        ),
+        (
+            "ene ¿qué jugamos el 17 de noviembre?",
+            json!([
+                "2026-11-17 Tuesday 20:02 [now] On stream: Balatro",
+                "2026-11-17 Tuesday A line of the host's own."
+            ]),
+        ),
+        ("ene what did we play yesterday?", json!([])),
+        (
+            "ene remember when the power went out?",
+            json!([
+                "2026-11-10 Tuesday 21:15 [host] The power went out.",
+                "2026-11-10 Tuesday 20:05 [now] On stream: Subnautica"
+            ]),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let api = MockHttpClient::new();
+        api.push_json(200, reply("Yes!"));
+        hear(&mut remembering(&api, &format!("day-{at}"), &DAYS), asked).await;
+        let request = api.last_request().json();
+        let mut block = recalled(&request).unwrap_or_else(|| panic!("{asked}: {request}"));
+        let mut found = found;
+        for lines in [&mut block, &mut found] {
+            lines.as_array_mut().unwrap().sort_by_key(ToString::to_string);
+        }
+        assert_eq!(block, found, "{asked}");
+        assert!(request["system"].to_string().contains("<recalled>"), "{asked}");
+        // A day has been looked at whole, so there is nothing left to look for.
+        assert_eq!(request["tools"].is_null(), asked != "ene remember when the power went out?", "{asked}");
+        assert_eq!(api.requests().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn small_talk_brings_nothing_from_before() {
+    let api = MockHttpClient::new();
+    for asked in ["ene how are you?", "ene may I ask you something?", "ene what are we playing today?"] {
+        api.push_json(200, reply("Yes!"));
+        hear(&mut remembering(&api, "small-talk", &DAYS), asked).await;
+        let request = api.last_request().json();
+        assert_eq!(recalled(&request), None, "{asked}");
+        assert_eq!(request["tools"][0]["name"], "recall", "{asked}");
+        assert!(request["tools"][0]["description"].as_str().unwrap().contains("2026-12-22 Tuesday"));
+    }
+    // With nothing to look at there is no tool.
+    api.push_json(200, reply("Yes!"));
+    hear(&mut remembering(&api, "no-days", &[]), "ene hi").await;
+    assert!(api.last_request().json()["tools"].is_null());
+}
+
+#[tokio::test]
+async fn she_looks_something_up_once_and_then_answers() {
+    let api = MockHttpClient::new();
+    api.push_json(200, looks_up(json!({"words": ["muertes", "death", "Celeste"], "from": "", "to": "someday"})));
+    api.push_json(200, reply("412!"));
+    let node = &mut remembering(&api, "tool", &DAYS);
+    let said = hear(node, "ene ¿cuántas veces perdimos en Celeste?").await;
+    assert_eq!(said[0].1["text"], "Vee, 412!");
+    let [first, second] = &api.requests()[..] else { panic!("two calls") };
+    let (first, second) = (first.json(), second.json());
+    assert_eq!(
+        (&first["system"], &first["tools"]),
+        (&second["system"], &second["tools"]),
+        "her thoughts belong to these"
+    );
+    assert_eq!((&first["tool_choice"]["type"], &second["tool_choice"]["type"]), (&json!("auto"), &json!("none")));
+    let messages = second["messages"].as_array().unwrap();
+    assert_eq!(messages[0], first["messages"][0]);
+    let kinds: Vec<&str> =
+        messages[1]["content"].as_array().unwrap().iter().filter_map(|b| b["type"].as_str()).collect();
+    assert_eq!(kinds, ["thinking", "tool_use"], "the API takes no empty text back");
+    assert_eq!(messages[1]["content"][0]["signature"], "signed");
+    let result = &messages[2]["content"][0];
+    assert_eq!(result["tool_use_id"], "toolu_1");
+    let result = result["content"].to_string();
+    assert!(result.contains("2026-11-03 Tuesday 22:40 [host] Finished Celeste after 412 deaths."), "{result}");
+    assert!(!result.contains("Subnautica") && !result.contains("secretword"), "{result}");
+    assert_eq!(api.remaining(), 0);
+}
+
+#[tokio::test]
+async fn both_calls_count_and_with_little_left_there_is_only_one() {
+    let api = MockHttpClient::new();
+    remembering(&api, "cost", &DAYS);
+    let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("recall-cost");
+    let known = Known::new(Some(Past::open(&home, &[]).at("2026-12-22 21:30")));
+    let knowing = |max_usd, model| {
+        let (money, config) = (budget(max_usd), Responder { model, ..Default::default() });
+        let node = ResponderNode::new(config, &persona(), Some(api.client()), money.clone());
+        (node.knowing(known.clone()), money)
+    };
+    api.push_json(200, looks_up(json!({"words": ["Celeste"], "from": "", "to": ""})));
+    api.push_json(200, reply("Yes!"));
+    let (mut node, money) = knowing(0.5, Model::Haiku);
+    hear(&mut node, "ene did we ever play Celeste?").await;
+    // The first call at the price of Haiku, and the second one says that Opus made it.
+    let paid = budget::cost(Some(Model::Haiku), 1_000, 50) + budget::cost(Some(Model::Opus), 300, 50);
+    assert!((money.spent_usd() - paid as f64 / 1e9).abs() < 1e-9, "{}", money.spent_usd());
+
+    api.push_json(200, reply("I do not remember."));
+    let (mut node, _) = knowing(0.25, Model::Opus);
+    let said = hear(&mut node, "ene did we ever play Celeste?").await;
+    assert_eq!(said[0].1["text"], "Vee, I do not remember.");
+    let request = api.last_request().json();
+    assert!(request["tools"].is_null() && !request["system"].to_string().contains("`recall`"));
 }
