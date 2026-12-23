@@ -8,13 +8,13 @@ use crate::{
     phrasebook::Phrasebook,
     presenter::{self, Pictures},
     thanks::Thanks,
-    voice::{Answers, Clip, Synth},
+    voice::{Clip, Synth},
 };
 use pulse_core::{
     cast::{Cast, Who},
     config::Events,
 };
-use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_link::{Grant, Node, Out, program::Answers, steady_ms};
 use pulse_wire::{
     Signal, cue, host, part,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},

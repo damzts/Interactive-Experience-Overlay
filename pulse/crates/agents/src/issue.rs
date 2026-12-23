@@ -1,7 +1,7 @@
 //! "Do issue 127": which issue the host's words name, and what an agent then gets of it. An agent
 //! may not read issues, because strangers write them, so Pulse reads this one and hands over its text.
 
-use pulse_persona::host_gate::fold;
+use pulse_core::words::fold;
 use std::ops::Range;
 
 /// Of the title and the text together. A longer one is refused, because a part of it could say the

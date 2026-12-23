@@ -9,10 +9,10 @@ use crate::{
     day::{CHAT, Note, alike, day_of, named, of_file},
 };
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use pulse_persona::{
-    chat_reader::{clean, shortened},
-    host_gate::fold,
+use pulse_core::{
+    text::{clean, shortened},
     when::one_day,
+    words::fold,
 };
 use pulse_wire::twitch::{Origin, Removed};
 use serde::Deserialize;

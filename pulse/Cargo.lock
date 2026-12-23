@@ -1253,7 +1253,6 @@ dependencies = [
  "http",
  "pulse-core",
  "pulse-link",
- "pulse-persona",
  "pulse-wire",
  "regex",
  "reqwest",
@@ -1268,6 +1267,7 @@ dependencies = [
 name = "pulse-core"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "proptest",
  "pulse-wire",
  "serde",

@@ -1,5 +1,5 @@
-//! Every rule the hub enforces, with no I/O and no async runtime, so each one can be
-//! tested in isolation.
+//! Every rule the hub enforces, and what several crates need, with no I/O and no async
+//! runtime, so each one can be tested in isolation.
 
 pub mod bus;
 #[cfg(test)]
@@ -20,7 +20,10 @@ pub mod refusal;
 pub mod secret;
 pub mod session;
 pub mod stage;
+pub mod text;
 pub mod viewers;
+pub mod when;
+pub mod words;
 
 pub use bus::{Bus, Frame, Limits, Next, SessionId, Trust, Wake};
 pub use clock::Now;

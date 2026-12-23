@@ -1,8 +1,8 @@
 //! What is on, as the host tells it: `!now Elden Ring`. The agents hear it, so that she can
 //! talk about it without being told twice.
 
-use crate::{chat_reader::clean, nodes::body};
-use pulse_core::{Language, cast::Cast};
+use crate::nodes::body;
+use pulse_core::{Language, cast::Cast, text::clean};
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,

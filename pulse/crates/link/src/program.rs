@@ -1,8 +1,10 @@
 //! Programs the host chose in the config, for hearing and for speaking.
 
+use crate::steady_ms;
 use std::{
     path::Path,
     process::{Child, Command, ExitStatus, Stdio},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -20,6 +22,55 @@ impl Running {
             Ok(Some(status)) => Some(status.to_string()),
             Err(why) => Some(why.to_string()),
         }
+    }
+}
+
+/// So many lines in a row without a clip, and the server hangs.
+const MISSES: u32 = 3;
+
+/// Whether the server of a voice still answers, which only the lines that need it can tell.
+#[derive(Debug, Default)]
+pub struct Answers(Mutex<Heard>);
+
+#[derive(Debug, Default)]
+struct Heard {
+    /// Lines from before this do not count, in `steady_ms`.
+    from: u64,
+    /// Lines in a row without a clip.
+    missed: u32,
+    clip: bool,
+}
+
+impl Answers {
+    fn heard(&self) -> MutexGuard<'_, Heard> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A new server is there. The lines of its first `loading` may fail.
+    pub fn started(&self, loading: Duration) {
+        *self.heard() = Heard { from: steady_ms() + loading.as_millis() as u64, ..Heard::default() };
+    }
+
+    /// A clip was made now. One from the cache proves nothing about the server.
+    pub fn clip(&self) {
+        let mut heard = self.heard();
+        (heard.missed, heard.clip) = (0, true);
+    }
+
+    /// A line that was said at `at` got no clip.
+    pub fn no_clip(&self, at: u64) {
+        let mut heard = self.heard();
+        heard.missed += u32::from(at >= heard.from);
+    }
+
+    /// Whether a clip was made since the server started.
+    pub fn any(&self) -> bool {
+        self.heard().clip
+    }
+
+    /// Why the server has to be started again although it runs.
+    pub fn hung(&self) -> Option<String> {
+        (self.heard().missed >= MISSES).then(|| format!("it runs, but {MISSES} lines in a row got no clip"))
     }
 }
 

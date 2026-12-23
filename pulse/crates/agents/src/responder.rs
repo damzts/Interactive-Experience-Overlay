@@ -13,9 +13,9 @@ use anthropic::Client;
 use pulse_core::{
     cast::{Cast, Persona},
     config::{Model, Responder},
+    text::{denied, shortened},
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
-use pulse_persona::chat_reader::{denied, shortened};
 use pulse_wire::{
     Signal,
     claude::{self, Work},

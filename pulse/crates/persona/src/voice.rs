@@ -1,13 +1,12 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
-use crate::program::{self, finish};
-use pulse_link::steady_ms;
+use pulse_link::program::{self, Answers, finish};
 use std::{
     io::Write,
     path::{Path, PathBuf},
     process::Stdio,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::Arc,
     time::Duration,
 };
 
@@ -78,55 +77,6 @@ pub fn prune(cache: &Path, limit: u64) -> usize {
         }
     }
     deleted
-}
-
-/// So many lines in a row without a clip, and the server hangs.
-const MISSES: u32 = 3;
-
-/// Whether the server of a voice still answers, which only the lines that need it can tell.
-#[derive(Debug, Default)]
-pub struct Answers(Mutex<Heard>);
-
-#[derive(Debug, Default)]
-struct Heard {
-    /// Lines from before this do not count, in `steady_ms`.
-    from: u64,
-    /// Lines in a row without a clip.
-    missed: u32,
-    clip: bool,
-}
-
-impl Answers {
-    fn heard(&self) -> MutexGuard<'_, Heard> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// A new server is there. The lines of its first `loading` may fail.
-    pub fn started(&self, loading: Duration) {
-        *self.heard() = Heard { from: steady_ms() + loading.as_millis() as u64, ..Heard::default() };
-    }
-
-    /// A clip was made now. One from the cache proves nothing about the server.
-    pub(crate) fn clip(&self) {
-        let mut heard = self.heard();
-        (heard.missed, heard.clip) = (0, true);
-    }
-
-    /// A line that was said at `at` got no clip.
-    pub(crate) fn no_clip(&self, at: u64) {
-        let mut heard = self.heard();
-        heard.missed += u32::from(at >= heard.from);
-    }
-
-    /// Whether a clip was made since the server started.
-    pub fn any(&self) -> bool {
-        self.heard().clip
-    }
-
-    /// Why the server has to be started again although it runs.
-    pub fn hung(&self) -> Option<String> {
-        (self.heard().missed >= MISSES).then(|| format!("it runs, but {MISSES} lines in a row got no clip"))
-    }
 }
 
 pub struct Clip {

@@ -1,7 +1,6 @@
 //! Her desk: one window, with the viewer's question that she is working on. It opens because she took
 //! the question and closes when her answer ends. The page only draws it and never reports back.
 
-use crate::nodes::body;
 use pulse_core::Language;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
@@ -146,23 +145,27 @@ impl Node for DeskNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let (desk, now) = (&mut self.desk, steady_ms());
+        let body = Value::clone(&sig.body);
         let said = match sig.topic.as_str() {
-            responder::ASKED => body(sig).map(|asked| desk.asked(asked, sig.n, sig.re, now)),
+            responder::ASKED => serde_json::from_value(body).ok().map(|asked| desk.asked(asked, sig.n, sig.re, now)),
             responder::UNAVAILABLE => sig.re.map(|re| desk.close(now, |open| open.re == Some(re))),
-            claude::THINKING => {
-                body::<Thinking>(sig).filter(|t| t.work == Work::Reply).map(|t| desk.thought(&t.title, now))
-            }
+            claude::THINKING => serde_json::from_value::<Thinking>(body)
+                .ok()
+                .filter(|t| t.work == Work::Reply)
+                .map(|t| desk.thought(&t.title, now)),
             claude::DONE => {
-                if body::<claude::Done>(sig).is_some_and(|done| done.work == Work::Reply) {
+                if serde_json::from_value::<claude::Done>(body).is_ok_and(|done| done.work == Work::Reply) {
                     desk.thought_out();
                 }
                 None
             }
-            persona::SPEAK => body::<Speak>(sig).map(|speak| desk.speaking(&speak.line_id, now)),
-            persona::DONE => {
-                body::<persona::Done>(sig).map(|done| desk.close(now, |open| open.line_id == done.line_id))
+            persona::SPEAK => {
+                serde_json::from_value::<Speak>(body).ok().map(|speak| desk.speaking(&speak.line_id, now))
             }
-            _ => body(sig).map(|removed| desk.forget(&removed, now)),
+            persona::DONE => serde_json::from_value::<persona::Done>(body)
+                .ok()
+                .map(|done| desk.close(now, |open| open.line_id == done.line_id)),
+            _ => serde_json::from_value(body).ok().map(|removed| desk.forget(&removed, now)),
         };
         for (topic, body) in said.into_iter().flatten() {
             out.say(topic, body);

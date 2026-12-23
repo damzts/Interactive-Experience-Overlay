@@ -4,7 +4,7 @@
 use super::{Setup, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{check_github, check_skills};
 use pulse_hub::gate;
-use pulse_persona::program;
+use pulse_link::program;
 use pulse_twitch::login;
 use std::{net::TcpListener, path::Path};
 

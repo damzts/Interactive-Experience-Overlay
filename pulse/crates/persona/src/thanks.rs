@@ -2,13 +2,13 @@
 //! speak is thanked in one line, led by the biggest news.
 
 use crate::{
-    chat_reader,
     mouth::MAX_CHARS,
     phrasebook::{self, NAME_CHARS, Phrasebook, Word},
 };
 use pulse_core::{
     Language,
     config::{Alert, Events},
+    text::clean,
 };
 use pulse_wire::{
     persona::Offer,
@@ -52,7 +52,7 @@ impl Thanks {
 
     /// The name as she may say it.
     fn name(&self, user: &User) -> Option<String> {
-        chat_reader::clean(&user.display, &self.deny, NAME_CHARS)
+        clean(&user.display, &self.deny, NAME_CHARS)
     }
 
     pub fn hear(&mut self, event: &Event, now: u64) {

@@ -9,7 +9,6 @@ use pulse_core::{
     jobs::GitHub,
 };
 use pulse_link::{Node, Out};
-use pulse_persona::MouthNode;
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -43,16 +42,6 @@ pub fn asks(cmd: &str, args: &str) -> Signal {
 
 pub fn cmd(node: &mut impl Node, out: &mut Out, cmd: &str, args: &str) {
     node.on_signal(&asks(cmd, args), out);
-}
-
-/// The lines in `out` that the mouth refuses, and why.
-pub fn unsaid(mouth: &mut MouthNode, out: &mut Out) -> Vec<Value> {
-    let mut heard = Out::new(None);
-    for (topic, body, re) in out.drain() {
-        let sig = Signal { n: 2, at: 0, topic, from: "runner".into(), re, root: 1, depth: 1, body };
-        mouth.on_signal(&sig, &mut heard);
-    }
-    heard.drain().into_iter().filter(|(topic, ..)| topic == "persona.done").map(|(_, body, _)| body).collect()
 }
 
 /// Lets calls finish. `now` decides whether another poll is due.

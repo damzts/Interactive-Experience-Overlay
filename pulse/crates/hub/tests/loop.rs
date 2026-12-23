@@ -1,7 +1,8 @@
 use pulse_core::config::Config;
-use pulse_hub::{Hub, gate, host, minds::chat_wall::ChatWall};
+use pulse_hub::{Hub, gate, host};
 use pulse_link::{Join, Link};
 use pulse_wire::{Code, Down};
+use pulse_world::ChatWall;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 

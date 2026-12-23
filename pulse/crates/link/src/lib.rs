@@ -1,7 +1,8 @@
-//! Client SDK: how a node (adapter, agent, test) talks to a hub.
+//! Client SDK: how a node (adapter, agent, test) talks to a hub, and how it runs a program.
 
 pub mod backoff;
 pub mod node;
+pub mod program;
 pub mod rng;
 
 pub use backoff::Backoff;

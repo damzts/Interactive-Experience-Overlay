@@ -7,9 +7,10 @@ use pulse_core::{
     cast::{Cast, Persona, Shared},
     config::Responder,
 };
-use pulse_hub::{Hub, Pass, Passes, host::host, minds::backstage::Backstage};
+use pulse_hub::{Hub, Pass, Passes, host::host};
 use pulse_link::{Join, Link};
 use pulse_wire::Down;
+use pulse_world::Backstage;
 use serde_json::{Value, json};
 use std::time::Duration;
 

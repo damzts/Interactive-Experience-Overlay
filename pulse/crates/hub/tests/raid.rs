@@ -3,11 +3,11 @@
 use futures_util::{SinkExt, StreamExt};
 use pulse_agents::{DigestNode, ResponderNode, budget::Budget};
 use pulse_core::{Limits, config::Config};
-use pulse_hub::{Hub, Pass, Passes, gate, host::host, minds::chat_wall::ChatWall};
+use pulse_hub::{Hub, Pass, Passes, gate, host::host};
 use pulse_link::{Join, Link};
 use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
 use pulse_wire::{Down, Signal, stage, twitch};
-use pulse_world::WorldKeeper;
+use pulse_world::{ChatWall, WorldKeeper};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::{
     net::TcpListener,

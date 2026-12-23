@@ -7,8 +7,8 @@ use pulse_hub::{
     Hub, Passes, gate,
     host::{host, keep_program, keep_up},
 };
-use pulse_link::{Error, Grant, Node, Out};
-use pulse_persona::{VoiceNode, host_mic::HostMic, program::keep, voice::Synth};
+use pulse_link::{Error, Grant, Node, Out, program::keep};
+use pulse_persona::{VoiceNode, host_mic::HostMic, voice::Synth};
 use pulse_wire::{Signal, cue, persona};
 use serde_json::{Value, json};
 use std::{

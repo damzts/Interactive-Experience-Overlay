@@ -284,7 +284,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   waiting or playing at a time, and joins whatever happens meanwhile into the next. The biggest news decides who says it.
 - What is off or too small in `[events.<kind>]` is forgotten when it comes in, so it is in no line at all.
 - Names of Twitch emotes are shown on the wall, and never read, answered or sent to a model.
-- `denied` in `chat_reader.rs` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
+- `denied` in `text.rs` of `core` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
   no difference to it. It matches whole words, and a `*` at an end of an
   entry lets the word go on there. A name has no spaces, so only `*word*` finds a word inside one.
 - `twitch` asks Twitch for an answer after 45 seconds without a word, and connects again if none comes in 10.
