@@ -69,7 +69,21 @@ pub(crate) struct Job {
     data: String,
 }
 
+/// Why a day was not tidied.
+#[derive(Debug)]
+pub(crate) enum Missed {
+    /// Nothing was paid for, or somebody changed the files meanwhile. It is worth another try.
+    Later(String),
+    /// Another try would be paid for and most likely end the same.
+    Never(String),
+}
+
 impl Job {
+    /// What it is about. A day that was given up on while it was full gets one more turn when it is over.
+    pub fn turn(&self) -> (NaiveDate, bool) {
+        (self.day, self.is_over)
+    }
+
     /// Whether there is enough to pay a call for.
     pub fn is_worth_it(&self) -> bool {
         self.entries.iter().filter(|e| e.of == Of::Day).count() >= WORTH_IT
@@ -152,9 +166,10 @@ fn schema() -> Value {
 
 impl Past {
     /// The next day that needs it: the oldest one that is over and has no headline, or today if it is full.
-    pub(crate) fn untidy(&self) -> Option<Job> {
+    /// `given_up` are the turns that are not taken again.
+    pub(crate) fn untidy(&self, given_up: &[(NaiveDate, bool)]) -> Option<Job> {
         let today = self.today();
-        let mut days = self.days().into_iter().filter(|day| *day <= today);
+        let mut days = self.days().into_iter().filter(|day| *day <= today && !given_up.contains(&(*day, *day < today)));
         let (day, is) = days.find_map(|day| {
             let is = read(&self.file(day));
             let notes = is.lines().filter_map(Note::read).filter(|note| !note.from.is_empty()).count();
@@ -187,20 +202,30 @@ impl Past {
         Some(Job { day, is_over: day < today, is, always, entries, data })
     }
 
-    /// Tidies a day. When it fails the day stays as it is.
+    /// Tidies a day. When it fails the notes stay as they are.
     pub(crate) async fn tidy(
         &self,
         job: &Job,
         client: &Client,
         model: Model,
         teller: &Teller,
-    ) -> (Result<(), String>, u64) {
+    ) -> (Result<(), Missed>, u64) {
         let (answer, cost) = ask::<Tidied>(client, job.request(model), teller).await;
-        (answer.and_then(|tidied| self.take(job, tidied)), cost)
+        let tidied = match answer {
+            Ok(tidied) => self.take(job, tidied),
+            Err(why) if cost == 0 => Err(Missed::Later(why)),
+            Err(why) => Err(Missed::Never(why)),
+        };
+        // A headline marks it as done, so that a restart does not pay for it again.
+        let tidied = match tidied {
+            Err(Missed::Never(why)) if job.is_over => Err(self.name(job).err().unwrap_or(Missed::Never(why))),
+            other => other,
+        };
+        (tidied, cost)
     }
 
     /// Gives a short day its own notes as a headline.
-    pub(crate) fn name(&self, job: &Job) -> Result<(), String> {
+    pub(crate) fn name(&self, job: &Job) -> Result<(), Missed> {
         let texts = job.is.lines().filter_map(Note::read).filter(|note| note.from != CHAT).map(|note| note.text);
         let headline = self.fit(&texts.collect::<Vec<_>>().join(" "), HEADLINE_CHARS).unwrap_or(job.day.to_string());
         let _alone = self.lock();
@@ -226,7 +251,7 @@ impl Past {
         Some(Made { at: at[0], time: first.time.clone(), from: from.into(), text, who })
     }
 
-    fn take(&self, job: &Job, tidied: Tidied) -> Result<(), String> {
+    fn take(&self, job: &Job, tidied: Tidied) -> Result<(), Missed> {
         let mut behind = self.lock();
         let of_day = |made: &Made| job.entries[made.at].of == Of::Day;
         let lines =
@@ -236,7 +261,7 @@ impl Past {
         notes.truncate(MOST);
         notes.sort_by_key(|made| made.at);
         if notes.is_empty() {
-            return Err("nothing was left of the day".into());
+            return Err(Missed::Never("nothing was left of the day".into()));
         }
         let mut always = lines(&tidied.always);
         always.truncate(MOST);
@@ -264,14 +289,14 @@ impl Past {
     }
 
     /// Only if nobody changed the files meanwhile: the owner, a new note, a moderator or `!forget`.
-    fn replace(&self, job: &Job, day: &str, always: Option<&str>) -> Result<(), String> {
+    fn replace(&self, job: &Job, day: &str, always: Option<&str>) -> Result<(), Missed> {
         if read(&self.file(job.day)) != job.is || read(&self.always()) != job.always {
-            return Err("the files changed meanwhile".into());
+            return Err(Missed::Later("the files changed meanwhile".into()));
         }
         // The day last, because its headline says that all of it is done.
         if let Some(always) = always {
-            write(&self.always(), always).map_err(|e| e.to_string())?;
+            write(&self.always(), always).map_err(|e| Missed::Never(e.to_string()))?;
         }
-        write(&self.file(job.day), day).map_err(|e| e.to_string())
+        write(&self.file(job.day), day).map_err(|e| Missed::Never(e.to_string()))
     }
 }
