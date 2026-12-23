@@ -225,6 +225,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   chat's questions, read-outs, idle lines, thanks, votes and news of errands have one. If the host names somebody, that one does
   it. What belongs together stays with one persona: a question and its credit, a vote and its result, a whole errand.
 - What is written as a persona is written as the one who says it. A recap tells that one's own words from the others'.
+- Hints, votes and the lines for events have texts in English and Spanish. The first of a persona's `languages` that is one of the two decides, and
+  without one it is English. `Language` in `core` is the only code that reads those names.
 - One line gets one answer, from whoever is named first. A name at the start of what the host says goes before one at the
   end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
@@ -261,6 +263,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
 - No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
 - The winning weather lasts three minutes. The winning theme stays until the next vote or `!theme`.
+- The card is in the language of `main`, and a line in that of whoever says it.
 - `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
   by then. So what viewers are told comes true. A vote that the host starts has no notice.
 
@@ -273,7 +276,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - When the next vote comes, only `vote` knows. `hints` hears of it in `vote.soon`, and shows it at once.
 - A hint is last on the board, and hidden while a vote or an errand is there, because not every theme has room for both.
   `face.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
-- The texts are in `hints.rs`, in English and Spanish. The first of the `languages` of `main` that is one of the two decides.
+- The texts are in `hints.rs`, in the languages of `main`, as `Language` below says.
 
 ## Models
 

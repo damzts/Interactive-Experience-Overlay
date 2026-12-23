@@ -3,6 +3,7 @@ mod keep_log;
 
 use pulse_agents::{BanterNode, DigestNode, ErrandNode, Known, Past, ResponderNode, budget::Budget};
 use pulse_core::{
+    Language,
     cast::{Cast, Voice},
     config::Config,
     viewers,
@@ -24,7 +25,7 @@ use pulse_persona::{
 };
 use pulse_twitch::follows;
 use pulse_wire::vote::Subject;
-use pulse_world::{AmbianceNode, HintsNode, Language, LensNode, ThemeNode, VoteNode};
+use pulse_world::{AmbianceNode, HintsNode, LensNode, ThemeNode, VoteNode};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -136,7 +137,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(LensNode::default())).await?;
     }
     if let Some(hints) = &config.hints {
-        let language = Language::first_of(cast.map_or(&[], |cast| &cast.main().languages));
+        let language = cast.map_or(Language::default(), |cast| cast.main().language());
         host(hub(), move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language))).await?;
     }
     if let Some(vote) = &config.vote {
@@ -144,7 +145,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         // Without `[ambiance]` there is no weather to change.
         vote.about.retain(|subject| *subject != Subject::Weather || config.ambiance.is_some());
         tracing::info!(seed = now, "ties in a vote are seeded");
-        host(hub(), move || Ok(VoteNode::new(vote.clone(), now))).await?;
+        host(hub(), move || Ok(VoteNode::new(vote.clone(), cast.cloned(), now))).await?;
     }
     let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
     if watched {

@@ -1,5 +1,6 @@
 //! Who is on stream, what they share, which of them somebody called, and whose turn a job is.
 
+use crate::language::Language;
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::Error};
 use std::collections::{BTreeMap, HashMap};
@@ -55,6 +56,11 @@ impl Persona {
     /// Every way to call this one, the real name first.
     pub fn called(&self) -> impl Iterator<Item = &str> {
         std::iter::once(&self.name).chain(&self.names).map(String::as_str)
+    }
+
+    /// The best of its languages that Pulse has texts in. English if there is none.
+    pub fn language(&self) -> Language {
+        Language::first_of(&self.languages)
     }
 }
 

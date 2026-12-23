@@ -3,7 +3,7 @@
 //! counted result acts.
 
 use crate::crowd::Crowd;
-use pulse_core::config::Vote;
+use pulse_core::{Language, cast::Cast, config::Vote};
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
     Signal, host,
@@ -29,20 +29,36 @@ fn choices(subject: Subject) -> Vec<Choice> {
     }
 }
 
-fn title(subject: Subject) -> &'static str {
-    match subject {
-        Subject::Weather => "Vote: weather",
-        Subject::Theme => "Vote: theme",
+/// What a vote decides on, as it goes in a sentence.
+pub(crate) fn about(language: Language, subject: Subject) -> &'static str {
+    match (language, subject) {
+        (Language::English, Subject::Weather) => "the weather",
+        (Language::English, Subject::Theme) => "how the stream looks",
+        (Language::Spanish, Subject::Weather) => "el clima",
+        (Language::Spanish, Subject::Theme) => "el aspecto del stream",
     }
 }
 
-fn label(choice: Choice) -> String {
-    match choice {
-        Choice::Weather(Weather::Calm) => "calm".into(),
-        Choice::Weather(Weather::Busy) => "busy".into(),
-        Choice::Weather(Weather::Glitch) => "glitch".into(),
-        Choice::Theme(theme) => theme.name().replace('-', " "),
+fn title(language: Language, subject: Subject) -> &'static str {
+    match (language, subject) {
+        (Language::English, Subject::Weather) => "Vote: weather",
+        (Language::English, Subject::Theme) => "Vote: theme",
+        (Language::Spanish, Subject::Weather) => "Votación: clima",
+        (Language::Spanish, Subject::Theme) => "Votación: aspecto",
     }
+}
+
+/// A theme keeps its name, because `!theme` takes no other.
+fn label(language: Language, choice: Choice) -> String {
+    let weather = match (language, choice) {
+        (_, Choice::Theme(theme)) => return theme.name().replace('-', " "),
+        (Language::English, Choice::Weather(Weather::Calm)) => "calm",
+        (Language::English, Choice::Weather(Weather::Busy)) => "busy",
+        (Language::Spanish, Choice::Weather(Weather::Calm)) => "calma",
+        (Language::Spanish, Choice::Weather(Weather::Busy)) => "movimiento",
+        (_, Choice::Weather(Weather::Glitch)) => "glitch",
+    };
+    weather.into()
 }
 
 /// The answer a message picks, counted from zero. "!2" and nothing around it, so that "2",
@@ -83,14 +99,19 @@ impl Ballot {
         Some(Outcome { won, votes: most, voters: self.votes.len() as u32 })
     }
 
-    fn card(&self, now: u64) -> CardProps {
+    fn card(&self, language: Language, now: u64) -> CardProps {
         let answers = self.choices.iter().zip(self.counts()).enumerate();
-        let lines: Vec<String> = answers.map(|(i, (c, n))| format!("!{} {}: {n}", i + 1, label(*c))).collect();
+        let lines: Vec<String> =
+            answers.map(|(i, (c, n))| format!("!{} {}: {n}", i + 1, label(language, *c))).collect();
         let left = self.until.saturating_sub(now).div_ceil(COUNTDOWN_S * 1_000) * COUNTDOWN_S;
+        let last = self.choices.len();
         CardProps {
-            title: title(self.subject).into(),
+            title: title(language, self.subject).into(),
             text: lines.join("\n"),
-            note: format!("Type !1 to !{} in chat. {left} s left", self.choices.len()),
+            note: match language {
+                Language::English => format!("Type !1 to !{last} in chat. {left} s left"),
+                Language::Spanish => format!("Escribe de !1 a !{last} en el chat. Quedan {left} s"),
+            },
             tone: CardTone::Asks,
             scroll_seconds: None,
         }
@@ -183,6 +204,8 @@ impl Votes {
 
 pub struct VoteNode {
     votes: Votes,
+    /// Nobody can be on stream, and then there is only the card.
+    cast: Option<Cast>,
     /// Who announced the last vote, and so its result.
     by: Option<String>,
     /// The card on screen while a vote is open, so that only a change is sent.
@@ -190,8 +213,13 @@ pub struct VoteNode {
 }
 
 impl VoteNode {
-    pub fn new(config: Vote, seed: u64) -> Self {
-        Self { votes: Votes::new(config, seed), by: None, shown: None }
+    pub fn new(config: Vote, cast: Option<Cast>, seed: u64) -> Self {
+        Self { votes: Votes::new(config, seed), cast, by: None, shown: None }
+    }
+
+    /// The language of the persona with this id. The card is in that of the main one.
+    fn language(&self, id: Option<&str>) -> Language {
+        self.cast.as_ref().map(|cast| cast.get(id).language()).unwrap_or_default()
     }
 
     fn show(card: &CardProps, ttl_ms: u64, out: &mut Out) {
@@ -211,26 +239,41 @@ impl VoteNode {
     fn announce(&mut self, named: Option<String>, out: &mut Out) {
         self.by = named.or_else(|| self.votes.config.who.turn());
         let Some(ballot) = &self.votes.open else { return };
-        let what = match ballot.subject {
-            Subject::Weather => "the weather",
-            Subject::Theme => "how the stream looks",
+        let language = self.language(self.by.as_deref());
+        let what = about(language, ballot.subject);
+        let text = match language {
+            Language::English => format!("Chat, vote on {what}! The answers are on screen."),
+            Language::Spanish => format!("¡Chat, a votar por {what}! Las opciones están en pantalla."),
         };
-        self.offer("open", format!("Chat, vote on {what}! The answers are on screen."), out);
+        self.offer("open", text, out);
     }
 
     fn finish(&mut self, subject: Subject, outcome: Option<Outcome>, out: &mut Out) {
         self.shown = None;
-        let (text, tone) = match &outcome {
-            Some(o) => (format!("{} wins with {} of {}", label(o.won), o.votes, o.voters), CardTone::Done),
-            None => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
+        let language = self.language(None);
+        let (text, tone) = match (language, &outcome) {
+            (Language::English, Some(Outcome { won, votes, voters })) => {
+                (format!("{} wins with {votes} of {voters}", label(language, *won)), CardTone::Done)
+            }
+            (Language::Spanish, Some(Outcome { won, votes, voters })) => {
+                (format!("Gana {} con {votes} de {voters}", label(language, *won)), CardTone::Done)
+            }
+            (Language::English, None) => ("Not enough votes. Nothing changes.".into(), CardTone::Failed),
+            (Language::Spanish, None) => ("Faltaron votos. Nada cambia.".into(), CardTone::Failed),
         };
         Self::show(
-            &CardProps { title: title(subject).into(), text, tone, ..CardProps::default() },
+            &CardProps { title: title(language, subject).into(), text, tone, ..CardProps::default() },
             self.votes.config.show_seconds.saturating_mul(1_000),
             out,
         );
         if let Some(outcome) = outcome {
-            self.offer("result", format!("The votes are in. Chat chose {}!", label(outcome.won)), out);
+            let language = self.language(self.by.as_deref());
+            let won = label(language, outcome.won);
+            let text = match language {
+                Language::English => format!("The votes are in. Chat chose {won}!"),
+                Language::Spanish => format!("Se cerró la votación. ¡El chat eligió {won}!"),
+            };
+            self.offer("result", text, out);
             out.say(vote::RESULT, json!(outcome));
         }
     }
@@ -276,7 +319,7 @@ impl Node for VoteNode {
             out.say(vote::SOON, json!(soon));
         }
         if let Some(ballot) = &self.votes.open {
-            let card = ballot.card(now);
+            let card = ballot.card(self.language(None), now);
             if self.shown.as_ref() != Some(&card) {
                 // It outlives the vote a little, so that a crash leaves nothing stuck.
                 Self::show(&card, ballot.until.saturating_sub(now) + 2_000, out);
@@ -289,6 +332,7 @@ impl Node for VoteNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pulse_core::cast::{Persona, Shared};
     use serde_json::Value;
 
     const MINUTE: u64 = 60_000;
@@ -437,7 +481,7 @@ mod tests {
     #[test]
     fn a_flood_of_votes_changes_the_card_once_a_tick_and_the_result_is_said_once() {
         let who = vec!["ene".to_string(), "kaz".into()].into();
-        let mut node = VoteNode::new(Vote { show_seconds: 20, who, ..Vote::default() }, 1);
+        let mut node = VoteNode::new(Vote { show_seconds: 20, who, ..Vote::default() }, None, 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
         assert_eq!(offers[0].1["persona"], "ene");
         assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
@@ -462,5 +506,31 @@ mod tests {
         assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
         let next = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": ""}));
         assert_eq!(next[0].1["persona"], "kaz");
+    }
+
+    #[test]
+    fn the_card_is_in_the_language_of_main_and_a_line_in_that_of_whoever_says_it() {
+        let speaks =
+            |id: &str, language: &str| Persona { languages: vec![language.into()], ..Persona::new(id, id, "a tease") };
+        let shared = Shared { main: Some("ene".into()), ..Shared::default() };
+        let cast = Cast::new(shared, vec![speaks("ene", "Spanish"), speaks("kaz", "English")]).unwrap();
+        let config = Vote { min_voters: 1, who: vec!["kaz".to_string(), "ene".into()].into(), ..Vote::default() };
+        let mut node = VoteNode::new(config, Some(cast), 1);
+        let mut vote = |votes: bool| {
+            let opens = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "weather"}));
+            let now = steady_ms();
+            if votes {
+                chat(&mut node, twitch::CHAT, json!({"user_id": "1", "text": "!1"}));
+            }
+            let mut said = [opens, tick(&mut node, now), tick(&mut node, now + 2 * MINUTE)].concat();
+            said.retain(|(topic, _)| topic != vote::RESULT);
+            let text = |body: &Value| body["text"].as_str().or(body["props"]["text"].as_str()).unwrap().to_string();
+            said.iter().map(|(_, body)| text(body)).collect::<Vec<_>>()
+        };
+        let card = |calm: u32| format!("!1 calma: {calm}\n!2 movimiento: 0\n!3 glitch: 0");
+        let kaz = ["Chat, vote on the weather! The answers are on screen.", &card(1), "Gana calma con 1 de 1"];
+        assert_eq!(vote(true), [&kaz[..], &["The votes are in. Chat chose calm!"]].concat());
+        let ene = ["¡Chat, a votar por el clima! Las opciones están en pantalla.", &card(0)];
+        assert_eq!(vote(false), [&ene[..], &["Faltaron votos. Nada cambia."]].concat());
     }
 }
