@@ -1,5 +1,6 @@
 //! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
 
+use crate::when::one_day;
 use pulse_core::{Language, cast::Cast, effects::Effect};
 use pulse_wire::{
     host::{Cmd, Heard},
@@ -81,6 +82,21 @@ fn theme(rest: &str) -> bool {
     Theme::named(rest).is_some()
 }
 
+/// One day and nothing else, so "forget the boss" stays talk.
+fn day(rest: &str) -> bool {
+    one_day(rest, chrono::Local::now().date_naive()).is_some()
+}
+
+/// Something to keep. "Remember that time we lost?" asks and does not tell.
+fn fact(rest: &str) -> bool {
+    const TIMES: [&str; 14] = [
+        "time", "day", "night", "stream", "game", "one", "week", "guy", "vez", "dia", "noche", "tarde", "semana",
+        "juego",
+    ];
+    let first = rest.split_whitespace().map(fold).find(|word| !word.is_empty());
+    !rest.trim_end().ends_with('?') && first.is_some_and(|word| !TIMES.contains(&word.as_str()))
+}
+
 /// Everything that is a command when it is said: the command, what goes with it, and the phrases for
 /// it in English and Spanish. The phrases have no capitals, accents or punctuation, see [`fold`].
 #[rustfmt::skip]
@@ -96,6 +112,8 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ("read", Fixed(""), &["read chat", "lee el chat"]),
     ("digest", Fixed(""), &["chat recap", "resumen del chat", "resume el chat"]),
     ("forget", Fixed(""), &["forget everything", "olvida todo", "olvidalo todo"]),
+    ("forget", Told(day), &["forget", "olvida", "olvidate"]),
+    ("remember", Told(fact), &["remember that", "recuerda que", "acuerdate de que", "acuerdate que"]),
     ("banter", Fixed(""), &["talk to each other", "hablen entre ustedes", "hablad entre vosotros"]),
     ("banter", Told(any), &[
         "talk to each other about", "hablen entre ustedes sobre", "hablen entre ustedes de",
@@ -275,6 +293,18 @@ mod tests {
         assert_eq!(heard("chat recap"), is("digest", ""));
         assert_eq!(heard("Forget everything."), is("forget", ""));
         assert_eq!(heard("forget everything I said about him"), is("talk", "forget everything I said about him"));
+        assert_eq!(heard("Forget about yesterday."), is("forget", "about yesterday."));
+        assert_eq!(heard("Forget the boss."), is("talk", "Forget the boss."));
+        assert_eq!(heard("forget last week"), is("talk", "forget last week"));
+        assert_eq!(heard("Remember that my cat is Tofu."), is("remember", "my cat is Tofu."));
+        for text in [
+            "Remember that time we lost?",
+            "remember that night",
+            "do you remember that boss",
+            "remember that it was fun?",
+        ] {
+            assert_eq!(heard(text), is("talk", text));
+        }
         assert_eq!(heard("Say hello everyone"), is("say", "hello everyone"));
         assert_eq!(heard("Say, hello!"), is("say", "hello!"));
         assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
@@ -313,6 +343,10 @@ mod tests {
             ("Lee el chat.", "read", ""),
             ("Resumen del chat.", "digest", ""),
             ("Olvídalo todo.", "forget", ""),
+            ("Olvida lo de ayer.", "forget", "lo de ayer."),
+            ("Olvídate del martes pasado", "forget", "del martes pasado"),
+            ("Recuerda que mañana no hay stream.", "remember", "mañana no hay stream."),
+            ("Acuérdate de que mi gato es Tofu", "remember", "mi gato es Tofu"),
             ("Hablen entre ustedes.", "banter", ""),
             ("Hablen entre ustedes sobre el jefe.", "banter", "el jefe."),
             ("Empieza una votación.", "vote", ""),
@@ -340,6 +374,9 @@ mod tests {
             "el tema de hoy es difícil",
             "tema difícil",
             "confirma la cita",
+            "recuerda que vez ganamos",
+            "olvida eso",
+            "¿recuerdas que jugamos ayer?",
             "ahora vamos a jugar",
             "diciembre es frío",
         ] {

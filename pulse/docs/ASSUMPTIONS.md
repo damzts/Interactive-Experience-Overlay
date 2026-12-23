@@ -220,12 +220,18 @@ One line each: question, choice, why.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
 - Memory, may chat tell them who somebody is? No. A note from chat about a real name, an address or a phone number is neither
   kept nor used, and they are told not to repeat such things as a rumour either. What the host wrote by hand is up to the host.
+- Memory, may they add how something ended, or why? Only if a note says so. A note says how things were when it was written.
+  In a paid run, all three answers about a broken mic added that it was fixed. Jokes about what is there stay.
 - Memory, what if nobody told them about the host's plans or schedule? They say that they do not know. One made up the days
   of the streams, three times out of three, so the rules say it with every answer.
 - Memory, when does Pulse look something up by itself? When the question names a day in the past, or says something like
   "remember when" or "la última vez". A persona that is not sure may look once with a tool.
 - Memory, does "on Tuesday" mean the last one? Yes, and on a Tuesday the one a week ago. "Next Tuesday" is no question about before.
 - Memory, what if there is too little left under `max_usd` for a second call? She answers without looking anything up.
+- Memory, does "remember that time we lost?" keep something? No. What goes on with a time, a day or a game, or ends with a
+  question mark, is a question. She says it back only as "I will remember that".
+- Memory, what does `!forget` with a day delete? The file of that day, and the newest job if it ended then. For today also what was
+  said on this stream. `!forget` with any other words deletes nothing. Before, it deleted everything.
 - Memory, is a note written twice? Not if four fifths of its words are the same and its numbers are.
 - Memory, does a quiet stream leave a trace? What Pulse sees itself always does. The rest needs a recap, and so `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).

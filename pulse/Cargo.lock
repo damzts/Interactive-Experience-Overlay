@@ -1318,6 +1318,7 @@ dependencies = [
 name = "pulse-persona"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "proptest",
  "pulse-core",
  "pulse-link",

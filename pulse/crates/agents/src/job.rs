@@ -308,7 +308,12 @@ impl News {
         self.forget();
     }
 
-    pub fn forget(&self) {
+    /// After `!forget` with these words. A job that ended on another day is kept.
+    pub fn told_to_forget(&self, args: &str) {
+        self.known.forget_job(self.kind.name, args);
+    }
+
+    fn forget(&self) {
         self.known.set(self.kind.name, None);
     }
 

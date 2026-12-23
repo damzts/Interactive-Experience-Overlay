@@ -23,7 +23,6 @@ pub mod task_runner;
 mod tidy;
 mod upgrade;
 pub mod watch;
-mod when;
 pub mod window;
 
 pub use banter::BanterNode;

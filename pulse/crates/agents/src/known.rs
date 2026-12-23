@@ -3,9 +3,11 @@
 
 use crate::{
     claude::quoted,
-    past::{self, Past},
+    day::day_of,
+    past::{self, Forget, Past},
     recall::Recalled,
 };
+use chrono::{DateTime, Local, NaiveDate};
 use pulse_link::unix_ms;
 use serde_json::{Value, json};
 use std::{
@@ -63,6 +65,34 @@ impl Known {
 
     pub(crate) fn remembers(&self) -> bool {
         self.past.is_some()
+    }
+
+    fn today(&self) -> NaiveDate {
+        self.past.as_ref().map_or_else(|| day_of(Local::now().naive_local()), Past::today)
+    }
+
+    /// Whether `!forget` with these words also means what was said on this stream.
+    pub(crate) fn forgets_now(&self, args: &str) -> bool {
+        let today = self.today();
+        Forget::read(args, today).is_now(today)
+    }
+
+    /// Drops the newest job of a kind if `!forget` with these words means it: all, or the day on which it ended.
+    pub(crate) fn forget_job(&self, kind: &'static str, args: &str) {
+        let what = Forget::read(args, self.today());
+        let ended = |told: &Told| {
+            let at = i64::try_from(told.ended?).ok().and_then(DateTime::from_timestamp_millis)?;
+            Some(day_of(at.with_timezone(&Local).naive_local()))
+        };
+        let mut jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_meant = |told: &Told| match what {
+            Forget::Everything => true,
+            Forget::Day(day) => ended(told) == Some(day),
+            Forget::Unclear => false,
+        };
+        if jobs.get(kind).is_some_and(is_meant) {
+            jobs.remove(kind);
+        }
     }
 
     /// Keeps something for later streams, such as how a job ended. `from` is one word that says
@@ -168,5 +198,18 @@ mod tests {
         }
         known.set("session", None);
         assert!(!known.jobs(0).contains("coder") && known.jobs(0).contains(r#""kind":"task""#), "each goes alone");
+    }
+
+    #[test]
+    fn the_newest_job_goes_with_the_day_on_which_it_ended() {
+        let known = Known::default();
+        let yesterday = unix_ms() - 24 * 60 * 60_000;
+        for (args, goes) in
+            [("", true), ("yesterday", true), ("today", false), ("last week", false), ("the coder", false)]
+        {
+            known.set("session", Some(Told { ended: Some(yesterday), ..Told::default() }));
+            known.forget_job("session", args);
+            assert_eq!(known.jobs(unix_ms()).is_empty(), goes, "{args:?}");
+        }
     }
 }

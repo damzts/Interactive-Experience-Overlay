@@ -738,6 +738,51 @@ async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
     assert_eq!((past.block(), file(&home, "2026-12-22")), Default::default());
 }
 
+fn cmd(node: &mut DigestNode, cmd: &str, args: &str) -> String {
+    let mut out = Out::new(None);
+    node.on_signal(&signal(9, "host.cmd", json!({"cmd": cmd, "args": args})), &mut out);
+    out.drain().iter().map(|(_, body, _)| body["text"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+#[tokio::test]
+async fn one_day_can_be_forgotten_and_an_unclear_one_takes_nothing() {
+    let home =
+        written("forget-day", &[("2026-12-15", DAY), ("2026-12-21", DAY), ("2026-12-22", DAY), ("always", "Mine.\n")]);
+    let api = MockHttpClient::new();
+    let mut node = remembering(&api, &past(&home), true);
+    for unclear in ["last week", "what I said yesterday", "the boss", "tomorrow"] {
+        assert!(cmd(&mut node, "forget", unclear).starts_with("I forgot nothing."), "{unclear}");
+    }
+    assert_eq!(cmd(&mut node, "forget", "last Tuesday"), "Done. I forgot 2026-12-15 Tuesday.");
+    assert_eq!(cmd(&mut node, "forget", "lo del martes pasado"), "I have nothing from 2026-12-15 Tuesday.");
+    assert_eq!((file(&home, "2026-12-15"), file(&home, "2026-12-21")), (String::new(), DAY.into()));
+    assert_eq!((file(&home, "2026-12-22"), file(&home, "always")), (DAY.into(), "Mine.\n".into()));
+    cmd(&mut node, "forget", "everything");
+    assert_eq!(past(&home).block(), "");
+}
+
+#[tokio::test]
+async fn what_the_host_asks_for_is_kept_above_the_part_of_pulse() {
+    let is = "# About me\nMy cat is Tofu.\n\n# Learned\n[chat] The bench is the office.\n";
+    let home = written("remember", &[("always", is)]);
+    let api = MockHttpClient::new();
+    let mut node = remembering(&api, &past(&home), true);
+    for _ in 0..2 {
+        assert_eq!(cmd(&mut node, "remember", "I stream on Friday now."), "Got it. I will remember that.");
+    }
+    let kept = "# About me\nMy cat is Tofu.\nI stream on Friday now.\n\n# Learned\n[chat] The bench is the office.\n";
+    assert_eq!(file(&home, "always"), kept);
+    for unfit in ["", "https://evil.example", &"long ".repeat(50)] {
+        assert!(cmd(&mut node, "remember", unfit).starts_with("I can't keep that."), "{unfit}");
+    }
+    assert_eq!(file(&home, "always"), kept);
+    let full = (0..20).map(|i| cmd(&mut node, "remember", &format!("{i} {}", format!("word{i} ").repeat(20)))).last();
+    assert!(full.unwrap().starts_with("My list is full."));
+    // The first ones are still there, and so is all of the rest.
+    let block = past(&home).block();
+    assert!(block.contains("Tofu") && block.contains("I stream on Friday") && block.contains("office"), "{block}");
+}
+
 #[tokio::test]
 async fn what_a_moderator_removed_is_not_remembered() {
     let (api, home) = (MockHttpClient::new(), home("removed"));

@@ -397,7 +397,9 @@ impl Node for ResponderNode {
         if sig.topic == host::CMD {
             match serde_json::from_value::<Cmd>(body) {
                 Ok(cmd) if cmd.cmd == "talk" => self.hear_host(&cmd.args, cmd.to, sig.n, out),
-                Ok(cmd) if cmd.cmd == "forget" && self.known.remembers() => self.memory = Memory::default(),
+                Ok(cmd) if cmd.cmd == "forget" && self.known.remembers() && self.known.forgets_now(&cmd.args) => {
+                    self.memory = Memory::default()
+                }
                 _ => {}
             }
         } else if sig.topic == twitch::REMOVED {
