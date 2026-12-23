@@ -196,6 +196,9 @@ Votes, sessions and questions stay features of their own. They say what happened
   there, it draws in its own area, so nothing disappears.
 - `hang.js` hangs a prop from a place: the cords, the swing, and the weight. What came later hangs below what is in its way, and
   never covers it.
+- The cards on the board hang as one, because `world.css` says which of them share a row. News is beside the pole, and a vote and
+  the window are left of it. On a narrow canvas all of it is one column, and a card shows only its title and note during a vote.
+- A line of chat under something that hangs is hidden, and it is back when that goes. The oldest lines are the first to go.
 - The page decides nothing. How a line swings is drawing, and no node waits for it. Without `[world]` everything else looks as it
   does with it.
 - Whatever moves has a signal as its cause, and an end. Chance decides where a bird sits, never whether something happens. When
@@ -238,7 +241,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - What a moderator removes is blanked before the window closes, so that nobody reads it during the movement. `desk` may
   hear of a removal before it hears of the question, so `responder` ends the question too, in the right order.
 - After a window closes, no other opens for `cooldown_seconds`, which is 0 unless the owner sets it. A question in that time
-  is answered without one. The place of the window is in `world.css`, or in OBS with `?area=desk`.
+  is answered without one. The window hangs from the line. Without the line its place is in `world.css`, or in OBS with
+  `?area=desk`.
 
 ## Security
 

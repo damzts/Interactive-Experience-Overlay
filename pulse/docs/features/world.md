@@ -47,7 +47,8 @@ Nothing. Without [`[twitch]`](twitch.md) there are no birds, and only you bring 
 
 The colours come from [the theme](../overlay.md#change-the-look). To place it alone in OBS, use
 [`?area=sky`](../overlay.md#one-source-for-each-part). An effect then changes only this part, not a chat or a
-persona in a source of its own. Cards at the top right cover a part of the line while they are there.
+persona in a source of its own. On the whole canvas, cards and the window of a
+question hang from the line beside the pole, and chat lines that something hangs over are hidden meanwhile.
 
 ## Settings
 
