@@ -18,7 +18,7 @@ use pulse_hub::{
 };
 use pulse_persona::{
     ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
-    ThanksNode, VoiceNode,
+    ThanksNode, ViewerGate, VoiceNode,
     host_gate::Names,
     host_mic::HostMic,
     phrasebook::Phrasebook,
@@ -137,9 +137,13 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(ChatWall::new(chat))).await?;
     }
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
-    if config.world.is_some() {
-        host(hub(), || Ok(WorldKeeper::new(config.effects()))).await?;
+    if let Some(world) = &config.world {
+        host(hub(), || Ok(WorldKeeper::new(config.effects()).viewers_rest(world.viewers_rest_seconds))).await?;
         host(hub(), || Ok(Herald::new(config.effects()))).await?;
+        let open = effects::open_to(&config.effects(), By::Viewer);
+        if !open.is_empty() {
+            host(hub(), move || Ok(ViewerGate::new(config.host.user_id.clone(), open.clone()))).await?;
+        }
     }
     // Of what is shown and names nobody.
     let language = cast.map_or(Language::default(), |cast| cast.main().language());

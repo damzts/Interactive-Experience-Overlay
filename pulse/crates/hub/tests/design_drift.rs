@@ -7,7 +7,7 @@ use pulse_hub::minds::{backstage::Backstage, chat_wall::ChatWall};
 use pulse_link::{Grant, Node};
 use pulse_persona::{
     ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
-    ThanksNode, VoiceNode, host_mic::HostMic,
+    ThanksNode, ViewerGate, VoiceNode, host_mic::HostMic,
 };
 use pulse_world::{Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{fs, path::Path, path::PathBuf};
@@ -22,6 +22,7 @@ fn grants() -> Vec<(&'static str, Grant)> {
     vec![
         (pulse_twitch::WHO, twitch),
         grant::<HostGate>(),
+        grant::<ViewerGate>(),
         grant::<NowNode>(),
         grant::<DigestNode>(),
         grant::<ChatAskerNode>(),

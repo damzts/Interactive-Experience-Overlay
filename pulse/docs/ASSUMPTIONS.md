@@ -33,6 +33,10 @@ One line each: question, choice, why.
 - World, what if ten people follow at once? One spark. It rests for two seconds, and more would only flicker.
 - World, does the size of a raid matter? Only for its flock, up to 24 birds. The fireworks are the same for all, and the line that
   thanks for it has the name and the number.
+- World, how long do viewers wait? Two minutes for all of them together, after the effect ends. One rest for each viewer would need a
+  memory of single viewers, and many accounts would pass it.
+- World, may the host end what a viewer brought? Yes, by bringing another long effect. Otherwise one viewer could keep the host from
+  the weather for three minutes.
 - World, why is `herald` a node of its own? It says `world.ask` like every other trigger, and `world-keeper` needs no event and no name.
 - Votes, does the bird of an old vote move when its viewer votes again? No. Each message has a bird of its own, and the number is right.
 - Votes, why does the same vote again not send a bird? A sign full of birds with a count of 1 would mislead.

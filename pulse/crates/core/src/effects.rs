@@ -114,7 +114,7 @@ mod tests {
             (ONE.repeat(2), "same name"),
             (ONE.replace("'snow'\nenglish", "'../snow'\nenglish"), "small letters"),
             (ONE.replace("'nieve'", "''"), "both languages"),
-            (ONE.replace("['host']", "['cat']"), "`host`, `follow`"),
+            (ONE.replace("['host']", "['cat']"), "`host`, `viewer`"),
             (ONE.replace("seconds = 9", "secs = 9"), "secs"),
             (
                 ('a'..='j')
@@ -131,5 +131,6 @@ mod tests {
     #[test]
     fn the_list_of_the_page_is_read() {
         assert!(!all().is_empty());
+        assert!(open_to(all(), By::Viewer).is_empty(), "only the owner opens one to viewers");
     }
 }

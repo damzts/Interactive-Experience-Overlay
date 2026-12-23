@@ -1687,7 +1687,7 @@
     "world.ask": {
       "$defs": {
         "By": {
-          "description": "What can trigger an effect. The last six are what happens on Twitch, named as in `[events]`.",
+          "description": "What can trigger an effect. `Follow` and those after it are what happens on Twitch, named as in\n`[events]`.",
           "oneOf": [
             {
               "enum": [
@@ -1699,6 +1699,11 @@
                 "gift",
                 "raid"
               ],
+              "type": "string"
+            },
+            {
+              "const": "viewer",
+              "description": "One viewer, who types `!effect` and its name. Nothing is open to them until the owner says so.",
               "type": "string"
             },
             {

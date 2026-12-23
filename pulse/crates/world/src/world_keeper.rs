@@ -62,16 +62,19 @@ impl Flock {
 /// What happens now, and what may happen again.
 struct Effects {
     list: Vec<Effect>,
-    /// The last long one, and when it ends.
-    long: Option<(String, u64)>,
+    /// The last long one, when it ends, and who brought it.
+    long: Option<(String, u64, By)>,
     /// When each one that was on may come again, by name.
     rested_at: HashMap<String, u64>,
+    /// From the end of what one viewer brought until any viewer may bring something again.
+    viewers_rest_ms: u64,
+    viewers_at: u64,
 }
 
 impl Effects {
     /// The effect, if it happens now, and the name of the one that ends for it. If not, it is dropped,
     /// for a reason that quotes nobody: one that came later would seem to have no cause. What chat chose
-    /// always happens, because everybody was told so.
+    /// always happens, because everybody was told so. Anybody else ends what a viewer brought.
     fn ask(&mut self, ask: &Ask, now: u64) -> Result<(&Effect, Option<String>), &'static str> {
         let effect = self.list.iter().find(|effect| effect.name == ask.effect);
         let effect = effect.ok_or("it is not in world/effects.toml, or [world] turns it off")?;
@@ -79,21 +82,28 @@ impl Effects {
             return Err("whoever asked may not bring it");
         }
         let chosen = ask.by == By::Vote;
-        let on = self.long.as_ref().filter(|(_, until)| effect.is_long() && now < *until);
-        if on.is_some() && !chosen {
+        let viewer = ask.by == By::Viewer;
+        if viewer && now < self.viewers_at {
+            return Err("a viewer brought one a moment ago");
+        }
+        let on = self.long.as_ref().filter(|(_, until, _)| effect.is_long() && now < *until);
+        if on.is_some_and(|(.., by)| viewer || *by != By::Viewer) && !chosen {
             return Err("another long effect is still on");
         }
         if !chosen && self.rested_at.get(&effect.name).is_some_and(|at| now < *at) {
             return Err("it is on, or was a moment ago");
         }
-        let ended = on.map(|(name, _)| name.clone()).filter(|name| *name != effect.name);
+        let ended = on.map(|(name, ..)| name.clone()).filter(|name| *name != effect.name);
         if let Some(ended) = &ended {
             let rest = self.list.iter().find(|effect| effect.name == *ended).map_or(0, |effect| effect.rest_seconds);
             self.rested_at.insert(ended.clone(), now + rest * 1_000);
         }
         let end = now + effect.seconds * 1_000;
         if effect.is_long() {
-            self.long = Some((effect.name.clone(), end));
+            self.long = Some((effect.name.clone(), end, ask.by));
+        }
+        if viewer {
+            self.viewers_at = end + self.viewers_rest_ms;
         }
         self.rested_at.insert(effect.name.clone(), end + effect.rest_seconds * 1_000);
         Ok((effect, ended))
@@ -109,8 +119,15 @@ pub struct WorldKeeper {
 impl WorldKeeper {
     /// `effects` are those that may happen, each with who may bring it.
     pub fn new(effects: Vec<Effect>) -> Self {
-        let effects = Effects { list: effects, long: None, rested_at: HashMap::new() };
+        let (long, rested_at) = (None, HashMap::new());
+        let effects = Effects { list: effects, long, rested_at, viewers_rest_ms: 0, viewers_at: 0 };
         Self { built: false, flock: Flock::default(), effects }
+    }
+
+    /// How long all viewers wait together after the end of what one of them brought.
+    pub fn viewers_rest(mut self, seconds: u64) -> Self {
+        self.effects.viewers_rest_ms = seconds.saturating_mul(1_000);
+        self
     }
 
     fn bring(&mut self, ask: &Ask, now: u64, out: &mut Out) {
@@ -127,6 +144,8 @@ impl WorldKeeper {
                     json!({"id": id, "kind": "effect", "area": Area::Sky, "props": props, "z": -1, "ttl_ms": ttl_ms}),
                 );
             }
+            // Chat can ask all day, and a refusal is what should happen then.
+            Err(why) if ask.by == By::Viewer => tracing::debug!("a viewer's effect does not happen: {why}"),
             Err(why) => tracing::warn!(by = ?ask.by, "an effect does not happen: {why}"),
         }
     }
@@ -248,9 +267,9 @@ mod tests {
     fn effects() -> Effects {
         let words = json!({"called": "x", "say": []});
         let effect = |name: &str, seconds: u64, by: &[&str]| json!({"name": name, "english": words, "spanish": words, "seconds": seconds, "rest_seconds": 10, "by": by});
-        let both = ["vote", "host"];
-        let list = json!([effect("rain", 60, &both), effect("wind", 60, &both), effect("flash", 5, &["vote"])]);
-        Effects { list: serde_json::from_value(list).unwrap(), long: None, rested_at: HashMap::new() }
+        let all = ["vote", "host", "viewer"];
+        let list = json!([effect("rain", 60, &all), effect("wind", 60, &all), effect("flash", 5, &["vote"])]);
+        WorldKeeper::new(serde_json::from_value(list).unwrap()).viewers_rest(120).effects
     }
 
     fn happens(effects: &mut Effects, effect: &str, by: By, now: u64) -> bool {
@@ -288,6 +307,21 @@ mod tests {
         assert_eq!(ask("wind", By::Vote, 2_000), ["stage.put effect-wind"], "it starts its time again");
         assert!(ask("rain", By::Host, 61_999).is_empty(), "for its whole time");
         assert_eq!(ask("rain", By::Host, 62_000), ["stage.put effect-rain"], "rest counts from when it ended");
+    }
+
+    #[test]
+    fn viewers_share_one_rest_and_the_host_ends_what_they_brought() {
+        let mut world = effects();
+        assert!(!happens(&mut world, "flash", By::Viewer, 0), "it is not open to them");
+        assert!(happens(&mut world, "rain", By::Viewer, 0), "what was refused does not count");
+        assert!(!happens(&mut world, "wind", By::Viewer, 179_999), "60 seconds on, and 120 for all of them");
+        assert!(happens(&mut world, "wind", By::Viewer, 180_000));
+        assert!(happens(&mut world, "rain", By::Host, 181_000));
+        assert!(!happens(&mut world, "wind", By::Viewer, 200_000), "they end nothing of the host");
+        let mut world = effects();
+        assert!(happens(&mut world, "rain", By::Host, 0));
+        assert!(!happens(&mut world, "wind", By::Viewer, 1_000));
+        assert!(happens(&mut world, "wind", By::Viewer, 60_000), "the rest is only for what viewers bring");
     }
 
     #[test]

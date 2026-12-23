@@ -12,12 +12,15 @@ pub const PERCH: &str = "world.perch";
 /// Said when many people come at once, so that as many birds do.
 pub const FLOCK: &str = "world.flock";
 
-/// What can trigger an effect. The last six are what happens on Twitch, named as in `[events]`.
+/// What can trigger an effect. `Follow` and those after it are what happens on Twitch, named as in
+/// `[events]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum By {
     Vote,
     Host,
+    /// One viewer, who types `!effect` and its name. Nothing is open to them until the owner says so.
+    Viewer,
     Follow,
     Sub,
     Resub,

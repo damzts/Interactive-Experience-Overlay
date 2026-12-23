@@ -53,6 +53,7 @@ Every node is optional. Saying something that nobody hears is valid.
 |---|---|---|---|---|---|
 | `twitch` | Sense | `twitch.**`, `part.status` | none | no chat | (built) |
 | `host-gate` | Mind | `host.cmd`, `world.ask` | `twitch.chat`, `host.heard` | no commands | (built) |
+| `viewer-gate` | Mind | `world.ask` | `twitch.chat` | viewers bring no effect | (built) |
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
@@ -82,7 +83,7 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper and huddle (metadata) | (built) |
+| `twitch.chat` | twitch | host-gate, viewer-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper and huddle (metadata) | (built) |
 | `twitch.event` | twitch | thanks, chat-digest, herald, huddle | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
@@ -99,7 +100,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `vote.open` | vote | huddle | (built) |
 | `vote.result` | vote | theme, chat-digest, huddle | (built) |
 | `vote.soon` | vote | hints | (built) |
-| `world.ask` | vote, host-gate, herald | world-keeper | (built) |
+| `world.ask` | vote, host-gate, viewer-gate, herald | world-keeper | (built) |
 | `world.perch` | vote | world-keeper | (built) |
 | `world.flock` | herald | world-keeper | (built) |
 | `session.start/done/failed` | session-runner | huddle, anyone | (built) |
@@ -230,6 +231,9 @@ These are the rules for effects:
   right after its cause. What chat chose always happens, and ends the one that is on.
 - What happens on Twitch is a trigger like the others, named as in `[events]`. It brings every effect that has it in `by`, and
   no name goes with it. What comes often is small and short, and only what is rare crosses the picture.
+- Viewers bring an effect with `!effect <name>`, and no effect is open to them until the owner puts `viewer` in its `by`. Of what they
+  type, `viewer-gate` lets only a name of the list through. After the end of what one viewer brought, all of them wait together for
+  `viewers_rest_seconds`, besides the rest of the effect itself. They end nothing, and a long effect of theirs ends for anybody else's.
 - When its strength is 0, an effect has undone all that it did outside its own element. A test checks it for every file.
 - `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 

@@ -16,6 +16,7 @@ pub mod phrasebook;
 pub mod presenter;
 pub mod program;
 pub mod thanks;
+pub mod viewer_gate;
 pub mod voice;
 pub mod when;
 
@@ -24,3 +25,4 @@ pub use desk::DeskNode;
 pub use host_caption::HostCaption;
 pub use nodes::{ChatReaderNode, HostGate, IdleNode, MouthNode, Presenter, ThanksNode, VoiceNode};
 pub use now::NowNode;
+pub use viewer_gate::ViewerGate;

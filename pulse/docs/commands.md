@@ -48,4 +48,5 @@ With several [personas](features/persona.md), the one you name does it: "Shintar
 name: `!talk Shintaro, how are you?`. If you name nobody, a job goes to [whoever has it](features/persona.md#who-does-what), and
 everything else to `main`.
 
-Viewers have no commands. They say a name to get an answer, and type `!1` or `!2` in a [vote](features/vote.md).
+Viewers have no commands, except `!effect <name>` for the effects that you
+[open to them](features/world.md#open-an-effect-to-viewers). They say a name to get an answer, and type `!1` or `!2` in a [vote](features/vote.md).

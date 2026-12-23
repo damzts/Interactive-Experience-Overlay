@@ -24,6 +24,15 @@ fn card(title: String, text: String, tone: CardTone) -> CardProps {
     CardProps { title, text, tone, ..CardProps::default() }
 }
 
+/// What to type for the first of these effects. More would not fit on the card.
+fn typed(names: &[String], or: &str) -> String {
+    let all: Vec<String> = names.iter().take(3).map(|name| format!("!effect {name}")).collect();
+    match all.as_slice() {
+        [first @ .., last] if !first.is_empty() => format!("{} {or} {last}", first.join(", ")),
+        _ => all.concat(),
+    }
+}
+
 fn hint(language: Language, can: &Can) -> CardProps {
     let (title, text): (String, String) = match (language, can) {
         (Language::English, Can::Call(name)) => (
@@ -53,6 +62,12 @@ fn hint(language: Language, can: &Can) -> CardProps {
         }
         (Language::Spanish, Can::Bird) => {
             ("Manda un pájaro".into(), "Escribe en el chat y un pájaro se posa en el cable de arriba.".into())
+        }
+        (Language::English, Can::Effect(names)) => {
+            ("Change the world".into(), format!("Type {} in chat. It works once in a while.", typed(names, "or")))
+        }
+        (Language::Spanish, Can::Effect(names)) => {
+            ("Cambia el mundo".into(), format!("Escribe {} en el chat. Funciona de vez en cuando.", typed(names, "o")))
         }
     };
     card(title, text, CardTone::Working)
@@ -252,5 +267,8 @@ mod tests {
     #[test]
     fn a_hint_has_a_text_in_each_language() {
         assert_eq!(hint(Language::Spanish, &Can::Call("Ene".into())).title, "Habla con Ene");
+        let effects = Can::Effect(["rain", "wind", "static", "spark"].map(String::from).to_vec());
+        let text = hint(Language::English, &effects).text;
+        assert!(text.contains("!effect rain, !effect wind or !effect static in"), "{text}");
     }
 }

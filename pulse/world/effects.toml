@@ -8,6 +8,8 @@
 # rest_seconds  the least time from its end until it may come again
 # by            who may bring it, unless [world.effects.<name>] in pulse.toml says otherwise. "vote" and "host", and what
 #               happens on Twitch: "follow", "sub", "resub", "gift", "gifts" (several at once) and "raid".
+#               "viewer" is anybody in chat who types !effect and the name. None here has it: only the owner
+#               opens an effect to viewers.
 #               Chat votes on those with "vote", in this order. What happens on Twitch brings all that name it
 
 [[effect]]
