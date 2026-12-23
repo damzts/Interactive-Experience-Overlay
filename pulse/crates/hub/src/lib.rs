@@ -4,7 +4,6 @@ pub mod conn;
 pub mod gate;
 pub mod host;
 pub mod hub;
-pub mod minds;
 pub mod session;
 pub mod unheard;
 

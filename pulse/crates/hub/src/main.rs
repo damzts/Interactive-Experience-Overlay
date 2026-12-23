@@ -15,12 +15,11 @@ use pulse_core::{
 use pulse_hub::{
     Hub, Passes, gate,
     host::{host, keep_program, keep_up},
-    minds::{backstage::Backstage, chat_wall::ChatWall},
     unheard,
 };
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
-    ThanksNode, ViewerGate, VoiceNode,
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
+    ViewerGate, VoiceNode,
     host_gate::Names,
     host_mic::HostMic,
     phrasebook::Phrasebook,
@@ -30,7 +29,7 @@ use pulse_persona::{
 };
 use pulse_twitch::follows;
 use pulse_wire::{vote::Subject, world::By};
-use pulse_world::{Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},

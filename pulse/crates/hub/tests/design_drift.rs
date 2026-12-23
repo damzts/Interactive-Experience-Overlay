@@ -3,13 +3,12 @@
 
 use pulse_agents::{DemoNode, DigestNode, HuddleNode, ResponderNode, SessionRunner, TaskRunner};
 use pulse_core::config::Config;
-use pulse_hub::minds::{backstage::Backstage, chat_wall::ChatWall};
 use pulse_link::{Grant, Node};
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
-    ThanksNode, ViewerGate, VoiceNode, host_mic::HostMic,
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
+    ViewerGate, VoiceNode, host_mic::HostMic,
 };
-use pulse_world::{Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{fs, path::Path, path::PathBuf};
 
 fn grant<N: Node>() -> (&'static str, Grant) {
