@@ -83,7 +83,7 @@ function browser(t) {
     const paths = Array.from({ length: 4 }, drawn);
     return { isConnected: true, dataset: {}, style: {}, firstChild: null, innerHTML: "", paths, querySelectorAll: () => paths };
   };
-  const run = () => { for (let i = 0; i < 2000; i++) { const f = frames.shift(); if (!f) return i; f((now.ms += 16)); } return Infinity; };
+  const run = (most = 2000) => { for (let i = 0; i < most; i++) { const f = frames.shift(); if (!f) return i; f((now.ms += 16)); } return Infinity; };
   return { el, run };
 }
 
@@ -94,7 +94,16 @@ test("the line swings when it is touched, comes to rest, and then draws no frame
   line(wire);
   assert.ok(run() <= 2, "nothing touched it");
   const { at, seat, hold, touch } = place("line");
-  const [x, still] = at(seat(sitter));
+  // Close to an end that is held, a bird shakes the line as much as anywhere, but hardly pulls it down.
+  const first = 8.5;
+  assert.ok(seat(sitter) >= first);
+  const before = at(first)[1];
+  touch(first, 26);
+  wake();
+  let shake = 0;
+  while (run(1)) shake = Math.max(shake, Math.abs(at(first)[1] - before));
+  assert.ok(shake > 0.2, `a landing is seen at the first seat, by ${shake}`);
+  const [x, still] = at(90);
   hold(sitter, x, 48);
   touch(x, 26);
   wake();
