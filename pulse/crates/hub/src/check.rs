@@ -111,7 +111,7 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         let token = errand.github_token.reveal().map(drop);
         add(
             "[errand] github_token, not tried".into(),
-            token.ok_or("it is empty. README.md says how to make one".into()),
+            token.ok_or("it is empty. docs/features/errand.md says how to make one".into()),
         );
         add("[errand] skills".into(), check_skills(errand, home));
     }

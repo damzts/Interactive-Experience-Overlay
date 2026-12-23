@@ -1,5 +1,6 @@
 # Copy to pulse.toml, which git ignores. A table turns its feature on; delete it or put
-# a # before each of its lines to turn it off. Restart the hub after a change.
+# a # before each of its lines to turn it off. Restart the hub after a change. Each feature has
+# a page in docs/features/.
 
 # How the overlay looks: "plain", "signal-ghost", "amber-terminal" or "frutiger-aero". Keep it
 # above the first table. `!theme amber-terminal` in chat changes it until the hub restarts.
@@ -51,7 +52,7 @@ deny = [
   "mongolic*", "mongólic*", "matate", "mátate", "suicidate", "suicídate",
 ]
 
-# More characters, who answer when you or a viewer call them by name. See README.md.
+# More characters, who answer when you or a viewer call them by name. See docs/features/cast.md.
 # [cast.shintaro]
 # name = "Shintaro"
 # character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
@@ -91,7 +92,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 
 # Your mic, always open: viewers see what you say, and she acts on lines that start or end with
 # her name. Hold F9 to talk to her without it, and press F10 to close or open the mic. Any key
-# will do, like "M", "Ctrl+Shift+M" or "Mouse4", see README.md. For whisper.cpp, which hears far better than Windows, run setup-whisper.ps1 and use
+# will do, like "M", "Ctrl+Shift+M" or "Mouse4", see docs/features/mic.md. For whisper.cpp, which hears far better than Windows, run setup-whisper.ps1 and use
 # the other `transcribe` with `server`. Add "-Closed" to `record`
 # to start with the mic closed.
 # [mic]
@@ -138,7 +139,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # [desk]
 # cooldown_seconds = 0      # from the end of one window to the next. She still answers in between
 
-# Jobs on a GitHub repository, done by your own cloud agents. See README.md.
+# Jobs on a GitHub repository, done by your own cloud agents. See docs/features/errand.md.
 # They run on `api_key` under [claude], or on your Claude subscription if you set the routine below.
 # [errand]
 # github_token = ""         # for this repository only

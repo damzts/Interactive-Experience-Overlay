@@ -1,0 +1,73 @@
+# Her voice
+
+`[voice]` makes your characters speak their captions aloud. Two voices come with Pulse:
+
+| | Windows speech, `voice.ps1` | Natural voice, `neural-voice.ps1` |
+|---|---|---|
+| Sounds like | a screen reader | a person |
+| Languages | one for each voice | Spanish and English, chosen for each line |
+| Needs | nothing | `setup-voice.ps1` once, 170 MB on disk and 400 MB of memory |
+| Time to speak a line | 0.4 s | 0.2 to 0.5 s, on 4 threads of the processor |
+
+Any other engine fits if a program can read a line on stdin and write a WAV file to `{out}`. If its model is slow to
+load, start it with `server` and let `command` ask it.
+
+## What runs it
+
+`voice` hears each line that she starts to say. It runs your program to make a clip, and tells the overlay to play it. It keeps
+clips in `cache/voice` for the next time, up to 200 MB. Sound comes only from the page in OBS that
+[shows her](../overlay.md#one-source-for-each-part).
+
+## What it needs
+
+[`[persona]`](persona.md), and Windows for the two voices that come with Pulse.
+
+## Set it up
+
+`pulse.example.toml` turns Windows speech on. To switch between the two:
+
+1. For the natural voice, run `powershell -ExecutionPolicy Bypass -File setup-voice.ps1` once.
+2. In `pulse.toml`, find `[voice]`. Only one voice may be on. A line with a `#` in front is off.
+   - Natural voice: `server` and the `command` that starts with `curl.exe` on, the `command` with `voice.ps1` off.
+   - Windows speech: the `command` with `voice.ps1` on, the other two off.
+3. Restart the hub. For the natural voice its window says `the neural voice is ready`.
+
+`pulse.example.toml` has all three lines to copy. If both `command` lines are on, the hub does not start.
+
+The natural voice is Supertonic 3. Its licence lets you earn money with it, but you must say that it is machine-made, so
+write it in your channel's description.
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `command` | none, you must set it | The program that speaks a line, and its arguments. `{out}` becomes the file to write |
+| `server` | none | A program that stays running for `command` to ask. The hub starts it again if it stops |
+
+**To change how she sounds**, edit these, or add them at the end of the list if they are not there, and restart the hub:
+
+| Voice | Setting | Values |
+|---|---|---|
+| Natural, in `server` | `"-Voice", "1"` | 0 to 9. 0 to 4 are the higher ones |
+| | `"-Pitch", "3"` | -12 to 12, higher is higher. Spanish gets hard to follow from 5 up |
+| | `"-Robot", "0.6"` | 0 to 1, how much she sounds like a machine. 0 is a person |
+| | `"-Speed", "1.05"` | 0.5 to 2, higher is faster |
+| | `"-Steps", "3"` | 5 is cleaner and takes half as long again. With 2 she loses words |
+| | `"-Language", "es"` | `es` or `en`, only for lines too short to tell |
+| | `"-Threads", "4"` | 2 if a game stutters, which takes longer. 8 was slower than 4 when tried |
+| Windows, in `command` | `"-Voice", "Microsoft Zira Desktop"` | `Microsoft Sabina Desktop` is Spanish, if Windows has it |
+| | `"-Rate", "1"` | -10 to 10 |
+
+To hear all ten natural voices, run `powershell -ExecutionPolicy Bypass -File neural-voice.ps1 -Samples cache/voice-samples` and
+open that folder.
+
+For a character with another voice, see [`[cast]`](cast.md#settings).
+
+## If it does not work
+
+| What you see | What to do |
+|---|---|
+| `a line was not voiced` in the hub's window | The reason is on the same line. Her captions still show |
+| `nobody can hear her` in the hub's window | Turn on the Browser Source in OBS with the whole overlay, or the one with `?area=persona` |
+| `run setup-voice.ps1` | The natural voice is not installed. Do step 1 above |
+| `--check` says that `command` needs `{out}` | Write `{out}` where the program takes the file |
