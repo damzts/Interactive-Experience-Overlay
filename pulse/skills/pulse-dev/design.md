@@ -292,6 +292,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Built-in lines fill what the file leaves open for an event, by language and by persona. So whoever speaks always has one.
 - One line gets one answer, from whoever is named first. A name at the start of what the host says goes before one at the
   end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
+- `host-gate` gets the names of effects and agents as data, and names none in its code. When an agent's name follows, it also
+  takes "session" misheard.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
   itself, because that is a loop that costs money.
 - `banter` has one call write a whole scene of two to four lines, and offers each when the one before has ended. It starts

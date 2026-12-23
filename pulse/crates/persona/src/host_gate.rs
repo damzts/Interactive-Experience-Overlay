@@ -14,6 +14,15 @@ const MAX_SPOKEN: usize = 1_100;
 /// Words that may come before her name, in English and Spanish, as recognizers spell them.
 const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye", "ey", "oy", "y", "e", "and"];
 
+/// What other parts call their things, which the gate knows only as data.
+#[derive(Debug, Clone, Default)]
+pub struct Names {
+    /// What the host may bring to the world.
+    pub effects: Vec<Effect>,
+    /// Whom a session can be given to. Each is one word in small letters.
+    pub agents: Vec<String>,
+}
+
 /// Who a line is for, and what is left of it.
 #[derive(Debug, PartialEq)]
 pub struct Meant {
@@ -140,10 +149,68 @@ pub fn fold(word: &str) -> String {
     word.to_lowercase().chars().filter(|c| c.is_alphanumeric()).map(plain).collect()
 }
 
+/// The words for a session, which recognizers write in many ways, and those that they write well.
+const SESSION_WORDS: [&str; 2] = ["session", "sesion"];
+const JOB_WORDS: [&str; 3] = ["job", "encargo", "recado"];
+const ARTICLES: [&str; 7] = ["the", "a", "el", "la", "un", "una", "al"];
+/// What may stand between such a word and the name of an agent.
+const FOR: [&[&str]; 8] =
+    [&["for", "the"], &["for", "a"], &["for"], &["para", "el"], &["para", "la"], &["para"], &["al"], &[]];
+
+/// How many letters have to change to make one word of the other.
+fn distance(a: &str, b: &str) -> usize {
+    let first = (0..=b.chars().count()).collect::<Vec<_>>();
+    let last = a.chars().enumerate().fold(first, |above, (i, a)| {
+        let mut row = vec![i + 1];
+        for (j, b) in b.chars().enumerate() {
+            let changed = above[j] + usize::from(a != b);
+            row.push(changed.min(above[j + 1] + 1).min(row[j] + 1));
+        }
+        row
+    });
+    last[last.len() - 1]
+}
+
+/// The agent that this word is. A letter more is a mishearing, as in "codera".
+fn agent<'a>(word: &str, agents: &'a [String]) -> Option<&'a String> {
+    let close = |name: &str| word.strip_prefix(name).is_some_and(|more| more.chars().count() < 2);
+    agents.iter().find(|name| fold(name) == word).or_else(|| agents.iter().find(|name| close(&fold(name))))
+}
+
+/// A session for an agent that is named: "session coder, ...", "sesión para el coder, ...". Because a
+/// name follows, the word for a session may be misheard, as in "section" and "se sion".
+fn session_for(words: &[&str], heard: &[&str], agents: &[String]) -> Option<String> {
+    let close = |word: &str| SESSION_WORDS.iter().any(|session| distance(word, session) <= 2);
+    let start = usize::from(heard.first().is_some_and(|word| ARTICLES.contains(word)));
+    let one = heard.get(start).is_some_and(|word| close(word) || JOB_WORDS.contains(word));
+    let two = heard.get(start..start + 2).is_some_and(|two| close(&two.concat()));
+    let ends = [one.then_some(start + 1), two.then_some(start + 2)];
+    for end in ends.into_iter().flatten() {
+        for between in FOR.iter().filter(|between| heard[end..].starts_with(between)) {
+            let at = end + between.len();
+            let Some(name) = heard.get(at).and_then(|word| agent(word, agents)) else { continue };
+            let goal = words[at + 1..].join(" ");
+            return Some(if goal.is_empty() { name.clone() } else { format!("{name}, {goal}") });
+        }
+    }
+    None
+}
+
+/// A line that is nothing but the name of an agent, which answers who should do it.
+fn only_agent<'a>(heard: &[&str], agents: &'a [String]) -> Option<&'a String> {
+    let heard = heard.strip_suffix(&["please"]).or(heard.strip_suffix(&["por", "favor"])).unwrap_or(heard);
+    let heard = heard.strip_prefix(&["for"]).or(heard.strip_prefix(&["para"])).unwrap_or(heard);
+    match heard {
+        [name] => agent(name, agents),
+        [article, name] if ARTICLES.contains(article) => agent(name, agents),
+        _ => None,
+    }
+}
+
 /// What the host said into the mic. A phrase of the table is that command, and anything else is
 /// talk for her to answer. Nothing here does more than a typed command could, and the worst a
 /// misheard word does is one of these.
-pub fn spoken(text: &str, effects: &[Effect]) -> Option<Cmd> {
+pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
     let text = text.trim();
     if !text.chars().any(char::is_alphanumeric) {
         return None;
@@ -157,8 +224,12 @@ pub fn spoken(text: &str, effects: &[Effect]) -> Option<Cmd> {
     // "¡Cállate!" is one word, and a lone "-" is none.
     let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
     let is = |phrase: &str| phrase.split_whitespace().map(fold).eq(heard.iter().cloned());
-    if let Some(effect) = effects.iter().find(|effect| effect.phrases().any(is)) {
+    if let Some(effect) = names.effects.iter().find(|effect| effect.phrases().any(is)) {
         return Some(Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None });
+    }
+    let heard: Vec<&str> = heard.iter().map(String::as_str).collect();
+    if let Some(args) = session_for(&words, &heard, &names.agents) {
+        return Some(Cmd { cmd: "session".into(), args, to: None });
     }
     let mut best: Option<((bool, usize), Cmd)> = None;
     for (cmd, rest, phrases) in PHRASES {
@@ -180,7 +251,11 @@ pub fn spoken(text: &str, effects: &[Effect]) -> Option<Cmd> {
             }
         }
     }
-    Some(best.map_or_else(|| Cmd { cmd: "talk".into(), args: text.into(), to: None }, |(_, cmd)| cmd))
+    let other = || match only_agent(&heard, &names.agents) {
+        Some(name) => Cmd { cmd: "session".into(), args: name.clone(), to: None },
+        None => Cmd { cmd: "talk".into(), args: text.into(), to: None },
+    };
+    Some(best.map_or_else(other, |(_, cmd)| cmd))
 }
 
 /// The effect with this name, in any of the languages: `!effect rain`, `!effect lluvia`.
@@ -195,20 +270,20 @@ pub fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
 }
 
 /// What a line from the mic asks for, and of whom. Nothing if it is for nobody here.
-pub fn asked(text: &str, free: bool, cast: &Cast, effects: &[Effect]) -> Option<Cmd> {
+pub fn asked(text: &str, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
     let Meant { to, text } = meant_for(text, free, cast)?;
-    Some(Cmd { to, ..spoken(&text, effects)? })
+    Some(Cmd { to, ..spoken(&text, names)? })
 }
 
 /// As [`asked`], for a sentence that may have been cut into recordings. It is for whoever is named
 /// first at the start of one of them, because a name can follow a breath: "... anyway. Ana, shush".
-pub fn asked_in(heard: &Heard, free: bool, cast: &Cast, effects: &[Effect]) -> Option<Cmd> {
+pub fn asked_in(heard: &Heard, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
     if heard.more {
         return None;
     }
     let parts: Vec<&str> = heard.before.iter().chain([&heard.text]).map(|part| part.trim()).collect();
     let from = parts.iter().position(|part| called(part, cast).is_some_and(|(_, first)| first)).unwrap_or(0);
-    asked(parts[from..].join(" ").trim(), free, cast, effects)
+    asked(parts[from..].join(" ").trim(), free, cast, names)
 }
 
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
@@ -232,12 +307,16 @@ mod tests {
         effects,
     };
 
+    fn names(agents: &[&str]) -> Names {
+        Names { effects: effects::all().to_vec(), agents: agents.iter().map(|name| name.to_string()).collect() }
+    }
+
     fn spoken(text: &str) -> Option<Cmd> {
-        super::spoken(text, effects::all())
+        super::spoken(text, &names(&[]))
     }
 
     fn asked(text: &str, free: bool, cast: &Cast) -> Option<Cmd> {
-        super::asked(text, free, cast, effects::all())
+        super::asked(text, free, cast, &names(&[]))
     }
 
     /// Each with its id and every spelling of its name. The first is the main one.
@@ -354,7 +433,11 @@ mod tests {
                 let shout = format!("¡{}!", phrase.to_uppercase());
                 let want = Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None };
                 assert_eq!(spoken(&shout), Some(want), "{shout} is a phrase of its own");
-                assert_eq!(super::spoken(phrase, &[]).unwrap().cmd, "talk", "{phrase:?} is no other command");
+                assert_eq!(
+                    super::spoken(phrase, &Names::default()).unwrap().cmd,
+                    "talk",
+                    "{phrase:?} is no other command"
+                );
                 assert_eq!(spoken(&format!("{phrase} tomorrow")).unwrap().cmd, "talk");
             }
             for name in [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)] {
@@ -398,6 +481,53 @@ mod tests {
         }
     }
 
+    /// Most of them as whisper wrote them for ten voices.
+    #[test]
+    fn a_session_is_understood_when_the_name_of_an_agent_follows() {
+        let names = names(&["coder", "reviewer", "writer"]);
+        let heard = |text: &str| {
+            let cmd = super::spoken(text, &names).unwrap();
+            (cmd.cmd, cmd.args)
+        };
+        for (text, args) in [
+            ("Session coder, add a dark theme.", "coder, add a dark theme."),
+            ("The session coder added their theme.", "coder, added their theme."),
+            ("In session coder fix the read.", "coder, fix the read."),
+            ("Section writer explained the vote.", "writer, explained the vote."),
+            ("Section for the reviewer, look for bugs.", "reviewer, look for bugs."),
+            ("Session for the coders, fix it.", "coder, fix it."),
+            ("Job coder: fix it", "coder, fix it"),
+            ("Seción para coder, arregla el readme.", "coder, arregla el readme."),
+            ("Se sion codera regla el readme.", "coder, regla el readme."),
+            ("Seccion writer explica los votos.", "writer, explica los votos."),
+            ("En sesión coder, agrega una prueba.", "coder, agrega una prueba."),
+            ("Sesión para el coder, arregla el README.", "coder, arregla el README."),
+            ("New session, fix it.", "fix it."),
+            ("Session coder", "coder"),
+            ("The coder.", "coder"),
+            ("Coder, please.", "coder"),
+            ("El coder, por favor", "coder"),
+            ("Para la reviewer", "reviewer"),
+        ] {
+            assert_eq!(heard(text), ("session".into(), args.into()), "{text:?}");
+        }
+        for text in [
+            "The coder is done",
+            "What did the coder do?",
+            "I like the coder",
+            "Session one was better",
+            "Sesión para poder ver el chat",
+            "That session was great, coder",
+            "session the coder",
+            "the",
+            "please",
+        ] {
+            assert_eq!(heard(text).0, "talk", "{text:?}");
+        }
+        assert_eq!(spoken("The coder.").unwrap().cmd, "talk", "nobody has that name");
+        assert_eq!(heard("Clear chat.").0, "clear");
+    }
+
     #[test]
     fn every_phrase_is_written_as_it_is_compared() {
         for phrase in PHRASES.iter().flat_map(|(_, _, phrases)| *phrases) {
@@ -425,7 +555,7 @@ mod tests {
         let heard = |parts: &[&str]| {
             let (text, before) = parts.split_last().unwrap();
             let before = before.iter().map(|part| part.to_string()).collect();
-            asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, false, &cast, &[])
+            asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, false, &cast, &Names::default())
                 .map(|c| (c.cmd, c.args, c.to.unwrap()))
         };
         let is = |cmd: &str, args: &str, to: &str| Some((cmd.into(), args.into(), to.into()));
@@ -445,7 +575,7 @@ mod tests {
         );
         assert_eq!(heard(&["This boss is", "so hard."]), None);
         let first = Heard { text: "Ene, clear chat.".into(), more: true, ..Default::default() };
-        assert_eq!(asked_in(&first, true, &cast, &[]), None, "it goes on");
+        assert_eq!(asked_in(&first, true, &cast, &Names::default()), None, "it goes on");
     }
 
     #[test]

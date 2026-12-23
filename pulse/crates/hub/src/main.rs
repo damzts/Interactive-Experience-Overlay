@@ -19,6 +19,7 @@ use pulse_hub::{
 use pulse_persona::{
     ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
     ThanksNode, VoiceNode,
+    host_gate::Names,
     host_mic::HostMic,
     phrasebook::Phrasebook,
     presenter::Pictures,
@@ -113,9 +114,9 @@ fn twitch_login(setup: &Setup) -> PathBuf {
     setup.home.join("cache").join("twitch-login.json")
 }
 
-/// A Twitch on this PC in place of the real one, for tests. Only a debug build looks for it.
-fn fake_twitch() -> Option<SocketAddr> {
-    let at = std::env::var("PULSE_FAKE_TWITCH").ok().filter(|_| cfg!(debug_assertions))?;
+/// A server on this PC in place of the real one, for tests. Only a debug build looks for it.
+fn fake(name: &str) -> Option<SocketAddr> {
+    let at = std::env::var(name).ok().filter(|_| cfg!(debug_assertions))?;
     at.parse().ok().filter(|at: &SocketAddr| at.ip().is_loopback())
 }
 
@@ -265,9 +266,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
         host(hub(), || Ok(NowNode::new(cast))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
-        let effects = effects::open_to(&config.effects(), By::Host);
+        let agents = config.session.iter().flat_map(|session| session.agents.keys().cloned());
+        let names = Names { effects: effects::open_to(&config.effects(), By::Host), agents: agents.collect() };
         host(hub(), move || {
-            Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).bringing(effects.clone()))
+            Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).knowing(names.clone()))
         })
         .await?;
         if let Some(mic) = &config.mic {
@@ -281,7 +283,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
     }
     if let Some(twitch) = &config.twitch {
-        let fake = fake_twitch();
+        let fake = fake("PULSE_FAKE_TWITCH");
         // It joins over the socket, so it gets a key made for this run.
         let key = pulse_hub::hub::random_hex();
         hub().bus().admit(pulse_twitch::pass(&key))?;

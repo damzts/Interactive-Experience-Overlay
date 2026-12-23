@@ -29,7 +29,7 @@ does nothing.
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |
 | `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene | [`[banter]`](features/banter.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |
-| `!session <agent> <goal>` | "session for the coder, ...", "job for the coder, ..." | "sesión para el coder, ...", "encargo para el coder, ..." | Prepares a job for that agent, on your API key, and prints a code. With `confirm = false` it starts at once | [`[session]`](features/session.md) |
+| `!session <agent> <goal>` | "session coder, ...", "session for the coder, ...", "job for the coder, ..." | "sesión para el coder, ...", "encargo para el coder, ..." | Prepares a job for that agent, on your API key, and prints a code. With `confirm = false` it starts at once | [`[session]`](features/session.md) |
 | `!session <goal>` | "new session, ..." | "nueva sesión, ...", "encargo, ..." | The same, and Claude picks the agent | `[session]` |
 | `!task <goal>` | "new task, ..." | "nueva tarea, ..." | Prepares a job on your Claude subscription, and prints a code. With `confirm = false` it starts at once | [`[task]`](features/task.md) |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts the one with this code | `[session]` or `[task]` |
