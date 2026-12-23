@@ -5,6 +5,7 @@
 use crate::cloud::{PREBUILT, Progress, Step, Task, Unstarted};
 use pulse_core::config::{Errand, Opens};
 use pulse_link::unix_ms;
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::json;
 use std::time::Duration;
@@ -96,12 +97,12 @@ impl Routine {
 
     pub async fn progress(&self, errand: &str, began: u64) -> Result<Progress, String> {
         let late = unix_ms().saturating_sub(began) > GIVE_UP_MS;
-        match self.opened(errand).await {
-            Ok(Some(done)) => Ok(done),
-            _ if late => Ok(Progress::Failed("it opened nothing in two hours. Look at its page".into())),
-            Ok(None) => Ok(Progress::Working(Step::Other)),
-            Err(why) => Err(why),
-        }
+        // A look that failed does not say that nothing is there.
+        Ok(match self.opened(errand).await? {
+            Some(done) => done,
+            None if late => Progress::Failed("it opened nothing in two hours. Look at its page".into()),
+            None => Progress::Working(Step::Other),
+        })
     }
 
     /// What the errand opened. Nobody else knows its id before that, so the oldest one is its own.
@@ -120,17 +121,22 @@ impl Routine {
         }
         let body = answer.bytes().await.map_err(fail)?;
         let all: Vec<Opened> = serde_json::from_slice(&body).map_err(|e| format!("GitHub's answer is odd: {e}"))?;
-        let mark = format!("{MARK} {errand}");
-        let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(&mark)));
+        let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(errand)));
         Ok(own.map(|own| {
             let path = if own.pull_request.is_some() { "pull" } else { "issues" };
             // The link goes first, because the text may name others.
             let link = format!("https://github.com/{}/{path}/{}", self.repo, own.number);
-            let text = own.body.unwrap_or_default().replace(&mark, "");
+            let text = unmarked(&own.body.unwrap_or_default(), errand);
             let report = format!("{link}\n{}", text.trim());
             Progress::Finished { report, on_stream: own.title }
         }))
     }
+}
+
+/// The text without the errand's id, which agents like to write in bold or as code.
+fn unmarked(text: &str, errand: &str) -> String {
+    let mark = format!(r"(?i)[*_`]*errand id[*_`: ]*{}[*_`]*", regex::escape(errand));
+    Regex::new(&mark).map_or_else(|_| text.into(), |mark| mark.replace_all(text, "").into())
 }
 
 /// What the routine's saved prompt does not know: who does this errand, how, and what it is.

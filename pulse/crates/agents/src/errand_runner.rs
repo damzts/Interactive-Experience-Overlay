@@ -39,6 +39,8 @@ const KEPT: &str = "cache/errand.json";
 const CONFIRM_MS: u64 = 5 * 60_000;
 const TRIES: u8 = 3;
 const POLL_MS: u64 = 10_000;
+/// This many failed looks in a row are more than a blip, so she says it.
+const LOST: u8 = 6;
 const GOAL_CHARS: usize = 1_000;
 /// The card is renewed at each poll, so it goes away by itself if this program does.
 const CARD_MS: u64 = 60_000;
@@ -76,8 +78,15 @@ struct Job {
     open: Vec<String>,
     #[serde(skip)]
     answered: HashSet<String>,
+    /// What the host answered and with which command, until it is sent.
     #[serde(skip)]
-    stopping: bool,
+    answer: Option<(String, u64)>,
+    /// The command that cancelled it.
+    #[serde(skip)]
+    stopping: Option<u64>,
+    /// How many looks at it have failed in a row.
+    #[serde(skip)]
+    unseen: u8,
     /// As far as it is known.
     #[serde(skip)]
     used: Usage,
@@ -136,7 +145,8 @@ pub struct ErrandNode {
     state: State,
     made: Made,
     spent: Spent,
-    calling: Option<Receiver<Reply>>,
+    /// The call in flight, and the host's command that it is for.
+    calling: Option<(Receiver<Reply>, Option<u64>)>,
     next_poll: u64,
     said: u64,
     /// Who tells about the errand of the moment.
@@ -168,7 +178,7 @@ fn named<'a>(config: &Errand, goal: &'a str) -> Option<(String, &'a str)> {
         if config.agents.contains_key(&word) {
             return Some((word, after.trim_start_matches([' ', ',', ':'])));
         }
-        if after.is_empty() || !["for", "the"].contains(&word.as_str()) {
+        if after.is_empty() || !["for", "the", "para", "el", "la", "al"].contains(&word.as_str()) {
             return None;
         }
         rest = after.trim_start();
@@ -319,6 +329,7 @@ impl ErrandNode {
     }
 
     /// Something for a persona to say. It is public, so agents' words come here through `public`.
+    /// `re` is the command that it answers. Without one the mouth may drop it, as too much at once.
     fn announce(&mut self, text: &str, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
         let offer = Offer {
@@ -425,7 +436,7 @@ impl ErrandNode {
         if self.watched {
             self.picks.push(pick);
         }
-        self.spawn(async move {
+        self.spawn(Some(re), async move {
             let request = Ask {
                 model: Model::Haiku,
                 system: PICK,
@@ -506,23 +517,19 @@ impl ErrandNode {
         self.show_card(CARD_MS, out);
         let (config, home, mut made) = (self.config.clone(), self.home.clone(), self.made.clone());
         let task = Task { id: job.id, agent: job.agent, goal: job.goal, max_usd: job.max_usd };
-        self.spawn(async move {
+        self.spawn(Some(re), async move {
             let session = account.begin(&config, &home, &mut made, &task).await;
             Reply::Started(made, session)
         });
     }
 
     fn answer(&mut self, text: &str, re: u64, out: &mut Out) {
-        let State::Busy(job) = &self.state else { return };
-        let Some((account, session)) = self.session() else { return };
-        if job.open.is_empty() || text.is_empty() || self.calling.is_some() {
+        let State::Busy(job) = &mut self.state else { return };
+        if job.open.is_empty() || text.is_empty() || job.answer.is_some() {
             return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
         }
-        let (calls, text) = (job.open.clone(), text.to_string());
-        self.spawn(async move {
-            let sent = account.answer(&session, &calls, &text).await;
-            Reply::Answered(calls, sent)
-        });
+        // Sent on a later tick, once no call is in flight.
+        job.answer = Some((text.into(), re));
     }
 
     fn cancel(&mut self, re: u64, out: &mut Out) {
@@ -530,22 +537,22 @@ impl ErrandNode {
             State::Free => return,
             State::Choosing { .. } | State::Confirming { .. } => self.state = State::Free,
             // Stopped on a later tick, once the session exists and no call is in flight.
-            State::Busy(job) => job.stopping = true,
+            State::Busy(job) => job.stopping = Some(re),
         }
         self.announce("Cancelling the errand.", Mood::Neutral, Some(re), out);
     }
 
-    fn spawn(&mut self, call: impl Future<Output = Reply> + Send + 'static) {
+    fn spawn(&mut self, re: Option<u64>, call: impl Future<Output = Reply> + Send + 'static) {
         let (send, reply) = channel();
         tokio::spawn(async move {
             // The node may be gone by then, and then nobody wants it.
             let _ = send.send(call.await);
         });
-        self.calling = Some(reply);
+        self.calling = Some((reply, re));
     }
 
     /// Ends the job on the bus, out loud and on the card. `usd` is what it cost.
-    fn end(&mut self, usd: f64, on: &str, end: End, out: &mut Out) {
+    fn end(&mut self, usd: f64, on: &str, end: End, re: Option<u64>, out: &mut Out) {
         if let (Some(report), State::Busy(job)) = (&end.report, &mut self.state) {
             job.card.text = format!("{}\n{report}", job.card.text).trim_start().into();
             job.card.scroll_seconds = Some(job.card.text.chars().count() as u64 / READ_CHARS_PER_SECOND + 10);
@@ -571,16 +578,16 @@ impl ErrandNode {
         if let Some(goal) = self.public(&job.goal) {
             self.known.remember(&format!("{} The errand for the {} was: {goal}", end.line, job.agent));
         }
-        self.announce(&end.line, end.mood, None, out);
+        self.announce(&end.line, end.mood, re, out);
         self.keep();
     }
 
-    fn fail(&mut self, usd: f64, line: &str, note: &str, may_run: bool, out: &mut Out) {
+    fn fail(&mut self, usd: f64, line: &str, note: &str, may_run: bool, re: Option<u64>, out: &mut Out) {
         self.set_card(CardTone::Failed, "", note);
-        self.end(usd, topic::FAILED, End { line: line.into(), mood: Mood::Sad, report: None, may_run }, out);
+        self.end(usd, topic::FAILED, End { line: line.into(), mood: Mood::Sad, report: None, may_run }, re, out);
     }
 
-    fn take(&mut self, reply: Reply, now: u64, out: &mut Out) {
+    fn take(&mut self, reply: Reply, re: Option<u64>, now: u64, out: &mut Out) {
         if let Reply::Picked(pick, usd) = reply {
             self.spent.add(unix_ms(), usd);
             self.keep();
@@ -602,11 +609,16 @@ impl ErrandNode {
         let link = self.session().map(|(account, session)| account.link(&session)).unwrap_or_default();
         let State::Busy(job) = &mut self.state else { return };
         let (id, who, cap) = (job.id.clone(), capital(&job.agent), job.max_usd);
+        // One that ends by itself just after it was cancelled answers that too.
+        let re = re.or(job.stopping);
         if let Reply::Seen(_, used) | Reply::Stopped(_, used) = &reply {
             // Without an answer the tokens seen last still hold, but the cost is unknown.
             job.used = used.clone().unwrap_or(Usage { usd: None, ..std::mem::take(&mut job.used) });
         }
-        let usd = job.used.usd;
+        if let Reply::Seen(seen, _) = &reply {
+            job.unseen = if seen.is_ok() { 0 } else { job.unseen.saturating_add(1) };
+        }
+        let (usd, unseen) = (job.used.usd, job.unseen);
         match reply {
             Reply::Picked(..) => {}
             Reply::Started(made, session) => {
@@ -621,17 +633,18 @@ impl ErrandNode {
                         self.set_card(CardTone::Working, "", "working");
                         self.tell("working", None);
                         self.show_card(CARD_MS, out);
-                        self.announce(&line, Mood::Happy, None, out);
+                        self.announce(&line, Mood::Happy, re, out);
                         self.keep();
                     }
                     Err(Unstarted { why, may_run: true }) => {
                         tracing::warn!(%why, "errand {id} may be running: check the Console. ${cap:.2} is counted for it");
                         let line = "I don't know if the errand started. Check the console.";
-                        self.fail(cap, line, "not sure it started", true, out);
+                        self.fail(cap, line, "not sure it started", true, re, out);
                     }
                     Err(Unstarted { why, .. }) => {
                         tracing::warn!(%why, "the errand did not start");
-                        self.fail(0.0, "The errand did not start. Check the console.", "did not start", false, out);
+                        let line = "The errand did not start. Check the console.";
+                        self.fail(0.0, line, "did not start", false, re, out);
                     }
                 }
             }
@@ -650,9 +663,9 @@ impl ErrandNode {
                         Some(asks) => format!("The {} asks: {asks}", who.to_lowercase()),
                         None => format!("The {} needs you. Check the console.", who.to_lowercase()),
                     };
-                    self.set_card(CardTone::Asks, &on_stream, "waiting for an answer");
-                    self.announce(&line, Mood::Excited, None, out);
+                    self.announce(&line, Mood::Excited, re, out);
                 }
+                self.set_card(CardTone::Asks, &on_stream, "waiting for an answer");
                 let asks = self.public(&on_stream).map(|asks| format!(": {asks}")).unwrap_or_default();
                 self.tell(&format!("waiting for the host to answer a question{asks}"), None);
                 self.show_card(CARD_MS, out);
@@ -668,20 +681,28 @@ impl ErrandNode {
                     (None, None) => format!("{who} is done. Check the console."),
                 };
                 self.set_card(CardTone::Done, &on_stream, opened.as_deref().unwrap_or("done"));
-                self.end(usd.unwrap_or(cap), topic::DONE, End { line, mood: Mood::Happy, report, may_run: false }, out);
+                let end = End { line, mood: Mood::Happy, report, may_run: false };
+                self.end(usd.unwrap_or(cap), topic::DONE, end, re, out);
             }
             Reply::Seen(Ok(Progress::OutOfBudget), _) => {
                 tracing::warn!("errand {id} reached its limit of ${cap:.2}");
-                self.fail(usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", false, out);
+                self.fail(usd.unwrap_or(cap), "The errand ran out of budget.", "out of budget", false, re, out);
             }
             Reply::Seen(Ok(Progress::Failed(why)), _) => {
                 tracing::warn!(%why, "errand {id} failed");
-                self.fail(usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", false, out);
+                self.fail(usd.unwrap_or(cap), "The errand failed. Check the console.", "failed", false, re, out);
             }
             // The next poll tries again: the session carries on without us.
             Reply::Seen(Err(why), _) => {
                 tracing::warn!(%why, "errand {id}");
+                if unseen >= LOST {
+                    job.card.note = "not known now".into();
+                }
                 self.tell("not known now, because its session could not be read", None);
+                if unseen == LOST {
+                    let line = "I can't see how the errand is going. Check the console.";
+                    self.announce(line, Mood::Sad, re, out);
+                }
                 self.show_card(CARD_MS, out);
             }
             Reply::Answered(calls, Ok(())) => {
@@ -690,11 +711,11 @@ impl ErrandNode {
                 self.set_card(CardTone::Working, "", &self.working(Step::Other));
                 self.tell(Step::Other.words(), None);
                 self.show_card(CARD_MS, out);
-                self.announce("I passed that on.", Mood::Happy, None, out);
+                self.announce("I passed that on.", Mood::Happy, re, out);
             }
             Reply::Answered(_, Err(why)) => {
                 tracing::warn!(%why, "errand {id}");
-                self.announce("That did not go through.", Mood::Sad, None, out);
+                self.announce("That did not go through.", Mood::Sad, re, out);
             }
             Reply::Stopped(sent, _) => {
                 // If it could not be stopped it may spend all it was allowed.
@@ -706,7 +727,7 @@ impl ErrandNode {
                         (cap, "I stopped following the errand, but it may still be running.")
                     }
                 };
-                self.fail(usd, line, "cancelled", may_run, out);
+                self.fail(usd, line, "cancelled", may_run, re, out);
             }
         }
     }
@@ -749,28 +770,38 @@ impl Node for ErrandNode {
             news.into_iter().for_each(|(topic, body, _)| out.say(&topic, body));
             !over
         });
-        if let Some(calling) = &self.calling {
+        if let Some((calling, re)) = &self.calling {
+            let re = *re;
             match calling.try_recv() {
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => self.calling = None,
                 Ok(reply) => {
                     self.calling = None;
-                    self.take(reply, now, out);
+                    self.take(reply, re, now, out);
                 }
             }
         }
-        let State::Busy(job) = &self.state else { return };
         let Some((account, session)) = self.session() else { return };
-        if job.stopping {
-            self.spawn(async move {
+        let State::Busy(job) = &mut self.state else { return };
+        if let re @ Some(_) = job.stopping {
+            self.spawn(re, async move {
                 let sent = account.stop(&session).await;
                 Reply::Stopped(sent, account.spent(&session).await)
+            });
+        } else if let Some((text, re)) = job.answer.take() {
+            let calls = job.open.clone();
+            if calls.is_empty() {
+                return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
+            }
+            self.spawn(Some(re), async move {
+                let sent = account.answer(&session, &calls, &text).await;
+                Reply::Answered(calls, sent)
             });
         } else if now >= self.next_poll {
             self.next_poll = now + POLL_MS;
             let answered = job.answered.clone();
             let (id, began) = (job.id.clone(), job.began);
-            self.spawn(async move {
+            self.spawn(None, async move {
                 let seen = account.progress(&id, &session, began, &answered).await;
                 let read = seen.is_ok();
                 Reply::Seen(seen, if read { account.spent(&session).await } else { None })
@@ -801,6 +832,8 @@ mod tests {
         let coder = |goal: &str| Some(("coder".to_string(), goal.to_string()));
         assert_eq!(who("Coder, fix the readme"), coder("fix the readme"));
         assert_eq!(who("for the coder: fix it"), coder("fix it"));
+        assert_eq!(who("para el coder, arregla el readme"), coder("arregla el readme"));
+        assert_eq!(who("al coder: arréglalo"), coder("arréglalo"));
         assert_eq!(who("coder"), coder(""));
         assert_eq!(who("fix what the coder did"), None);
         assert_eq!(who("the"), None);

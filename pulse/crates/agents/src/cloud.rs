@@ -374,7 +374,9 @@ async fn start(client: &Client, config: &Errand, made: &Made, agent: &str, task:
     let Task { id, goal, max_usd, .. } = task;
     let cents = (max_usd * 100.0).round().max(1.0) as u64;
     let cap = BetaMonetaryAmount::builder().amount(cents.to_string()).currency(BetaCurrency::Usd).build();
-    let repo = BetaManagedAgentsGitHubRepositoryResourceParams::new(&config.repo)
+    // The API refuses an address that ends in `.git` or a slash.
+    let url = config.on_github().map_or(config.repo.clone(), |repo| format!("https://github.com/{repo}"));
+    let repo = BetaManagedAgentsGitHubRepositoryResourceParams::new(url)
         .authorization_token(config.github_token.reveal().unwrap_or_default().to_string())
         .checkout(BetaManagedAgentsBranchCheckout::new(&config.base))
         .mount_path("/workspace/repo".to_string());

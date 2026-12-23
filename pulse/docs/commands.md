@@ -29,10 +29,10 @@ does nothing.
 | `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene | [`[banter]`](features/banter.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |
 | `!errand <goal>` | "errand ..." | "encargo ..." | Picks an agent, prepares the job and prints a code | [`[errand]`](features/errand.md) |
-| `!errand <agent> <goal>` | "errand coder, ..." | "encargo coder, ..." | The same, with the agent you name | `[errand]` |
+| `!errand <agent> <goal>` | "job for the coder, ...", "errand coder, ..." | "encargo para el coder, ...", "tarea para el coder, ..." | The same, with the agent you name | `[errand]` |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts it | `[errand]` |
 | `!answer <text>` | "tell the agent ..." | "dile al agente ..." | Answers its question | `[errand]` |
-| `!cancel` | "cancel errand" | "cancela el encargo" | Stops it | `[errand]` |
+| `!cancel` | "cancel the job", "cancel errand" | "cancela el encargo", "cancela la tarea" | Stops it | `[errand]` |
 
 `!shush`, `!clear` and the others without a text work only if the phrase is all that you say. "Shush, that was loud" is talk, and
 gets an answer.

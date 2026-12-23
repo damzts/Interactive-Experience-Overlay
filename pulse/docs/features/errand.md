@@ -21,7 +21,7 @@ runs at a time. The commands are in [the list](../commands.md#commands).
    on its own `errand/...` branch.
 3. Give it at least one agent, `[errand.agents.<name>]`. `pulse.example.toml` has a coder, a reviewer and a writer.
 4. Choose [what errands run on](#key-or-subscription).
-5. Restart the hub and say what you want done, like "errand coder, fix the typo in the README".
+5. Restart the hub and say what you want done, like "job for the coder, fix the typo in the README".
 
 **Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
@@ -39,17 +39,20 @@ both, and the agent you name decides:
 | both | the subscription, except agents with `runs_on = "key"` |
 
 `runs_on` under `[errand]` changes the default for all agents. The hub's window says which one it is before you confirm. If
-your plan's limit is reached the errand does not start, and it never moves to the key by itself. Recaps, answers and banter
-always need the key.
+your plan's limit is reached the errand does not start, and it never moves to the key by itself. But if you turned on **usage
+credits** for your plan, it goes on with those and **costs money**, and no limit in `pulse.toml` stops it. Recaps, answers and
+banter always need the key.
 
 ### Set up the subscription
 
-You do this once. It makes a routine on claude.ai, which Pulse fires for each errand.
+You do this once. It makes a routine on claude.ai, which Pulse fires for each errand. Claude now calls a routine a
+**scheduled task**, also when it has no schedule.
 
 1. Do steps 1 to 3 of [the setup](#set-it-up) first. Pulse looks on GitHub for the result, so it still needs `github_token`.
 2. Connect GitHub to Claude at [claude.ai/connect-github](https://claude.ai/connect-github).
 3. Copy the routine's prompt. In PowerShell, from the `pulse` folder: `Get-Content -Raw errand-routine.md | Set-Clipboard`
-4. At [claude.ai/code/routines](https://claude.ai/code/routines), make a routine:
+4. At [claude.ai/code/routines](https://claude.ai/code/routines), click **New task** and fill it in. What you do not see is
+   under **Advanced settings**:
    - **Prompt:** paste it, all of it.
    - **Repository:** the one in `repo`.
    - **Model:** the one that all these errands will use.
@@ -133,6 +136,8 @@ runs in Anthropic's cloud and cannot see your PC.
 | What you see | What to do |
 |---|---|
 | The hub does not start, `must be only the id` | Set `routine` to the `trig_...` part of the address, not all of it |
+| She talks about somebody called Aaron | Recognizers often write "Aaron" for "errand". Say "job for the coder, ..." |
 | `firing the routine failed: 401` | The token is wrong. Generate a new one and paste it again |
+| She says that she can't see how the errand is going | It may go on all the same. The hub's window says why. She follows it again when it can be read, and `!cancel` lets go of it |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |
 | A persona says that the errand failed after two hours | Nothing with the errand's id was opened. Open the link in the hub's window to see why |

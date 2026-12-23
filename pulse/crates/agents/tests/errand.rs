@@ -8,6 +8,7 @@ use pulse_core::{
     config::{Errand, Responder},
 };
 use pulse_link::{Node, Out, steady_ms};
+use pulse_persona::MouthNode;
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
@@ -39,11 +40,24 @@ fn node(api: &MockHttpClient, token: &str, home: &Path) -> ErrandNode {
     ErrandNode::new(config(token), &["forbidden".into()], Some(client), home).unwrap().coded(|| "4711".into())
 }
 
-fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
+/// What the host asks for, as the gate passes it on.
+fn asks(cmd: &str, args: &str) -> Signal {
     let body = json!({"cmd": cmd, "args": args});
-    let sig =
-        Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body };
-    node.on_signal(&sig, out);
+    Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body }
+}
+
+fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
+    node.on_signal(&asks(cmd, args), out);
+}
+
+/// The lines in `out` that the mouth refuses, and why.
+fn unsaid(mouth: &mut MouthNode, out: &mut Out) -> Vec<Value> {
+    let mut heard = Out::new(None);
+    for (topic, body, re) in out.drain() {
+        let sig = Signal { n: 2, at: 0, topic, from: "errand-runner".into(), re, root: 1, depth: 1, body };
+        mouth.on_signal(&sig, &mut heard);
+    }
+    heard.drain().into_iter().filter(|(topic, ..)| topic == "persona.done").map(|(_, body, _)| body).collect()
 }
 
 /// Lets calls finish. `now` decides whether another poll is due.
@@ -1010,6 +1024,133 @@ async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelle
         let sent = asked_of_kaz(&known, name).await;
         assert_eq!(sent.contains(r#""running":"nobody knows""#), name == "cancelled", "{sent}");
     }
+}
+
+#[tokio::test]
+async fn the_clone_address_of_a_repository_will_do() {
+    let api = MockHttpClient::new();
+    made(&api);
+    api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
+    let mut config = config("ghp_x");
+    config.repo = "https://github.com/o/r.git".into();
+    let client = api.client().with_options(RequestOptions::new().max_retries(0));
+    let mut runner = ErrandNode::new(config, &[], Some(client), &home("clone")).unwrap().coded(|| "4711".into());
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, steady_ms()).await;
+    // The API takes no other form.
+    assert_eq!(api.requests()[5].json()["resources"][0]["url"], "https://github.com/o/r");
+}
+
+#[tokio::test]
+async fn an_answer_given_while_the_session_is_read_is_passed_on() {
+    let api = MockHttpClient::new();
+    made(&api);
+    let mut runner = node(&api, "ghp_x", &home("held"));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let input = json!({"question": "Tabs?", "on_stream": "Tabs?"});
+    let question = events(json!([
+        idle(json!({"type": "requires_action", "event_ids": ["call_1"]})),
+        {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": input},
+    ]));
+    api.push_json(200, question.clone()).push_json(200, session("sesn_1", "10"));
+    let start = steady_ms();
+    run(&mut runner, &mut out, start).await;
+    said(&mut out);
+    // The session is read again, and the host answers before that is over.
+    api.push_json(200, question)
+        .push_json(200, session("sesn_1", "10"))
+        .push_json(200, json!({"data": []}).to_string());
+    runner.on_tick(start + 10_000, &mut out);
+    cmd(&mut runner, &mut out, "answer", "yes, tabs");
+    run(&mut runner, &mut out, start + 10_000).await;
+    let lines = said(&mut out);
+    assert_eq!(lines.last().map(String::as_str), Some("I passed that on."), "{lines:?}");
+    assert!(api.last_request().json().to_string().contains("yes, tabs"));
+}
+
+#[tokio::test]
+async fn she_always_says_what_came_of_a_command() {
+    // One that does not start, and one that is cancelled. The mouth takes little from one source in a second.
+    for (name, answer) in [("refused", (401, "{}".into())), ("cancelled", fired())] {
+        let (url, _) = served(vec![answer]);
+        let home = home(name);
+        let mut runner = on_a_plan(&home, &url);
+        let (mut mouth, mut out) = (MouthNode::new("main", &[]), Out::new(None));
+        mouth.on_signal(&asks("confirm", "4711"), &mut out);
+        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "confirm", "4711");
+        while kept(&home)["job"].is_object() && kept(&home)["job"]["session"].is_null() {
+            run(&mut runner, &mut out, steady_ms()).await;
+        }
+        cmd(&mut runner, &mut out, "cancel", "");
+        while kept(&home)["job"].is_object() {
+            run(&mut runner, &mut out, steady_ms()).await;
+        }
+        assert_eq!(unsaid(&mut mouth, &mut out), Vec::<Value>::new(), "{name}");
+    }
+}
+
+/// A folder with an errand on the subscription that began long ago.
+fn long_ago(name: &str) -> PathBuf {
+    let home = home(name);
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "runs_on": "subscription", "began": 1});
+    std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
+    home
+}
+
+/// What GitHub lists when the errand has opened a pull request with this text.
+fn opened(body: &str) -> (u16, String) {
+    (200, json!([{"number": 12, "title": "The readme is fixed.", "body": body, "pull_request": {}}]).to_string())
+}
+
+#[tokio::test]
+async fn one_look_that_fails_does_not_end_an_errand() {
+    let (url, _) = served(vec![(502, "{}".into()), opened("All tests pass.\n\nErrand id: 1-4711")]);
+    let mut runner = on_a_plan(&long_ago("blip"), &url);
+    let (mut out, now) = (Out::new(None), steady_ms());
+    run(&mut runner, &mut out, now).await;
+    until(&mut runner, &mut out, now + 10_000, "Coder is done. The readme is fixed.").await;
+}
+
+#[tokio::test]
+async fn an_id_in_markdown_is_found_and_not_shown() {
+    for (n, line) in ["**Errand id:** 1-4711", "`Errand id: 1-4711`", "Errand ID: `1-4711`"].iter().enumerate() {
+        let (url, _) = served(vec![opened(&format!("{line}\n\nAll tests pass."))]);
+        let mut runner = on_a_plan(&long_ago(&format!("marked-{n}")), &url);
+        let mut out = Out::new(None);
+        let all = until(&mut runner, &mut out, steady_ms(), "Coder is done. The readme is fixed.").await;
+        assert!(all.iter().any(|line| line.contains(r"pull request 12\nAll tests pass.")), "{all:?}");
+    }
+}
+
+#[tokio::test]
+async fn she_says_once_when_an_errand_cannot_be_followed() {
+    let api = MockHttpClient::new();
+    made(&api);
+    let mut runner = node(&api, "ghp_x", &home("unseen"));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let start = steady_ms();
+    let mut looks = vec![];
+    for look in 0..9 {
+        api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
+        run(&mut runner, &mut out, start + look * 10_000).await;
+        looks.push(said(&mut out));
+    }
+    let line = "I can't see how the errand is going. Check the console.";
+    assert!(!looks[0].iter().any(|said| said == line), "one is often a blip: {looks:?}");
+    assert_eq!(looks.concat().iter().filter(|said| *said == line).count(), 1, "{looks:?}");
+    assert!(looks[8].contains(&"[working] fix it / not known now".to_string()), "{looks:?}");
+    let working = json!([{"id": "s1", "type": "session.status_running"}]);
+    api.push_json(200, events(working)).push_json(200, session("sesn_1", "10"));
+    run(&mut runner, &mut out, start + 90_000).await;
+    assert_eq!(said(&mut out), ["[working] fix it / working"]);
 }
 
 #[tokio::test]
