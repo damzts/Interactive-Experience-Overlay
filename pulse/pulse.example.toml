@@ -19,8 +19,12 @@ user_id = ""
 # lines = 8     # messages at once, 1 to 8
 # seconds = 8   # how long each one stays
 [world]         # a telephone line over the top of the picture, where each message lands as a bird
+# [world.effects.static]   # or another name in world/effects.toml
+# on = false             # nobody can bring it
+# by = ["host"]          # or: only you can, not a vote
 
-[vote]          # chat votes on the theme, by typing !1, !2 ...
+[vote]          # chat votes on the weather or the theme, by typing !1, !2 ...
+# about = ["weather", "theme"]   # leave out "theme" to keep the look yours
 # every_minutes = 15   # when chat is active; 0 is only on !vote
 # seconds = 60         # how long a vote is open
 # min_voters = 3       # fewer voters change nothing

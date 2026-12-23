@@ -13,12 +13,14 @@ use crate::{
 use pulse_core::{
     cast::{Cast, Who},
     config::Events,
+    effects::Effect,
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue, host, part,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
     stage, twitch,
+    world::{self, Ask, By},
 };
 use serde_json::{Value, json};
 use std::{
@@ -36,21 +38,28 @@ pub struct HostGate {
     cast: Cast,
     /// Whether a line from an open mic must name somebody. If not, the main persona gets it.
     needs_name: bool,
+    /// What the host may bring to the world.
+    effects: Vec<Effect>,
 }
 
 impl HostGate {
     pub fn new(host_id: Option<String>, cast: Cast, needs_name: bool) -> Self {
-        Self { host_id, cast, needs_name }
+        Self { host_id, cast, needs_name, effects: vec![] }
+    }
+
+    pub fn bringing(self, effects: Vec<Effect>) -> Self {
+        Self { effects, ..self }
     }
 }
 
 impl Node for HostGate {
     const WHO: &str = "host-gate";
-    const MAY: Grant = Grant { say: &[host::CMD], hear: &[twitch::CHAT, host::HEARD], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &[host::CMD, world::ASK], hear: &[twitch::CHAT, host::HEARD], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
-            body::<host::Heard>(sig).and_then(|h| host_gate::asked_in(&h, h.held || !self.needs_name, &self.cast))
+            let heard = body::<host::Heard>(sig);
+            heard.and_then(|h| host_gate::asked_in(&h, h.held || !self.needs_name, &self.cast, &self.effects))
         } else {
             let typed = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
@@ -59,8 +68,16 @@ impl Node for HostGate {
                 _ => cmd,
             })
         };
-        if let Some(cmd) = cmd {
-            out.say(host::CMD, json!(cmd));
+        let Some(cmd) = cmd else { return };
+        out.say(host::CMD, json!(cmd));
+        if cmd.cmd == "effect" {
+            match host_gate::effect(&cmd.args, &self.effects) {
+                Some(effect) => out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Host })),
+                None => {
+                    let names: Vec<_> = self.effects.iter().map(|effect| effect.name.as_str()).collect();
+                    tracing::warn!("you cannot bring such an effect. Those you can: {}", names.join(", "));
+                }
+            }
         }
     }
 }

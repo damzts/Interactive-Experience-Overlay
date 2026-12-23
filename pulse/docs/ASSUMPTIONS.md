@@ -25,6 +25,12 @@ One line each: question, choice, why.
 - World, what does a message do when 12 birds sit on the line? The one that has sat longest hops and stays. If it left for a new
   one, a busy chat would be nothing but birds that come and go.
 - World, does each message of a raid move a bird? No, one in 200 ms, because more than that is only flicker.
+- World, what happens to an effect that is asked for during another? It is dropped, also when a vote chose it. If it waited, it
+  would come minutes after its cause.
+- World, may you break off an effect or skip its rest? No. The rules are the same for all who ask.
+- World, does the page read `world/effects.toml`? No. The name in the prop finds the file, so the page has no list to keep.
+- World, which effects are long? Those of 30 seconds or more. The length says it, so the list needs no setting for it.
+- World, why does `host.cmd` also carry an effect? The persona's nodes learn from it that the host spoke to the hub, and not to them.
 - World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.

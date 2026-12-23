@@ -37,6 +37,8 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 
 .prop { animation: enter 0.25s; }
 #sky > .prop { position: absolute; left: 0; top: 0; }
+/* The sky of an effect. effect.js says how much of it there is. */
+.effect > i { position: absolute; left: 0; top: 0; width: 100vw; height: calc(42 * var(--u)); opacity: 0; transform-origin: 0 0; mask: linear-gradient(#000 40%, #0000); }
 /* One unit in a drawing of the sky is one --u, and it may go over its edge. */
 #sky svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
 .text { overflow-wrap: anywhere; }

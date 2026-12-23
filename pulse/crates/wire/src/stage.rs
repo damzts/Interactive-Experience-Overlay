@@ -124,6 +124,13 @@ pub struct BirdProps {
     pub message: u64,
 }
 
+/// Something that happens in the world. The hub takes it away when it is over.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EffectProps {
+    /// Its name in `world/effects.toml`, by which the page finds its file.
+    pub effect: String,
+}
+
 /// How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed
 /// list, because the name becomes part of an address.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

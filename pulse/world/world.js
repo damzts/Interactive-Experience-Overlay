@@ -3,7 +3,7 @@
 // transparent browser source. `?area=chat` shows that area alone, so OBS can place it.
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
-import { report, wake } from "./kit.js";
+import { report, stir, wake } from "./kit.js";
 import { empty, expire, layers, reduce } from "./reduce.js";
 
 const query = new URLSearchParams(location.search);
@@ -113,7 +113,7 @@ function drop(id, el) {
 /** @param {string} id @param {HTMLElement} el @param {number} ms */
 function leave(id, el, ms) {
   el.toggleAttribute("data-leaving", true);
-  fading.set(id, setTimeout(() => drop(id, el), ms));
+  fading.set(id, setTimeout(() => { drop(id, el); wake(); }, ms));
 }
 
 /** @param {string} id @param {HTMLElement} el */
@@ -149,6 +149,7 @@ async function connect() {
     if (frame.t === "signal" && frame.topic.startsWith("cue.")) return cue(frame.topic, frame.body);
     state = reduce(state, frame, Date.now());
     render();
+    stir();
   };
   ws.onclose = () => {
     online = false;
