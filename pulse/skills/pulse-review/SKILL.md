@@ -1,6 +1,6 @@
 ---
 name: pulse-review
-description: How to look for real defects in Pulse and write them up as one GitHub issue. Use when the errand is to review, audit, check or investigate rather than to change code.
+description: How to look for real defects in Pulse and write them up as one GitHub issue. Use when the job is to review, audit, check or investigate rather than to change code.
 ---
 
 # Reviewing Pulse

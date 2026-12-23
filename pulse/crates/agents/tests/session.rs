@@ -1,92 +1,32 @@
+mod common;
+
 use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use pulse_agents::{ErrandNode, Known, Past, ResponderNode, budget::Budget};
-use pulse_core::{
-    cast::{Cast, Persona, Shared},
-    config::{Errand, Responder},
-};
+use common::{asked_of_kaz, cmd, github, home, kept, picks, run, said};
+use pulse_agents::{Known, Past, SessionRunner};
+use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
-use pulse_persona::MouthNode;
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     sync::atomic::{AtomicU64, Ordering::Relaxed},
 };
 
-fn config(token: &str) -> Errand {
+fn table() -> SessionTable {
     let agents = json!({
         "coder": {"description": "Changes code.", "instructions": "Be brief.", "skills": ["skills/dev", "pdf"], "effort": "high"},
         "reviewer": {"description": "Reports defects.", "opens": ["issue"], "model": "haiku", "max_usd": 2.0},
     });
-    let errand = json!({"github_token": token, "repo": "https://github.com/o/r", "base": "dev", "max_usd_per_day": 6.0, "agents": agents});
-    serde_json::from_value(errand).unwrap()
+    serde_json::from_value(json!({"max_usd_per_day": 6.0, "agents": agents})).unwrap()
 }
 
-/// A folder like the one `pulse.toml` is in, with one skill.
-fn home(name: &str) -> PathBuf {
-    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("errand-{name}"));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(home.join("skills/dev")).unwrap();
-    std::fs::write(home.join("skills/dev/SKILL.md"), "---\nname: dev\ndescription: d\n---\n").unwrap();
-    home
-}
-
-fn node(api: &MockHttpClient, token: &str, home: &Path) -> ErrandNode {
+fn node(api: &MockHttpClient, token: &str, home: &Path) -> SessionRunner {
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    ErrandNode::new(config(token), &["forbidden".into()], Some(client), home).unwrap().coded(|| "4711".into())
-}
-
-/// What the host asks for, as the gate passes it on.
-fn asks(cmd: &str, args: &str) -> Signal {
-    let body = json!({"cmd": cmd, "args": args});
-    Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body }
-}
-
-fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
-    node.on_signal(&asks(cmd, args), out);
-}
-
-/// The lines in `out` that the mouth refuses, and why.
-fn unsaid(mouth: &mut MouthNode, out: &mut Out) -> Vec<Value> {
-    let mut heard = Out::new(None);
-    for (topic, body, re) in out.drain() {
-        let sig = Signal { n: 2, at: 0, topic, from: "errand-runner".into(), re, root: 1, depth: 1, body };
-        mouth.on_signal(&sig, &mut heard);
-    }
-    heard.drain().into_iter().filter(|(topic, ..)| topic == "persona.done").map(|(_, body, _)| body).collect()
-}
-
-/// Lets calls finish. `now` decides whether another poll is due.
-async fn run(node: &mut ErrandNode, out: &mut Out, now: u64) {
-    for _ in 0..40 {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        node.on_tick(now, out);
-    }
-}
-
-/// Topics said, with a line's text in place of the offer topic and a card's tone, text and note
-/// in place of the stage's. A card that is only renewed is left out.
-fn said(out: &mut Out) -> Vec<String> {
-    out.drain()
-        .into_iter()
-        .map(|(topic, body, _)| match body["text"].as_str() {
-            Some(text) => text.to_string(),
-            None if topic == "stage.put" => {
-                let card = &body["props"];
-                format!("[{}] {} / {}", card["tone"], card["text"], card["note"]).replace('"', "")
-            }
-            None => topic,
-        })
-        .fold(vec![], |mut all, line| {
-            if !line.starts_with('[') || !all.contains(&line) {
-                all.push(line);
-            }
-            all
-        })
+    SessionRunner::new(table(), github(token), &["forbidden".into()], client, home).unwrap().coded(|| "4711".into())
 }
 
 const AT: &str = "2026-01-01T00:00:00Z";
@@ -125,7 +65,7 @@ fn skill() -> String {
     .to_string()
 }
 
-/// Everything the first errand for the coder makes, in order.
+/// Everything the first session for the coder makes, in order.
 fn made(api: &MockHttpClient) {
     let auth = json!({"type": "static_bearer", "mcp_server_url": "u"});
     let credential = json!({"id": "vcrd_1", "type": "vault_credential", "vault_id": "vlt_1", "metadata": {},
@@ -136,14 +76,6 @@ fn made(api: &MockHttpClient) {
         .push_json(200, skill())
         .push_json(200, agent("agent_1"))
         .push_json(200, session("sesn_1", "0"));
-}
-
-/// A model's choice of agent.
-fn picks(name: &str) -> String {
-    json!({"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5", "stop_reason": "end_turn",
-        "stop_sequence": null, "usage": {"input_tokens": 100, "output_tokens": 10},
-        "content": [{"type": "text", "text": json!({"agent": name}).to_string()}]})
-    .to_string()
 }
 
 fn events(list: Value) -> String {
@@ -160,21 +92,21 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
     let mut runner = node(&api, "ghp_x", &home("code"));
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "confirm", "4711");
-    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "0000");
     cmd(&mut runner, &mut out, "confirm", "0001");
     cmd(&mut runner, &mut out, "confirm", "0002");
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
-    assert_eq!(lines.last().map(String::as_str), Some("I dropped that errand."), "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("I dropped that session."), "{lines:?}");
     assert!(api.requests().is_empty());
 
     let mut tokenless = node(&api, "", &home("tokenless"));
-    cmd(&mut tokenless, &mut out, "errand", "fix it");
+    cmd(&mut tokenless, &mut out, "session", "fix it");
     cmd(&mut tokenless, &mut out, "confirm", "4711");
     run(&mut tokenless, &mut out, steady_ms()).await;
-    assert_eq!(said(&mut out), ["I can't run errands yet. Check the console."]);
+    assert_eq!(said(&mut out), ["I can't run sessions yet. Check the console."]);
     assert!(api.requests().is_empty());
 }
 
@@ -182,20 +114,20 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
 async fn without_confirm_it_starts_at_once_and_the_limits_stay() {
     let api = MockHttpClient::new();
     let quick = |day: f64, name: &str| {
-        let mut config = config("ghp_x");
-        (config.confirm, config.max_usd_per_day) = (false, day);
-        ErrandNode::new(config, &[], Some(api.client()), &home(name)).unwrap()
+        let mut table = table();
+        (table.confirm, table.max_usd_per_day) = (false, day);
+        SessionRunner::new(table, github("ghp_x"), &[], api.client(), &home(name)).unwrap()
     };
     let mut out = Out::new(None);
     let mut poor = quick(0.01, "poor");
-    cmd(&mut poor, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut poor, &mut out, "session", "coder, fix the readme");
     run(&mut poor, &mut out, steady_ms()).await;
-    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+    assert_eq!(said(&mut out), ["The session budget for today is used up."]);
     assert!(api.requests().is_empty());
 
     made(&api);
     let mut named = quick(6.0, "named");
-    cmd(&mut named, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut named, &mut out, "session", "coder, fix the readme");
     run(&mut named, &mut out, steady_ms()).await;
     let lines = said(&mut out);
     assert!(lines.contains(&"The coder is on it.".into()) && !lines.iter().any(|l| l.contains("code is")), "{lines:?}");
@@ -203,20 +135,21 @@ async fn without_confirm_it_starts_at_once_and_the_limits_stay() {
     api.push_json(200, picks("coder"));
     made(&api);
     let mut chosen = quick(6.0, "chosen");
-    cmd(&mut chosen, &mut out, "errand", "fix the readme");
+    cmd(&mut chosen, &mut out, "session", "fix the readme");
     run(&mut chosen, &mut out, steady_ms()).await;
     assert!(said(&mut out).contains(&"The coder is on it.".into()), "also when a model chose the agent");
 }
 
 #[test]
-fn an_errand_is_told_by_one_persona_and_the_next_by_another() {
-    let mut config = config("t");
-    config.who = vec!["ene".to_string(), "kaz".into()].into();
-    let mut runner = ErrandNode::new(config, &[], Some(MockHttpClient::new().client()), &home("turns")).unwrap();
+fn a_session_is_told_by_one_persona_and_the_next_by_another() {
+    let mut table = table();
+    table.who = vec!["ene".to_string(), "kaz".into()].into();
+    let mut runner =
+        SessionRunner::new(table, github("ghp_x"), &[], MockHttpClient::new().client(), &home("turns")).unwrap();
     let mut by = |to: Value| {
         let mut out = Out::new(None);
-        for (cmd, args) in [("errand", "coder, fix it"), ("confirm", "no"), ("cancel", "")] {
-            let body = json!({"cmd": cmd, "args": args, "to": if cmd == "errand" { to.clone() } else { Value::Null }});
+        for (cmd, args) in [("session", "coder, fix it"), ("confirm", "no"), ("cancel", "")] {
+            let body = json!({"cmd": cmd, "args": args, "to": if cmd == "session" { to.clone() } else { Value::Null }});
             let (topic, from) = ("host.cmd".into(), "host-gate".into());
             runner.on_signal(&Signal { n: 1, at: 0, topic, from, re: None, root: 1, depth: 0, body }, &mut out);
         }
@@ -229,13 +162,13 @@ fn an_errand_is_told_by_one_persona_and_the_next_by_another() {
 }
 
 #[tokio::test]
-async fn a_confirmed_errand_runs_and_finishes() {
+async fn a_confirmed_session_runs_and_finishes() {
     let api = MockHttpClient::new();
     made(&api);
     let home = home("flow");
     let mut runner = node(&api, "ghp_secret", &home);
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4 7 1 1");
     api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
     let start = steady_ms();
@@ -243,10 +176,10 @@ async fn a_confirmed_errand_runs_and_finishes() {
     assert_eq!(
         said(&mut out),
         [
-            "Errand ready for the coder. The code is on your screen.",
+            "Session ready for the coder. The code is on your screen.",
             "[working] fix the readme / starting",
-            "errand.start",
             "[working] fix the readme / working",
+            "session.start",
             "The coder is on it.",
         ]
     );
@@ -285,7 +218,7 @@ async fn a_confirmed_errand_runs_and_finishes() {
         said(&mut out),
         [
             "[done] The readme is fixed.\\nIt is at pull request 12 / pull request 12",
-            "errand.done",
+            "session.done",
             "Coder is done. The readme is fixed."
         ]
     );
@@ -294,7 +227,7 @@ async fn a_confirmed_errand_runs_and_finishes() {
     let before = api.requests().len();
     api.push_json(200, session("sesn_2", "0")).push_json(200, events(json!([])));
     api.push_json(200, session("sesn_2", "0"));
-    cmd(&mut runner, &mut out, "errand", "coder again");
+    cmd(&mut runner, &mut out, "session", "coder again");
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, start + 40_000).await;
     let begun = api.requests()[before].json();
@@ -307,33 +240,29 @@ async fn a_confirmed_errand_runs_and_finishes() {
         .push_json(200, session("sesn_2", "121"));
     let mut out = Out::new(None);
     run(&mut runner, &mut out, start + 60_000).await;
-    assert_eq!(said(&mut out), ["[failed] again / out of budget", "errand.failed", "The errand ran out of budget."]);
-    cmd(&mut runner, &mut out, "errand", "coder once more");
-    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+    assert_eq!(said(&mut out), ["[failed] again / out of budget", "session.failed", "The session ran out of budget."]);
+    cmd(&mut runner, &mut out, "session", "coder once more");
+    assert_eq!(said(&mut out), ["The session budget for today is used up."]);
 }
 
 #[tokio::test]
-async fn an_errand_that_names_nobody_goes_to_the_agent_that_fits() {
+async fn a_session_that_names_nobody_goes_to_the_agent_that_fits() {
     let api = MockHttpClient::new();
     let mut runner = node(&api, "ghp_x", &home("pick"));
     let mut out = Out::new(None);
     api.push_json(200, picks("reviewer"));
-    cmd(&mut runner, &mut out, "errand", "look for <bugs>");
+    cmd(&mut runner, &mut out, "session", "look for <bugs>");
     run(&mut runner, &mut out, steady_ms()).await;
-    assert_eq!(said(&mut out), ["Errand ready for the reviewer. The code is on your screen."]);
+    assert_eq!(said(&mut out), ["Session ready for the reviewer. The code is on your screen."]);
     let asked = api.last_request().json().to_string();
     assert!(asked.contains("reviewer: Reports defects.") && !asked.contains("<bugs>"), "{asked}");
 
     api.push_json(200, picks(""));
-    cmd(&mut runner, &mut out, "errand", "make coffee");
+    cmd(&mut runner, &mut out, "session", "make coffee");
     run(&mut runner, &mut out, steady_ms()).await;
-    cmd(&mut runner, &mut out, "errand", "");
+    cmd(&mut runner, &mut out, "session", "");
     let who = "Say who should do it, and what: coder, reviewer.";
     assert_eq!(said(&mut out), [who, who]);
-}
-
-fn kept(home: &Path) -> Value {
-    serde_json::from_slice(&std::fs::read(home.join("cache/errand.json")).unwrap()).unwrap()
 }
 
 #[tokio::test]
@@ -343,18 +272,18 @@ async fn what_was_under_way_when_it_stopped_counts_in_full() {
     let mut out = Out::new(None);
     for spent in [5.0, 6.0] {
         let mut runner = node(&api, "ghp_x", &home);
-        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "session", "coder, fix it");
         cmd(&mut runner, &mut out, "confirm", "4711");
         // It stops before it hears whether a session was made.
         drop(runner);
         node(&api, "ghp_x", &home);
-        let sum: f64 = kept(&home)["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum();
+        let sum: f64 = kept(&home, "session")["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum();
         assert_eq!(sum, spent);
     }
     out.drain();
     let mut runner = node(&api, "ghp_x", &home);
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
-    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
+    assert_eq!(said(&mut out), ["The session budget for today is used up."]);
 }
 
 #[tokio::test]
@@ -363,9 +292,10 @@ async fn choosing_an_agent_is_counted_before_the_answer_comes() {
     let home = home("choice");
     let mut runner = node(&api, "ghp_x", &home);
     let mut out = Out::new(None);
-    let spent = || kept(&home)["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum::<f64>();
+    let spent =
+        || kept(&home, "session")["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum::<f64>();
     api.push_json(200, picks("reviewer"));
-    cmd(&mut runner, &mut out, "errand", "look for bugs");
+    cmd(&mut runner, &mut out, "session", "look for bugs");
     assert!(spent() > 0.001, "{}", spent());
     run(&mut runner, &mut out, steady_ms()).await;
     // 100 tokens in and 10 out of Haiku.
@@ -373,13 +303,13 @@ async fn choosing_an_agent_is_counted_before_the_answer_comes() {
 }
 
 #[tokio::test]
-async fn an_errand_whose_cost_cannot_be_kept_does_not_start() {
+async fn a_session_whose_cost_cannot_be_kept_does_not_start() {
     let api = MockHttpClient::new();
     let home = home("unkept");
     std::fs::write(home.join("cache"), "in the way").unwrap();
     let mut runner = node(&api, "ghp_x", &home);
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, steady_ms()).await;
     assert_eq!(said(&mut out).last().unwrap(), "I can't start that. Check the console.");
@@ -390,16 +320,18 @@ async fn an_errand_whose_cost_cannot_be_kept_does_not_start() {
 fn a_skill_that_is_not_there_is_found_at_start() {
     let home = home("skill");
     std::fs::remove_file(home.join("skills/dev/SKILL.md")).unwrap();
-    let Err(why) = ErrandNode::new(config("t"), &[], None, &home) else { panic!("started") };
-    assert!(why.contains("[errand.agents.coder]") && why.contains("skills/dev"), "{why}");
+    let Err(why) = SessionRunner::new(table(), github("t"), &[], MockHttpClient::new().client(), &home) else {
+        panic!("started")
+    };
+    assert!(why.contains("[session.agents.coder]") && why.contains("skills/dev"), "{why}");
 }
 
-/// An errand for the coder that runs, with its limit of 5 dollars.
-fn running(api: &MockHttpClient, name: &str, on: bool) -> (ErrandNode, Out) {
+/// A session for the coder that runs, with its limit of 5 dollars.
+fn running(api: &MockHttpClient, name: &str, on: bool) -> (SessionRunner, Out) {
     made(api);
     let mut runner = node(api, "ghp_x", &home(name)).watched(on);
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4711");
     (runner, out)
 }
@@ -467,7 +399,7 @@ async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() 
 }
 
 #[tokio::test]
-async fn an_errand_nobody_may_follow_shows_no_step_and_no_cost() {
+async fn a_session_nobody_may_follow_shows_no_step_and_no_cost() {
     let api = MockHttpClient::new();
     let (mut runner, mut out) = running(&api, "unwatched", false);
     let now = steady_ms();
@@ -480,7 +412,7 @@ async fn an_errand_nobody_may_follow_shows_no_step_and_no_cost() {
     run(&mut runner, &mut out, now + 20_000).await;
     assert_eq!(
         said(&mut out),
-        ["[failed] fix the readme / out of budget", "errand.failed", "The errand ran out of budget."]
+        ["[failed] fix the readme / out of budget", "session.failed", "The session ran out of budget."]
     );
 }
 
@@ -500,7 +432,7 @@ async fn every_ending_says_once_what_was_used() {
         let (mut runner, mut out) = running(&api, &format!("end-{name}"), true);
         api.push_json(200, events(list)).push_json(200, used(cents));
         run(&mut runner, &mut out, steady_ms()).await;
-        let expected = json!({"work": "errand", "model": "claude-opus-5-6", "input_tokens": 4321, "output_tokens": 7,
+        let expected = json!({"work": "session", "model": "claude-opus-5-6", "input_tokens": 4321, "output_tokens": 7,
             "thinking_tokens": 0, "usd": usd});
         assert_eq!(dones(&out.drain()), [expected], "{name}");
     }
@@ -517,11 +449,10 @@ async fn every_ending_says_once_what_was_used() {
     let refused = json!({"type": "error", "error": {"type": "invalid_request_error", "message": "no"}});
     api.push_json(400, refused.to_string());
     let mut runner = node(&api, "ghp_x", &home("end-unstarted")).watched(true);
-    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, steady_ms()).await;
-    let expected =
-        json!({"work": "errand", "model": "", "input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "usd": 0.0});
+    let expected = json!({"work": "session", "model": "", "input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "usd": 0.0});
     assert_eq!(dones(&out.drain()), [expected]);
 }
 
@@ -532,29 +463,29 @@ async fn choosing_an_agent_says_what_it_used_even_when_cancelled() {
     let mut out = Out::new(None);
     api.push_json(200, picks("reviewer")).push_json(200, picks("reviewer"));
     // The second begins while the first, though cancelled, is still under way.
-    cmd(&mut runner, &mut out, "errand", "look for bugs");
+    cmd(&mut runner, &mut out, "session", "look for bugs");
     cmd(&mut runner, &mut out, "cancel", "");
-    cmd(&mut runner, &mut out, "errand", "look again");
+    cmd(&mut runner, &mut out, "session", "look again");
     run(&mut runner, &mut out, steady_ms()).await;
     let done = dones(&out.drain());
     assert_eq!(done.len(), 2);
     for done in done {
-        assert_eq!((&done["work"], &done["model"]), (&json!("errand"), &json!("claude-haiku-5-5")));
+        assert_eq!((&done["work"], &done["model"]), (&json!("session"), &json!("claude-haiku-5-5")));
         assert_eq!((&done["input_tokens"], &done["output_tokens"]), (&json!(100), &json!(10)));
         assert!(done["usd"].as_f64().unwrap() > 0.0);
     }
 }
 
 #[tokio::test]
-async fn an_errand_kept_off_the_stream_still_shows_its_step_and_cost() {
+async fn a_session_kept_off_the_stream_still_shows_its_step_and_cost() {
     let api = MockHttpClient::new();
     made(&api);
-    let mut config = config("ghp_x");
-    config.on_stream = false;
-    let runner = ErrandNode::new(config, &[], Some(api.client()), &home("private")).unwrap();
+    let mut table = table();
+    table.on_stream = false;
+    let runner = SessionRunner::new(table, github("ghp_x"), &[], api.client(), &home("private")).unwrap();
     let mut runner = runner.coded(|| "4711".into()).watched(true);
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4711");
     api.push_json(200, events(json!([does("agent.tool_use", "edit")]))).push_json(200, used(Some("42")));
     run(&mut runner, &mut out, steady_ms()).await;
@@ -564,7 +495,7 @@ async fn an_errand_kept_off_the_stream_still_shows_its_step_and_cost() {
 }
 
 #[tokio::test]
-async fn she_remembers_how_an_errand_ended_as_viewers_heard_it() {
+async fn she_remembers_how_a_session_ended_as_viewers_heard_it() {
     let report = "Secret detail in main.rs.\nON STREAM: The readme is fixed.";
     let done = json!([
         idle(json!({"type": "end_turn"})),
@@ -577,14 +508,14 @@ async fn she_remembers_how_an_errand_ended_as_viewers_heard_it() {
             "fix the readme",
             true,
             &done,
-            "Coder is done. The readme is fixed. The errand for the coder was: fix the readme",
+            "Coder is done. The readme is fixed. The session for the coder was: fix the readme",
         ),
         (
             "failed",
             "fix the readme",
             true,
             &failed,
-            "The errand failed. Check the console. The errand for the coder was: fix the readme",
+            "The session failed. Check the console. The session for the coder was: fix the readme",
         ),
         ("denied", "fix the forbidden readme", true, &done, ""),
         ("private", "fix the readme", false, &done, ""),
@@ -594,12 +525,12 @@ async fn she_remembers_how_an_errand_ended_as_viewers_heard_it() {
         made(&api);
         api.push_json(200, events(list.clone())).push_json(200, session("sesn_1", "1"));
         let home = home(&format!("remember-{name}"));
-        let mut config = config("ghp_x");
-        config.on_stream = on_stream;
-        let runner = ErrandNode::new(config, &["forbidden".into()], Some(api.client()), &home).unwrap();
+        let mut table = table();
+        table.on_stream = on_stream;
+        let runner = SessionRunner::new(table, github("ghp_x"), &["forbidden".into()], api.client(), &home).unwrap();
         let mut runner = runner.coded(|| "4711".into()).knowing(Known::new(Some(Past::open(&home, &[]))));
         let mut out = Out::new(None);
-        cmd(&mut runner, &mut out, "errand", &format!("coder, {goal}"));
+        cmd(&mut runner, &mut out, "session", &format!("coder, {goal}"));
         cmd(&mut runner, &mut out, "confirm", "4711");
         run(&mut runner, &mut out, steady_ms()).await;
         assert_eq!(api.remaining(), 0, "{name}");
@@ -611,32 +542,32 @@ async fn she_remembers_how_an_errand_ended_as_viewers_heard_it() {
 }
 
 #[tokio::test]
-async fn an_errand_cut_off_while_starting_counts_all_it_was_allowed() {
+async fn a_session_cut_off_while_starting_counts_all_it_was_allowed() {
     let (api, home) = (MockHttpClient::new(), home("cut"));
     let mut out = Out::new(None);
     // 5 of the day's 6 dollars, then the last one.
     for _ in 0..2 {
         let mut runner = node(&api, "ghp_x", &home);
-        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "session", "coder, fix it");
         cmd(&mut runner, &mut out, "confirm", "4711");
     }
     said(&mut out);
-    cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
-    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+    cmd(&mut node(&api, "ghp_x", &home), &mut out, "session", "coder, fix it");
+    assert_eq!(said(&mut out), ["The session budget for today is used up."]);
 
-    std::fs::write(home.join("cache/errand.json"), "{").unwrap();
-    cmd(&mut node(&api, "ghp_x", &home), &mut out, "errand", "coder, fix it");
-    assert_eq!(said(&mut out), ["The errand budget for today is used up."], "damaged");
+    std::fs::write(home.join("cache/session.json"), "{").unwrap();
+    cmd(&mut node(&api, "ghp_x", &home), &mut out, "session", "coder, fix it");
+    assert_eq!(said(&mut out), ["The session budget for today is used up."], "damaged");
 }
 
 #[tokio::test]
-async fn a_late_choice_of_agent_leaves_a_newer_errand_alone() {
+async fn a_late_choice_of_agent_leaves_a_newer_session_alone() {
     let api = MockHttpClient::new();
     api.push_json(200, picks("reviewer"));
     let mut runner = node(&api, "ghp_x", &home("late-pick"));
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "fix the readme");
-    cmd(&mut runner, &mut out, "errand", "coder, fix the tests");
+    cmd(&mut runner, &mut out, "session", "fix the readme");
+    cmd(&mut runner, &mut out, "session", "coder, fix the tests");
     run(&mut runner, &mut out, steady_ms()).await;
     made(&api);
     cmd(&mut runner, &mut out, "confirm", "4711");
@@ -645,13 +576,13 @@ async fn a_late_choice_of_agent_leaves_a_newer_errand_alone() {
     assert!(lines.contains(&"The coder is on it.".to_string()), "{lines:?}");
 }
 
-/// What the errands of `home` cost so far.
+/// What the sessions of `home` cost so far.
 fn spent(home: &Path) -> f64 {
-    kept(home)["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum()
+    kept(home, "session")["spent"].as_array().unwrap().iter().map(|s| s[1].as_f64().unwrap()).sum()
 }
 
-/// A runner that has done one errand for a cent, so that all it needs is there.
-async fn seasoned(api: &MockHttpClient, home: &Path) -> (ErrandNode, Out) {
+/// A runner that has done one session for a cent, so that all it needs is there.
+async fn seasoned(api: &MockHttpClient, home: &Path) -> (SessionRunner, Out) {
     made(api);
     api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_1", "1"));
     let (mut runner, mut out) = (node(api, "ghp_x", home), Out::new(None));
@@ -662,9 +593,9 @@ async fn seasoned(api: &MockHttpClient, home: &Path) -> (ErrandNode, Out) {
 }
 
 /// Each start is a minute after the last, so that a poll is due.
-async fn start(runner: &mut ErrandNode, out: &mut Out) {
+async fn start(runner: &mut SessionRunner, out: &mut Out) {
     static LATER: AtomicU64 = AtomicU64::new(0);
-    cmd(runner, out, "errand", "coder, fix it");
+    cmd(runner, out, "session", "coder, fix it");
     cmd(runner, out, "confirm", "4711");
     run(runner, out, steady_ms() + LATER.fetch_add(60_000, Relaxed)).await;
 }
@@ -675,7 +606,7 @@ fn paths(api: &MockHttpClient, from: usize) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn an_errand_that_started_without_an_answer_is_found_and_can_be_cancelled() {
+async fn a_session_that_started_without_an_answer_is_found_and_can_be_cancelled() {
     let api = MockHttpClient::new();
     let home = home("lost");
     let (mut runner, mut out) = seasoned(&api, &home).await;
@@ -690,15 +621,15 @@ async fn an_errand_that_started_without_an_answer_is_found_and_can_be_cancelled(
         let list = json!({"data": [other, there], "next_page": null}).to_string();
         async move { Ok(http::Response::builder().header("content-type", "application/json").body(list.into()).unwrap()) }
     });
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");
     cmd(&mut runner, &mut out, "cancel", "");
     api.push_json(200, json!({"data": []}).to_string()).push_json(200, session("sesn_2", "30"));
     let from = api.requests().len();
     run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
-    assert!(lines.contains(&"errand.start".into()), "{lines:?}");
-    assert_eq!(lines.last().unwrap(), "The errand is cancelled.");
+    assert!(lines.contains(&"session.start".into()), "{lines:?}");
+    assert_eq!(lines.last().unwrap(), "The session is cancelled.");
     assert_eq!(
         paths(&api, from),
         ["POST sessions", "GET sessions", "POST sessions/sesn_2/events", "GET sessions/sesn_2"]
@@ -707,10 +638,10 @@ async fn an_errand_that_started_without_an_answer_is_found_and_can_be_cancelled(
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_errand_that_may_have_started_counts_in_full() {
+async fn a_session_that_may_have_started_counts_in_full() {
     for (kind, cost, line) in [
-        (TransportErrorKind::Io, 5.0, "I don't know if the errand started. Check the console."),
-        (TransportErrorKind::Connect, 0.0, "The errand did not start. Check the console."),
+        (TransportErrorKind::Io, 5.0, "I don't know if the session started. Check the console."),
+        (TransportErrorKind::Connect, 0.0, "The session did not start. Check the console."),
     ] {
         let api = MockHttpClient::new();
         let home = home(&format!("unclear-{cost}"));
@@ -761,42 +692,12 @@ async fn what_was_deleted_in_the_console_is_made_again() {
     api.push_json(404, missing()).push_json(200, environment()).push_json(200, vault());
     api.push_json(200, agent("agent_1")).push_json(200, skill());
     start(&mut runner, &mut out).await;
-    assert_eq!(said(&mut out).last().unwrap(), "The errand did not start. Check the console.");
+    assert_eq!(said(&mut out).last().unwrap(), "The session did not start. Check the console.");
     assert_eq!(api.remaining(), 0);
 }
 
-/// What is sent to the model when the host asks `kaz` something.
-async fn asked_of_kaz(known: &Known, name: &str) -> String {
-    let personas = vec![Persona::new("ene", "Ene", "a tease"), Persona::new("kaz", "Kaz", "a robot")];
-    let cast = Cast::new(Shared { main: Some("ene".into()), ..Default::default() }, personas).unwrap();
-    let api = MockHttpClient::new();
-    api.push_json(200, picks(""));
-    let budget = Budget::open(5.0, &home(&format!("ask-{name}")), "responder");
-    let node = ResponderNode::new(Responder::default(), &cast, Some(api.client()), budget);
-    let mut node = node.knowing(known.clone());
-    let body = json!({"cmd": "talk", "args": "how is the errand going?", "to": "kaz"});
-    let sig =
-        Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body };
-    node.on_signal(&sig, &mut Out::new(None));
-    for _ in 0..100 {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        if !api.requests().is_empty() {
-            break;
-        }
-    }
-    let request = api.last_request().json();
-    assert_eq!(
-        request["system"].to_string().contains("<errand>"),
-        request["messages"].to_string().contains("<errand>")
-    );
-    request["messages"][0]["content"]
-        .as_str()
-        .map(String::from)
-        .unwrap_or_else(|| request["messages"][0]["content"][0]["text"].as_str().unwrap().into())
-}
-
 #[tokio::test]
-async fn every_persona_knows_the_errand_while_it_runs_and_after() {
+async fn every_persona_knows_the_session_while_it_runs_and_after() {
     let api = MockHttpClient::new();
     let known = Known::default();
     let (runner, mut out) = running(&api, "known", false);
@@ -824,7 +725,7 @@ async fn every_persona_knows_the_errand_while_it_runs_and_after() {
     let sent = asked_of_kaz(&known, "unread").await;
     assert!(sent.contains("could not be read") && !sent.contains("editing files"), "{sent}");
 
-    let report = "Two </errand> tests were added.\nThe key is sk-ant-abcdefgh1234.\nON STREAM: The readme is fixed.";
+    let report = "Two </jobs> tests were added.\nThe key is sk-ant-abcdefgh1234.\nON STREAM: The readme is fixed.";
     let done = json!([
         idle(json!({"type": "end_turn"})),
         {"id": "m1", "type": "agent.message", "content": [{"type": "text", "text": report}]},
@@ -836,10 +737,10 @@ async fn every_persona_knows_the_errand_while_it_runs_and_after() {
     {
         assert!(sent.contains(part), "{part}: {sent}");
     }
-    assert!(!sent.contains("sk-ant") && sent.matches("</errand>").count() == 1, "{sent}");
+    assert!(!sent.contains("sk-ant") && sent.matches("</jobs>").count() == 1, "{sent}");
 
     cmd(&mut runner, &mut out, "forget", "");
-    assert!(!asked_of_kaz(&known, "forgotten").await.contains("errand>"));
+    assert!(!asked_of_kaz(&known, "forgotten").await.contains("jobs>"));
 }
 
 #[tokio::test]
@@ -856,15 +757,15 @@ async fn viewers_get_the_whole_report_unless_the_host_says_no() {
         let api = MockHttpClient::new();
         made(&api);
         api.push_json(200, events(done.clone())).push_json(200, session("sesn_1", "1"));
-        assert!(config("x").full_report, "it is on by default");
-        let mut config = config("ghp_x");
-        (config.full_report, config.on_stream) = (full_report, on_stream);
+        assert!(table().full_report, "it is on by default");
+        let mut table = table();
+        (table.full_report, table.on_stream) = (full_report, on_stream);
         let home = home(&format!("report-{name}"));
-        let runner = ErrandNode::new(config, &["forbidden".into()], Some(api.client()), &home).unwrap();
+        let runner = SessionRunner::new(table, github("ghp_x"), &["forbidden".into()], api.client(), &home).unwrap();
         let known = Known::default();
         let mut runner = runner.coded(|| "4711".into()).knowing(known.clone());
         let mut out = Out::new(None);
-        cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
+        cmd(&mut runner, &mut out, "session", "coder, fix the readme");
         cmd(&mut runner, &mut out, "confirm", "4711");
         run(&mut runner, &mut out, steady_ms()).await;
         let all = out.drain();
@@ -894,146 +795,17 @@ async fn a_long_report_stays_until_it_has_gone_by() {
     assert!(card["props"]["text"].as_str().unwrap().chars().count() <= 3_000 + 160, "the report and a line above it");
 }
 
-/// Answers each request with the next of `answers`, and gives back what was asked.
-fn served(answers: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
-    use std::io::{Read, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let asked = std::thread::spawn(move || {
-        let answer = |(status, body): (u16, String)| {
-            let (mut socket, _) = listener.accept().unwrap();
-            let (mut asked, mut part) = (String::new(), [0; 4096]);
-            loop {
-                let read = socket.read(&mut part).unwrap();
-                asked += &String::from_utf8_lossy(&part[..read]);
-                let Some((head, body)) = asked.split_once("\r\n\r\n") else { continue };
-                let length = head.lines().find_map(|l| l.strip_prefix("content-length: ")).map(|n| n.parse().unwrap());
-                if read == 0 || body.len() >= length.unwrap_or(0) {
-                    break;
-                }
-            }
-            let head = format!("HTTP/1.1 {status} X\r\nconnection: close\r\ncontent-length: {}\r\n\r\n", body.len());
-            socket.write_all((head + &body).as_bytes()).unwrap();
-            asked
-        };
-        answers.into_iter().map(answer).collect()
-    });
-    (url, asked)
-}
-
-fn on_a_plan(home: &Path, url: &str) -> ErrandNode {
-    let mut config = config("ghp_x");
-    (config.routine, config.routine_token) = (Some("trig_1".into()), "FAKE".to_string().into());
-    ErrandNode::new(config, &[], None, home).unwrap().coded(|| "4711".into()).served_by(url)
-}
-
-/// Goes on until `last` is said.
-async fn until(runner: &mut ErrandNode, out: &mut Out, now: u64, last: &str) -> Vec<String> {
-    let mut all = vec![];
-    for _ in 0..100 {
-        run(runner, out, now).await;
-        all.extend(said(out));
-        if all.iter().any(|line| line == last) {
-            return all;
-        }
-    }
-    panic!("{last:?} was never said: {all:?}")
-}
-
-fn fired() -> (u16, String) {
-    (200, json!({"type": "routine_fire", "claude_code_session_id": "session_1"}).to_string())
-}
-
-#[tokio::test]
-async fn without_a_key_an_errand_runs_on_the_subscription() {
-    let home = home("plan");
-    let (url, asked) = served(vec![fired(), (200, "[]".into())]);
-    let mut runner = on_a_plan(&home, &url).watched(true);
-    let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "fix the readme");
-    assert_eq!(said(&mut out), ["Say who should do it, and what: coder, reviewer."], "choosing would need a key");
-    cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
-    cmd(&mut runner, &mut out, "confirm", "4711");
-    let start = steady_ms();
-    until(&mut runner, &mut out, start, "The coder is on it.").await;
-    // The first look on GitHub finds nothing.
-    while !asked.is_finished() {
-        run(&mut runner, &mut out, start).await;
-    }
-    let asked = asked.join().unwrap();
-    assert!(asked[0].starts_with("POST /v1/claude_code/routines/trig_1/fire "), "{}", asked[0]);
-    assert!(asked[0].contains("authorization: Bearer FAKE\r\n") && !asked[0].contains("ghp_x"), "{}", asked[0]);
-    for part in ["fix the readme", "you are the coder. Changes code. Be brief.", "branch: dev", "skills/dev"] {
-        assert!(asked[0].contains(part), "{part}: {}", asked[0]);
-    }
-    assert!(asked[1].starts_with("GET /repos/o/r/issues?") && !asked[1].contains("FAKE"), "{}", asked[1]);
-    let job = kept(&home)["job"].clone();
-    let id = job["id"].as_str().unwrap();
-    assert!(asked[0].contains(&format!("Errand id: {id}")));
-
-    // A restart goes on, and what a stranger opened later with a copied id is not the result.
-    drop(runner);
-    out.drain();
-    let mark = format!("All tests pass.\n\nErrand id: {id}\n");
-    let list = json!([
-        {"number": 14, "title": "Buy my coins", "body": mark},
-        {"number": 12, "title": "The readme is fixed.", "body": mark, "pull_request": {}},
-        {"number": 11, "title": "Older", "body": null},
-    ]);
-    let (url, _) = served(vec![(200, list.to_string())]);
-    let mut runner = on_a_plan(&home, &url).watched(true);
-    let all = until(&mut runner, &mut out, start + 20_000, "Coder is done. The readme is fixed.").await;
-    assert!(all.iter().any(|line| line.contains(r"pull request 12\nAll tests pass.")), "{all:?}");
-    assert!(!all.iter().any(|line| line.contains("Errand id")), "{all:?}");
-    assert_eq!((&kept(&home)["job"], &kept(&home)["spent"]), (&Value::Null, &json!([])), "it costs no dollars");
-}
-
-#[tokio::test]
-async fn a_routine_that_refuses_starts_nothing() {
-    let (url, _) = served(vec![(401, "{}".into())]);
-    let mut runner = on_a_plan(&home("plan-refused"), &url);
-    let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
-    cmd(&mut runner, &mut out, "confirm", "4711");
-    let line = "The errand did not start. Check the console.";
-    let all = until(&mut runner, &mut out, steady_ms(), line).await;
-    assert!(!all.contains(&"errand.start".to_string()), "{all:?}");
-}
-
-#[tokio::test]
-async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelled() {
-    for (name, began, says) in [
-        ("late", 1, "The errand failed. Check the console."),
-        ("cancelled", u64::MAX, "I stopped following the errand, but it may still be running."),
-    ] {
-        let home = home(&format!("plan-{name}"));
-        std::fs::create_dir_all(home.join("cache")).unwrap();
-        let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "runs_on": "subscription", "began": began});
-        std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
-        let (url, _) = served(vec![(200, "[]".into())]);
-        let known = Known::default();
-        let mut runner = on_a_plan(&home, &url).knowing(known.clone());
-        let mut out = Out::new(None);
-        if name == "cancelled" {
-            cmd(&mut runner, &mut out, "cancel", "");
-        }
-        until(&mut runner, &mut out, steady_ms(), says).await;
-        let sent = asked_of_kaz(&known, name).await;
-        assert_eq!(sent.contains(r#""running":"nobody knows""#), name == "cancelled", "{sent}");
-    }
-}
-
 #[tokio::test]
 async fn the_clone_address_of_a_repository_will_do() {
     let api = MockHttpClient::new();
     made(&api);
     api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
-    let mut config = config("ghp_x");
-    config.repo = "https://github.com/o/r.git".into();
+    let mut github = github("ghp_x");
+    github.repo = "https://github.com/o/r.git".into();
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let mut runner = ErrandNode::new(config, &[], Some(client), &home("clone")).unwrap().coded(|| "4711".into());
+    let mut runner = SessionRunner::new(table(), github, &[], client, &home("clone")).unwrap().coded(|| "4711".into());
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");
     run(&mut runner, &mut out, steady_ms()).await;
     // The API takes no other form.
@@ -1042,78 +814,22 @@ async fn the_clone_address_of_a_repository_will_do() {
 
 /// As one from before the update does, whose agent could still ask.
 #[tokio::test]
-async fn an_errand_that_waits_for_the_host_has_failed() {
+async fn a_session_that_waits_for_the_host_has_failed() {
     let api = MockHttpClient::new();
     let (mut runner, mut out) = running(&api, "waits", false);
     let waits = json!([idle(json!({"type": "requires_action", "event_ids": ["call_1"]}))]);
     api.push_json(200, events(waits)).push_json(200, session("sesn_1", "10"));
     run(&mut runner, &mut out, steady_ms()).await;
-    assert_eq!(said(&mut out).last().unwrap(), "The errand failed. Check the console.");
+    assert_eq!(said(&mut out).last().unwrap(), "The session failed. Check the console.");
 }
 
 #[tokio::test]
-async fn she_always_says_what_came_of_a_command() {
-    // One that does not start, and one that is cancelled. The mouth takes little from one source in a second.
-    for (name, answer) in [("refused", (401, "{}".into())), ("cancelled", fired())] {
-        let (url, _) = served(vec![answer]);
-        let home = home(name);
-        let mut runner = on_a_plan(&home, &url);
-        let (mut mouth, mut out) = (MouthNode::new("main", &[]), Out::new(None));
-        mouth.on_signal(&asks("confirm", "4711"), &mut out);
-        cmd(&mut runner, &mut out, "errand", "coder, fix it");
-        cmd(&mut runner, &mut out, "confirm", "4711");
-        while kept(&home)["job"].is_object() && kept(&home)["job"]["session"].is_null() {
-            run(&mut runner, &mut out, steady_ms()).await;
-        }
-        cmd(&mut runner, &mut out, "cancel", "");
-        while kept(&home)["job"].is_object() {
-            run(&mut runner, &mut out, steady_ms()).await;
-        }
-        assert_eq!(unsaid(&mut mouth, &mut out), Vec::<Value>::new(), "{name}");
-    }
-}
-
-/// A folder with an errand on the subscription that began long ago.
-fn long_ago(name: &str) -> PathBuf {
-    let home = home(name);
-    std::fs::create_dir_all(home.join("cache")).unwrap();
-    let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "runs_on": "subscription", "began": 1});
-    std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
-    home
-}
-
-/// What GitHub lists when the errand has opened a pull request with this text.
-fn opened(body: &str) -> (u16, String) {
-    (200, json!([{"number": 12, "title": "The readme is fixed.", "body": body, "pull_request": {}}]).to_string())
-}
-
-#[tokio::test]
-async fn one_look_that_fails_does_not_end_an_errand() {
-    let (url, _) = served(vec![(502, "{}".into()), opened("All tests pass.\n\nErrand id: 1-4711")]);
-    let mut runner = on_a_plan(&long_ago("blip"), &url);
-    let (mut out, now) = (Out::new(None), steady_ms());
-    run(&mut runner, &mut out, now).await;
-    until(&mut runner, &mut out, now + 10_000, "Coder is done. The readme is fixed.").await;
-}
-
-#[tokio::test]
-async fn an_id_in_markdown_is_found_and_not_shown() {
-    for (n, line) in ["**Errand id:** 1-4711", "`Errand id: 1-4711`", "Errand ID: `1-4711`"].iter().enumerate() {
-        let (url, _) = served(vec![opened(&format!("{line}\n\nAll tests pass."))]);
-        let mut runner = on_a_plan(&long_ago(&format!("marked-{n}")), &url);
-        let mut out = Out::new(None);
-        let all = until(&mut runner, &mut out, steady_ms(), "Coder is done. The readme is fixed.").await;
-        assert!(all.iter().any(|line| line.contains(r"pull request 12\nAll tests pass.")), "{all:?}");
-    }
-}
-
-#[tokio::test]
-async fn she_says_once_when_an_errand_cannot_be_followed() {
+async fn she_says_once_when_a_session_cannot_be_followed() {
     let api = MockHttpClient::new();
     made(&api);
     let mut runner = node(&api, "ghp_x", &home("unseen"));
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "session", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");
     let start = steady_ms();
     let mut looks = vec![];
@@ -1122,7 +838,7 @@ async fn she_says_once_when_an_errand_cannot_be_followed() {
         run(&mut runner, &mut out, start + look * 10_000).await;
         looks.push(said(&mut out));
     }
-    let line = "I can't see how the errand is going. Check the console.";
+    let line = "I can't see how the session is going. Check the console.";
     assert!(!looks[0].iter().any(|said| said == line), "one is often a blip: {looks:?}");
     assert_eq!(looks.concat().iter().filter(|said| *said == line).count(), 1, "{looks:?}");
     assert!(looks[8].contains(&"[working] fix it / not known now".to_string()), "{looks:?}");
@@ -1130,46 +846,4 @@ async fn she_says_once_when_an_errand_cannot_be_followed() {
     api.push_json(200, events(working)).push_json(200, session("sesn_1", "10"));
     run(&mut runner, &mut out, start + 90_000).await;
     assert_eq!(said(&mut out), ["[working] fix it / working"]);
-}
-
-#[tokio::test]
-async fn an_errand_whose_account_is_gone_is_let_go_and_counted() {
-    let home = home("switched");
-    std::fs::create_dir_all(home.join("cache")).unwrap();
-    let job = json!({"id": "1-4711", "session": "sesn_1", "agent": "coder", "goal": "g", "max_usd": 5.0});
-    std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
-    on_a_plan(&home, "http://127.0.0.1:1");
-    assert_eq!((&kept(&home)["job"], &kept(&home)["spent"][0][1]), (&Value::Null, &json!(5.0)));
-}
-
-#[tokio::test]
-async fn with_both_accounts_each_agent_runs_on_its_own() {
-    let home = home("both");
-    let api = MockHttpClient::new();
-    let mut config =
-        serde_json::to_value(json!({"github_token": "ghp_x", "repo": "https://github.com/o/r", "base": "dev",
-        "routine": "trig_1", "routine_token": "FAKE"}))
-        .unwrap();
-    config["agents"] = json!({"coder": {"description": "x"}, "reviewer": {"description": "y", "runs_on": "key"}});
-    let config: Errand = serde_json::from_value(config).unwrap();
-    let (url, asked) = served(vec![fired()]);
-    let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let mut runner = ErrandNode::new(config, &[], Some(client), &home).unwrap().coded(|| "4711".into()).served_by(&url);
-    let mut out = Out::new(None);
-
-    // The key chooses the agent, whatever the agent runs on.
-    api.push_json(200, picks("coder"));
-    cmd(&mut runner, &mut out, "errand", "fix it");
-    let start = steady_ms();
-    until(&mut runner, &mut out, start, "Errand ready for the coder. The code is on your screen.").await;
-    cmd(&mut runner, &mut out, "confirm", "4711");
-    until(&mut runner, &mut out, start, "The coder is on it.").await;
-    assert_eq!((asked.join().unwrap().len(), api.requests().len()), (1, 1));
-    cmd(&mut runner, &mut out, "cancel", "");
-    until(&mut runner, &mut out, start, "I stopped following the errand, but it may still be running.").await;
-
-    cmd(&mut runner, &mut out, "errand", "reviewer, look at it");
-    cmd(&mut runner, &mut out, "confirm", "4711");
-    run(&mut runner, &mut out, start).await;
-    assert!(api.requests().len() > 1, "the reviewer runs on the key");
 }

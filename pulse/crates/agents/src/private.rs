@@ -1,7 +1,7 @@
 //! What must not reach viewers in text that an agent or the host wrote: keys, passwords, addresses
 //! and the like. It would rather hide something harmless than show a secret.
 
-use pulse_core::config::Errand;
+use pulse_core::{Secret, jobs::GitHub};
 use pulse_persona::chat_reader::denied;
 use regex::{Captures, Regex};
 use std::sync::LazyLock;
@@ -65,19 +65,20 @@ static LINK: LazyLock<Regex> = LazyLock::new(|| {
 /// The one gate between what agents write and what viewers or a persona get.
 pub struct Private {
     deny: Vec<String>,
-    /// The tokens that an errand uses, whatever they look like.
+    /// The tokens that a job uses, whatever they look like.
     tokens: Vec<String>,
     /// Without a slash at the end.
     repo: String,
 }
 
 impl Private {
-    pub fn new(config: &Errand, deny: &[String]) -> Self {
-        let tokens = [&config.github_token, &config.routine_token].into_iter().filter_map(|t| t.reveal());
+    /// `tokens` are those besides the one for GitHub.
+    pub fn new(github: &GitHub, tokens: &[&Secret], deny: &[String]) -> Self {
+        let tokens = tokens.iter().copied().chain([&github.github_token]).filter_map(Secret::reveal);
         Self {
             deny: deny.to_vec(),
             tokens: tokens.map(String::from).collect(),
-            repo: config.repo.trim_end_matches('/').trim_end_matches(".git").into(),
+            repo: github.repo.trim_end_matches('/').trim_end_matches(".git").into(),
         }
     }
 
@@ -117,7 +118,7 @@ impl Private {
         lines.collect::<Vec<_>>().join("\n")
     }
 
-    /// "pull request 12" for a link to one in the errand's repository.
+    /// "pull request 12" for a link to one in the job's repository.
     pub fn opened(&self, text: &str) -> Option<String> {
         [("pull request", "pull"), ("issue", "issues")].into_iter().find_map(|(what, path)| {
             let (_, after) = text.split_once(&format!("{}/{path}/", self.repo))?;
@@ -159,13 +160,15 @@ mod tests {
 
     fn private() -> Private {
         let config = json!({"repo": "https://github.com/o/r.git", "base": "b", "github_token": "short-one"});
-        Private::new(&serde_json::from_value(config).unwrap(), &["forbidden".into(), "the plan".into()])
+        let token = Secret::from("short-two".to_string());
+        Private::new(&serde_json::from_value(config).unwrap(), &[&token], &["forbidden".into(), "the plan".into()])
     }
 
     #[test]
     fn secrets_and_personal_details_are_hidden_and_the_words_around_them_stay() {
         for secret in [
             "short-one",
+            "short-two",
             "ghp_abcDEF123456",
             "sk-ant-api03-AbC_d-9",
             "AKIAIOSFODNN7EXAMPLE",
@@ -219,7 +222,7 @@ mod tests {
 
     #[test]
     fn an_ordinary_report_stays_as_it_is() {
-        let report = "Fixed the token check in crates/agents/src/errand_runner.rs:120.\n- 42 tests pass, 2026-12-22\n\
+        let report = "Fixed the token check in crates/agents/src/session_runner.rs:120.\n- 42 tests pass, 2026-12-22\n\
                       - internationalization works, commit ebabf9b, version 1.2.3, at 12:30:45\n\
                       - GET /api/users/:id and src/components/home/Header.tsx, +353 -101 (23 files)\n\
                       - Token::refresh keeps the secrets out, and basic functionality passes: see main.rs";

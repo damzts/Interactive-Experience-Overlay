@@ -1,0 +1,97 @@
+# Tasks
+
+`[task]` hands a job on your GitHub repository to Claude on your Claude subscription (Pro, Max, Ultra, Team or Enterprise). You
+say what you want done. A persona says when it starts and what came of it, and a card at the top right shows that it is under way.
+
+Claude never asks you anything. It decides, and says in the pull request what it chose. For jobs on your API key, by your own
+agents, there are [sessions](session.md). You can have both, and one of each can run at the same time.
+
+## What runs it
+
+`task-runner` hears only your commands. It prints a code in the hub's window. When you repeat it, it fires a routine that you made
+once on claude.ai, and then looks on GitHub for what came of it. With `confirm = false` it starts at once. One task runs at a time.
+The commands are in [the list](../commands.md#commands).
+
+## What it needs
+
+[A persona](persona.md), [your GitHub repository](../github.md), and a routine on claude.ai. It needs no API key.
+
+## Set it up
+
+You do this once. Claude now calls a routine a **scheduled task**, also when it has no schedule.
+
+1. Set up [`[github]`](../github.md#set-it-up). Pulse looks on GitHub for the result, so it needs `github_token`.
+2. Connect GitHub to Claude at [claude.ai/connect-github](https://claude.ai/connect-github).
+3. Copy the routine's prompt. In PowerShell, from the `pulse` folder: `Get-Content -Raw task-routine.md | Set-Clipboard`
+4. At [claude.ai/code/routines](https://claude.ai/code/routines), click **New task** and fill it in. What you do not see is
+   under **Advanced settings**:
+   - **Prompt:** paste it, all of it.
+   - **Repository:** the one in `repo`.
+   - **Model:** the one that all your tasks will use.
+   - **Connectors:** remove them all. Tasks need none.
+   - **Trigger:** API, and no schedule.
+5. Generate the trigger's token. It is shown only once. Put it in `pulse.toml` with the id from the trigger's address:
+
+   ```toml
+   [task]
+   routine = "trig_..."
+   routine_token = "..."
+   ```
+
+6. Close the hub, run `cargo run --release -p pulse-hub -- --check`, and look for `[task] routine`. It cannot tell whether
+   the token is accepted.
+7. Start the hub and try something small, like "new task, fix one typo in the README".
+
+### If you used errands before
+
+`errand-routine.md` is now `task-routine.md`, and its words changed. Open your routine on claude.ai and paste the new prompt in
+place of the old one, as in step 3. The id and the token stay the same. Do this again each time that `task-routine.md` changes.
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `routine`, `routine_token` | none, you must set them | [The routine](#set-it-up) that does your tasks |
+| `instructions` | none | How Claude should work. It goes with every task |
+| `who` | `main` | Who tells you about tasks, like `["ene", "shintaro"]`. They take turns, and one task stays with one persona. See [who does what](persona.md#who-does-what) |
+| `confirm` | `true` | `false` starts a task as soon as you ask for it, without a code. Then anybody whom an open mic hears can start one |
+| `on_stream` | `true` | `false` keeps the job and the result in the hub's window |
+| `full_report` | `true` | `false` keeps the text of the pull request or issue in the hub's window |
+| `show_seconds` | `60` | The least time that the result stays on screen. A long text stays until it has been read |
+
+A task has no agents. Whatever you say goes to Claude word for word, so `instructions` can hold the roles that you want:
+
+```toml
+[task]
+instructions = """
+Read the skill folder pulse/skills/pulse-dev first. Make the smallest change that does the job, with tests.
+If I ask for a review, change nothing and open an issue with what you proved.
+"""
+```
+
+Skills are read from the repository, so a folder that is only on your PC does nothing.
+
+### Limits, cost and privacy
+
+**Limits.** A task uses those of your plan. If one is reached, the task does not start. It never moves to your API key. But if you
+turned on **usage credits** for your plan, it goes on with those and **costs money**, and no limit in `pulse.toml` stops it.
+
+**To stop one**, open its page. The hub's window prints the link. `!cancel task` only stops following it.
+
+**On GitHub** a task acts as you, not by `github_token`. That it opens only a pull request or an issue and never merges is only
+an instruction, so [protect your main branches](../github.md#set-it-up).
+
+**What viewers get.** The job, the title of what was opened, and its text, which scrolls by on the card. Pulse hides what looks
+like a secret, as [with sessions](session.md#cost-and-privacy).
+
+**What your personas know.** You can ask any of them about a task: what it is, how long it has taken, and what came of it. Nobody
+can tell what it is doing at the moment or what it uses.
+
+## If it does not work
+
+| What you see | What to do |
+|---|---|
+| The hub does not start, `must be only the id` | Set `routine` to the `trig_...` part of the address, not all of it |
+| `firing the routine failed: 401` | The token is wrong. Generate a new one and paste it again |
+| She says that she can't see how the task is going | It may go on all the same. The hub's window says why. She follows it again when GitHub can be read |
+| A persona says that the task failed after two hours | Nothing with the task's id was opened. Open the link in the hub's window to see why. If you used errands before, [paste the new prompt](#if-you-used-errands-before) |

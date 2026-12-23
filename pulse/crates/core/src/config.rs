@@ -3,6 +3,7 @@
 
 use crate::{
     cast::{Cast, Persona, Shared, Who, by_id},
+    jobs::{GitHub, SessionTable, TaskTable},
     lint::lint,
     moved::moved,
     pass::{Pass, Passes},
@@ -10,8 +11,7 @@ use crate::{
     viewers,
 };
 use pulse_wire::{stage::Theme, vote::Subject};
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use serde::Deserialize;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
 
@@ -50,7 +50,10 @@ pub struct Config {
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
     pub banter: Option<Banter>,
-    pub errand: Option<Errand>,
+    /// The repository of `session` and `task`.
+    pub github: Option<GitHub>,
+    pub session: Option<SessionTable>,
+    pub task: Option<TaskTable>,
     /// Viewers see what the model features think about and use.
     pub backstage: Option<Plain>,
     /// A viewer's question has a window while she works on it.
@@ -165,205 +168,8 @@ pub struct Mic {
     pub captions: bool,
 }
 
-/// Jobs the host hands to cloud agents, which work on one GitHub repository.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Errand {
-    /// Who tells the host and viewers about one, from its code to its result.
-    #[serde(default)]
-    pub who: Who,
-    /// A fine-grained token for that repository only.
-    #[serde(default)]
-    pub github_token: Secret,
-    /// The id of a routine on claude.ai, `trig_...`, which does errands on the owner's subscription.
-    #[serde(default)]
-    pub routine: Option<String>,
-    /// Fires that routine and nothing else.
-    #[serde(default)]
-    pub routine_token: Secret,
-    /// For every agent that does not set its own. See [`Errand::runs_on`].
-    #[serde(default)]
-    runs_on: Option<RunsOn>,
-    /// `https://github.com/owner/name`
-    pub repo: String,
-    /// The branch they start from, and open pull requests into.
-    pub base: String,
-    /// Used by every agent that does not set its own.
-    #[serde(default)]
-    pub model: Model,
-    #[serde(default)]
-    pub effort: Option<Effort>,
-    /// Whether one starts only after the host repeats a code.
-    #[serde(default = "yes")]
-    pub confirm: bool,
-    /// The most one errand may spend.
-    #[serde(default = "default_errand_usd")]
-    pub max_usd: f64,
-    /// The most all errands may spend in any 24 hours.
-    #[serde(default = "default_errand_day_usd")]
-    pub max_usd_per_day: f64,
-    /// Whether viewers see and hear the goal and the result.
-    #[serde(default = "yes")]
-    pub on_stream: bool,
-    /// Whether viewers see the agent's whole report, and she knows it. Secrets are left out.
-    /// Nothing without `on_stream`.
-    #[serde(default = "yes")]
-    pub full_report: bool,
-    /// The least time the result stays on screen. A long report stays until it has been read.
-    #[serde(default = "default_show_seconds")]
-    pub show_seconds: u64,
-    /// Who can be sent, by the name the host says.
-    #[serde(default)]
-    pub agents: BTreeMap<String, Agent>,
-}
-fn default_errand_usd() -> f64 {
-    5.0
-}
-fn default_errand_day_usd() -> f64 {
-    10.0
-}
-fn default_show_seconds() -> u64 {
-    60
-}
 fn yes() -> bool {
     true
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Agent {
-    /// What it is for. An errand that names nobody goes to the one whose description fits.
-    pub description: String,
-    /// How it should work.
-    #[serde(default)]
-    pub instructions: String,
-    /// Folders with a `SKILL.md`, or Anthropic's own `pdf`, `docx`, `xlsx` and `pptx`.
-    #[serde(default)]
-    pub skills: Vec<String>,
-    /// What it may open on GitHub.
-    #[serde(default = "opens_both")]
-    pub opens: Vec<Opens>,
-    runs_on: Option<RunsOn>,
-    pub model: Option<Model>,
-    pub effort: Option<Effort>,
-    pub max_usd: Option<f64>,
-}
-fn opens_both() -> Vec<Opens> {
-    vec![Opens::PullRequest, Opens::Issue]
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Opens {
-    PullRequest,
-    Issue,
-}
-
-/// Who pays for an errand.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RunsOn {
-    /// `api_key` under `[claude]`.
-    #[default]
-    Key,
-    /// The owner's Claude subscription, by `routine`.
-    Subscription,
-}
-
-/// How hard a model works. More costs more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Effort {
-    Low,
-    Medium,
-    High,
-    XHigh,
-    Max,
-}
-
-/// Longer names do not fit in what she says about them.
-const AGENT_NAME: usize = 20;
-
-impl Errand {
-    /// `owner/name`, if the repository is on github.com.
-    pub fn on_github(&self) -> Option<&str> {
-        let path = self.repo.strip_prefix("https://github.com/")?.trim_end_matches('/');
-        let path = path.strip_suffix(".git").unwrap_or(path);
-        let (owner, name) = path.split_once('/')?;
-        let fits = |part: &str| {
-            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || ['-', '_', '.'].contains(&c))
-        };
-        (fits(owner) && fits(name)).then_some(path)
-    }
-
-    fn routine_id(&self) -> Option<&String> {
-        self.routine.as_ref().filter(|id| !id.is_empty())
-    }
-
-    /// What the agent's errands run on: its own choice, then the one for all, then the subscription
-    /// if there is a routine for it, because it costs nothing more.
-    pub fn runs_on(&self, agent: &str) -> RunsOn {
-        let own = self.agents.get(agent).and_then(|agent| agent.runs_on);
-        let routine = if self.routine_id().is_some() { RunsOn::Subscription } else { RunsOn::Key };
-        own.or(self.runs_on).unwrap_or(routine)
-    }
-
-    /// Whether any agent runs on it.
-    pub fn uses(&self, on: RunsOn) -> bool {
-        self.agents.keys().any(|agent| self.runs_on(agent) == on)
-    }
-
-    fn check_routine(&self) -> Result<(), String> {
-        let Some(id) = self.routine_id() else { return Ok(()) };
-        if self.routine_token.reveal().is_none() {
-            return Err(
-                "[errand] `routine` needs its `routine_token`. docs/features/errand.md says how to make one".into()
-            );
-        }
-        if !id.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
-            return Err("[errand] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());
-        }
-        if self.on_github().is_none() {
-            return Err("[errand] `routine` needs a `repo` like \"https://github.com/you/your_repo\"".into());
-        }
-        Ok(())
-    }
-
-    /// `key` is whether there is an API key.
-    fn check(&self, key: bool) -> Result<(), String> {
-        self.check_routine()?;
-        if self.agents.is_empty() {
-            return Err("[errand] needs an agent: add [errand.agents.coder] with a `description`".into());
-        }
-        if self.uses(RunsOn::Key) && !key {
-            return Err("[errand] needs `api_key` under [claude], or `routine` and `routine_token` \
-                        to run on your Claude subscription. docs/features/errand.md says how to make them"
-                .into());
-        }
-        if self.uses(RunsOn::Subscription) && self.routine_id().is_none() {
-            return Err("[errand] `runs_on = \"subscription\"` needs `routine` and `routine_token`".into());
-        }
-        let money = |usd: f64| usd.is_finite() && usd >= 0.01;
-        if !money(self.max_usd) || !money(self.max_usd_per_day) {
-            return Err("[errand] `max_usd` and `max_usd_per_day` must be at least 0.01".into());
-        }
-        for (name, agent) in &self.agents {
-            let at = format!("[errand.agents.{name}]");
-            if name.len() > AGENT_NAME || !name.chars().all(|c| c.is_ascii_lowercase()) {
-                return Err(format!("{at}: the name must be one word in small letters, so that you can say it"));
-            }
-            if agent.description.trim().is_empty() {
-                return Err(format!("{at} needs a `description`, which decides the errands it gets"));
-            }
-            if agent.opens.is_empty() {
-                return Err(format!("{at} `opens` needs \"pull_request\" or \"issue\""));
-            }
-            if agent.max_usd.is_some_and(|usd| !money(usd)) {
-                return Err(format!("{at} `max_usd` must be at least 0.01"));
-            }
-        }
-        Ok(())
-    }
 }
 
 /// The account the model features use.
@@ -675,7 +481,8 @@ impl Config {
             ("events", self.events.as_ref().map(|t| &t.who)),
             ("vote", self.vote.as_ref().map(|t| &t.who)),
             ("digest", self.digest.as_ref().map(|t| &t.who)),
-            ("errand", self.errand.as_ref().map(|t| &t.who)),
+            ("session", self.session.as_ref().map(|t| &t.who)),
+            ("task", self.task.as_ref().map(|t| &t.who)),
         ];
         let alerts = self.events.iter().flat_map(Events::kinds).map(|(table, set)| (table, set.who.as_ref()));
         let mut jobs = jobs.into_iter().chain(alerts).filter_map(|(table, who)| Some((table, who?)));
@@ -702,7 +509,8 @@ impl Config {
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
             ("banter", self.banter.is_some(), she, key),
-            ("errand", self.errand.is_some(), she, true),
+            ("session", self.session.is_some(), she, key),
+            ("task", self.task.is_some(), she, true),
             ("backstage", self.backstage.is_some(), true, true),
             ("desk", self.desk.is_some(), she, true),
         ];
@@ -760,8 +568,17 @@ impl Config {
                     .into());
             }
         }
-        if let Some(errand) = &self.errand {
-            errand.check(key)?;
+        let github = |table| {
+            self.github
+                .as_ref()
+                .ok_or(format!("[{table}] needs a table [github] with `repo` and `base`, see docs/github.md"))
+        };
+        if let Some(session) = &self.session {
+            github("session")?;
+            session.check()?;
+        }
+        if let Some(task) = &self.task {
+            task.check(github("task")?)?;
         }
         if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
             return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
@@ -818,7 +635,7 @@ mod tests {
 
     #[test]
     fn printing_a_config_shows_no_key() {
-        let text = "claude = { api_key = 'FAKE-1' }\nerrand = { github_token = 'FAKE-2', repo = 'r', base = 'b', agents = { coder = { description = 'x' } } }\npersona = { ene = { name = 'Ene', character = 'x' } }\n\
+        let text = "claude = { api_key = 'FAKE-1' }\ngithub = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\nsession = { agents = { coder = { description = 'x' } } }\npersona = { ene = { name = 'Ene', character = 'x' } }\n\
                     pass = [{ who = 'x', key = 'FAKE-3' }]";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.claude.api_key.reveal(), Some("FAKE-1"));
@@ -901,10 +718,12 @@ mod tests {
 
     #[test]
     fn any_persona_can_have_any_job_and_nobody_else_can() {
-        let personas = format!("[claude]\napi_key = 'k'\n[cast]\nmain = 'ene'\n{ENE}{KAZ}");
-        let errand = "[errand]\nrepo = 'r'\nbase = 'b'\nagents = { coder = { description = 'x' } }";
-        for job in ["[reader]", "[idle]", "[events]", "[events.raid]", "[vote]\nabout = ['theme']", "[digest]", errand]
-        {
+        let github = "[github]\nrepo = 'https://github.com/o/r'\nbase = 'b'\n";
+        let personas = format!("[claude]\napi_key = 'k'\n{github}[cast]\nmain = 'ene'\n{ENE}{KAZ}");
+        let session = "[session]\nagents = { coder = { description = 'x' } }";
+        let task = "[task]\nroutine = 'trig_1'\nroutine_token = 't'";
+        let vote = "[vote]\nabout = ['theme']";
+        for job in ["[reader]", "[idle]", "[events]", "[events.raid]", vote, "[digest]", session, task] {
             let with = |who: &str| Config::parse(&format!("{personas}{job}\nwho = {who}"));
             with("['kaz', 'ene']").unwrap();
             with("[]").unwrap();
@@ -990,40 +809,6 @@ mod tests {
             ("[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
             ("[banter]", "[banter] needs `api_key`"),
             ("[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
-            ("[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
-            (
-                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\nmax_usd = 0.0\n[errand.agents.coder]\ndescription = 'x'",
-                "at least 0.01",
-            ),
-            (
-                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.Coder-2]\ndescription = 'x'",
-                "one word in small letters",
-            ),
-            (
-                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = ''",
-                "needs a `description`",
-            ),
-            (
-                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nopens = ['merge']",
-                "expected `pull_request`",
-            ),
-            ("[errand]\nrepo = 'r'\nbase = 'b'\nroutine = 'trig_1'", "needs its `routine_token`"),
-            (
-                "[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'",
-                "or `routine` and `routine_token`",
-            ),
-            (
-                "[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n[errand.agents.coder]\ndescription = 'x'\nruns_on = 'subscription'",
-                "needs `routine` and `routine_token`",
-            ),
-            (
-                "[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\nroutine = 'https://x/trig_1'\nroutine_token = 't'",
-                "must be only the id",
-            ),
-            (
-                "[errand]\nrepo = 'https://github.com/o/r/x'\nbase = 'b'\nroutine = 'trig_1'\nroutine_token = 't'",
-                "needs a `repo` like",
-            ),
         ];
         let alone = alone.map(|(text, says)| (text.to_string(), says));
         let with_a_persona = with_a_persona.map(|(text, says)| (format!("{ENE}{text}"), says));
@@ -1031,39 +816,6 @@ mod tests {
             let why = Config::parse(&text).unwrap_err();
             assert!(why.contains(says), "{text:?}: {why}");
         }
-    }
-
-    #[test]
-    fn errands_need_no_key_when_there_is_a_routine() {
-        let errand = "[errand]\nrepo = 'https://github.com/o/r.git'\nbase = 'b'\nroutine = 'trig_1'\n\
-                      routine_token = 'FAKE'\n[errand.agents.coder]\ndescription = 'x'\n";
-        let errand = format!("{ENE}{errand}");
-        let config = Config::parse(&errand).unwrap();
-        assert_eq!(config.errand.as_ref().unwrap().on_github(), Some("o/r"));
-        assert!(!format!("{config:?}").contains("FAKE"));
-        let why = Config::parse(&format!("{errand}[digest]")).unwrap_err();
-        assert!(why.contains("[digest] needs `api_key`"), "{why}");
-        let why = Config::parse(&format!("{errand}runs_on = 'key'")).unwrap_err();
-        assert!(why.contains("[errand] needs `api_key`"), "{why}");
-    }
-
-    #[test]
-    fn with_a_key_and_a_routine_each_agent_may_choose() {
-        let on = |errand: &str, coder: &str| {
-            let text = format!(
-                "{ENE}[claude]\napi_key = 'k'\n[errand]\nrepo = 'https://github.com/o/r'\nbase = 'b'\n{errand}\n\
-                 [errand.agents.coder]\ndescription = 'x'\n{coder}\n[errand.agents.writer]\ndescription = 'x'"
-            );
-            let errand = Config::parse(&text).unwrap().errand.unwrap();
-            (errand.runs_on("coder"), errand.runs_on("writer"))
-        };
-        use RunsOn::{Key, Subscription};
-        let routine = "routine = 'trig_1'\nroutine_token = 't'";
-        assert_eq!(on("", ""), (Key, Key));
-        assert_eq!(on("routine = ''\nroutine_token = ''", ""), (Key, Key));
-        assert_eq!(on(routine, ""), (Subscription, Subscription));
-        assert_eq!(on(routine, "runs_on = 'key'"), (Key, Subscription));
-        assert_eq!(on(&format!("{routine}\nruns_on = 'key'"), "runs_on = 'subscription'"), (Subscription, Key));
     }
 
     #[test]

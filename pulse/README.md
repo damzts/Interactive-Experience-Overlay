@@ -75,19 +75,21 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [Answering](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |
 | [Recaps, chat's questions and memory](docs/features/digest.md) | `[digest]` | Sums up chat, asks you what chat wants to know, and remembers earlier streams | an API key, **costs money** |
 | [They talk to each other](docs/features/banter.md) | `[banter]` | Short scenes between your personas | two personas and an API key, **costs money** |
-| [Errands](docs/features/errand.md) | `[errand]` | Hands a job on your GitHub repository to a Claude agent | a GitHub token, and an API key, which **costs money**, or your Claude subscription |
-| [What Claude does, on screen](docs/features/backstage.md) | `[backstage]` | Shows what Claude is thinking about and what it used | one of the four above |
+| [Sessions](docs/features/session.md) | `[session]` | Hands a job on your GitHub repository to one of your own Claude agents | `[github]` and an API key, **costs money** |
+| [Tasks](docs/features/task.md) | `[task]` | Hands a job on your GitHub repository to Claude on your subscription | `[github]` and a Claude subscription |
+| [What Claude does, on screen](docs/features/backstage.md) | `[backstage]` | Shows what Claude is thinking about and what it used | `[responder]`, `[digest]`, `[banter]` or `[session]` |
 | [A window for a viewer's question](docs/features/desk.md) | `[desk]` | Shows the question while a persona thinks and answers | `[responder]` |
 
 All of them except `[twitch]`, `[chat]`, `[ambiance]`, `[lens]`, `[vote]`, `[hints]` and `[backstage]` also need a persona.
 
-Three more parts of `pulse.toml` turn nothing on by themselves:
+Four more parts of `pulse.toml` turn nothing on by themselves:
 
 | Setting | What it is for |
 |---|---|
 | `theme`, `bind`, `origins` | [The look and the address of the overlay](docs/overlay.md#settings) |
 | `[host]` | [Who can give commands](docs/commands.md#who-can-command) |
 | `[claude]` | [The API key, and what Claude costs](docs/claude.md) |
+| `[github]` | [The repository of sessions and tasks](docs/github.md) |
 
 ## What you can say to them
 

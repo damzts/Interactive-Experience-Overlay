@@ -3,7 +3,6 @@
 
 use super::{Setup, claude, phrasebook, twitch_login};
 use pulse_agents::check_skills;
-use pulse_core::config::RunsOn;
 use pulse_hub::gate;
 use pulse_persona::program;
 use pulse_twitch::login;
@@ -119,20 +118,20 @@ pub fn check(setup: &Setup) -> Vec<Found> {
             add(format!("[{name}] key, not tried"), key());
         }
     }
-    if let Some(errand) = &config.errand {
-        if errand.uses(RunsOn::Key) {
-            add("[errand] key, not tried".into(), key());
-        }
-        if errand.uses(RunsOn::Subscription) {
-            // The config is refused without its id and token.
-            add("[errand] routine on your Claude subscription, not tried".into(), Ok(()));
-        }
-        let token = errand.github_token.reveal().map(drop);
+    if let Some(session) = &config.session {
+        add("[session] key, not tried".into(), key());
+        add("[session] skills".into(), check_skills(session, home));
+    }
+    if config.task.is_some() {
+        // The config is refused without its id and token.
+        add("[task] routine on your Claude subscription, not tried".into(), Ok(()));
+    }
+    if let Some(github) = &config.github {
+        let token = github.github_token.reveal().map(drop);
         add(
-            "[errand] github_token, not tried".into(),
-            token.ok_or("it is empty. docs/features/errand.md says how to make one".into()),
+            "[github] github_token, not tried".into(),
+            token.ok_or("it is empty. docs/github.md says how to make one".into()),
         );
-        add("[errand] skills".into(), check_skills(errand, home));
     }
     found
 }

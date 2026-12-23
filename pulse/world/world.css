@@ -51,13 +51,13 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .card p:empty { display: none; }
 .card small { font-size: 0.8em; opacity: 0.8; }
 /* A long text, such as an agent's report, goes by in the room of four lines. A short one stands still. */
-.card p[data-scroll] { max-height: 5.2em; overflow: hidden; }
+.card p[data-scroll] { max-height: var(--room, 5.2em); overflow: hidden; }
 .card p[data-scroll] span { display: block; animation: scroll linear both; }
-@keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(5.2em - 100%))); } }
+@keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(var(--room, 5.2em) - 100%))); } }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }
 /* Claude at work: thinking cards share a row, and the usage under them is quieter. All of it
-   must fit the board under an errand with four lines. */
+   must fit the board under a session with four lines. */
 #board { flex-flow: row wrap; align-content: flex-start; }
 #board > .card { flex: 1 1 100%; box-sizing: border-box; }
 #board > .card:is([data-id^="thinking-"], [data-id="usage"]) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
@@ -66,9 +66,12 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
   -webkit-line-clamp: 2; overflow: hidden; }
 #board > .card[data-id="usage"] { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
 .card[data-id="usage"] p { margin: 0; }
-/* A hint is last on the board, so it moves nothing. It gives way to a vote and an errand, which need the room. */
+/* A hint is last on the board, so it moves nothing. It gives way to a vote, a session and a task, which need the room. */
 .card[data-id="hint"] b { text-transform: none; }
-#board:has(> :is([data-id="vote"], [data-id="errand"])) > [data-id="hint"] { display: none; }
+#board:has(> :is([data-id="vote"], [data-id="session"], [data-id="task"])) > [data-id="hint"] { display: none; }
+/* With a session and a task at once, each has two lines, and what Claude thinks about waits, so that both fit. */
+#board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
+#board:has(> [data-id="session"]):has(> [data-id="task"]) > [data-id^="thinking-"] { display: none; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the

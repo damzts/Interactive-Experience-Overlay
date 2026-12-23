@@ -61,8 +61,8 @@ names = ["shin taro", "chintaro"]
 
 ### Who does what
 
-Any persona can have any job. `[reader]`, `[idle]`, `[events]`, `[vote]`, `[digest]` and `[errand]` have a setting `who`, a list of
-ids:
+Any persona can have any job. `[reader]`, `[idle]`, `[events]`, `[vote]`, `[digest]`, `[session]` and `[task]` have a
+setting `who`, a list of ids:
 
 ```toml
 [reader]
@@ -75,7 +75,7 @@ who = ["shintaro"]
 - Without `who`, `main` does it.
 - `[events]` can also have a `who` for [each kind of event](events.md#each-kind-by-itself), such as raids.
 - If you say a command to somebody, that one does it: "Ene, read chat".
-- Whoever starts something also ends it. The persona who announces a vote says who won, and an errand stays with one persona.
+- Whoever starts something also ends it. The persona who announces a vote says who won, and a session or a task stays with one persona.
 
 `[responder]` and `[banter]` have no `who`. Whoever is called answers, and all of them play in the scenes.
 
@@ -125,7 +125,7 @@ Answers, recaps and scenes can be in any language. These have texts in English a
 - What is said about a [vote](vote.md) is in the first of the two. The cards for votes and [hints](hints.md) follow `main`.
 
 A persona with neither uses English. Some short lines are always in English: "Ana says: ..." before a message, the question from chat,
-the answer to `!now`, and news of errands.
+the answer to `!now`, and news of sessions and tasks.
 
 ### A new name
 

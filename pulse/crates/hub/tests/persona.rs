@@ -136,7 +136,7 @@ async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
 }
 
-/// Offers a line for each command and each message, as the responder and the errands do.
+/// Offers a line for each command and each message, as the responder and the sessions do.
 struct Eager;
 
 impl Node for Eager {

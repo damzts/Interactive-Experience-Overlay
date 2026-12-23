@@ -7,7 +7,8 @@ have [a voice](voice.md). It **costs money**.
 - **Viewers** write a name in chat: "Ene, what game is this?". They wait for each other, and your answer never waits for theirs.
 
 They remember the last few things that were said, for ten minutes or until the hub stops. With [`[digest]`](digest.md) they also
-know about earlier streams, and with [`[errand]`](errand.md) about the job under way.
+know about earlier streams, and with [`[session]`](session.md) and [`[task]`](task.md) about
+the jobs under way.
 
 ## What runs it
 

@@ -358,7 +358,7 @@
               "enum": [
                 "digest",
                 "banter",
-                "errand"
+                "session"
               ],
               "type": "string"
             },
@@ -376,7 +376,7 @@
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A call or an errand ended, well or not, and this is what it used.",
+      "description": "A call or a session ended, well or not, and this is what it used.",
       "properties": {
         "input_tokens": {
           "format": "uint64",
@@ -428,7 +428,7 @@
               "enum": [
                 "digest",
                 "banter",
-                "errand"
+                "session"
               ],
               "type": "string"
             },
@@ -467,7 +467,7 @@
               "enum": [
                 "digest",
                 "banter",
-                "errand"
+                "session"
               ],
               "type": "string"
             },

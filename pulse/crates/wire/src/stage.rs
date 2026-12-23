@@ -26,7 +26,7 @@ pub enum Area {
     Chat,
     Persona,
     Caption,
-    /// News that stays up for a while, such as an errand and its result.
+    /// News that stays up for a while, such as a session and its result.
     Board,
     /// The window she has open.
     Desk,

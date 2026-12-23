@@ -1,7 +1,9 @@
 mod check;
 mod keep_log;
 
-use pulse_agents::{BanterNode, DigestNode, ErrandNode, Known, Past, ResponderNode, budget::Budget};
+use pulse_agents::{
+    BanterNode, Codes, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget, split_errand,
+};
 use pulse_core::{
     Language,
     cast::{Cast, Voice},
@@ -244,13 +246,24 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             })
             .await?;
         }
-        if let Some(errand) = &config.errand {
-            let client = claude(setup)?;
-            host(hub(), move || {
-                let node = ErrandNode::new(errand.clone(), deny, client.clone(), &setup.home)?;
-                Ok(node.watched(watched).knowing(known.clone()))
-            })
-            .await?;
+        if let Some(github) = &config.github {
+            split_errand(&setup.home).map_err(|e| format!("cache/errand.json cannot be renewed: {e}"))?;
+            let codes = Codes::default();
+            if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
+                let (known, codes) = (known.clone(), codes.clone());
+                host(hub(), move || {
+                    let node = SessionRunner::new(session.clone(), github.clone(), deny, client.clone(), &setup.home)?;
+                    Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
+                })
+                .await?;
+            }
+            if let Some(task) = &config.task {
+                host(hub(), move || {
+                    let node = TaskRunner::new(task, github, deny, &setup.home)?;
+                    Ok(node.sharing(codes.clone()).knowing(known.clone()))
+                })
+                .await?;
+            }
         }
         host(hub(), || Ok(NowNode::new(deny))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);

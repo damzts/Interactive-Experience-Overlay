@@ -7,8 +7,8 @@ use pulse_wire::{
     twitch::Chat,
 };
 
-/// Spoken lines longer than this are a mic left open, not somebody talking to her. An errand may
-/// have 1,000, and needs a few words before it.
+/// Spoken lines longer than this are a mic left open, not somebody talking to her. A session or a
+/// task may have 1,000, and needs a few words before it.
 const MAX_SPOKEN: usize = 1_100;
 
 /// Words that may come before her name, in English and Spanish, as recognizers spell them.
@@ -108,15 +108,22 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ("now", Told(any), &["now playing", "ahora jugando", "ahora jugando a"]),
     ("theme", Told(theme), &["theme", "tema"]),
     ("say", Told(any), &["say", "di"]),
-    ("errand", Told(any), &[
-        "errand", "job for the", "the job for the", "task for the", "the task for the",
-        "encargo", "en cargo", "recado", "tarea para el", "tarea para la",
+    // Recognizers write "cesión" for "sesión", and "en cargo" for "encargo".
+    ("session", Told(any), &[
+        "session for the", "the session for the", "new session", "job for the", "the job for the",
+        "sesion para el", "sesion para la", "cesion para el", "cesion para la", "nueva sesion", "nueva cesion",
+        "encargo", "en cargo", "recado",
     ]),
+    ("task", Told(any), &["new task", "nueva tarea"]),
     ("confirm", Told(code), &["confirm", "confirma", "confirmo"]),
-    ("cancel", Fixed(""), &[
-        "cancel errand", "cancel the errand", "cancel the job", "cancel the task",
+    ("cancel", Fixed("session"), &[
+        "cancel session", "cancel the session", "cancel the job",
+        "cancela sesion", "cancela la sesion", "cancel la sesion", "cancel a la sesion", "cancela la cesion",
         "cancela encargo", "cancela el encargo", "cancel el encargo", "cancela en cargo", "cancela el en cargo",
-        "cancela recado", "cancela el recado", "cancela la tarea", "cancel la tarea", "cancel a la tarea",
+        "cancela recado", "cancela el recado",
+    ]),
+    ("cancel", Fixed("task"), &[
+        "cancel task", "cancel the task", "cancela tarea", "cancela la tarea", "cancel la tarea", "cancel a la tarea",
     ]),
 ];
 
@@ -245,11 +252,13 @@ mod tests {
         assert_eq!(heard("Say hello everyone"), is("say", "hello everyone"));
         assert_eq!(heard("Say, hello!"), is("say", "hello!"));
         assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
-        assert_eq!(heard("Errand, fix the README."), is("errand", "fix the README."));
+        assert_eq!(heard("Session for the coder, fix the README."), is("session", "coder, fix the README."));
+        assert_eq!(heard("New task, the vote card."), is("task", "the vote card."));
+        assert_eq!(heard("New task"), is("talk", "New task"), "it says nothing to do");
         assert_eq!(heard("Confirm 1 2 3 4."), is("confirm", "1 2 3 4."));
         assert_eq!(heard("confirm the order"), is("talk", "confirm the order"));
         assert_eq!(heard("Tell the agent, use tabs"), is("talk", "Tell the agent, use tabs"));
-        assert_eq!(heard("Cancel the errand."), is("cancel", ""));
+        assert_eq!(heard("Cancel the session."), is("cancel", "session"));
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
         assert_eq!(heard("Talk to each other."), is("banter", ""));
@@ -261,7 +270,7 @@ mod tests {
         assert_eq!(heard("sayonara friends"), is("talk", "sayonara friends"));
         assert_eq!(heard("  "), None);
         assert_eq!(heard("say"), is("talk", "say"));
-        assert!(spoken(&format!("errand coder {}", "a".repeat(1_000))).is_some(), "as long as an errand may be");
+        assert!(spoken(&format!("new task, {}", "a".repeat(1_000))).is_some(), "as long as a task may be");
         assert_eq!(spoken(&"a ".repeat(600)), None);
     }
 
@@ -287,9 +296,11 @@ mod tests {
             ("Ahora jugando nada.", "now", ""),
             ("Tema amber terminal.", "theme", "amber terminal."),
             ("Di hola a todos", "say", "hola a todos"),
-            ("Encargo, arregla el README.", "errand", "arregla el README."),
+            ("Sesión para el coder, arregla el README.", "session", "coder, arregla el README."),
+            ("Encargo, arregla el README.", "session", "arregla el README."),
+            ("Nueva tarea, la tarjeta de votos.", "task", "la tarjeta de votos."),
             ("Confirma 1 2 3 4.", "confirm", "1 2 3 4."),
-            ("Cancela el encargo.", "cancel", ""),
+            ("Cancela el encargo.", "cancel", "session"),
         ] {
             let got = spoken(text).unwrap();
             assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
@@ -310,26 +321,35 @@ mod tests {
         }
     }
 
-    /// As whisper wrote them for ten voices. It has "Aaron Coder" for "errand coder", which is why
-    /// there are other ways to say it.
+    /// Most of them as whisper wrote them for ten voices.
     #[test]
-    fn an_errand_is_understood_as_recognizers_write_it() {
+    fn a_session_and_a_task_are_understood_as_recognizers_write_them() {
         for (text, cmd, args) in [
-            ("Job for the coder, fix the readme.", "errand", "coder, fix the readme."),
-            ("The task for the reviewer look for bugs.", "errand", "reviewer look for bugs."),
-            ("En cargo, coder arregla el readme.", "errand", "coder arregla el readme."),
-            ("En cargo para el coder, agrega una prueba.", "errand", "para el coder, agrega una prueba."),
-            ("Tarea para el coder, arregla el readme.", "errand", "coder, arregla el readme."),
-            ("Cancel the job.", "cancel", ""),
-            ("Cancel the task.", "cancel", ""),
-            ("Cancel el encargo.", "cancel", ""),
-            ("Cancela en cargo.", "cancel", ""),
-            ("Cancel a la tarea.", "cancel", ""),
+            ("Job for the coder, fix the readme.", "session", "coder, fix the readme."),
+            ("The session for the reviewer look for bugs.", "session", "reviewer look for bugs."),
+            ("New session. Fix the readme.", "session", "Fix the readme."),
+            ("Cesión para el coder, arregla el readme.", "session", "coder, arregla el readme."),
+            ("En cargo, coder arregla el readme.", "session", "coder arregla el readme."),
+            ("En cargo para el coder, agrega una prueba.", "session", "para el coder, agrega una prueba."),
+            ("Cancel the job.", "cancel", "session"),
+            ("Cancel el encargo.", "cancel", "session"),
+            ("Cancela en cargo.", "cancel", "session"),
+            ("Cancel the task.", "cancel", "task"),
+            ("Cancel a la tarea.", "cancel", "task"),
         ] {
             let got = spoken(text).unwrap();
             assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
         }
-        for text in ["Good job, everyone", "The job was hard", "cancel the job I gave you", "en cargos así no"] {
+        for text in [
+            "Good job, everyone",
+            "The job was hard",
+            "cancel the job I gave you",
+            "en cargos así no",
+            "This session was great",
+            "Session one was better",
+            "Tarea para el coder, arregla el readme.",
+            "The task for the coder is done",
+        ] {
             assert_eq!(spoken(text).unwrap().cmd, "talk", "{text:?}");
         }
     }
@@ -366,8 +386,12 @@ mod tests {
         };
         let is = |cmd: &str, args: &str, to: &str| Some((cmd.into(), args.into(), to.into()));
         assert_eq!(
-            heard(&["Ene, errand coder, fix the README so it", "explains the breath,", "then open a pull request."]),
-            is("errand", "coder, fix the README so it explains the breath, then open a pull request.", "ene")
+            heard(&[
+                "Ene, session for the coder, fix the README so it",
+                "explains the breath,",
+                "then open a pull request."
+            ]),
+            is("session", "coder, fix the README so it explains the breath, then open a pull request.", "ene")
         );
         assert_eq!(heard(&["Ene, clear chat.", ""]), is("clear", "", "ene"), "nothing followed");
         assert_eq!(heard(&["This boss is so hard, anyway.", "Ene, shush."]), is("shush", "", "ene"));
