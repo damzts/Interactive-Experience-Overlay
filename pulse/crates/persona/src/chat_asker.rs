@@ -1,7 +1,7 @@
 //! Passes on the questions that chat left open. She asks the host one of them when nobody is
 //! talking, and once the host has answered she says whose it was. No model is called.
 
-use crate::{host_gate::is_host, nodes::body};
+use crate::host_gate::is_host;
 use pulse_core::{
     Language,
     cast::{Cast, Who},
@@ -252,33 +252,33 @@ impl Node for ChatAskerNode {
         match sig.topic.as_str() {
             host::HEARD | host::HEARING => self.asker.host_spoke(now),
             digest::READY => {
-                if let Some(ready) = body::<Ready>(sig) {
+                if let Some(ready) = sig.read::<Ready>() {
                     self.asker.recap(ready.questions, now);
                 }
             }
             twitch::CHAT => {
-                let typed = body::<Chat>(sig).filter(|c| is_host(c, self.host_id.as_deref()));
+                let typed = sig.read::<Chat>().filter(|c| is_host(c, self.host_id.as_deref()));
                 if typed.is_some_and(|c| !c.text.starts_with('!')) {
                     self.asker.host_spoke(now);
                 }
             }
             twitch::REMOVED => {
-                if let Some(removed) = body(sig) {
+                if let Some(removed) = sig.read() {
                     self.asker.forget(&removed);
                 }
             }
             host::CMD => {
-                if let Some(cmd) = body::<Cmd>(sig) {
+                if let Some(cmd) = sig.read::<Cmd>() {
                     self.asker.ordered(&cmd.cmd);
                 }
             }
             persona::SPEAK => {
-                if let Some(speak) = body::<Speak>(sig) {
+                if let Some(speak) = sig.read::<Speak>() {
                     self.asker.speaking(&speak.line_id, now);
                 }
             }
             _ => {
-                if let Some(done) = body::<Done>(sig) {
+                if let Some(done) = sig.read::<Done>() {
                     self.asker.finished(&done.line_id, done.outcome, now);
                 }
             }

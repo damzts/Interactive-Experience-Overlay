@@ -32,7 +32,7 @@ use pulse_wire::{
     stage,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -623,7 +623,7 @@ impl Node for SessionRunner {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if self.news.is_command(sig)
-            && let Ok(cmd) = serde_json::from_value::<Cmd>(Value::clone(&sig.body))
+            && let Some(cmd) = sig.read::<Cmd>()
         {
             self.command(&cmd, sig.n, steady_ms(), out);
         }

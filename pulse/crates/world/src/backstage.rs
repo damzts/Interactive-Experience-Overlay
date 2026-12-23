@@ -177,10 +177,9 @@ impl Node for Backstage {
     };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let body = sig.body.clone();
         match sig.topic.as_str() {
             claude::START => {
-                let Ok(Start { work }) = serde_json::from_value(body) else { return };
+                let Some(Start { work }) = sig.read() else { return };
                 let text = match self.language {
                     Language::English => "thinking",
                     Language::Spanish => "pensando",
@@ -188,11 +187,11 @@ impl Node for Backstage {
                 self.think(work, text, out);
             }
             claude::THINKING => {
-                let Ok(Thinking { work, title }) = serde_json::from_value(body) else { return };
+                let Some(Thinking { work, title }) = sig.read() else { return };
                 self.think(work, &title, out);
             }
             claude::DONE => {
-                let Ok(done) = serde_json::from_value(body) else { return };
+                let Some(done) = sig.read() else { return };
                 self.done(&done, out);
             }
             _ => {}
