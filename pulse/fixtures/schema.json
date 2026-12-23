@@ -141,7 +141,7 @@
     },
     "image": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Where a prop sits and how big it is, in percent of the `world` area.",
+      "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
       "properties": {
         "h": {
           "format": "double",
@@ -236,7 +236,7 @@
     },
     "text": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Where a prop sits and how big it is, in percent of the `world` area.",
+      "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
       "properties": {
         "about": {
           "description": "The chat message it shows, so that a window about it can point there.",

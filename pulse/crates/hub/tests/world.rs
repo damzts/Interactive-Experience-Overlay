@@ -84,7 +84,7 @@ async fn every_kind_has_a_painter_and_every_area_a_place() {
         assert!(get(&addr, &format!("/kinds/{kind}.js"), &addr).await.contains("200 OK"), "{kind}");
     }
     let page = get(&addr, "/", &addr).await;
-    for area in [Area::World, Area::Chat, Area::Persona, Area::Caption, Area::Board, Area::Desk] {
+    for area in [Area::Sky, Area::Chat, Area::Persona, Area::Caption, Area::Board, Area::Desk] {
         let name = serde_json::json!(area);
         assert!(page.contains(&format!("id={name}")), "{name}");
     }

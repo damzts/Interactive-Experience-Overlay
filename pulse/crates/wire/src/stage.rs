@@ -21,7 +21,7 @@ pub enum Area {
     /// The whole stage, behind everything that is being read. The only area where a prop
     /// chooses its own place.
     #[default]
-    World,
+    Sky,
     /// Lines in a column, the newest last.
     Chat,
     Persona,
@@ -32,7 +32,7 @@ pub enum Area {
     Desk,
 }
 
-/// Where a prop sits and how big it is, in percent of the `world` area.
+/// Where a prop sits and how big it is, in percent of the `sky` area.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Place {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -177,7 +177,7 @@ pub struct ThemeProps {
 pub struct Put {
     pub id: String,
     pub kind: String,
-    /// Unset keeps what the prop had, and is `world` for a new one.
+    /// Unset keeps what the prop had, and is `sky` for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub area: Option<Area>,
     #[serde(default)]

@@ -17,7 +17,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 
 /* The areas, back to front. */
 .area { position: absolute; }
-#world { inset: 0; }
+#sky { inset: 0; }
 #chat { left: 4%; top: 8%; width: 56%; height: 66%; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
 #board { right: 2%; top: 4%; width: 32%; height: 36%; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
 #desk { left: 31%; top: 4%; width: 33%; height: 26%; }
@@ -34,7 +34,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 #caption.only { --u: calc(1vh / 0.18); }
 
 .prop { animation: enter 0.25s; }
-#world > .prop { position: absolute; transition: left 0.3s, top 0.3s; }
+#sky > .prop { position: absolute; transition: left 0.3s, top 0.3s; }
 .text { overflow-wrap: anywhere; }
 .caption { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
 /* The host's own words, apart from hers. */

@@ -22,12 +22,12 @@ test("a put adds above its z, merges, and null unsets", () => {
   assert.equal(prop(state, "new").expires_at, 1500);
 });
 
-test("a prop keeps its area until told otherwise, and starts in the world", () => {
+test("a prop keeps its area until told otherwise, and starts in the sky", () => {
   const state = play([ready, stage, put, merge]);
-  assert.deepEqual(["back", "new", "front"].map((id) => prop(state, id).area), ["world", "chat", "caption"]);
+  assert.deepEqual(["back", "new", "front"].map((id) => prop(state, id).area), ["sky", "chat", "caption"]);
   const signal = (body) => ({ t: "signal", topic: "stage.put", body });
   const moved = play([stage, signal({ id: "back", kind: "text", area: "chat" }), signal({ id: "mine", kind: "text" })]);
-  assert.deepEqual([prop(moved, "back").area, prop(moved, "mine").area], ["chat", "world"]);
+  assert.deepEqual([prop(moved, "back").area, prop(moved, "mine").area], ["chat", "sky"]);
 });
 
 test("remove and clear take exactly what they name", () => {

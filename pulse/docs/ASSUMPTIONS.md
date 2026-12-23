@@ -63,7 +63,7 @@ One line each: question, choice, why.
 - M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.
-- Refactor, where does a prop without an area go? `world`, so a node that names none still shows.
+- Refactor, where does a prop without an area go? `sky`, so a node that names none still shows.
 - Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
 - Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.

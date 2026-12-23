@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 fn mote(id: String, props: &MoteProps, ttl_ms: u64, out: &mut Out) {
-    out.say(stage::PUT, json!({"id": id, "kind": "mote", "area": Area::World, "props": props, "ttl_ms": ttl_ms}));
+    out.say(stage::PUT, json!({"id": id, "kind": "mote", "area": Area::Sky, "props": props, "ttl_ms": ttl_ms}));
 }
 
 pub struct AmbianceNode(Ambiance);

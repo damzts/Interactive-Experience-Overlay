@@ -153,7 +153,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 - Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
 - `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
-- A prop names an area: `world`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `world` props choose their place.
+- A prop names an area: `sky`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `sky` props choose their place.
 - `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest `lines`
   messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.

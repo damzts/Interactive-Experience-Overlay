@@ -40,7 +40,7 @@ function put(state, body, now) {
   const next = {
     id: body.id,
     kind: body.kind,
-    area: body.area ?? old?.area ?? "world",
+    area: body.area ?? old?.area ?? "sky",
     props: merged,
     z: body.z ?? old?.z ?? 0,
     seq: old?.seq ?? state.next,

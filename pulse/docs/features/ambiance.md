@@ -17,4 +17,4 @@ Two tables put some life behind everything else on the overlay:
 Nothing. Without [`[twitch]`](twitch.md) there are no pulses, and the motes stay calm.
 
 There is nothing to set. The colours come from [the theme](../overlay.md#change-the-look). To place them alone in OBS, use
-[`?area=world`](../overlay.md#one-source-for-each-part).
+[`?area=sky`](../overlay.md#one-source-for-each-part).

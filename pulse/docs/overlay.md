@@ -23,7 +23,7 @@ You can change them at any time. There is nothing about size in `pulse.toml`.
 
 | Part | Shows | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |
 |---|---|---|---|---|---|---|
-| `world` | motes and pulses, behind the rest | 0% | 0% | 100% | 100% | 1920 x 1080 |
+| `sky` | motes and pulses, behind the rest | 0% | 0% | 100% | 100% | 1920 x 1080 |
 | `chat` | chat | 4% | 8% | 56% | 66% | 1075 x 713 |
 | `board` | votes, hints, errands, what Claude thinks about, and what it used | 66% | 4% | 32% | 36% | 614 x 389 |
 | `desk` | the window with a viewer's question | 31% | 4% | 33% | 26% | 634 x 281 |
