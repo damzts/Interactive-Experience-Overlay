@@ -326,8 +326,22 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     Ok(())
 }
 
+/// Lets Ctrl+C stop the hub, and the programs it starts. A terminal or a tool that ignores Ctrl+C
+/// hands that on to every program it starts.
+#[cfg(windows)]
+fn heed_ctrl_c() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetConsoleCtrlHandler(handler: Option<unsafe extern "system" fn(u32) -> i32>, add: i32) -> i32;
+    }
+    // SAFETY: the signature is that of Windows. Without a handler it only clears a flag of this process.
+    unsafe { SetConsoleCtrlHandler(None, 0) };
+}
+
 #[tokio::main]
 async fn main() {
+    #[cfg(windows)]
+    heed_ctrl_c();
     let mut setup = setup(std::env::args().skip(1)).unwrap_or_else(|e| {
         eprintln!("pulse: {e}");
         exit(2)
