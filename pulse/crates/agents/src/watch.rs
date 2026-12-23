@@ -1,8 +1,8 @@
 //! Lets viewers follow a model call: that it runs, what it is thinking about, what it used.
 //! The call reports to a [`Teller`] from its own task, and the node passes that on.
 
+use pulse_core::text::clean;
 use pulse_link::Out;
-use pulse_persona::chat_reader::clean;
 use pulse_wire::claude::{self, Done, Start, Thinking, Work};
 use serde_json::json;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};

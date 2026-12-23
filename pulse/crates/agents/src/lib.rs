@@ -9,7 +9,7 @@ mod cloud;
 mod day;
 pub mod demo;
 mod demo_script;
-mod floor;
+pub mod floor;
 mod github;
 pub mod huddle;
 pub mod huddle_script;

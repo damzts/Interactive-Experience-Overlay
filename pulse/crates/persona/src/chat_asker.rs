@@ -1,10 +1,11 @@
 //! Passes on the questions that chat left open. She asks the host one of them when nobody is
 //! talking, and once the host has answered she says whose it was. No model is called.
 
-use crate::{chat_reader::clean, host_gate::is_host, nodes::body};
+use crate::{host_gate::is_host, nodes::body};
 use pulse_core::{
     Language,
     cast::{Cast, Who},
+    text::clean,
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{

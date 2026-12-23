@@ -18,7 +18,6 @@ pub mod program;
 pub mod thanks;
 pub mod viewer_gate;
 pub mod voice;
-pub mod when;
 
 pub use chat_asker::ChatAskerNode;
 pub use desk::DeskNode;

@@ -12,7 +12,8 @@ work contradicts it, change the design in the same commit and say so.
 
 ## Where things are
 
-- `crates/wire` holds topics and message bodies. `crates/core` holds the hub's rules and `pulse.toml`.
+- `crates/wire` holds topics and message bodies. `crates/core` holds the hub's rules, `pulse.toml`, and what
+  several crates do with text, such as the one check against `deny`.
 - `crates/hub` holds the sockets, the start-up code, and two small nodes, `chat-wall` and `backstage`.
 - `crates/persona`, `crates/world` and `crates/agents` hold the other features. Each is a `Node` with a `Grant`.
 - `world/` is the overlay page, which shows the world. It was called `face` before.

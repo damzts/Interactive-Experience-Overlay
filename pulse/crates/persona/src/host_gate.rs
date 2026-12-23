@@ -1,7 +1,12 @@
 //! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
 
-use crate::when::one_day;
-use pulse_core::{Language, cast::Cast, effects::Effect};
+use pulse_core::{
+    Language,
+    cast::Cast,
+    effects::Effect,
+    when::one_day,
+    words::{THAT_ONE, fold, politely},
+};
 use pulse_wire::{
     host::{Cmd, Heard},
     stage::Theme,
@@ -167,19 +172,6 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ]),
 ];
 
-/// A word without what people and recognizers write in different ways: capitals, accents and punctuation.
-pub fn fold(word: &str) -> String {
-    let plain = |c: char| match c {
-        'á' => 'a',
-        'é' => 'e',
-        'í' => 'i',
-        'ó' => 'o',
-        'ú' | 'ü' => 'u',
-        _ => c,
-    };
-    word.to_lowercase().chars().filter(|c| c.is_alphanumeric()).map(plain).collect()
-}
-
 /// The words for a session, which recognizers write in many ways, and those that they write well.
 const SESSION_WORDS: [&str; 2] = ["session", "sesion"];
 const JOB_WORDS: [&str; 3] = ["job", "encargo", "recado"];
@@ -238,14 +230,6 @@ fn only_agent<'a>(heard: &[&str], agents: &'a [String]) -> Option<&'a String> {
     }
 }
 
-/// The newest idea of the personas, as the host may call it. No accents or capitals, see [`fold`].
-#[rustfmt::skip]
-const THAT_ONE: [&str; 21] = [
-    "do that one", "do that idea", "do the idea", "do your idea", "lets do that one", "lets do that idea",
-    "hand it over", "hand that over", "hand that one over", "that one", "that idea",
-    "haz esa", "haz esa idea", "haz la idea", "hagan esa", "hagan esa idea", "hagamos esa", "pasa esa idea", "pasalo", "esa",
-    "esa idea",
-];
 /// Behind these comes the name of an agent.
 const GIVE_IT: [&str; 14] = [
     "give that one to",
@@ -263,18 +247,6 @@ const GIVE_IT: [&str; 14] = [
     "pasale esa a",
     "pasale esa idea a",
 ];
-
-/// Whether these words are nothing but "that one", as what an agent should do.
-pub fn that_one(said: &str) -> bool {
-    let said = said.split_whitespace().map(fold).filter(|word| !word.is_empty()).collect::<Vec<_>>();
-    let said: Vec<&str> = said.iter().map(String::as_str).collect();
-    THAT_ONE.contains(&politely(&said).join(" ").as_str())
-}
-
-/// The words without a "please" at the end.
-fn politely<'a, 'b>(heard: &'a [&'b str]) -> &'a [&'b str] {
-    heard.strip_suffix(&["please"]).or(heard.strip_suffix(&["por", "favor"])).unwrap_or(heard)
-}
 
 /// "Do that one", or "give that one to the coder", with the agent.
 fn idea_for(heard: &[&str], agents: &[String]) -> Option<String> {
@@ -402,6 +374,7 @@ mod tests {
     use pulse_core::{
         cast::{Persona, Shared},
         effects,
+        words::that_one,
     };
 
     fn names(agents: &[&str]) -> Names {

@@ -21,9 +21,9 @@ use pulse_core::{
     cast::Cast,
     config::Model,
     jobs::{GitHub, SessionTable},
+    words::that_one,
 };
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
-use pulse_persona::host_gate::that_one;
 use pulse_wire::{
     Signal,
     claude::{self, Done, Work},
