@@ -65,6 +65,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
 | `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `herald` | Mind | `world.ask` | `twitch.event` | follows, subs and raids bring no effect | (built) |
 | `vote` | Mind | `vote.soon`, `vote.result`, `world.ask`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
@@ -82,7 +83,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper (metadata) | (built) |
-| `twitch.event` | twitch | thanks, chat-digest | (built) |
+| `twitch.event` | twitch | thanks, chat-digest, herald | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, session-runner, task-runner | (built) |
@@ -97,7 +98,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | theme, chat-digest | (built) |
 | `vote.soon` | vote | hints | (built) |
-| `world.ask` | vote, host-gate | world-keeper | (built) |
+| `world.ask` | vote, host-gate, herald | world-keeper | (built) |
 | `session.start/done/failed` | session-runner | anyone | (built) |
 | `task.start/done/failed` | task-runner | anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
@@ -185,8 +186,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 ## The world
 
-The world is one feature with one node, `world-keeper`. Votes, sessions and questions stay features of their own. They say what
-happened, and the world shows it.
+The world is one feature. `world-keeper` owns all that is in it, and `herald` asks it for the effects of what happens on Twitch.
+Votes, sessions and questions stay features of their own. They say what happened, and the world shows it.
 
 - **Everything goes by its name.** A node says `kind: "bird"`, `on: "line"` or `effect: "rain"`. It never knows a file, a size or a
   position. The page finds the file by the name, and loads it when it is first used.
@@ -202,12 +203,14 @@ These are the rules for effects:
 
 - `world/effects.toml` is the one list of them: name, words in English and Spanish, how long it lasts, the least time before it comes
   again, and who may trigger it. So a new effect is one entry there and one file in `world/effects/`. It needs no new node, table,
-  command or line of Rust, because `vote`, `host-gate` and `world-keeper` take what they need from there. A test checks that each
+  command or line of Rust, because `vote`, `host-gate`, `herald` and `world-keeper` take what they need from there. A test checks that each
   name has its file, and each file its name.
 - A trigger names an effect, an effect names no trigger, and an effect file imports no other. All triggers say the same signal,
   `world.ask`. Only `world-keeper` decides whether it happens.
 - One long effect at a time. A short one may pass over it. What does not fit is dropped and never waits, so an effect always comes
   right after its cause. What chat chose always happens, and ends the one that is on.
+- What happens on Twitch is a trigger like the others, named as in `[events]`. It brings every effect that has it in `by`, and
+  no name goes with it. What comes often is small and short, and only what is rare crosses the picture.
 - When its strength is 0, an effect has undone all that it did outside its own element. A test checks it for every file.
 - `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 

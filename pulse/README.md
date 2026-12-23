@@ -69,7 +69,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [Reading chat aloud](docs/features/reader.md) | `[reader]` | Reads messages aloud when nobody is talking | `[twitch]` |
 | [Talking when it is quiet](docs/features/idle.md) | `[idle]` | Says a line that you wrote | `phrasebook.toml` |
 | [Thanking people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs, raids and new followers | `[twitch]`, `phrasebook.toml` |
-| [The world](docs/features/world.md) | `[world]` | A telephone line over the picture, where each message lands as a bird. Effects such as rain on request | nothing |
+| [The world](docs/features/world.md) | `[world]` | A telephone line over the picture, where each message lands as a bird. Effects such as rain on request, and others for followers, subs and raids | nothing |
 | [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the weather or the theme | `[twitch]` |
 | [Hints for viewers](docs/features/hints.md) | `[hints]` | Tells viewers what they can do, and when a vote is coming | `[twitch]`, and something that viewers can use |
 | [Answering](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |

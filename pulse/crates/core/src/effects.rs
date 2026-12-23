@@ -114,7 +114,7 @@ mod tests {
             (ONE.repeat(2), "same name"),
             (ONE.replace("'snow'\nenglish", "'../snow'\nenglish"), "small letters"),
             (ONE.replace("'nieve'", "''"), "both languages"),
-            (ONE.replace("['host']", "['cat']"), "`vote` or `host`"),
+            (ONE.replace("['host']", "['cat']"), "`host`, `follow`"),
             (ONE.replace("seconds = 9", "secs = 9"), "secs"),
             (
                 ('a'..='j')

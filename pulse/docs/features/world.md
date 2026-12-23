@@ -18,7 +18,16 @@ type `!effect rain`. Chat can choose one in a [vote](vote.md) on the weather.
 - With **static** the line and the text tear whenever something happens.
 
 [The list of effects](../../world/effects.toml) has all of them, with the words for each in English and Spanish, and how long it
-lasts. These three take three minutes.
+lasts.
+
+What happens on Twitch brings effects too:
+
+- A new **follower** sends a **spark** down the line to the pole. It takes three seconds, because follows come often.
+- A **sub**, a resub or a gift lights **lanterns** along the line for 15 seconds.
+- A **raid** launches **fireworks** over the whole picture for 14 seconds.
+
+They show no name. If [`[events]`](events.md) is on, a persona says who it was. Rain, wind and static take three minutes. The
+others are short, and can pass over them.
 
 Only one long effect is on at a time, and after its end the same one rests for a while. An effect that you ask for
 too early does not happen, and is not kept for later. What chat chose in a vote always happens, and ends the one that is on.
@@ -26,11 +35,13 @@ too early does not happen, and is not kept for later. What chat chose in a vote 
 ## What runs it
 
 `world-keeper` puts the line, the pole and the birds on screen, and decides whether an effect happens. Of chat it hears only that
-a message came, not who wrote it or what it says.
+a message came, not who wrote it or what it says. `herald` hears what happens on Twitch, and asks `world-keeper` for the effects
+of it.
 
 ## What it needs
 
-Nothing. Without [`[twitch]`](twitch.md) there are no birds. To bring an effect yourself you need [a persona](persona.md), as for
+Nothing. Without [`[twitch]`](twitch.md) there are no birds, and only you bring effects. Followers also need
+[a login on Twitch](events.md#set-up-new-followers). To bring an effect yourself you need [a persona](persona.md), as for
 [every command](../commands.md).
 
 The colours come from [the theme](../overlay.md#change-the-look). To place it alone in OBS, use
@@ -44,7 +55,21 @@ persona in a source of its own. Cards at the top right cover a part of the line 
 | Setting | Default | Does |
 |---|---|---|
 | `on` | `true` | `false` turns this effect off for everybody |
-| `by` | `["vote", "host"]` | Who may bring it: chat in a vote, or you. `["host"]` keeps it out of votes |
+| `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
+
+`by` replaces the whole list of that effect. So this makes it rain in a raid, also when you or a vote bring it, and leaves the
+fireworks to you:
+
+```toml
+[world.effects.rain]
+by = ["vote", "host", "raid"]
+
+[world.effects.fireworks]
+by = ["host"]
+```
+
+An event brings every effect that names it. Its size makes no difference, and what you turn off in `[events]` still brings
+its effect.
 
 ## If it does not work
 
