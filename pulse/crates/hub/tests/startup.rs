@@ -159,3 +159,39 @@ fn the_log_of_a_run_is_kept_with_the_one_before_and_a_second_hub_leaves_it_alone
     assert!(!out.status.success());
     assert!(read("pulse.log").contains(&second), "the log of the last hub that ran is still there");
 }
+
+/// A console that ignores Ctrl+C hands that on to every program started in it, so the hub has to undo it.
+#[cfg(windows)]
+#[test]
+fn ctrl_c_stops_the_hub_also_where_it_is_ignored() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // In a console of its own, because Ctrl+C reaches every program of one.
+    let script = r#"
+        $ErrorActionPreference = 'Stop'
+        Add-Type -Namespace Pulse -Name Keys -MemberDefinition '
+            [DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
+            [DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint key, uint group);'
+        if (-not [Pulse.Keys]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)) { exit 3 }
+        $start = New-Object Diagnostics.ProcessStartInfo $env:PULSE_EXE, '--dev-open --bind 127.0.0.1:0'
+        $start.UseShellExecute = $false
+        $start.RedirectStandardOutput = $true
+        $hub = [Diagnostics.Process]::Start($start)
+        try {
+            do { $line = $hub.StandardOutput.ReadLine() } until ($null -eq $line -or $line -match 'hub up on')
+            if ($null -eq $line) { exit 4 }
+            if (-not [Pulse.Keys]::GenerateConsoleCtrlEvent(0, 0)) { exit 5 }
+            if (-not $hub.WaitForExit(5000)) { exit 6 }
+        } finally {
+            if (-not $hub.HasExited) { $hub.Kill() }
+        }
+    "#;
+    let out = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("PULSE_EXE", env!("CARGO_BIN_EXE_pulse"))
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .unwrap();
+    // 6 is a hub that ran on.
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+}
