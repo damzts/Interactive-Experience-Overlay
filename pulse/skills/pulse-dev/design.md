@@ -104,7 +104,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
 | A persona's name, other spellings of it, character, languages, pictures and voice | `[persona.<id>]` in `pulse.toml` | yes |
 | Who is `main`, and what all personas share: `deny` and `media` | `[cast]` in `pulse.toml` | yes |
-| Who has a job | `who` in the table of the feature. Without it, `main` | yes, but not whose turn it is |
+| Who has a job | `who` in the table of the feature, or of one kind of event. Without it, `main` | yes, but not whose turn it is |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Who says a line | the offer, in `persona`. Nobody named means `main` | no |
 | Where things are on screen | `face/face.css` | yes |
@@ -198,7 +198,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`, `banter`. The last two never wait in line. It drops a line
   and never rewrites it. `!shush` is the only thing that cuts one.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
-  waiting or playing at a time, and joins whatever happens meanwhile into the next.
+  waiting or playing at a time, and joins whatever happens meanwhile into the next. The biggest news decides who says it.
+- What is off or too small in `[events.<kind>]` is forgotten when it comes in, so it is in no line at all.
 - Names of Twitch emotes are shown on the wall, and never read, answered or sent to a model.
 - `denied` in `chat_reader.rs` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
   no difference to it. It matches whole words, and a `*` at an end of an

@@ -10,7 +10,10 @@ use crate::{
     thanks::Thanks,
     voice::Synth,
 };
-use pulse_core::cast::{Cast, Who};
+use pulse_core::{
+    cast::{Cast, Who},
+    config::Events,
+};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue, host, part,
@@ -347,13 +350,8 @@ pub struct ThanksNode {
 }
 
 impl ThanksNode {
-    pub fn new(book: Phrasebook, deny: &[String]) -> Self {
-        Self { thanks: Thanks::new(book, deny) }
-    }
-
-    pub fn by(mut self, who: Who) -> Self {
-        self.thanks.who = who;
-        self
+    pub fn new(events: Events, book: Phrasebook, deny: &[String]) -> Self {
+        Self { thanks: Thanks::new(events, book, deny) }
     }
 }
 

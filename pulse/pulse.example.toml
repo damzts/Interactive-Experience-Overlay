@@ -58,7 +58,8 @@ name = "Ene"
 character = """
 a cheerful, slightly teasing companion on screen during a livestream.
 """
-# languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in
+# languages = []        # like ["Spanish", "English"], best first. Empty is the language she is spoken to in, and English for
+                        # what is said and shown without a model
 # Other spellings that the mic's transcriber writes for her name.
 names = ["eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]
 # A picture in the folder `media` for each mood: neutral, happy, sad and excited.
@@ -100,10 +101,16 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # gap_seconds = 10          # the least time between two messages, 10 or more
 # viewer_gap_seconds = 20   # before the same viewer is read again
 
-[idle]          # says a line from phrasebook.toml when it is quiet
+[idle]          # says a line from phrasebook.toml when it is quiet. Each line can have a language and a `who`
 # seconds = 90
 
 [events]        # reacts to subs, gift subs, raids and new followers. The lines can be changed in phrasebook.toml
+# Each kind can be set by itself: follow, sub, resub, gift, gifts (several at once) and raid.
+# [events.follow]
+# on = false            # nobody reacts to it
+# [events.raid]
+# who = ["shintaro"]    # instead of the `who` of [events]
+# least = 5             # a smaller raid is passed over. Also for gifts, and for resub in months
 
 # Your mic, always open: viewers see what you say, and a persona acts on a line that starts or ends
 # with its name. Hold F9 to talk without a name, which goes to `main`, and press F10 to close or open

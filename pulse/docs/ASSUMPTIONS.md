@@ -110,6 +110,8 @@ One line each: question, choice, why.
 - Follows, does a Twitch reader run as its own program hear of them? No, only the one that the hub starts.
 - Events, who is thanked when an anonymous viewer gives? "someone". A name that is on the `deny` list is not thanked at all.
 - Events, is a viewer's resub message read aloud? No, it is left out of the signal until something needs it.
+- Events, what is a gift bomb below `least`? Nobody mentions it. The hub does not hear of its single gifts, so they are not
+  thanked for either.
 - Phrasebook, may a persona with two languages mix them? Yes, from line to line, and never within one. What is added to a line for
   a second event is in the language of the first.
 - Phrasebook, is `who` checked against who is on stream? No, because the file that comes with Pulse has lines for three personas.
@@ -200,5 +202,4 @@ One line each: question, choice, why.
 - Hints, how long does one stay? 20 seconds, which is time to read it twice.
 - Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
   The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
-- Settings, why none for `[lens]`, `[ambiance]`, `[events]` and `[backstage]`? Their look is the theme's, and the lines for
-  events are in `phrasebook.toml`.
+- Settings, why none for `[lens]`, `[ambiance]` and `[backstage]`? Their look is the theme's.

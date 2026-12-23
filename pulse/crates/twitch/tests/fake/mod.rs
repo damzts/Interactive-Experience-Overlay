@@ -49,6 +49,8 @@ struct Twitch {
     /// No answers for now, as when Twitch has a problem.
     away: bool,
     sockets: HashMap<String, mpsc::UnboundedSender<Order>>,
+    /// Everybody who reads chat.
+    readers: Vec<mpsc::UnboundedSender<String>>,
     subscribed: HashSet<String>,
     codes: u64,
     renewals: u64,
@@ -163,6 +165,25 @@ impl Fake {
 
     pub fn follow(&self, id: &str, name: &str) {
         self.twitch().tell(|| Order::Say(follow(id, name)));
+    }
+
+    /// Something in chat, as Twitch writes it: its tags, and what follows the server's name.
+    fn write(&self, tags: &str, rest: &str) {
+        let line = format!("@{tags} :tmi.twitch.tv {rest}\r\n");
+        self.twitch().readers.retain(|reader| reader.send(line.clone()).is_ok());
+    }
+
+    pub fn raid(&self, id: &str, name: &str, viewers: u32) {
+        let login = name.to_lowercase();
+        let tags = format!("id={id};login={login};display-name={name};user-id=id-{name};msg-id=raid");
+        self.write(&format!("{tags};msg-param-viewerCount={viewers}"), &format!("USERNOTICE #{CHANNEL}"));
+    }
+
+    /// A message. The one from the channel's own name is the host's.
+    pub fn chat(&self, id: &str, name: &str, text: &str) {
+        let badge = if name == CHANNEL { "broadcaster/1" } else { "" };
+        let tags = format!("badges={badge};id={id};display-name={name};user-id=id-{name}");
+        self.write(&tags, &format!("PRIVMSG #{CHANNEL} :{text}"));
     }
 
     pub fn close(&self) {
@@ -318,21 +339,29 @@ async fn serve_events(fake: Fake, asked: Fields, mut socket: WebSocket) {
     twitch.subscribed.remove(&session);
 }
 
-/// Chat that lets everybody in and says nothing.
-async fn irc(up: WebSocketUpgrade) -> Response {
-    up.on_upgrade(async |mut socket: WebSocket| {
+/// Chat that lets everybody in.
+async fn irc(State(fake): State<Fake>, up: WebSocketUpgrade) -> Response {
+    up.on_upgrade(async move |mut socket: WebSocket| {
+        let (reader, mut written) = mpsc::unbounded_channel();
         let mut nick = String::new();
-        while let Some(Ok(message)) = socket.recv().await {
-            let Message::Text(line) = message else { continue };
-            let answer = if let Some(name) = line.strip_prefix("NICK ") {
-                nick = name.into();
-                continue;
-            } else if let Some(room) = line.strip_prefix("JOIN ") {
-                format!(":{nick}!{nick}@x JOIN {room}\r\n")
-            } else if line.starts_with("PING ") {
-                ":tmi.twitch.tv PONG tmi.twitch.tv :pulse\r\n".into()
-            } else {
-                continue;
+        loop {
+            let answer = tokio::select! {
+                Some(line) = written.recv() => line,
+                heard = socket.recv() => {
+                    let Some(Ok(message)) = heard else { break };
+                    let Message::Text(line) = message else { continue };
+                    if let Some(name) = line.strip_prefix("NICK ") {
+                        nick = name.into();
+                        continue;
+                    } else if let Some(room) = line.strip_prefix("JOIN ") {
+                        fake.twitch().readers.push(reader.clone());
+                        format!(":{nick}!{nick}@x JOIN {room}\r\n")
+                    } else if line.starts_with("PING ") {
+                        ":tmi.twitch.tv PONG tmi.twitch.tv :pulse\r\n".into()
+                    } else {
+                        continue;
+                    }
+                }
             };
             let _ = socket.send(Message::text(answer)).await;
         }

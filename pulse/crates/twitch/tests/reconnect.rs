@@ -3,7 +3,7 @@
 use futures_util::{SinkExt, StreamExt};
 use pulse_core::{
     cast::{Cast, Persona, Shared},
-    config::Config as HubConfig,
+    config::{Config as HubConfig, Events},
 };
 use pulse_hub::{Hub, Pass, gate, host};
 use pulse_link::{Join, Link};
@@ -207,7 +207,7 @@ async fn a_gift_bomb_ends_in_one_line_from_her() {
     let lines = "line = [{ event = 'gifts', text = '{name} gave {count}!' }, { event = 'also', text = 'Hi {names}!' }]";
     let book = Phrasebook::parse(lines, &cast, 1).unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
-    host(hub.clone(), move || Ok(ThanksNode::new(book.clone(), &[]))).await.unwrap();
+    host(hub.clone(), move || Ok(ThanksNode::new(Events::default(), book.clone(), &[]))).await.unwrap();
     let hear = vec!["twitch.event".to_string(), "persona.speak".into()];
     let pass = Pass { who: "ears".into(), key: Some("e".to_string().into()), hear: hear.clone(), ..Default::default() };
     hub.bus().admit(pass).unwrap();

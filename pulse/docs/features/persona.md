@@ -73,6 +73,7 @@ who = ["shintaro"]
 ```
 
 - Without `who`, `main` does it.
+- `[events]` can also have a `who` for [each kind of event](events.md#each-kind-by-itself), such as raids.
 - If you say a command to somebody, that one does it: "Ene, read chat".
 - Whoever starts something also ends it. The persona who announces a vote says who won, and an errand stays with one persona.
 

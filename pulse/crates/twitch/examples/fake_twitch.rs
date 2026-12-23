@@ -1,4 +1,4 @@
-//! A Twitch on this PC, to try the login and follows on a real hub without an account. It prints
+//! A Twitch on this PC, to try the login, follows, raids and chat on a real hub without an account. It prints
 //! what to set, and then takes orders on stdin.
 
 #[path = "../tests/fake/mod.rs"]
@@ -6,8 +6,8 @@ mod fake;
 
 use fake::{CHANNEL, CLIENT_ID, Fake};
 
-const ORDERS: &str =
-    "orders: approve [login] | follow <name> | crowd <count> | expire | withdraw | close | move <name>";
+const ORDERS: &str = "orders: approve [login] | follow <name> | crowd <count> | raid <name> <viewers> | \
+     chat <name> <text> | expire | withdraw | close | move <name>";
 
 #[tokio::main]
 async fn main() {
@@ -24,6 +24,14 @@ async fn main() {
             "crowd" => (0..rest.parse().unwrap_or(300)).for_each(|n| {
                 fake.follow(&format!("m{told}-{n}"), &format!("Bot{told}_{n}"));
             }),
+            "raid" => {
+                let (name, viewers) = rest.split_once(' ').unwrap_or((rest, ""));
+                fake.raid(&format!("m{told}"), name, viewers.parse().unwrap_or(10));
+            }
+            "chat" => {
+                let (name, text) = rest.split_once(' ').unwrap_or((rest, "hi"));
+                fake.chat(&format!("m{told}"), name, text);
+            }
             "expire" => fake.expire(),
             "withdraw" => fake.withdraw(),
             "close" => fake.close(),

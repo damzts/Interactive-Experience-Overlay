@@ -538,18 +538,106 @@ impl Default for Idle {
     }
 }
 
-/// She reacts to subs, gifts and raids.
-#[derive(Debug, Deserialize)]
+/// They react to subs, gifts, raids and follows.
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Events {
+    /// For every kind that does not set its own.
     pub who: Who,
-    /// The file whose `[events]` table has the lines, relative to this one.
+    /// The file with the owner's lines, relative to this one.
     pub phrasebook: String,
+    follow: Reaction,
+    sub: Reaction,
+    resub: Reaction,
+    gift: Reaction,
+    gifts: Reaction,
+    raid: Reaction,
 }
 
 impl Default for Events {
     fn default() -> Self {
-        Self { who: Who::default(), phrasebook: "phrasebook.toml".into() }
+        let phrasebook = "phrasebook.toml".into();
+        let [follow, sub, resub, gift, gifts, raid] = std::array::from_fn(|_| Reaction::default());
+        Self { who: Who::default(), phrasebook, follow, sub, resub, gift, gifts, raid }
+    }
+}
+
+/// What the owner set for one kind of event.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Reaction {
+    on: bool,
+    /// Instead of the one for every kind.
+    who: Option<Who>,
+    /// Anything smaller is passed over.
+    least: Option<u32>,
+}
+
+impl Default for Reaction {
+    fn default() -> Self {
+        Self { on: true, who: None, least: None }
+    }
+}
+
+/// What happens on Twitch, the smallest news first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Alert {
+    /// One new follower, or a crowd.
+    Follow,
+    Sub,
+    Resub,
+    Gift,
+    /// Several gifts at once.
+    Gifts,
+    Raid,
+}
+
+impl Events {
+    fn kinds(&self) -> [(&'static str, &Reaction); 6] {
+        let Self { follow, sub, resub, gift, gifts, raid, .. } = self;
+        [
+            ("events.follow", follow),
+            ("events.sub", sub),
+            ("events.resub", resub),
+            ("events.gift", gift),
+            ("events.gifts", gifts),
+            ("events.raid", raid),
+        ]
+    }
+
+    /// What is set for one kind, and who does those that do not say.
+    fn set(&mut self, kind: Alert) -> (&mut Reaction, &mut Who) {
+        let reaction = match kind {
+            Alert::Follow => &mut self.follow,
+            Alert::Sub => &mut self.sub,
+            Alert::Resub => &mut self.resub,
+            Alert::Gift => &mut self.gift,
+            Alert::Gifts => &mut self.gifts,
+            Alert::Raid => &mut self.raid,
+        };
+        (reaction, &mut self.who)
+    }
+
+    /// Whether anybody reacts to one of this size: months, gifts or viewers.
+    pub fn reacts(&mut self, kind: Alert, size: u32) -> bool {
+        let (set, _) = self.set(kind);
+        set.on && set.least.is_none_or(|least| size >= least)
+    }
+
+    /// Who says the line for it.
+    pub fn who(&mut self, kind: Alert) -> &mut Who {
+        let (set, others) = self.set(kind);
+        set.who.as_mut().unwrap_or(others)
+    }
+
+    fn check(&self) -> Result<(), String> {
+        let sized = ["events.resub", "events.gifts", "events.raid"];
+        match self.kinds().into_iter().find(|(kind, set)| set.least.is_some() && !sized.contains(kind)) {
+            Some((kind, _)) => {
+                Err(format!("[{kind}] has no size, so delete its `least`. Only [{}] can have one", sized.join("], [")))
+            }
+            None => Ok(()),
+        }
     }
 }
 
@@ -586,7 +674,8 @@ impl Config {
             ("digest", self.digest.as_ref().map(|t| &t.who)),
             ("errand", self.errand.as_ref().map(|t| &t.who)),
         ];
-        let mut jobs = jobs.into_iter().filter_map(|(table, who)| Some((table, who?)));
+        let alerts = self.events.iter().flat_map(Events::kinds).map(|(table, set)| (table, set.who.as_ref()));
+        let mut jobs = jobs.into_iter().chain(alerts).filter_map(|(table, who)| Some((table, who?)));
         jobs.try_for_each(|(table, who)| who.check(&self.persona).map_err(|why| format!("[{table}] {why}")))
     }
 
@@ -641,6 +730,9 @@ impl Config {
         self.check_who()?;
         if let Some(chat) = &self.chat {
             chat.check()?;
+        }
+        if let Some(events) = &self.events {
+            events.check()?;
         }
         if let Some(reader) = &self.reader {
             reader.check()?;
@@ -808,7 +900,8 @@ mod tests {
     fn any_persona_can_have_any_job_and_nobody_else_can() {
         let personas = format!("[claude]\napi_key = 'k'\n[cast]\nmain = 'ene'\n{ENE}{KAZ}");
         let errand = "[errand]\nrepo = 'r'\nbase = 'b'\nagents = { coder = { description = 'x' } }";
-        for job in ["[reader]", "[idle]", "[events]", "[vote]\nabout = ['theme']", "[digest]", errand] {
+        for job in ["[reader]", "[idle]", "[events]", "[events.raid]", "[vote]\nabout = ['theme']", "[digest]", errand]
+        {
             let with = |who: &str| Config::parse(&format!("{personas}{job}\nwho = {who}"));
             with("['kaz', 'ene']").unwrap();
             with("[]").unwrap();
@@ -817,6 +910,26 @@ mod tests {
             assert_eq!(why, format!("{table} `who`: number 2 is not on stream. You have: ene, kaz"));
         }
         assert!(Config::parse("[vote]\nabout = ['theme']\nwho = ['ene']").unwrap_err().contains("You have: nobody"));
+    }
+
+    #[test]
+    fn each_kind_of_event_can_be_set_and_the_rest_stays_as_it_was() {
+        let events = |more: &str| Config::parse(&format!("{ENE}[events]\n{more}")).map(|c| c.events.unwrap());
+        let all = [Alert::Follow, Alert::Sub, Alert::Resub, Alert::Gift, Alert::Gifts, Alert::Raid];
+        let mut plain = events("").unwrap();
+        assert!(all.into_iter().all(|kind| plain.reacts(kind, 0)));
+        let mut set = events("[events.follow]\non = false\n[events.raid]\nleast = 5\nwho = ['ene']").unwrap();
+        assert_eq!(all.map(|kind| set.reacts(kind, 4)), [false, true, true, true, true, false]);
+        assert!(set.reacts(Alert::Raid, 5) && !set.reacts(Alert::Follow, 300));
+        assert_eq!((set.who(Alert::Raid).turn().as_deref(), set.who(Alert::Sub).turn()), (Some("ene"), None));
+
+        for kind in ["follow", "sub", "gift"] {
+            let why = events(&format!("[events.{kind}]\nleast = 5")).unwrap_err();
+            assert!(why.contains(&format!("[events.{kind}] has no size")) && why.contains("[events.raid]"), "{why}");
+        }
+        assert!(events("[events.resub]\nleast = 2\n[events.gifts]\nleast = 5").is_ok());
+        assert!(events("[events.follows]").unwrap_err().contains("expected one of"));
+        assert!(events("[events.raid]\nleast = -1").is_err());
     }
 
     #[test]

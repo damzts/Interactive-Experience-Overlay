@@ -207,7 +207,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         if let Some(events) = &config.events {
             tracing::info!(seed = now, "lines for events are seeded");
             let book = phrasebook(setup, &events.phrasebook, cast, now)?;
-            host(hub(), move || Ok(ThanksNode::new(book.clone(), deny).by(events.who.clone()))).await?;
+            host(hub(), move || Ok(ThanksNode::new(events.clone(), book.clone(), deny))).await?;
         }
         let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
         let known = Known::new(past.clone());

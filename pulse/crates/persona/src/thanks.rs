@@ -6,7 +6,10 @@ use crate::{
     mouth::MAX_CHARS,
     phrasebook::{self, NAME_CHARS, Phrasebook, Word},
 };
-use pulse_core::{Language, cast::Who};
+use pulse_core::{
+    Language,
+    config::{Alert, Events},
+};
 use pulse_wire::{
     persona::Offer,
     twitch::{Event, Happening, User},
@@ -23,7 +26,7 @@ const NAMES: usize = 3;
 
 struct News {
     /// Which event leads the line: first by kind, then by size.
-    size: (u8, u32),
+    size: (Alert, u32),
     about: phrasebook::Event,
     /// Nothing for an anonymous giver, and for a crowd.
     who: Option<String>,
@@ -33,7 +36,7 @@ struct News {
 }
 
 pub struct Thanks {
-    pub(crate) who: Who,
+    events: Events,
     book: Phrasebook,
     deny: Vec<String>,
     news: Vec<News>,
@@ -43,8 +46,8 @@ pub struct Thanks {
 }
 
 impl Thanks {
-    pub fn new(book: Phrasebook, deny: &[String]) -> Self {
-        Self { who: Who::default(), book, deny: deny.to_vec(), news: vec![], open: None, offered: 0 }
+    pub fn new(events: Events, book: Phrasebook, deny: &[String]) -> Self {
+        Self { events, book, deny: deny.to_vec(), news: vec![], open: None, offered: 0 }
     }
 
     /// The name as she may say it.
@@ -54,7 +57,7 @@ impl Thanks {
 
     pub fn hear(&mut self, event: &Event, now: u64) {
         let news = self.told(&event.what, now);
-        self.news.extend(news);
+        self.news.extend(news.filter(|News { size: (kind, size), .. }| self.events.reacts(*kind, *size)));
     }
 
     /// Nothing if the name is not fit to say.
@@ -66,19 +69,21 @@ impl Thanks {
         };
         let number = |place, n: &u32| vec![(place, Some(n.to_string()))];
         let (size, about, who, more) = match what {
-            Happening::Follow { who } => ((0, 0), Event::Follow, Some(self.name(who)?), vec![]),
-            Happening::Follows { count } => ((0, *count), Event::Follows, None, number("count", count)),
+            Happening::Follow { who } => ((Alert::Follow, 0), Event::Follow, Some(self.name(who)?), vec![]),
+            Happening::Follows { count } => ((Alert::Follow, *count), Event::Follows, None, number("count", count)),
             Happening::Resub { who, months } if *months > 1 => {
-                ((2, *months), Event::Resub, Some(self.name(who)?), number("months", months))
+                ((Alert::Resub, *months), Event::Resub, Some(self.name(who)?), number("months", months))
             }
             Happening::Sub { who } | Happening::Resub { who, .. } => {
-                ((1, 0), Event::Sub, Some(self.name(who)?), vec![])
+                ((Alert::Sub, 0), Event::Sub, Some(self.name(who)?), vec![])
             }
-            Happening::Gift { from, to } => ((3, 1), Event::Gift, giver(from)?, vec![("to", self.name(to))]),
-            Happening::GiftBomb { from, count: 1 } => ((3, 1), Event::Gift, giver(from)?, vec![("to", None)]),
-            Happening::GiftBomb { from, count } => ((4, *count), Event::Gifts, giver(from)?, number("count", count)),
+            Happening::Gift { from, to } => ((Alert::Gift, 1), Event::Gift, giver(from)?, vec![("to", self.name(to))]),
+            Happening::GiftBomb { from, count: 1 } => ((Alert::Gift, 1), Event::Gift, giver(from)?, vec![("to", None)]),
+            Happening::GiftBomb { from, count } => {
+                ((Alert::Gifts, *count), Event::Gifts, giver(from)?, number("count", count))
+            }
             Happening::Raid { from, viewers } => {
-                ((5, *viewers), Event::Raid, Some(self.name(from)?), number("count", viewers))
+                ((Alert::Raid, *viewers), Event::Raid, Some(self.name(from)?), number("count", viewers))
             }
         };
         Some(News { size, about, who, more, at })
@@ -105,7 +110,8 @@ impl Thanks {
             }
         }
         let words = [lead.more, vec![("name", lead.who)]].concat();
-        let (persona, said) = self.who.turn_with(|id| self.book.about(lead.about, &words, id, None))?;
+        let (persona, said) =
+            self.events.who(lead.size.0).turn_with(|id| self.book.about(lead.about, &words, id, None))?;
         let mut text = said.text;
         if let Some(also) = self.also(names, persona.as_deref(), said.language)
             && text.chars().count() + 1 + also.chars().count() <= MAX_CHARS
@@ -136,6 +142,7 @@ impl Thanks {
 mod tests {
     use super::*;
     use crate::phrasebook::tests::cast;
+    use pulse_core::config::Config;
     use pulse_wire::persona::Mood;
 
     fn user(name: &str) -> User {
@@ -162,9 +169,13 @@ mod tests {
 
     /// Kaz is the main one, and speaks only English.
     fn with(lines: &str, deny: &[&str], seed: u64) -> Thanks {
+        with_events(Events::default(), lines, deny, seed)
+    }
+
+    fn with_events(events: Events, lines: &str, deny: &[&str], seed: u64) -> Thanks {
         let cast = cast(&[("kaz", &[]), ("ene", &["Spanish", "English"])]);
         let book = Phrasebook::parse(lines, &cast, seed).unwrap();
-        Thanks::new(book, &deny.iter().map(|d| d.to_string()).collect::<Vec<_>>())
+        Thanks::new(events, book, &deny.iter().map(|d| d.to_string()).collect::<Vec<_>>())
     }
 
     fn thanks(deny: &[&str]) -> Thanks {
@@ -244,7 +255,7 @@ mod tests {
     #[test]
     fn thanks_go_round() {
         let mut thanks = thanks(&[]);
-        thanks.who = vec!["kaz".to_string(), "ene".into()].into();
+        thanks.events.who = vec!["kaz".to_string(), "ene".into()].into();
         let mut by = |now| {
             hear(&mut thanks, sub("Vee"), now);
             let offer = thanks.due(now + 60_000).unwrap();
@@ -252,6 +263,34 @@ mod tests {
             offer.persona
         };
         assert_eq!([by(0), by(100_000), by(200_000)].map(Option::unwrap), ["kaz", "ene", "kaz"]);
+    }
+
+    /// Kaz thanks for everything, Ene for raids of 10 or more, and nobody for follows or for fewer than 5 gifts.
+    fn some() -> Thanks {
+        let config = "[cast]\nmain = 'kaz'\n[persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\n\
+            [persona.ene]\nname = 'Ene'\ncharacter = 'x'\n[events]\nwho = ['kaz']\n[events.follow]\non = false\n\
+            [events.gifts]\nleast = 5\n[events.raid]\nwho = ['ene']\nleast = 10";
+        with_events(Config::parse(config).unwrap().events.unwrap(), PLAIN, &[], 1)
+    }
+
+    #[test]
+    fn the_biggest_news_of_a_burst_decides_who_says_it() {
+        let raid = |viewers| Happening::Raid { from: user("Raider"), viewers };
+        let by = |events: Vec<Happening>| {
+            let mut thanks = some();
+            events.into_iter().for_each(|what| hear(&mut thanks, what, 0));
+            thanks.due(SETTLE_MS).map(|offer| (offer.persona.unwrap(), offer.text))
+        };
+        let said = |id: &str, text: &str| Some((id.to_string(), text.to_string()));
+        assert_eq!(by(vec![sub("Ana"), raid(10)]), said("ene", "Raider with 10. Also Ana."));
+        assert_eq!(by(vec![sub("Ana")]), said("kaz", "Hi Ana."));
+        assert_eq!(
+            by(vec![sub("Ana"), raid(9), bomb("Cy", 4), follow("Bo")]),
+            said("kaz", "Hi Ana."),
+            "not even in `also`"
+        );
+        assert_eq!(by(vec![raid(9), follow("Bo"), Happening::Follows { count: 300 }]), None);
+        assert_eq!(by(vec![bomb("Cy", 5)]), said("kaz", "Cy gave 5."));
     }
 
     #[test]
@@ -292,7 +331,7 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for seed in 0..30 {
             let mut thanks = with(lines, &[], seed);
-            thanks.who = vec!["ene".to_string()].into();
+            thanks.events.who = vec!["ene".to_string()].into();
             seen.insert(said(&mut thanks, vec![sub("Ana"), sub("Bo")]).unwrap().0);
         }
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Hi Ana. Also Bo.", "Hola Ana. Y Bo."]);

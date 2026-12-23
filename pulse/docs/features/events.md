@@ -49,8 +49,32 @@ in your Twitch settings, and empty `client_id`.
 
 | Setting | Default | Does |
 |---|---|---|
-| `who` | `main` | Who says thanks, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
+| `who` | `main` | Who says thanks, for each kind of event that does not set its own, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
 | `phrasebook` | `"phrasebook.toml"` | The file with your own lines, next to `pulse.toml` |
+
+### Each kind by itself
+
+Every kind of event can have a table of its own. What you leave out stays as it is:
+
+```toml
+[events.follow]
+on = false
+
+[events.raid]
+who = ["shintaro"]
+least = 5
+```
+
+The kinds are `follow`, `sub`, `resub`, `gift`, `gifts` and `raid`. `gifts` is several gift subs at once, and a crowd of new
+followers belongs to `follow`.
+
+| Setting | Default | Does |
+|---|---|---|
+| `on` | `true` | With `false` nobody says anything about it |
+| `who` | the `who` of `[events]` | Who says thanks for this kind |
+| `least` | none | Anything smaller is passed over: viewers for `raid`, subs for `gifts`, months for `resub`. The other kinds have no size |
+
+When several things happen at once, whoever does the biggest news says the line. What is off or too small is not in it.
 
 ### Your own lines
 
