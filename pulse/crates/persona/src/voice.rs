@@ -1,7 +1,7 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
-use crate::program::{self, finish};
+use pulse_link::program::{self, finish};
 use std::{
     io::Write,
     path::{Path, PathBuf},
