@@ -38,7 +38,7 @@ struct News {
     at: u64,
 }
 
-pub struct Thanks {
+struct Thanks {
     events: Events,
     book: Phrasebook,
     deny: Vec<String>,

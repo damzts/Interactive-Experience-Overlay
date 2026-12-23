@@ -37,7 +37,7 @@ pub struct Names {
 
 /// Who a line is for, and what is left of it.
 #[derive(Debug, PartialEq)]
-pub struct Meant {
+struct Meant {
     /// The id of a persona, or nobody if the line named none.
     pub to: Option<String>,
     pub text: String,
@@ -46,7 +46,7 @@ pub struct Meant {
 /// Who the host spoke to: the one whose name starts the line, or else ends it. Greetings may come
 /// first, and a name at the start is left out. A line that names nobody is for one of them only if
 /// it is `free`, as when a key is held.
-pub fn meant_for(text: &str, free: bool, cast: &Cast) -> Option<Meant> {
+fn meant_for(text: &str, free: bool, cast: &Cast) -> Option<Meant> {
     match called(text, cast) {
         Some((meant, _)) => Some(meant),
         None => free.then(|| Meant { to: None, text: text.into() }),
@@ -268,7 +268,7 @@ fn idea_for(heard: &[&str], agents: &[String]) -> Option<String> {
 /// What the host said into the mic. A phrase of the table is that command, and anything else is
 /// talk for her to answer. Nothing here does more than a typed command could, and the worst a
 /// misheard word does is one of these.
-pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
+fn spoken(text: &str, names: &Names) -> Option<Cmd> {
     let text = text.trim();
     if !text.chars().any(char::is_alphanumeric) {
         return None;
@@ -321,7 +321,7 @@ pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
 }
 
 /// The effect with this name, in any of the languages: `!effect rain`, `!effect lluvia`.
-pub fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
+fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
     let folded = |text: &str| text.split_whitespace().map(fold).collect::<Vec<_>>();
     let named = |effect: &Effect| {
         [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)]
@@ -332,14 +332,14 @@ pub fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
 }
 
 /// What a line from the mic asks for, and of whom. Nothing if it is for nobody here.
-pub fn asked(text: &str, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
+fn asked(text: &str, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
     let Meant { to, text } = meant_for(text, free, cast)?;
     Some(Cmd { to, ..spoken(&text, names)? })
 }
 
 /// As [`asked`], for a sentence that may have been cut into recordings. It is for whoever is named
 /// first at the start of one of them, because a name can follow a breath: "... anyway. Ana, shush".
-pub fn asked_in(heard: &Heard, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
+fn asked_in(heard: &Heard, free: bool, cast: &Cast, names: &Names) -> Option<Cmd> {
     if heard.more {
         return None;
     }
@@ -353,7 +353,7 @@ pub fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
     chat.badges.iter().any(|b| b == "broadcaster") || host_id.is_some_and(|id| !id.is_empty() && id == chat.user_id)
 }
 
-pub fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
+fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
     typed(chat).filter(|_| is_host(chat, host_id))
 }
 

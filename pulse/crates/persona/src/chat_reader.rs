@@ -48,7 +48,7 @@ struct Candidate {
 
 /// Reads chat by itself when the persona is free, newest fit line first. A line waits
 /// out whatever is being said, so nothing is lost by arriving at a busy moment.
-pub struct ChatReader {
+struct ChatReader {
     cast: Cast,
     pub(crate) who: Who,
     /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.

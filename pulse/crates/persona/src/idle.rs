@@ -12,7 +12,7 @@ use serde_json::json;
 use std::time::Duration;
 
 #[derive(Debug)]
-pub struct Idle {
+struct Idle {
     gap_ms: u64,
     /// The end of the last line, or of the last attempt. Unset until the first tick.
     quiet_since: Option<u64>,
