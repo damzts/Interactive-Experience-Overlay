@@ -6,7 +6,8 @@ use crate::crowd::Crowd;
 use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect};
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
-    Signal, host,
+    Signal,
+    host::{self, Cmd, Command},
     persona::{self, Mood, Offer},
     stage::{self, Area, CardTone, SignProps, Theme},
     twitch,
@@ -337,14 +338,12 @@ impl Node for VoteNode {
                 self.perched_at = Some(now);
                 out.say(world::PERCH, json!(Perch { on: sign(answer) }));
             }
-        } else if sig.body["cmd"] == "vote" {
-            let args = sig.body["args"].as_str().unwrap_or("").to_lowercase();
+        } else if let Some(cmd) = sig.read::<Cmd>().filter(|cmd| cmd.cmd == Command::Vote) {
+            let args = cmd.args.to_lowercase();
             // Nothing after it means the next subject in turn.
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
             match subject {
-                Ok(subject) if self.votes.open(subject, steady_ms()) => {
-                    self.announce(sig.body["to"].as_str().map(String::from), out)
-                }
+                Ok(subject) if self.votes.open(subject, steady_ms()) => self.announce(cmd.to, out),
                 _ => {
                     tracing::warn!(target: PRIVATE, "no vote started: one is open, or {args:?} is not in `about` under [vote]")
                 }

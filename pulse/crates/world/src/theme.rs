@@ -3,7 +3,8 @@
 
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
-    Signal, host,
+    Signal,
+    host::{self, Cmd, Command},
     stage::{self, Theme, ThemeProps},
     vote::{self, Choice, Outcome},
 };
@@ -40,10 +41,7 @@ impl Node for ThemeNode {
             }
             return;
         }
-        let Some(cmd) = sig.read::<host::Cmd>() else { return };
-        if cmd.cmd != "theme" {
-            return;
-        }
+        let Some(cmd) = sig.read::<Cmd>().filter(|cmd| cmd.cmd == Command::Theme) else { return };
         match Theme::named(&cmd.args) {
             Some(theme) => {
                 self.first = None;

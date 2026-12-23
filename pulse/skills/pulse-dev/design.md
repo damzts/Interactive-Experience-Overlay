@@ -526,7 +526,8 @@ Of a task:
    or a key, add that to `check.rs`, which is `pulse --check`.
 5. Add its row to the node table, and its table with every setting to `pulse.example.toml`. There, `#key = value` without a
    space is a setting at its default, and `# text` is a comment. Tests check both. Write its page in `docs/features/`, with the same
-   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`. Two features
+   headings as the others, and link the page from the table in `README.md`. A new command goes in `host::Command` and in the
+   table of `docs/commands.md`, and a test compares them. Two features
    on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
    nothing on. If viewers see it, bring it on in `demo_script.rs`, and add it to `Config::demo`.
 6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.

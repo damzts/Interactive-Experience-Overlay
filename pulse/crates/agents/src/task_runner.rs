@@ -24,7 +24,7 @@ use pulse_core::{
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
 use pulse_wire::{
     Signal,
-    host::{self, Cmd},
+    host::{self, Cmd, Command},
     persona::{self, Mood},
     stage,
 };
@@ -213,18 +213,18 @@ impl TaskRunner {
     }
 
     fn command(&mut self, cmd: &Cmd, re: u64, now: u64, out: &mut Out) {
-        match cmd.cmd.as_str() {
-            "task" | "round" => {
+        match cmd.cmd {
+            Command::Task | Command::Round => {
                 // One that is under way stays with whoever told of it so far.
                 if !matches!(self.state, State::Busy(_)) {
                     self.news.told_by(cmd.to.clone());
                 }
-                self.ask(cmd.args.trim(), cmd.cmd == "round", re, now, out);
+                self.ask(cmd.args.trim(), cmd.cmd == Command::Round, re, now, out);
             }
-            "confirm" => self.confirm(&cmd.args, re, now, out),
-            "cancel" if KIND.is_meant(&cmd.args) => self.cancel(re, out),
+            Command::Confirm => self.confirm(&cmd.args, re, now, out),
+            Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(re, out),
             // One that is under way ends later, and viewers hear of it then.
-            "forget" if !matches!(self.state, State::Busy(_)) => self.news.told_to_forget(&cmd.args),
+            Command::Forget if !matches!(self.state, State::Busy(_)) => self.news.told_to_forget(&cmd.args),
             _ => {}
         }
     }

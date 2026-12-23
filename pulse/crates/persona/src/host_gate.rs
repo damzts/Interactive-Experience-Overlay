@@ -8,7 +8,7 @@ use pulse_core::{
     words::{THAT_ONE, fold, politely},
 };
 use pulse_wire::{
-    host::{Cmd, Heard},
+    host::{Cmd, Command, Heard},
     stage::Theme,
     twitch::Chat,
 };
@@ -116,27 +116,27 @@ fn fact(rest: &str) -> bool {
 /// Everything that is a command when it is said: the command, what goes with it, and the phrases for
 /// it in English and Spanish. The phrases have no capitals, accents or punctuation, see [`fold`].
 #[rustfmt::skip]
-const PHRASES: &[(&str, Rest, &[&str])] = &[
-    ("shush", Fixed(""), &[
+const PHRASES: &[(Command, Rest, &[&str])] = &[
+    (Command::Shush, Fixed(""), &[
         "shush", "be quiet", "stop talking",
         "callate", "callate ya", "ya callate", "silencio", "guarda silencio", "deja de hablar", "para de hablar",
     ]),
-    ("clear", Fixed(""), &[
+    (Command::Clear, Fixed(""), &[
         "clear chat", "clear the screen",
         "limpia el chat", "borra el chat", "limpia la pantalla", "borra la pantalla",
     ]),
-    ("read", Fixed(""), &["read chat", "lee el chat"]),
-    ("digest", Fixed(""), &["chat recap", "resumen del chat", "resume el chat"]),
-    ("forget", Fixed(""), &["forget everything", "olvida todo", "olvidalo todo"]),
-    ("forget", Told(day), &["forget", "olvida", "olvidate"]),
-    ("remember", Told(fact), &["remember that", "recuerda que", "acuerdate de que", "acuerdate que"]),
-    ("huddle", Fixed(""), &[
+    (Command::Read, Fixed(""), &["read chat", "lee el chat"]),
+    (Command::Digest, Fixed(""), &["chat recap", "resumen del chat", "resume el chat"]),
+    (Command::Forget, Fixed(""), &["forget everything", "olvida todo", "olvidalo todo"]),
+    (Command::Forget, Told(day), &["forget", "olvida", "olvidate"]),
+    (Command::Remember, Told(fact), &["remember that", "recuerda que", "acuerdate de que", "acuerdate que"]),
+    (Command::Huddle, Fixed(""), &[
         "what do you all think", "what do yall think", "what do you guys think", "put your heads together",
         "talk to each other",
         "que piensan", "que piensan ustedes", "que piensan todos", "que opinan", "que opinan ustedes", "que opinan todos",
         "que pensais", "que opinais", "hablen entre ustedes", "hablad entre vosotros",
     ]),
-    ("huddle", Told(any), &[
+    (Command::Huddle, Told(any), &[
         "what do you all think of", "what do you all think about", "what do yall think of", "what do yall think about",
         "what do you guys think of", "what do you guys think about", "put your heads together about",
         "talk to each other about",
@@ -145,29 +145,29 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
         "que pensais de", "que pensais sobre", "que opinais de", "que opinais sobre",
         "hablen entre ustedes de", "hablen entre ustedes sobre", "hablad entre vosotros de", "hablad entre vosotros sobre",
     ]),
-    ("vote", Fixed(""), &["start a vote", "empieza una votacion", "inicia una votacion", "abre una votacion"]),
-    ("vote", Fixed("weather"), &["vote on the weather", "voten el clima", "voten por el clima", "votad el clima"]),
-    ("vote", Fixed("theme"), &["vote on the theme", "voten el tema", "voten por el tema", "votad el tema"]),
-    ("now", Fixed(""), &["now playing", "now playing nothing", "ahora jugando", "ahora jugando nada", "ahora jugando a nada"]),
-    ("now", Told(any), &["now playing", "ahora jugando", "ahora jugando a"]),
-    ("theme", Told(theme), &["theme", "tema"]),
-    ("say", Told(any), &["say", "di"]),
+    (Command::Vote, Fixed(""), &["start a vote", "empieza una votacion", "inicia una votacion", "abre una votacion"]),
+    (Command::Vote, Fixed("weather"), &["vote on the weather", "voten el clima", "voten por el clima", "votad el clima"]),
+    (Command::Vote, Fixed("theme"), &["vote on the theme", "voten el tema", "voten por el tema", "votad el tema"]),
+    (Command::Now, Fixed(""), &["now playing", "now playing nothing", "ahora jugando", "ahora jugando nada", "ahora jugando a nada"]),
+    (Command::Now, Told(any), &["now playing", "ahora jugando", "ahora jugando a"]),
+    (Command::Theme, Told(theme), &["theme", "tema"]),
+    (Command::Say, Told(any), &["say", "di"]),
     // Recognizers write "cesión" for "sesión", and "en cargo" for "encargo".
-    ("session", Told(any), &[
+    (Command::Session, Told(any), &[
         "session for the", "the session for the", "new session", "job for the", "the job for the",
         "sesion para el", "sesion para la", "cesion para el", "cesion para la", "nueva sesion", "nueva cesion",
         "encargo", "en cargo", "recado",
     ]),
-    ("task", Told(any), &["new task", "nueva tarea"]),
-    ("round", Told(any), &["on the task", "en la tarea"]),
-    ("confirm", Told(code), &["confirm", "confirma", "confirmo"]),
-    ("cancel", Fixed("session"), &[
+    (Command::Task, Told(any), &["new task", "nueva tarea"]),
+    (Command::Round, Told(any), &["on the task", "en la tarea"]),
+    (Command::Confirm, Told(code), &["confirm", "confirma", "confirmo"]),
+    (Command::Cancel, Fixed("session"), &[
         "cancel session", "cancel the session", "cancel the job",
         "cancela sesion", "cancela la sesion", "cancel la sesion", "cancel a la sesion", "cancela la cesion",
         "cancela encargo", "cancela el encargo", "cancel el encargo", "cancela en cargo", "cancela el en cargo",
         "cancela recado", "cancela el recado",
     ]),
-    ("cancel", Fixed("task"), &[
+    (Command::Cancel, Fixed("task"), &[
         "cancel task", "cancel the task", "cancela tarea", "cancela la tarea", "cancel la tarea", "cancel a la tarea",
     ]),
 ];
@@ -279,18 +279,18 @@ pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
     let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
     let is = |phrase: &str| phrase.split_whitespace().map(fold).eq(heard.iter().cloned());
     if let Some(effect) = names.effects.iter().find(|effect| effect.phrases().any(is)) {
-        return Some(Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None });
+        return Some(Cmd { cmd: Command::Effect, args: effect.name.clone(), to: None });
     }
     let heard: Vec<&str> = heard.iter().map(String::as_str).collect();
     let ideas = names.huddle && !names.agents.is_empty();
     if let Some(args) = idea_for(&heard, &names.agents).filter(|_| ideas) {
-        return Some(Cmd { cmd: "idea".into(), args, to: None });
+        return Some(Cmd { cmd: Command::Idea, args, to: None });
     }
     if let Some(args) = session_for(&words, &heard, &names.agents) {
-        return Some(Cmd { cmd: "session".into(), args, to: None });
+        return Some(Cmd { cmd: Command::Session, args, to: None });
     }
     let mut best: Option<((bool, usize), Cmd)> = None;
-    for (cmd, rest, phrases) in PHRASES.iter().filter(|(cmd, ..)| *cmd != "huddle" || names.huddle) {
+    for (cmd, rest, phrases) in PHRASES.iter().filter(|(cmd, ..)| *cmd != Command::Huddle || names.huddle) {
         for phrase in *phrases {
             let phrase: Vec<&str> = phrase.split(' ').collect();
             if heard.len() < phrase.len() || heard.iter().zip(&phrase).any(|(h, p)| h != p) {
@@ -305,13 +305,13 @@ pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
             // The whole line goes before a start of it, and a longer start before a shorter one.
             let rank = (matches!(rest, Fixed(_)), phrase.len());
             if best.as_ref().is_none_or(|(than, _)| rank > *than) {
-                best = Some((rank, Cmd { cmd: (*cmd).into(), args, to: None }));
+                best = Some((rank, Cmd { cmd: cmd.clone(), args, to: None }));
             }
         }
     }
     let other = || match only_agent(&heard, &names.agents) {
-        Some(name) => Cmd { cmd: "session".into(), args: name.clone(), to: None },
-        None => Cmd { cmd: "talk".into(), args: text.into(), to: None },
+        Some(name) => Cmd { cmd: Command::Session, args: name.clone(), to: None },
+        None => Cmd { cmd: Command::Talk, args: text.into(), to: None },
     };
     Some(best.map_or_else(other, |(_, cmd)| cmd))
 }
@@ -355,7 +355,7 @@ pub fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
 
 /// The name of an effect that a viewer typed, as it is in the list. `effects` are those open to viewers.
 pub fn wish<'a>(chat: &Chat, host_id: Option<&str>, effects: &'a [Effect]) -> Option<&'a Effect> {
-    let cmd = typed(chat).filter(|cmd| cmd.cmd == "effect" && !is_host(chat, host_id))?;
+    let cmd = typed(chat).filter(|cmd| cmd.cmd == Command::Effect && !is_host(chat, host_id))?;
     effect(&cmd.args, effects)
 }
 
@@ -364,7 +364,7 @@ fn typed(chat: &Chat) -> Option<Cmd> {
     let line = chat.text.strip_prefix('!')?;
     let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     let named = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    let cmd = Cmd { cmd: name.to_ascii_lowercase(), args: args.trim().into(), to: None };
+    let cmd = Cmd { cmd: Command::named(&name.to_ascii_lowercase()), args: args.trim().into(), to: None };
     named.then_some(cmd)
 }
 
@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn the_host_is_known_by_id_or_broadcaster_badge() {
-        let say = Some(Cmd { cmd: "say".into(), args: "hello there".into(), to: None });
+        let say = Some(Cmd { cmd: Command::Say, args: "hello there".into(), to: None });
         assert_eq!(command(&chat("7", "x", "", "!Say  hello there "), Some("7")), say);
         assert_eq!(command(&chat("9", "x", "broadcaster", "!say hello there"), None), say);
     }
@@ -436,7 +436,7 @@ mod tests {
     #[test]
     fn speech_is_a_command_only_when_it_is_the_whole_phrase() {
         let heard = |text| spoken(text).map(|c| (c.cmd, c.args));
-        let is = |cmd: &str, args: &str| Some((cmd.to_string(), args.to_string()));
+        let is = |cmd: &str, args: &str| Some((Command::named(cmd), args.to_string()));
         assert_eq!(heard("Clear chat."), is("clear", ""));
         assert_eq!(heard("chat recap"), is("digest", ""));
         assert_eq!(heard("Forget everything."), is("forget", ""));
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(heard("What do you guys think about the captions?"), is("huddle", "the captions?"));
         assert_eq!(heard("what do you think"), is("talk", "what do you think"), "that is for one of them");
         let off = super::spoken("What do you all think?", &Names::default()).unwrap();
-        assert_eq!(off.cmd, "talk", "without [huddle] one of them answers");
+        assert_eq!(off.cmd, Command::Talk, "without [huddle] one of them answers");
         assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
         assert_eq!(heard("Now playing Elden Ring."), is("now", "Elden Ring."));
         assert_eq!(heard("Now playing nothing."), is("now", ""));
@@ -501,11 +501,11 @@ mod tests {
             ("Give that one to Bob", "talk", "Give that one to Bob"),
         ] {
             let got = super::spoken(text, &names).unwrap();
-            assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
+            assert_eq!((got.cmd, got.args.as_str()), (Command::named(cmd), args), "{text:?}");
         }
         assert!(that_one("do that one.") && that_one("esa idea") && !that_one("do that one twice") && !that_one(""));
         for without in [Names { huddle: false, ..names.clone() }, Names { agents: vec![], ..names }] {
-            assert_eq!(super::spoken("Do that one.", &without).unwrap().cmd, "talk");
+            assert_eq!(super::spoken("Do that one.", &without).unwrap().cmd, Command::Talk);
         }
     }
 
@@ -545,7 +545,7 @@ mod tests {
             ("Cancela el encargo.", "cancel", "session"),
         ] {
             let got = spoken(text).unwrap();
-            assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
+            assert_eq!((got.cmd, got.args.as_str()), (Command::named(cmd), args), "{text:?}");
         }
         for text in [
             "mi hermano nunca se calla",
@@ -562,7 +562,7 @@ mod tests {
             "ahora vamos a jugar",
             "diciembre es frío",
         ] {
-            assert_eq!(spoken(text).unwrap().cmd, "talk", "{text:?}");
+            assert_eq!(spoken(text).unwrap().cmd, Command::Talk, "{text:?}");
         }
     }
 
@@ -571,14 +571,14 @@ mod tests {
         for effect in effects::all() {
             for phrase in effect.phrases() {
                 let shout = format!("¡{}!", phrase.to_uppercase());
-                let want = Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None };
+                let want = Cmd { cmd: Command::Effect, args: effect.name.clone(), to: None };
                 assert_eq!(spoken(&shout), Some(want), "{shout} is a phrase of its own");
                 assert_eq!(
                     super::spoken(phrase, &Names::default()).unwrap().cmd,
-                    "talk",
+                    Command::Talk,
                     "{phrase:?} is no other command"
                 );
-                assert_eq!(spoken(&format!("{phrase} tomorrow")).unwrap().cmd, "talk");
+                assert_eq!(spoken(&format!("{phrase} tomorrow")).unwrap().cmd, Command::Talk);
             }
             for name in [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)] {
                 assert_eq!(super::effect(&format!(" {name}."), effects::all()), Some(effect));
@@ -607,7 +607,7 @@ mod tests {
             ("Cancel a la tarea.", "cancel", "task"),
         ] {
             let got = spoken(text).unwrap();
-            assert_eq!((got.cmd.as_str(), got.args.as_str()), (cmd, args), "{text:?}");
+            assert_eq!((got.cmd, got.args.as_str()), (Command::named(cmd), args), "{text:?}");
         }
         for text in [
             "Good job, everyone",
@@ -619,7 +619,7 @@ mod tests {
             "Tarea para el coder, arregla el readme.",
             "The task for the coder is done",
         ] {
-            assert_eq!(spoken(text).unwrap().cmd, "talk", "{text:?}");
+            assert_eq!(spoken(text).unwrap().cmd, Command::Talk, "{text:?}");
         }
     }
 
@@ -651,7 +651,7 @@ mod tests {
             ("El coder, por favor", "coder"),
             ("Para la reviewer", "reviewer"),
         ] {
-            assert_eq!(heard(text), ("session".into(), args.into()), "{text:?}");
+            assert_eq!(heard(text), (Command::Session, args.into()), "{text:?}");
         }
         for text in [
             "The coder is done",
@@ -664,10 +664,10 @@ mod tests {
             "the",
             "please",
         ] {
-            assert_eq!(heard(text).0, "talk", "{text:?}");
+            assert_eq!(heard(text).0, Command::Talk, "{text:?}");
         }
-        assert_eq!(spoken("The coder.").unwrap().cmd, "talk", "nobody has that name");
-        assert_eq!(heard("Clear chat.").0, "clear");
+        assert_eq!(spoken("The coder.").unwrap().cmd, Command::Talk, "nobody has that name");
+        assert_eq!(heard("Clear chat.").0, Command::Clear);
     }
 
     #[test]
@@ -684,7 +684,7 @@ mod tests {
         for free in [true, false] {
             for (text, to) in [("Ene, cállate.", "ene"), ("Oye Kaz, shush", "kaz")] {
                 let cmd = asked(text, free, &cast).unwrap();
-                assert_eq!((cmd.cmd.as_str(), cmd.to.as_deref()), ("shush", Some(to)), "{text:?} {free}");
+                assert_eq!((cmd.cmd, cmd.to.as_deref()), (Command::Shush, Some(to)), "{text:?} {free}");
             }
         }
         assert_eq!(asked("shush", true, &cast).unwrap().to, None);
@@ -700,7 +700,7 @@ mod tests {
             asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, false, &cast, &Names::default())
                 .map(|c| (c.cmd, c.args, c.to.unwrap()))
         };
-        let is = |cmd: &str, args: &str, to: &str| Some((cmd.into(), args.into(), to.into()));
+        let is = |cmd: &str, args: &str, to: &str| Some((Command::named(cmd), args.into(), to.into()));
         assert_eq!(
             heard(&[
                 "Ene, session for the coder, fix the README so it",

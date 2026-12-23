@@ -27,7 +27,7 @@ use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
 use pulse_wire::{
     Signal,
     claude::{self, Done, Work},
-    host::{self, Cmd},
+    host::{self, Cmd, Command},
     persona::{self, Mood},
     stage,
 };
@@ -280,8 +280,8 @@ impl SessionRunner {
     }
 
     fn command(&mut self, cmd: &Cmd, re: u64, now: u64, out: &mut Out) {
-        match cmd.cmd.as_str() {
-            "session" => {
+        match cmd.cmd {
+            Command::Session => {
                 // One that is under way stays with whoever told of it so far, and so does one that
                 // only lacked a name.
                 let only_name = named(&self.table, cmd.args.trim()).is_some_and(|(_, goal)| goal.is_empty());
@@ -291,16 +291,16 @@ impl SessionRunner {
                 }
                 self.ask(cmd.args.trim(), re, now, out);
             }
-            "idea" => {
+            Command::Idea => {
                 if !matches!(self.state, State::Busy(_)) {
                     self.news.told_by(cmd.to.clone());
                 }
                 self.ask_idea(cmd.args.trim(), re, now, out);
             }
-            "confirm" => self.confirm(&cmd.args, re, now, out),
-            "cancel" if KIND.is_meant(&cmd.args) => self.cancel(re, out),
+            Command::Confirm => self.confirm(&cmd.args, re, now, out),
+            Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(re, out),
             // One that is under way ends later, and viewers hear of it then.
-            "forget" if !matches!(self.state, State::Busy(_)) => self.news.told_to_forget(&cmd.args),
+            Command::Forget if !matches!(self.state, State::Busy(_)) => self.news.told_to_forget(&cmd.args),
             _ => {}
         }
     }

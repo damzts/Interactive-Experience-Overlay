@@ -11,7 +11,7 @@ use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     digest::{self, Question, Ready},
-    host::{self, Cmd},
+    host::{self, Cmd, Command},
     persona::{self, Done, Offer, Outcome, Speak},
     twitch::{self, Chat, Origin, Removed},
 };
@@ -167,10 +167,10 @@ impl Asker {
     }
 
     /// An order to her is not an answer, and `shush` ends the matter.
-    pub fn ordered(&mut self, cmd: &str) {
+    pub fn ordered(&mut self, cmd: &Command) {
         match &mut self.turn {
-            Turn::Listening { .. } if cmd == "shush" => self.turn = Turn::Free,
-            Turn::Listening { answered, .. } if cmd != "talk" => *answered = None,
+            Turn::Listening { .. } if *cmd == Command::Shush => self.turn = Turn::Free,
+            Turn::Listening { answered, .. } if *cmd != Command::Talk => *answered = None,
             _ => {}
         }
     }
@@ -370,7 +370,7 @@ mod tests {
         let mut asker = asked_at_zero(Some("Vee"));
         asker.host_spoke(5_000);
         asker.host_spoke(7_000);
-        asker.ordered("talk");
+        asker.ordered(&Command::Talk);
         assert!(asker.due(9_999).is_none(), "still answering");
         let (topic, line) = asker.due(10_000).unwrap();
         assert_eq!((topic, line.text.as_str()), (persona::OFFER_ATTENTION, "That one was for Vee."));
@@ -427,11 +427,11 @@ mod tests {
         silent.host_spoke(50_000);
         assert!(silent.due(60_000).is_none(), "too late to be the answer");
 
-        for order in ["clear", "shush"] {
+        for order in [Command::Clear, Command::Shush] {
             let mut ordered = asked_at_zero(Some("Vee"));
             ordered.host_spoke(5_000);
-            ordered.ordered(order);
-            assert!(ordered.due(9_000).is_none(), "{order} is not an answer");
+            ordered.ordered(&order);
+            assert!(ordered.due(9_000).is_none(), "{order:?} is not an answer");
         }
 
         let mut unknown = asked_at_zero(None);
