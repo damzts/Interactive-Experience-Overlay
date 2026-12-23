@@ -115,6 +115,18 @@ impl Known {
         }
     }
 
+    /// Whether a job of this kind is under way.
+    pub(crate) fn is_running(&self, kind: &str) -> bool {
+        let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        jobs.get(kind).is_some_and(|told| told.ended.is_none())
+    }
+
+    /// Whether nobody knows how the newest job of this kind ended.
+    pub(crate) fn may_run(&self, kind: &str) -> bool {
+        let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        jobs.get(kind).is_some_and(|told| told.may_run)
+    }
+
     /// The newest job of each kind, as a model gets it.
     pub(crate) fn newest_jobs(&self, now: u64) -> Vec<Value> {
         let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);

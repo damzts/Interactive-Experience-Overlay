@@ -226,6 +226,83 @@ async fn work_for_an_agent_is_offered_to_one_and_only_the_idea_is_kept() {
     }
 }
 
+fn bet(about: &str, count: i64) -> Value {
+    let mut script = script("");
+    script["upshot"] = json!({"kind": "bet", "who": "Ene", "text": "", "mood": "happy",
+        "bet": {"about": about, "count": count, "minutes": 10, "yes": "Ene", "no": "Kaz"}});
+    script
+}
+
+#[tokio::test]
+async fn pulse_counts_who_won_a_bet_and_the_loser_hears_of_it() {
+    const SAID: &str = "I bet chat writes at least 3 more messages in 10 minutes. Kaz bets against it.";
+    for (more, winner, told, note) in [
+        (3, "ene", "Kaz, you lost our bet. Pulse counted: messages in chat: 3 of 3.", "Ene won against Kaz"),
+        (2, "kaz", "Ene, perdiste la apuesta. Pulse lo contó: mensajes en el chat: 2 de 3.", "Kaz le ganó a Ene"),
+    ] {
+        let mut room = Room::new("bet", NOTES);
+        room.node = room.node.counting(true, false);
+        for _ in 0..7 {
+            room.hear("twitch.chat", Value::Null);
+        }
+        let said = room.asked(bet("messages", 3)).await;
+        assert_eq!(said[2], ("ene".into(), SAID.into()));
+        let sent = room.sent();
+        assert!(sent.contains("messages: chat writes") && sent.contains("<pace>7</pace>"), "{sent}");
+        assert!(sent.contains("raid: ") && !sent.contains("followers: ") && !sent.contains("session: "), "{sent}");
+        assert!(!room.notes().contains("[bet]"), "nobody has won yet");
+
+        for _ in 0..more {
+            room.hear("twitch.chat", Value::Null);
+        }
+        let mut heard = room.play().await;
+        assert_eq!(heard.is_empty(), more == 2, "{heard:?}");
+        heard.extend(room.tick(600_000));
+        heard.extend(room.play().await);
+        assert_eq!(heard, [(winner.into(), told.into())]);
+        assert!(room.notes().contains("[bet] ") && room.notes().contains(note), "{}", room.notes());
+
+        // It is a fact by now, so the next huddle may build on it, and bets on something else.
+        room.asked(script(IDEA)).await;
+        let sent = room.sent();
+        assert!(sent.contains("[bet] ") && sent.contains("raid: ") && !sent.contains("messages: chat"), "{sent}");
+    }
+}
+
+#[tokio::test]
+async fn a_bet_on_what_pulse_cannot_see_now_is_not_said() {
+    let mut blind = Room::new("blind", NOTES);
+    assert_eq!(texts(&blind.asked(bet("messages", 3)).await), [NOTHING], "without [twitch]");
+    assert!(!blind.sent().contains("<bets>"));
+    for (what, script) in [
+        ("followers", bet("followers", 3)),
+        ("a session, and none is under way", bet("session", 1)),
+        ("nonsense", bet("messages", 0)),
+        ("no bet", {
+            let mut script = bet("messages", 3);
+            script["upshot"]["bet"] = Value::Null;
+            script
+        }),
+    ] {
+        let mut room = Room::new("unseen", NOTES);
+        room.node = room.node.counting(true, false);
+        assert_eq!(texts(&room.asked(script).await), [NOTHING], "{what}");
+    }
+}
+
+#[tokio::test]
+async fn shush_keeps_a_bet_that_was_said_and_forget_does_not() {
+    for (cmd, result) in [("shush", 1), ("forget", 0)] {
+        let mut room = Room::new("bet-dropped", NOTES);
+        room.node = room.node.counting(true, false);
+        room.asked(bet("raid", 0)).await;
+        room.order(cmd, "");
+        let raid = json!({"id": "r", "room": "r", "kind": "raid", "from": {"user_id": "1", "login": "a", "display": "A"}, "viewers": 5});
+        room.hear("twitch.event", raid);
+        assert_eq!(room.play().await.len(), result, "{cmd}");
+    }
+}
+
 #[tokio::test]
 async fn a_question_is_kept_in_the_language_of_whoever_asks() {
     let mut room = Room::new("question", NOTES);

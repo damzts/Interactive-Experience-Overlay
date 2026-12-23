@@ -1,11 +1,12 @@
 //! The personas put their heads together about something that happened, aloud, and it ends in an idea
-//! or a question for the host. One call writes the whole huddle, which is said line by line while
+//! or a question for the host, or in a bet, which Pulse checks later. One call writes the whole huddle, which is said line by line while
 //! nobody else talks. No timer starts one.
 
 use crate::{
+    bet::{self, About, BET},
     budget::Budget,
     floor::Floor,
-    huddle_script::{Basis, Cause, Huddle, Leaves, Line},
+    huddle_script::{Basis, Can, Cause, Huddle, Line, Stays},
     known::Known,
     watch::Watch,
 };
@@ -19,18 +20,21 @@ use pulse_wire::{
     host::{self, Cmd, Now},
     job,
     persona::{self, Done, Mood, Offer, Speak},
-    twitch::{self, Origin, Removed},
+    twitch::{self, Event, Happening, Origin, Removed},
     vote::{self, Open},
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
 
 /// Others write their notes about it meanwhile.
 const SETTLE_MS: u64 = 1_000;
+/// How far back the messages of chat are counted.
+const PACE_MS: u64 = 10 * 60_000;
 
 /// The host's command, if there was one, and whom it named.
 #[derive(Debug, Clone, Default)]
@@ -47,8 +51,8 @@ struct Calling {
     unwanted: bool,
 }
 
-/// A line of a huddle, and what it leaves if it is the last one.
-type Spoken = (Line, Option<Leaves>);
+/// A line of a huddle, and what stays if it is the last one.
+type Spoken = (Line, Option<Stays>);
 
 pub struct HuddleNode {
     config: config::Huddle,
@@ -67,6 +71,18 @@ pub struct HuddleNode {
     last: Option<u64>,
     calling: Option<Calling>,
     floor: Floor<Spoken>,
+    /// Whether chat, raids and followers can be counted.
+    counts: (bool, bool),
+    /// When each of the last messages came.
+    messages: VecDeque<u64>,
+    /// What the bet is about that is still to be said.
+    staked: Option<About>,
+    /// The bet that was said. There is one at a time, and a restart forgets it.
+    bet: Option<bet::Open>,
+    /// What the last one was about, so that the next is about something else.
+    last_bet: Option<About>,
+    /// How a bet ended, until it can be said.
+    result: Option<Line>,
     /// Whose messages the model saw for the huddle that is being said.
     behind: Option<Basis>,
     watch: Watch,
@@ -90,6 +106,12 @@ impl HuddleNode {
             last: None,
             calling: None,
             floor: Floor::default(),
+            counts: (false, false),
+            messages: VecDeque::new(),
+            staked: None,
+            bet: None,
+            last_bet: None,
+            result: None,
             behind: None,
             // It is a surprise, so its titles are not shown.
             watch: Watch::new(Work::Huddle, &cast.deny, false),
@@ -113,6 +135,59 @@ impl HuddleNode {
         self
     }
 
+    /// Whether `[twitch]` tells of chat and raids, and whether it also tells of followers. Only what is seen
+    /// can be bet on.
+    pub fn counting(mut self, twitch: bool, followers: bool) -> Self {
+        self.counts = (twitch, twitch && followers);
+        self
+    }
+
+    /// What two of them could bet on now.
+    fn bets(&self) -> Vec<About> {
+        let (twitch, followers) = self.counts;
+        let can = |about: &About| match about {
+            About::Raid | About::Messages => twitch,
+            About::Followers => followers,
+            About::Session | About::Task => about.job().is_some_and(|kind| self.known.is_running(kind)),
+        };
+        if self.bet.is_some() || self.result.is_some() {
+            return vec![];
+        }
+        let all = [About::Raid, About::Followers, About::Messages, About::Session, About::Task];
+        all.into_iter().filter(|about| can(about) && self.last_bet != Some(*about)).collect()
+    }
+
+    fn saw(&mut self, about: About, n: u32) {
+        if let Some(bet) = &mut self.bet {
+            bet.saw(about, n);
+        }
+    }
+
+    /// A job ended, and with it a bet about it.
+    fn job_ended(&mut self, about: About, well: bool) {
+        if self.staked == Some(about) {
+            // It would be about something that everybody knows by now.
+            self.floor.end();
+            self.staked = None;
+        }
+        if self.bet.as_ref().is_some_and(|open| open.bet.about == about) {
+            if about.job().is_some_and(|kind| self.known.may_run(kind)) {
+                tracing::info!("the bet is off: nobody knows how the job ends");
+                self.bet = None;
+            } else {
+                self.settle(well);
+            }
+        }
+    }
+
+    /// Pulse counted who won, and the winner tells the loser.
+    fn settle(&mut self, has_happened: bool) {
+        let Some(open) = self.bet.take() else { return };
+        let bet::Over { winner, text, note } = open.over(has_happened, &self.cast);
+        self.known.remember(BET, &note);
+        self.result = Some(Line { who: winner, text, mood: Mood::Happy });
+    }
+
     /// Something happened. If it is too soon for another huddle there is none about it, but its note
     /// stays for the next.
     fn happened(&mut self, cause: Cause, now: u64) {
@@ -134,7 +209,9 @@ impl HuddleNode {
 
     fn write(&mut self, cause: &Cause, asked: Asked, now: u64, out: &mut Out) -> Result<(), &'static str> {
         let client = self.client.clone().ok_or("no API key under [claude]")?;
-        let basis = Basis::of(cause, &self.known, &self.now, &self.cast, &self.agents)?;
+        self.messages.retain(|at| now.saturating_sub(*at) < PACE_MS);
+        let can = Can { agents: self.agents.clone(), bets: self.bets(), pace: self.messages.len() };
+        let basis = Basis::of(cause, &self.known, &self.now, &self.cast, can)?;
         let (model, cast, budget) = (self.config.model, self.cast.clone(), self.budget.clone());
         let worst = basis.worst_case(model, &cast);
         if !budget.reserve(worst) {
@@ -169,7 +246,8 @@ impl HuddleNode {
     }
 
     fn receive(&mut self, now: u64, out: &mut Out) {
-        let Some(calling) = &self.calling else { return };
+        // How a bet ended is said first.
+        let Some(calling) = self.calling.as_ref().filter(|_| !self.floor.busy()) else { return };
         let huddle = match calling.huddle.try_recv() {
             Err(TryRecvError::Empty) => return,
             Err(TryRecvError::Disconnected) => Err("the call broke off".into()),
@@ -180,9 +258,18 @@ impl HuddleNode {
         match huddle {
             _ if unwanted => tracing::info!("no huddle: it was not wanted any more"),
             Err(why) => self.nothing(&why, &asked, out),
-            Ok(Huddle { talk, end, leaves, .. }) => {
+            Ok(Huddle { stays: Stays::Bet(bet), .. })
+                if bet.about.job().is_some_and(|kind| !self.known.is_running(kind)) =>
+            {
+                self.nothing("the job that they bet on is over", &asked, out);
+            }
+            Ok(Huddle { talk, end, stays, .. }) => {
+                self.staked = match &stays {
+                    Stays::Bet(bet) => Some(bet.about),
+                    Stays::Note(_) => None,
+                };
                 let talk = talk.into_iter().map(|line| (line, None));
-                self.floor.begin(talk.chain([(end, Some(leaves))]), now);
+                self.floor.begin(talk.chain([(end, Some(stays))]), now);
                 self.behind = Some(basis);
             }
         }
@@ -191,6 +278,8 @@ impl HuddleNode {
     /// Drops the huddle that is being made or said.
     fn drop(&mut self) {
         self.wanted = None;
+        self.staked = None;
+        self.result = None;
         self.floor.end();
         if let Some(calling) = &mut self.calling {
             calling.unwanted = true;
@@ -211,7 +300,10 @@ impl HuddleNode {
         self.floor.host_spoke(now);
         match cmd.cmd.as_str() {
             "shush" => self.drop(),
-            "forget" if self.known.forgets_now(&cmd.args) => self.drop(),
+            "forget" if self.known.forgets_now(&cmd.args) => {
+                self.drop();
+                self.bet = None;
+            }
             "huddle" => self.begin(&Cause::Host(cmd.args.trim().into()), Asked { re: Some(re), by: cmd.to }, now, out),
             _ => {}
         }
@@ -230,14 +322,15 @@ impl Node for HuddleNode {
             job::SESSION_FAILED,
             job::TASK_DONE,
             job::TASK_FAILED,
+            twitch::EVENT,
             twitch::REMOVED,
             host::CMD,
             host::NOW,
             persona::SPEAK,
             persona::DONE,
         ],
-        // That the host talks is enough. What it was is for others.
-        peek: &[host::HEARD, host::HEARING],
+        // That the host talks or chat writes is enough. What it was is for others.
+        peek: &[host::HEARD, host::HEARING, twitch::CHAT],
     };
 
     fn tick_every(&self) -> Option<Duration> {
@@ -269,6 +362,19 @@ impl Node for HuddleNode {
                 }
             }
             vote::RESULT => self.happened(Cause::Vote, now),
+            twitch::CHAT => {
+                self.messages.push_back(now);
+                while self.messages.front().is_some_and(|at| now.saturating_sub(*at) >= PACE_MS) {
+                    self.messages.pop_front();
+                }
+                self.saw(About::Messages, 1);
+            }
+            twitch::EVENT => match body::<Event>(sig).map(|event| event.what) {
+                Some(Happening::Raid { .. }) => self.saw(About::Raid, 1),
+                Some(Happening::Follow { .. }) => self.saw(About::Followers, 1),
+                Some(Happening::Follows { count }) => self.saw(About::Followers, count),
+                _ => {}
+            },
             twitch::REMOVED => {
                 if let Some(removed) = body::<Removed>(sig) {
                     self.removed(&removed);
@@ -276,11 +382,17 @@ impl Node for HuddleNode {
             }
             persona::SPEAK => {
                 if let Some(speak) = body::<Speak>(sig)
-                    && let Some((_, Some(leaves))) = self.floor.speaking(&speak.line_id, now)
-                    && let Some(past) = self.known.past()
+                    && let Some((_, Some(stays))) = self.floor.speaking(&speak.line_id, now)
                 {
-                    // Only what viewers and the host heard is remembered.
-                    past.add_from(leaves.from, &leaves.note, leaves.who);
+                    // Only what viewers and the host heard is remembered, and holds.
+                    match (stays, self.known.past()) {
+                        (Stays::Note(leaves), Some(past)) => past.add_from(leaves.from, &leaves.note, leaves.who),
+                        (Stays::Note(_), None) => {}
+                        (Stays::Bet(bet), _) => {
+                            (self.staked, self.last_bet) = (None, Some(bet.about));
+                            self.bet = Some(bet::Open::new(bet, now));
+                        }
+                    }
                 }
             }
             persona::DONE => {
@@ -288,18 +400,66 @@ impl Node for HuddleNode {
                     self.floor.finished(&done.line_id, done.outcome, now);
                 }
             }
-            _ => self.happened(Cause::Job, now),
+            topic => {
+                let about = if topic.starts_with("session.") { About::Session } else { About::Task };
+                self.job_ended(about, [job::SESSION_DONE, job::TASK_DONE].contains(&topic));
+                self.happened(Cause::Job, now);
+            }
         }
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         self.watch.pass_on(out);
+        if let Some(has_happened) = self.bet.as_ref().and_then(|bet| bet.is_over(now)) {
+            self.settle(has_happened);
+        }
+        if let Some(line) = self.result.take_if(|_| !self.floor.busy()) {
+            self.floor.begin([(line, None)], now);
+        }
         self.receive(now, out);
-        if let Some((cause, _)) = self.wanted.take_if(|(_, at)| now >= *at) {
+        if let Some((cause, _)) = self.wanted.take_if(|(_, at)| now >= *at && !self.floor.busy()) {
             self.begin(&cause, Asked::default(), now, out);
         }
         if let Some((line_id, (Line { who, text, mood }, _))) = self.floor.next(now) {
             out.say(persona::OFFER_HUDDLE, json!(Offer { line_id, text, persona: Some(who), mood, about: None }));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::known::Told;
+    use pulse_core::cast::{Persona, Shared};
+
+    /// A bet of Ene against Kaz on the session under way, which ends like this.
+    fn ends(well: bool, may_run: bool) -> Option<String> {
+        let shared = Shared { main: Some("ene".into()), ..Shared::default() };
+        let cast = vec![Persona::new("ene", "Ene", "a tease"), Persona::new("kaz", "Kaz", "a robot")];
+        let cast = Cast::new(shared, cast).unwrap();
+        let budget = Budget::open(0.0, &std::env::temp_dir().join("pulse-no-such-folder"), "huddle");
+        let known = Known::default();
+        let mut node = HuddleNode::new(config::Huddle::default(), &cast, None, budget).knowing(known.clone());
+        assert!(node.bets().is_empty(), "nothing is under way");
+        known.set("session", Some(Told::default()));
+        assert_eq!(node.bets(), [About::Session]);
+        let wish = json!({"about": "session", "yes": "Ene", "no": "Kaz"});
+        let bet = serde_json::from_value::<bet::Wish>(wish).unwrap().fit(&node.bets(), &cast).unwrap();
+        node.bet = Some(bet::Open::new(bet, 0));
+        assert_eq!(node.bet.as_ref().unwrap().is_over(u64::MAX), None, "a job takes as long as it takes");
+        node.job_ended(About::Task, true);
+        assert!(node.bet.is_some(), "that was the other one");
+        known.set("session", Some(Told { ended: Some(1), may_run, ..Told::default() }));
+        node.job_ended(About::Session, well);
+        assert!(node.bet.is_none());
+        node.result.map(|line| line.text)
+    }
+
+    #[test]
+    fn a_bet_on_a_job_ends_with_it() {
+        let lost = |who: &str, how: &str| Some(format!("{who}, you lost our bet. Pulse counted: the session {how}."));
+        assert_eq!(ends(true, false), lost("Kaz", "ended well"));
+        assert_eq!(ends(false, false), lost("Ene", "did not end well"));
+        assert_eq!(ends(false, true), None, "nobody knows, so nobody wins");
     }
 }
