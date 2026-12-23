@@ -1,0 +1,801 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The line, a mock-up</title>
+<!-- The world that #129 recommends. It is a picture to judge and not part of the overlay.
+     Everything runs on one clock of its own, so `?play=rain&at=9000&theme=signal-ghost` is one still.
+     play: rest, chat, question, ene, shintaro, konoha, errand, rain, wind, static, raid, bar, place. game: day, cave, snow, none. -->
+<style>
+  /* The plain look, as in face.css. The other three are the real files in face/themes/. */
+  :root {
+    --font: system-ui; --text: #fff; --shade: 0 0.2em 0.6em #000, 0 0 0.15em #000; --host: #ffe08a;
+    --accent: #7fd8ff; --haze: #3bb8ff; --spark: #ff5fd2; --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
+    --panel: #10121cd9; --corner: 0.4em; --glow: 0 0 0; --skin: #5b6cff;
+  }
+  /* What a theme would add for the world: the metal, the line and the birds. */
+  :root { --u: 1cqh; --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --pole-lit: #39415a; --edge: #ffffff8c; --bird: #141824; --bird-edge: #fff; --frame-w: 0.09em; }
+  :root[data-look="signal-ghost"] { --wire: #35f0ff; --under: #02040a; --pole: #03060c; --pole-lit: #0a2733; --edge: #35f0ffb0; --bird: #03101a; --bird-edge: #6ff6ff; }
+  :root[data-look="amber-terminal"] { --wire: #ffb000; --under: #140a00; --pole: #140b02; --pole-lit: #3d2400; --edge: #ffb000a0; --bird: #ffb000; --bird-edge: #140a00; }
+  :root[data-look="frutiger-aero"] { --wire: #fff; --under: #0a5c97; --pole: #0f6ea8; --pole-lit: #7fd0f2; --edge: #ffffffd0; --bird: #fff; --bird-edge: #0a5c97; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0b0d12; color: #e8ecf4; font: 500 14px/1.4 system-ui; display: flex; flex-direction: column; align-items: center; }
+  #stage { position: relative; flex: none; width: min(100vw, calc((100vh - 250px) * 16 / 9)); aspect-ratio: 16 / 9; container-type: size; overflow: hidden; background: #000; }
+  body.phone #stage { width: 390px; margin: 40px 0; outline: 10px solid #1c1f29; border-radius: 2px; }
+  body.still #stage { width: 100vw; }
+  body.still #desk-of-controls { display: none; }
+  body.clear, body.clear #stage { background: transparent; }
+  #stage > * { position: absolute; }
+  #stage svg { overflow: visible; }
+  .full { inset: 0; width: 100%; height: 100%; }
+  .words { font: 600 calc(2.7 * var(--u)) / 1.3 var(--font); color: var(--text); text-shadow: var(--shade); font-variant-numeric: lining-nums; }
+
+  /* The sky is only the top of the picture, and only while a weather lasts. */
+  #sky { left: 0; right: 0; top: 0; height: calc(42 * var(--u)); opacity: 0; transform-origin: 0 0; }
+  #sky.rain { background: linear-gradient(#1b2b45f2, #24395acc 35%, #24395a00); }
+  #sky.wind { background: linear-gradient(#1d5a5ef0, #2b7a78b0 35%, #2b7a7800); }
+  #sky.static { background: repeating-linear-gradient(#000a 0 0.35cqh, #0000 0.35cqh 0.9cqh), linear-gradient(#1a0f2ef2, #1a0f2ea0 40%, #1a0f2e00); -webkit-mask: linear-gradient(#000 40%, #0000); mask: linear-gradient(#000 40%, #0000); }
+
+  .wire { fill: none; stroke-linecap: round; }
+  .cord { stroke: var(--wire); stroke-width: 0.28; }
+  .cord.under { stroke: var(--under); stroke-width: 0.75; opacity: 0.75; }
+  /* What <use> copies takes its colours only by inheritance. */
+  .bird { fill: var(--bird); stroke: var(--bird-edge); stroke-width: 0.4; stroke-linejoin: round; paint-order: stroke; }
+
+  /* What hangs on the line. One frame for a question, news, a sign of a vote and a raid. */
+  .hung { left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .hung > div { position: absolute; left: 0; top: 0; translate: -50% 0; border: var(--frame-w) solid var(--tone, var(--accent)); border-radius: var(--corner);
+    background: var(--panel); box-shadow: var(--glow) var(--tone, var(--accent)), 0 0.4em 1em #0006; overflow: hidden; }
+  .hung header { display: flex; justify-content: space-between; gap: 1em; padding: 0.15em 0.7em; color: var(--tone, var(--accent)); background: color-mix(in srgb, var(--tone, var(--accent)) 22%, transparent); }
+  .hung header i { font-style: normal; padding: 0 0.25em; }
+  .hung header i.hit { background: var(--accent); color: #0b0d12; text-shadow: none; }
+  .hung p { margin: 0; padding: 0.45em 0.7em 0.5em; }
+  .hung small { display: block; font-size: 1em; padding: 0 0.7em 0.5em; color: var(--asks); }
+  .hung .big { font-size: 1.45em; line-height: 1.15; }
+  .sign > div { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 0.3em 0.6em 0.35em; --tone: var(--asks); }
+  .sign b { font-size: 1.75em; line-height: 1; color: var(--tone); }
+  .sign strong { font-size: 1.75em; line-height: 1; grid-row: 1 / 3; grid-column: 2; align-self: center; min-width: 1.1em; text-align: right; }
+  .sign u { position: absolute; left: 0; bottom: 0; height: 0.22em; background: var(--tone); text-decoration: none; }
+  .sign.won > div { --tone: var(--done); }
+
+  /* What is bolted to the pole: the meter of [backstage] and the tag of an errand that is away. */
+  .bolted { right: calc(100% - 165.4 * var(--u)); opacity: 0; display: flex; align-items: center; gap: 0.6em; padding: 0.2em 0.7em; white-space: nowrap; border: var(--frame-w) solid var(--tone, var(--accent));
+    border-radius: var(--corner); background: var(--panel); transform-origin: 100% 50%; }
+  #meter { top: calc(29 * var(--u)); --tone: var(--edge); }
+  #tag { top: calc(28.4 * var(--u)); }
+  #tag b { color: var(--tone, var(--accent)); }
+  #tag span { position: relative; padding-bottom: 0.15em; }
+  #tag span::after { content: ""; position: absolute; left: 0; bottom: 0; height: 0.14em; width: calc(var(--used, 0) * 1%); background: var(--tone, var(--accent)); }
+
+  #cast { right: 0; bottom: 0; width: calc(50 * var(--u)); height: calc(60 * var(--u)); }
+  #cast img, #slice { position: absolute; right: 0; bottom: 0; height: 100%; width: 100%; object-fit: contain; object-position: right bottom; transform-origin: 80% 100%; opacity: 0; }
+  #cast img { filter: drop-shadow(0 0.2cqh 0.6cqh #000a); }
+  #cast.rain img { filter: brightness(0.78) saturate(0.85) drop-shadow(0 0 0.35cqh #9cc4ff); }
+  #cast.wind img { filter: sepia(0.18) drop-shadow(0 0.2cqh 0.6cqh #000a); }
+
+  #chat { left: 4%; bottom: 27%; width: 52%; }
+  #chat p { margin: calc(1 * var(--u)) 0 0; padding: 0.05em 0.35em; width: fit-content; border-radius: var(--corner); }
+  #chat p.picked { outline: 0.1em solid var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  #lines { left: 8%; width: 62%; bottom: 6%; text-align: center; text-wrap: balance; }
+  #host { color: var(--host); }
+  #caption { font-size: 1.24em; line-height: 1.24; }
+
+  #cursor path { fill: var(--accent); stroke: #06080d; stroke-width: 1.4; }
+
+  #desk-of-controls { width: min(100%, 1180px); padding: 12px 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 8px 28px; }
+  nav, nav div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; align-content: start; }
+  nav div { flex-basis: 100%; }
+  nav em { font-style: normal; color: #93a0b8; margin: 0 2px 0 10px; }
+  nav em:first-child { margin-left: 0; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #39415a; border-radius: 6px; background: #171a24; color: #fff; cursor: pointer; }
+  button:hover { background: #242a3a; }
+  button:focus-visible { outline: 2px solid #7fd8ff; }
+  button[aria-pressed="true"] { background: #e8ecf4; color: #10121c; }
+  button.main { background: #7fd8ff; border-color: #7fd8ff; color: #08222e; font-weight: 700; }
+  #why { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  #why li { display: grid; grid-template-columns: 8.6em 1fr; gap: 8px; color: #93a0b8; }
+  #why li:first-child { color: #fff; }
+  #why code { font: 600 12px/1.55 Consolas, monospace; color: #7fd8ff; }
+  #pace { color: #93a0b8; margin: 0 0 4px; font-size: 13px; }
+  @media (max-width: 760px) { #desk-of-controls { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<link id="theme" rel="stylesheet">
+
+<div id="stage">
+  <svg id="game" class="full" viewBox="0 0 177.78 100" preserveAspectRatio="none"></svg>
+  <div id="sky"></div>
+  <svg id="back" class="full" viewBox="0 0 177.78 100">
+    <defs>
+      <linearGradient id="metal" x1="0" x2="1"><stop offset="0" stop-color="var(--pole-lit)"/><stop offset="0.45" stop-color="var(--pole)"/></linearGradient>
+      <linearGradient id="fall" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="42"><stop offset="0.45" stop-color="#d6e6ff"/><stop offset="1" stop-color="#d6e6ff" stop-opacity="0"/></linearGradient>
+      <radialGradient id="lit"><stop offset="0" stop-color="var(--lamp)" stop-opacity="0.95"/><stop offset="0.25" stop-color="var(--lamp)" stop-opacity="0.4"/><stop offset="1" stop-color="var(--lamp)" stop-opacity="0"/></radialGradient>
+    </defs>
+    <path id="wire2u" class="wire" stroke="var(--under)" stroke-width="0.7" opacity="0.6"/><path id="wire2" class="wire" stroke="var(--wire)" stroke-width="0.24" opacity="0.6"/>
+    <g id="pole" stroke="var(--edge)" stroke-width="0.22">
+      <rect x="168.8" y="-1" width="2.6" height="103" fill="url(#metal)"/>
+      <path d="M169.4 14 L164.6 7.6 M170.8 14 L175.6 7.6" stroke="var(--pole)" stroke-width="0.9"/>
+      <rect x="162.6" y="6.6" width="15" height="1.5" rx="0.3" fill="url(#metal)"/>
+      <path d="M164.6 6.6 v-1.1 h-0.7 v-1.3 h2.4 v1.3 h-0.7 v1.1 Z M174.6 6.6 v-1.1 h-0.7 v-1.3 h2.4 v1.3 h-0.7 v1.1 Z" fill="var(--wire)" stroke="var(--under)"/>
+      <rect x="166.2" y="15.6" width="7.8" height="11.6" rx="0.8" fill="url(#metal)"/>
+      <circle cx="170.1" cy="22.6" r="2.7" fill="#0008"/>
+      <path d="M168.2 23.8 A2.2 2.2 0 1 1 172 23.8" fill="none" stroke="var(--wire)" stroke-width="0.35"/>
+      <path id="needle" d="M170.1 22.8 L170.1 20.8" stroke="var(--spark)" stroke-width="0.45" stroke-linecap="round"/>
+    </g>
+    <circle id="halo" cx="170.1" cy="17.6" r="9" fill="url(#lit)"/><circle id="lamp" cx="170.1" cy="17.6" r="0.95" stroke="var(--edge)" stroke-width="0.2"/>
+    <path id="rain" stroke="url(#fall)" stroke-width="0.46" fill="none" stroke-linecap="round"/>
+  </svg>
+  <div id="cast"><img id="slice" alt=""></div>
+  <svg id="ropes" class="full" viewBox="0 0 177.78 100"><path id="wireu" class="wire" stroke="var(--under)" stroke-width="1.15" opacity="0.8"/><path id="wire" class="wire" stroke="var(--wire)" stroke-width="0.46"/><g id="cords"></g></svg>
+  <div id="meter" class="bolted words"></div>
+  <div id="tag" class="bolted words"><b></b><span></span></div>
+  <div id="hooks" class="full words"></div>
+  <svg id="air" class="full" viewBox="0 0 177.78 100">
+    <defs>
+      <g id="perch"><path d="M-3.3 1.7 L-1.7 -0.9 C-1.3 -1.9 -0.6 -2.6 0 -3.1 C0.2 -3.8 0.8 -4.2 1.4 -4.1 C2 -4 2.4 -3.6 2.4 -3.1 L3.2 -2.7 L2.3 -2.5 C2.4 -1.5 1.8 -0.4 0.6 -0.1 C-0.2 0.1 -1 0 -1.5 0.1 Z"/><path d="M-2.2 0 C-1.8 -1.5 -0.7 -2.4 0.6 -2.3 C0.7 -1.3 -0.4 -0.4 -2.2 0 Z" style="stroke-width:0.22"/><circle fill="var(--bird-edge)" stroke="none" cx="1.55" cy="-3.2" r="0.27"/></g>
+      <g id="glide"><path d="M-3.9 -1.3 L-1.9 -1.9 C-0.6 -2.9 1 -3 1.9 -2.9 C2.5 -3 3 -2.7 3.1 -2.3 L3.9 -2 L3 -1.8 C2.2 -1 0 -0.7 -1.7 -1.2 L-3.7 -0.5 Z"/><circle fill="var(--bird-edge)" stroke="none" cx="2.4" cy="-2.4" r="0.24"/></g>
+      <path id="wing" d="M1.1 0 C0.5 -2.3 -0.9 -4.2 -2.9 -5.1 C-2.7 -3 -2.2 -1.3 -1.3 0.2 Z"/>
+      <path id="leaf" d="M-1.5 0 C-0.6 -1.1 0.7 -1 1.5 0 C0.7 0.8 -0.6 0.9 -1.5 0 Z"/>
+    </defs>
+    <g id="birds"></g><g id="blown"></g><g id="noise"></g>
+    <g id="parcel" display="none"><rect x="-2.6" y="1" width="5.2" height="4.2" rx="0.3" fill="#d9a766" stroke="#3a2712" stroke-width="0.35"/><path d="M0 1 V5.2 M-2.6 2.6 H2.6" stroke="#3a2712" stroke-width="0.35"/><path d="M-1.2 1 L0 -0.2 L1.2 1" fill="none" stroke="var(--wire)" stroke-width="0.4"/></g>
+  </svg>
+  <div id="chat" class="words"></div>
+  <div id="lines" class="words"><div id="host"></div><div id="caption"></div></div>
+  <svg id="cursor" viewBox="0 0 24 24" style="left:0;top:0;width:calc(5 * var(--u));opacity:0"><path d="M3 2 L3 19 L7.6 15 L10.6 21.6 L13.6 20.2 L10.7 13.8 L17 13.4 Z"/></svg>
+  <div id="other" class="full" hidden></div>
+</div>
+
+<div id="desk-of-controls">
+  <nav></nav>
+  <div><p id="pace"></p><ul id="why"></ul></div>
+</div>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const query = new URLSearchParams(location.search);
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const mix = (a, b, k) => a + (b - a) * k;
+  const out = (k) => 1 - (1 - k) ** 3, both = (k) => k * k * (3 - 2 * k), spring = (k) => 1 - Math.exp(-5.5 * k) * Math.cos(9 * k);
+  let seed = 7;
+  const rnd = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const r = seed / 2147483647; return b === undefined ? r * a : a + r * (b - a); };
+  const pick = (list) => list[Math.floor(rnd(list.length))];
+  const svg = (tag, at = {}) => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) el.setAttribute(k, at[k]); return el; };
+
+  // ---- One clock. Nothing below reads the time in another way.
+  let T = 0, jobs = [], tweens = [];
+  let frame = 0, timer = 0, last = 0;
+  const at = (ms, fn, play = true) => jobs.push({ t: T + ms, fn, play });
+  const tween = (ms, fn, ease = both, play = true) => { tweens.push({ from: T, ms, fn, ease, play }); fn(0); };
+
+  // ---- The line. A string under tension, so that whatever touches it is seen to travel.
+  const N = 96, X0 = -4, X1 = 165.1, DX = (X1 - X0) / (N - 1), C2 = 85 * 85;
+  const y = new Float64Array(N), v = new Float64Array(N), load = new Float64Array(N);
+  const node = (x) => clamp((x - X0) / DX, 1, N - 2);
+  const still = (x) => { const p = (x - X0) / (X1 - X0); return 5.4 - 0.6 * p + 13.5 * p * (1 - p); };
+  const lineY = (x) => { const i = node(x), a = Math.floor(i), k = i - a; return still(x) + mix(y[a], y[a + 1], k) + jag(x); };
+  const kick = (x, force, wide = 1) => { const c = Math.round(node(x)); for (let i = -wide; i <= wide; i++) if (c + i > 0 && c + i < N - 1) v[c + i] += force / (1 + Math.abs(i)); };
+  const weigh = (x, w) => { const i = node(x), a = Math.floor(i), k = i - a; load[a] += w * (1 - k); load[a + 1] += w * k; };
+  const jag = (x) => (weather.kind === "static" ? weather.burst * Math.sin(x * 7.3 + weather.beat * 5.1) * Math.sin(x * 1.7 + weather.beat) * 0.9 : 0);
+
+  // ---- Birds. One for each message that came lately. No name, no text, no count of anybody.
+  const birds = [];
+  const seats = () => birds.filter((b) => !b.on && !b.gone).map((b) => (b.fly ? b.x2 : b.x));
+  function seat(from = 9, to = 56, gap = 4.7) {
+    const taken = seats(), free = [];
+    for (let x = from; x <= to; x += gap) if (taken.every((t) => Math.abs(t - x) > gap * 0.8)) free.push(x);
+    return free.length ? pick(free) + rnd(-0.5, 0.5) : null;
+  }
+  function bird(x, y0, size = 1) {
+    const el = svg("g", { class: "bird" });
+    el.innerHTML = '<use href="#perch"/><g><use href="#glide"/><g><use href="#wing" y="-2"/></g></g>';
+    $("birds").append(el);
+    const b = { el, x, y: y0, size: size * rnd(0.92, 1.08), dir: 1, fly: null, on: null, gone: false, tilt: 0, phase: rnd(6) };
+    birds.push(b);
+    return b;
+  }
+  /** Sends a bird to a place that may itself move. `then` runs when it sits. */
+  function fly(b, target, ms, arc = 12, then) {
+    b.on = null;
+    const [tx] = target();
+    b.x2 = tx;
+    b.dir = tx >= b.x ? 1 : -1;
+    b.fly = { from: T, ms, x: b.x, y: b.y, target, arc, then };
+  }
+  function land(b, x, ms = 900, arc = 9) {
+    fly(b, () => [x, lineY(x)], ms, arc, () => { kick(x, 26, 2); b.dir = watching() ? 1 : pick([1, 1, -1]); });
+  }
+  function leave(b) {
+    if (b.gone) return;
+    b.gone = true;
+    fly(b, () => [b.x + rnd(-60, -30), -12], 1500, 6, () => { b.el.remove(); birds.splice(birds.indexOf(b), 1); });
+  }
+  const watching = () => talk !== null;
+
+  // ---- Things that hang on the line.
+  const hung = [];
+  function hang(html, { x, w, cord = 5, weight = 520, cls = "", ms = 900, carried = false }) {
+    const el = document.createElement("div");
+    el.className = `hung ${cls}`;
+    el.innerHTML = `<div style="width:calc(${w} * var(--u))">${html}</div>`;
+    $("hooks").append(el);
+    const ropes = [0, 1].flatMap(() => ["cord under", "cord"].map((c) => svg("line", { class: c })));
+    $("cords").append(...ropes);
+    const h = { el, box: el.firstChild, ropes, x, w, cord, weight, a: 0, va: 0, drop: carried ? 1 : 0, carry: carried ? 0 : 1, cx: x, cy: 0, load: 0 };
+    hung.push(h);
+    if (!carried) { tween(ms, (k) => (h.drop = k), spring); at(ms * 0.2, () => { kick(x, 60, 3); h.va += rnd(-0.9, 0.9); h.load = 1; }); }
+    return h;
+  }
+  /** Read a few times a second and not in every step, because it makes the browser lay out the page. */
+  const tall = (h) => {
+    if (!(T - h.seen < 250)) { h.seen = T; h.height = (h.box.offsetHeight / $("stage").clientHeight) * 100; }
+    return h.height;
+  };
+  function unhang(h, ms = 420) {
+    if (!h || h.off) return;
+    h.off = true;
+    birds.filter((b) => b.on === h).forEach((b) => goHome(b));
+    h.load = 0;
+    kick(h.x, -70, 3);
+    const from = h.drop;
+    tween(ms, (k) => (h.drop = from * (1 - k)), (k) => k * k, false);
+    at(ms, () => { h.el.remove(); h.ropes.forEach((r) => r.remove()); hung.splice(hung.indexOf(h), 1); }, false);
+  }
+  function goHome(b) { const x = seat() ?? seat(60, 110); x === null ? leave(b) : land(b, x, 800, 8); }
+  const topOf = (h, dx) => { const c = Math.cos(h.a), s = Math.sin(h.a), d = reach(h); return [h.x - s * d + c * dx, lineY(h.x) + c * d + s * dx]; };
+  const reach = (h) => mix(-tall(h) - 14, h.cord, h.drop);
+
+  // ---- The cast. Away, peeking in while somebody waits for an answer, or out and talking.
+  const CAST = {
+    ene: { src: "ene/Ene_2.webp", big: "ene/Ene_1.webp" },
+    shintaro: { src: "shintaro/Shintaro_4.webp" },
+    konoha: { src: "konoha/konoha_3.webp" },
+  };
+  for (const [name, c] of Object.entries(CAST)) {
+    c.name = name;
+    for (const key of ["src", "big"]) {
+      if (!c[key]) continue;
+      const img = new Image();
+      img.src = `../../persona/${c[key]}`;
+      img.alt = "";
+      $("cast").append(img);
+      c[key === "src" ? "img" : "imgBig"] = img;
+    }
+    Object.assign(c, { is: 0, want: 0, excited: false });
+  }
+  $("cast").append($("slice"));
+  let talk = null, voice = 0, hostUntil = 0;
+  const loud = (ch) => (/[aeiou]/i.test(ch) ? 1 : /[a-z]/i.test(ch) ? 0.5 : /[ ]/.test(ch) ? 0.15 : 0);
+  const lasts = (text) => 700 + text.length * 58;
+  function peek(name) { for (const c of Object.values(CAST)) c.want = c.name === name ? Math.max(c.want, 0.46) : 0; }
+  function speak(name, text, { excited = false } = {}) {
+    const ms = lasts(text), me = CAST[name], line = { name, text, from: T, ms };
+    for (const c of Object.values(CAST)) c.want = 0;
+    Object.assign(me, { want: 1, excited });
+    talk = line;
+    $("caption").textContent = text;
+    birds.forEach((b) => { if (!b.fly) b.dir = 1; });
+    why("persona.speak", `${name[0].toUpperCase() + name.slice(1)} steps out. The voice runs down the line`);
+    jolt();
+    at(ms, () => {
+      if (talk !== line) return;
+      talk = null;
+      $("caption").textContent = "";
+      at(500, () => { if (!talk) me.want = 0; }, false);
+    }, false);
+    return ms;
+  }
+  function hostSays(text, ms = lasts(text)) {
+    $("host").textContent = text;
+    hostUntil = T + ms;
+    why("host.heard", "the host's words, as today");
+    at(ms, () => { if (T >= hostUntil - 1) $("host").textContent = ""; }, false);
+  }
+
+  // ---- Chat.
+  const HUES = ["#ff9ec7", "#8fe388", "#ffd166", "#9db8ff", "#7fe0e0", "#ffb38a"];
+  const lines = [];
+  function chat(who, text, { lands = true } = {}) {
+    const p = document.createElement("p"), b = document.createElement("b");
+    b.textContent = `${who} `;
+    b.style.color = HUES[[...who].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length];
+    p.append(b, text);
+    $("chat").append(p);
+    const line = { p };
+    lines.push(line);
+    tween(260, (k) => { p.style.opacity = k; p.style.translate = `0 ${(1 - k) * 0.7}em`; }, out, false);
+    const end = () => { if (line.off) return; line.off = true; p.remove(); lines.splice(lines.indexOf(line), 1); };
+    at(11000, end, false);
+    if (lines.length > 6) { const old = lines[0]; old.off = true; old.p.remove(); lines.shift(); }
+    jolt();
+    if (!lands) return { line };
+    const x = seat();
+    why("twitch.chat", x === null ? "the line is full, so it only trembles" : "a bird lands, and the line carries the shake");
+    if (x === null) { kick(30, 30, 3); return { line }; }
+    const b2 = bird(rnd(-14, -6), rnd(10, 22));
+    land(b2, x);
+    at(45000, () => leave(b2), false);
+    return { line, bird: b2 };
+  }
+
+  // ---- The box on the pole: who works, and what it used.
+  let lamp = 0, lampWant = 0, used = { tokens: 52100, usd: 0.31 };
+  const glow = (tone) => { lampWant = tone ? 1 : 0; if (tone) document.documentElement.style.setProperty("--lamp", `var(--${tone})`); };
+  function thinking(what) { glow("accent"); why("claude.start", `the lamp is on: ${what}`); }
+  /** The meter opens, unless a card already tells the cost. */
+  function thought(tokens, usd, told = false) {
+    glow(null);
+    used = { tokens: used.tokens + tokens, usd: used.usd + usd };
+    $("meter").textContent = `${(used.tokens / 1000).toFixed(1)}k tokens · about $${used.usd.toFixed(2)}`;
+    why("claude.done", told ? "the lamp goes out. The card has the cost" : "the lamp goes out, and the meter opens for a moment");
+    if (told) return;
+    unfold($("meter"), true);
+    at(4200, () => unfold($("meter"), false), false);
+  }
+  const folded = new Map();
+  function unfold(el, open) {
+    if ((folded.get(el) ?? false) === open) return;
+    folded.set(el, open);
+    tween(260, (k) => { const s = open ? k : 1 - k; el.style.opacity = s; el.style.scale = `${s} 1`; }, out, false);
+  }
+  function tag(who, doing, usedPart, tone = "accent") {
+    $("tag").children[0].textContent = who;
+    $("tag").children[1].textContent = doing;
+    $("tag").style.setProperty("--used", usedPart);
+    $("tag").style.setProperty("--tone", `var(--${tone})`);
+    unfold($("tag"), true);
+    tween(700, (k) => ($("tag").style.rotate = `${Math.sin(k * 16) * (1 - k) * 1.6}deg`), (k) => k, false);
+    kick(162, 45, 2);
+  }
+
+  // ---- Weather. It is how everything arrives while it lasts, more than something that falls.
+  const weather = { kind: null, k: 0, low: 1, front: null, burst: 0, beat: 0, slow: 0, id: 0 };
+  const drops = Array.from({ length: 150 }, () => ({ x: rnd(-5, 190), y: rnd(100), s: rnd(0.8, 1.25) }));
+  const drips = Array.from({ length: 9 }, () => ({ t: rnd(1), x: rnd(5, 160), el: svg("ellipse", { fill: "#d6e6ff", stroke: "#1b2b45", "stroke-width": 0.12 }) }));
+  const leaves = Array.from({ length: 22 }, (_, i) => ({ t: i / 22, y: rnd(2, 26), far: rnd(100), s: rnd(0.8, 1.5), el: svg("use", { href: "#leaf", fill: ["#e8a13c", "#d9642e", "#f0c65a"][i % 3], stroke: "#4a2a10", "stroke-width": 0.2 }) }));
+  const bars = Array.from({ length: 16 }, (_, i) => svg("rect", { height: 0.8, fill: ["var(--accent)", "var(--spark)", "#fff"][i % 3] }));
+  $("blown").append(...drips.map((d) => d.el), ...leaves.map((l) => l.el));
+  $("noise").append(...bars);
+  /** Something happened, and the weather answers it. */
+  function jolt(force = 1) {
+    if (!weather.kind) return;
+    weather.burst = Math.max(weather.burst, force);
+    if (weather.kind === "wind") hung.forEach((h) => (h.va += 0.45 * force));
+  }
+  function bring(kind, ms = 24000) {
+    const id = ++weather.id, change = () => {
+      Object.assign(weather, { kind, burst: 1 });
+      $("sky").className = $("cast").className = kind ?? "";
+      if (kind) tween(900, (k) => (weather.k = k), both, false);
+    };
+    if (!kind) { tween(900, (k) => (weather.k = Math.min(weather.k, 1 - k)), both, false); at(900, () => { if (weather.id === id) change(); }, false); return; }
+    Object.assign(weather, { k: 0, low: 1 });
+    change();
+    at(6000, () => { if (weather.id === id) tween(2500, (k) => (weather.low = mix(1, 0.5, k)), both, false); }, false);
+    tween(1700, (k) => (weather.front = k < 1 ? mix(195, -45, k) : null), (k) => k, false);
+    for (let i = 0; i < 12; i++) at(i * 130, () => kick(160 - i * 13, kind === "wind" ? 75 : 40, 3), false);
+    at(ms, () => { if (weather.id === id) { why("vote.result", "its three minutes are over (24 seconds here)"); bring(null); } }, false);
+  }
+
+  // ---- Her cursor.
+  const cur = { x: 140, y: 62, a: 0, press: 0 };
+  function go(x, y, ms) { const a = cur.x, b = cur.y; tween(ms, (k) => { cur.x = mix(a, x, k); cur.y = mix(b, y, k) - Math.sin(Math.PI * k) * Math.hypot(x - a, y - b) * 0.09; }); }
+  const click = () => tween(240, (k) => (cur.press = Math.sin(Math.PI * k)));
+  const showCursor = (on) => tween(220, (k) => (cur.a = on ? k : 1 - k));
+
+  // ---- The log beside the picture: which signal moved what.
+  const said = [];
+  function why(topic, what) { said.unshift([topic, what]); said.length = Math.min(said.length, 6); saidNew = true; }
+  let saidNew = true;
+
+  // ---- The moments.
+  const TALKERS = ["mika_", "tobi", "Vee", "lunar", "pan_con_ajo", "kaz"];
+  const TALK = ["that jump was so close", "lol the chicken again", "wait go back, there was a door", "hola desde Lima", "first time here, hi!", "the music in this part"];
+  let said_n = 0;
+  const chatter = () => { chat(TALKERS[said_n % 6], TALK[said_n % 6]); said_n++; };
+
+  function question() {
+    const { line, bird: b } = chat("Vee", "ene are those birds real?");
+    at(1300, () => { peek("ene"); why("responder.asked", "Ene peeks in. Her cursor takes the message"); });
+    at(1500, () => { Object.assign(cur, { x: 143, y: 58 }); showCursor(true); const r = where(line.p); go(r.x + r.w * 0.7, r.y + 1.5, 800); });
+    at(2400, () => { click(); line.p.className = "picked"; });
+    let w;
+    at(2650, () => {
+      w = hang('<header><span>Vee asked</span><i>✕</i></header><p class="big">are those birds real?</p><small>thinking</small>', { x: 86, w: 52, cord: 5.5, carried: true });
+      const r = where(line.p);
+      Object.assign(w, { cx: r.x + r.w * 0.5, cy: r.y - 2 });
+      go(88, still(86) + 5, 950);
+      const sx = w.cx, sy = w.cy;
+      tween(950, (k) => { w.carry = k; w.sx = sx; w.sy = sy; }, both);
+      thinking("an answer");
+    });
+    at(3600, () => { click(); w.load = 1; kick(86, 95, 4); w.va += 0.8; line.p.className = ""; why("stage.put", "she hangs the question on the line"); go(112, 27, 700); });
+    at(4000, () => { if (b && !b.gone) { fly(b, () => topOf(w, -20), 700, 6, () => { b.on = w; b.dx = -20; w.va -= 0.5; b.dir = 1; }); why("window.about", "the bird of that message sits on it"); } });
+    const note = (t) => { w.box.querySelector("small").textContent = t; w.va += 0.35; why("claude.thinking", "the note changes, and the window sways"); };
+    at(5000, () => note("counting the birds"));
+    at(6400, () => note("one of them looks like Vee"));
+    at(7800, () => { w.box.querySelector("small").textContent = " "; thought(2300, 0.01); speak("ene", "As real as you are, Vee. Each one of them just said something in chat."); });
+    at(12200, () => go(110.3, still(86) + 8.2, 500));
+    at(12800, () => { click(); w.box.querySelector("i").className = "hit"; });
+    at(13000, () => { why("persona.done", "the window goes up, and the line springs back"); unhang(w); go(143, 60, 700); });
+    at(13700, () => showCursor(false));
+    return 15500;
+  }
+
+  const LINES = {
+    ene: "Quiet line tonight. I can almost hear the game breathing.",
+    shintaro: "I was asleep. What did you break this time?",
+    konoha: "The wire is warm. Is there food at the end of it?",
+  };
+  const say = (name) => () => { peek(name); at(500, () => speak(name, LINES[name])); return 5200; };
+
+  function errand() {
+    hostSays("Ene, errand coder: add a dark mode to the site.", 2600);
+    let paper;
+    at(2400, () => { why("errand.start", "the job is hung up, packed, and sent out over the pole"); paper = hang('<header><span>coder</span><span>errand</span></header><p>add a dark mode to the site</p>', { x: 138, w: 46, cord: 5 }); });
+    at(3000, () => speak("ene", "On it. Coder, this one is yours."));
+    at(5600, () => { unhang(paper, 300); send(138, 183, 1100); });
+    at(6700, () => { tag("coder", "reading the code", 8); why("claude.*", "while it is away, only this tag stays"); });
+    at(8300, () => { tag("coder", "writing", 31); why("claude.*", "a new kind of step swings the tag"); });
+    at(9900, () => { tag("coder", "asks the host", 38, "asks"); glow("asks"); why("errand.need", "the lamp turns amber"); });
+    at(11100, () => hostSays("Answer: follow the system, and add a switch.", 2300));
+    at(13300, () => { tag("coder", "running tests", 64); glow(null); });
+    at(15000, () => { unfold($("tag"), false); send(183, 138, 1100, true); why("errand.done", "the parcel comes back down the line"); });
+    let news;
+    at(16100, () => {
+      glow("done");
+      news = hang('<header><span>coder is back</span><span>done</span></header><p>The site follows the system’s dark mode. There is a switch in the header, and 6 new tests.</p><p style="padding-top:0;opacity:.85">Pull request #12 · about $1.42</p>', { x: 135, w: 54, cord: 4.6, weight: 640 });
+      news.box.style.setProperty("--tone", "var(--done)");
+      birds.forEach((b) => { if (!b.fly && !b.on) at(rnd(400), () => land(b, b.x, 620, 7)); });
+    });
+    at(16700, () => speak("ene", "It’s back! Dark mode works, and there is a pull request waiting for you.", { excited: true }));
+    at(18600, () => { thought(184000, 1.42, true); });
+    at(24500, () => { why("stage.ttl", "after its time the card goes up"); unhang(news); });
+    return 26500;
+  }
+  /** The parcel slides on the line, which bends under it. */
+  const parcel = { x: 0, on: false };
+  function send(from, to, ms) { parcel.on = true; tween(ms, (k) => { parcel.x = mix(from, to, k); if (k === 1) parcel.on = false; }); kick(from, 60, 3); }
+
+  const WEATHERS = ["rain", "wind", "static"];
+  const VERDICT = { rain: "Rain it is. Nobody asked the birds.", wind: "Wind! Hold on to your hats.", static: "Static. That one is my favourite." };
+  const AFTER = { rain: "for three minutes it rains on everything", wind: "for three minutes everything leans and flies", static: "for three minutes the line is a bad connection" };
+  function vote(won) {
+    const w = WEATHERS.indexOf(won), signs = [], count = [0, 0, 0];
+    speak("ene", "Chat, you choose the weather! Type one of these.");
+    WEATHERS.forEach((name, i) => at(300 + i * 170, () => {
+      signs[i] = hang(`<b>!${i + 1}</b><span>${name}</span><strong>0</strong><u style="width:100%"></u>`, { x: 74 + i * 29, w: 25, cord: 6, weight: 170, cls: "sign" });
+      if (!i) why("vote (opens)", "a sign for each answer");
+    }));
+    const order = [w, (w + 1) % 3, w, (w + 2) % 3, w, w, (w + 1) % 3, w, w];
+    order.forEach((i, n) => at(1900 + n * 620 + (n % 3) * 90, () => {
+      const s = signs[i], slot = count[i]++;
+      const b = birds.find((q) => !q.on && !q.fly && !q.gone && q.x < 60) ?? bird(-8, 14);
+      const dx = -9.5 + slot * 4.7;
+      if (slot > 4) { leaveQuiet(b); s.box.querySelector("strong").textContent = count[i]; s.weight += 130; kick(s.x, 60, 2); return; }
+      fly(b, () => topOf(s, dx), 780, 9, () => {
+        b.on = s; b.dx = dx; b.dir = pick([1, -1]);
+        s.box.querySelector("strong").textContent = count[i];
+        s.weight += 130; s.va += dx * 0.03; kick(s.x, 40, 2);
+      });
+      why("twitch.chat", `!${i + 1} sits down on ${WEATHERS[i]}, and pulls it lower`);
+    }));
+    function leaveQuiet(b) { if (b.x < 0) { b.el.remove(); birds.splice(birds.indexOf(b), 1); } }
+    tween(7600, (k) => signs.forEach((s) => (s.box.querySelector("u").style.width = `${(1 - k) * 100}%`)), (k) => k);
+    at(7900, () => {
+      why("vote.result", AFTER[won]);
+      signs.forEach((s, i) => { if (i !== w) unhang(s); else { s.el.classList.add("won"); s.va += 1.6; kick(s.x, 120, 3); } });
+      bring(won);
+    });
+    at(8900, () => speak("ene", VERDICT[won], { excited: true }));
+    at(11500, () => unhang(signs[w]));
+    at(12500, chatter); at(14000, chatter);
+    return 17500;
+  }
+
+  function raid() {
+    const flock = [];
+    why("twitch.event", "raid: 42 people, 24 birds. More would only be noise");
+    for (let i = 0; i < 24; i++) at(i * 55 + rnd(60), () => {
+      const x = seat(6, 160, 4.4);
+      const b = bird(rnd(-26, -6), rnd(8, 34), 1);
+      flock.push(b);
+      if (x === null) return leave(b);
+      land(b, x, 1300 + x * 6 + rnd(300), rnd(4, 12));
+      at(26000 + rnd(9000), () => leave(b), false);
+    });
+    let s;
+    at(1700, () => { s = hang('<p class="big" style="text-align:center"><b style="color:var(--spark)">nova_kei</b> raids with <b>42</b></p>', { x: 88, w: 58, cord: 6.5, weight: 820 }); s.box.style.setProperty("--tone", "var(--spark)"); });
+    at(2300, () => speak("ene", "Forty-two of you at once? Careful, this line was not built for that!", { excited: true }));
+    [["nova_kei", "RAID!!"], ["rio", "hiii"], ["momo_9", "what are we playing"], ["nova_kei", "be nice to them"]].forEach(([a, b], i) => at(2600 + i * 700, () => chat(a, b, { lands: false })));
+    at(8600, () => unhang(s));
+    return 11000;
+  }
+
+  // ---- The other two directions, as stills.
+  const OTHER = {
+    bar: () => `<style>#other .bar{position:absolute;left:0;right:0;bottom:0;height:7.4cqh;display:flex;gap:1cqh;align-items:center;padding:0 1.4cqh;background:var(--panel);border-top:.2cqh solid var(--accent)}
+      #other .t{display:flex;gap:1cqh;align-items:center;height:5.4cqh;padding:0 1.6cqh;border:.15cqh solid var(--edge);border-radius:var(--corner);white-space:nowrap}
+      #other .f{width:5.6cqh;height:5.6cqh;border-radius:50%;border:.3cqh solid var(--edge);background:var(--skin) center 8%/190% no-repeat}</style>
+      <div class="hung words" style="translate:88cqh 24cqh"><div style="width:62cqh"><header><span>Vee asked</span><i>✕</i></header><p class="big">are those birds real?</p><small>counting the birds</small></div></div>
+      <img src="../../persona/ene/Ene_2.webp" alt="" style="position:absolute;right:0;bottom:7.4cqh;height:52cqh">
+      <div class="bar words"><span class="t" style="border-color:var(--accent)"><i class="f" style="background-image:url(../../persona/ene/Ene_2.webp)"></i>answering Vee</span><i class="f" style="background-image:url(../../persona/shintaro/Shintaro_4.webp)"></i><i class="f" style="background-image:url(../../persona/konoha/konoha_3.webp)"></i>
+      <span class="t">coder · writing · 31%</span><span class="t" style="border-color:var(--asks)">vote: !1 rain  !2 wind  !3 static</span><span class="t" style="margin-left:auto">$0.31</span></div>`,
+    place: () => `<svg class="full" viewBox="0 0 177.78 100" style="position:absolute"><g stroke="var(--edge)" stroke-width=".2">
+      <path d="M0 82 C30 74 50 79 78 80 S130 72 178 78 V100 H0 Z" fill="var(--pole-lit)"/>
+      <path d="M12 84 v-13 l7 -5 7 5 v13 Z M30 84 v-9 h11 v9 Z M96 82 v-15 h10 v15 Z M108 82 v-9 l5 -4 5 4 v9 Z" fill="var(--pole)"/>
+      <path d="M0 88 C40 82 90 88 120 86 S160 82 178 86 V100 H0 Z" fill="var(--pole)"/></g>
+      <g fill="var(--asks)"><rect x="17" y="74" width="4" height="4"/><rect x="33" y="78" width="2.4" height="2.4"/><rect x="99" y="71" width="4" height="4"/></g>
+      <g stroke="#d6e6ff" stroke-width=".3" opacity=".8">${Array.from({ length: 46 }, (_, i) => `<path d="M${(i * 37) % 178} ${52 + ((i * 23) % 34)} l-.8 3.4"/>`).join("")}</g></svg>
+      <img src="../../persona/ene/Ene_1.webp" alt="" style="position:absolute;left:120cqh;bottom:9cqh;height:27cqh"><img src="../../persona/shintaro/Shintaro_2.webp" alt="" style="position:absolute;left:52cqh;bottom:10cqh;height:24cqh"><img src="../../persona/konoha/konoha_2.webp" alt="" style="position:absolute;left:76cqh;bottom:10cqh;height:19cqh">
+      <div class="words" style="position:absolute;left:104cqh;bottom:37cqh;width:50cqh;padding:.5em .8em;background:var(--panel);border:.15cqh solid var(--accent);border-radius:var(--corner)">As real as you are, Vee.</div>`,
+  };
+  function other(name) {
+    $("other").hidden = !name;
+    $("other").innerHTML = name ? OTHER[name]() : "";
+    for (const id of ["back", "ropes", "air", "cast", "hooks", "sky", "meter", "tag", "lines"]) $(id).style.visibility = name ? "hidden" : "";
+    if (name) why("(a still)", name === "bar" ? "direction A: a bar with faces and tasks" : "direction C: a small place where they live");
+  }
+
+  // ---- A step of the clock.
+  const where = (el) => { const s = $("stage").getBoundingClientRect(), r = el.getBoundingClientRect(), k = 100 / s.height; return { x: (r.left - s.left) * k, y: (r.top - s.top) * k, w: r.width * k }; };
+  function step(dt) {
+    T += dt * 1000;
+    for (const j of jobs.filter((j) => j.t <= T).sort((a, b) => a.t - b.t)) { jobs.splice(jobs.indexOf(j), 1); j.fn(); }
+    for (const w of [...tweens]) { const k = clamp((T - w.from) / w.ms); w.fn(k === 1 ? 1 : w.ease(k)); if (k === 1) tweens.splice(tweens.indexOf(w), 1); }
+    const speaking = talk && T - talk.from < talk.ms - 350 ? loud(talk.text[Math.floor(((T - talk.from) / (talk.ms - 350)) * talk.text.length)] ?? "") : 0;
+    voice += (speaking - voice) * (1 - Math.exp(-dt * 24));
+    if (voice < 0.004) voice = 0;
+    lamp += (lampWant - lamp) * (1 - Math.exp(-dt * 9));
+    weather.burst *= Math.exp(-dt * 1.7);
+    // What is large changes less than three times a second, because faster flashes can harm some viewers.
+    weather.beat = Math.floor(T / 140);
+    weather.slow = Math.floor(T / 350);
+    for (const c of Object.values(CAST)) c.is += (c.want - c.is) * (1 - Math.exp(-dt * 7));
+
+    load.fill(0);
+    for (const b of birds) if (!b.fly && !b.on) weigh(b.x, 48);
+    for (const h of hung) if (h.load) { weigh(h.x - h.w * 0.36, h.weight / 2); weigh(h.x + h.w * 0.36, h.weight / 2); }
+    if (parcel.on && parcel.x < X1) weigh(parcel.x, 260);
+    const wind = weather.kind === "wind" ? weather.k * (0.55 + 0.45 * Math.sin(T / 610) + weather.burst) : 0;
+    for (let s = 0; s < 2; s++) {
+      const h = dt / 2;
+      if (voice) for (let i = 0; i < 5; i++) load[N - 9 + i] += s ? 0 : Math.sin(T / 23) * voice * 2300;
+      for (let i = 1; i < N - 1; i++) {
+        const gust = wind ? Math.sin(i * 0.16 - T / 190) * wind * 26 : 0;
+        v[i] += h * (C2 * (y[i - 1] - 2 * y[i] + y[i + 1]) + 26 * (v[i - 1] - 2 * v[i] + v[i + 1]) - 2.6 * v[i] + load[i] + gust);
+      }
+      for (let i = 1; i < N - 1; i++) y[i] += h * v[i];
+    }
+    for (const h of hung) {
+      const i = Math.round(node(h.x)), lean = (weather.kind === "wind" ? 0.1 * weather.k : 0) + wind * 0.05;
+      h.va += dt * (-30 * (h.a - lean) - 2.2 * h.va + (v[i + 3] - v[i - 3]) * 0.12);
+      h.a = clamp(h.a + dt * h.va, -0.24, 0.24);
+    }
+    for (const b of birds) {
+      if (!b.fly) { if (b.on) [b.x, b.y] = topOf(b.on, b.dx); else b.y = lineY(b.x); continue; }
+      const f = b.fly, k = clamp((T - f.from) / f.ms), e = both(k), [tx, ty] = f.target();
+      const nx = mix(f.x, tx, e), ny = mix(f.y, ty, e) - Math.sin(Math.PI * k) * f.arc * (b.gone ? 0.3 : 1);
+      b.tilt = clamp(Math.atan2(ny - b.y, Math.abs(nx - b.x) + 0.01) * 0.6, -0.8, 0.8);
+      [b.x, b.y] = [nx, Math.max(ny, b.gone ? -20 : Math.min(3.5, ty))];
+      if (k === 1) { b.fly = null; b.tilt = 0; f.then?.(); }
+    }
+    stepWeather(dt);
+  }
+  function stepWeather(dt) {
+    if (weather.kind === "rain") {
+      for (const d of drops) { d.y += dt * 95 * d.s; d.x -= dt * 14 * d.s; if (d.y > 100) { d.y -= 104; d.x = rnd(-5, 190); } }
+      for (const d of drips) { d.t += dt * (0.55 + weather.burst); if (d.t > 1) { d.t = 0; d.from = pick([null, null, ...hung.filter((h) => h.carry === 1 && h.drop > 0.9)]); d.x = d.from ? d.from.x + rnd(-0.45, 0.45) * d.from.w : rnd(3, 160); } }
+    }
+    if (weather.kind === "wind") for (const l of leaves) { l.t += dt * (0.2 + 0.06 * l.s + weather.burst * 0.12); if (l.t > 1) { l.t -= 1; l.y = rnd(1, 24); } }
+  }
+
+  /** Whether the picture can still change without a new signal. If not, no frame is drawn. */
+  function moving() {
+    if (tweens.length || voice || talk || weather.kind || parcel.on || birds.some((b) => b.fly)) return true;
+    if (Math.abs(lampWant - lamp) > 0.01 || Object.values(CAST).some((c) => Math.abs(c.want - c.is) > 0.002)) return true;
+    if (hung.some((h) => Math.abs(h.va) + Math.abs(h.a) > 0.004)) return true;
+    return v.some((s) => Math.abs(s) > 0.12);
+  }
+
+  // ---- Drawing.
+  const path = (f, to = N) => { let d = ""; for (let i = 0; i < to; i++) d += `${i ? "L" : "M"}${(X0 + i * DX).toFixed(2)} ${f(X0 + i * DX, i).toFixed(2)}`; return d; };
+  function draw() {
+    const d = path((x, i) => still(x) + y[i] + jag(x)) + "L166 4.7 M175.2 4.7 Q178 4.9 182 5.4", d2 = path((x, i) => still(x) * 0.62 - 0.9 + y[i] * 0.4) + "M175.2 4.4 L182 3.4";
+    $("wire").setAttribute("d", d); $("wireu").setAttribute("d", d); $("wire2").setAttribute("d", d2); $("wire2u").setAttribute("d", d2);
+    const u = "cqh";
+    for (const h of hung) {
+      const ry = lineY(h.x), r = reach(h), s = Math.sin(h.a), c = Math.cos(h.a);
+      let tx = h.x - s * r, ty = ry + c * r, k = 1;
+      if (h.carry < 1) { tx = mix(h.sx ?? h.cx, tx, h.carry); ty = mix(h.sy ?? h.cy, ty, h.carry); k = mix(0.5, 1, h.carry); }
+      h.el.style.transform = `translate(${tx.toFixed(3)}${u}, ${ty.toFixed(3)}${u}) rotate(${h.a.toFixed(4)}rad) scale(${k.toFixed(3)})`;
+      h.ropes.forEach((rope, i) => {
+        const side = (i < 2 ? -1 : 1) * h.w * 0.36, x1 = h.x + side;
+        for (const [a, b] of Object.entries({ x1, y1: lineY(x1), x2: tx + c * side, y2: ty + s * side, "stroke-opacity": h.carry === 1 ? 1 : 0 })) rope.setAttribute(a, b);
+      });
+    }
+    for (const b of birds) {
+      const [sit, up] = b.el.children, flying = Boolean(b.fly), lean = weather.kind === "wind" && !flying ? -14 * weather.k : b.on ? (b.on.a * 57) * b.dir : 0;
+      const off = weather.kind === "static" && !flying ? weather.burst * Math.sin(weather.beat * 3.7 + b.phase) * 0.9 : 0;
+      b.el.setAttribute("transform", `translate(${(b.x + off).toFixed(2)} ${(b.y - 0.15).toFixed(2)}) scale(${(b.dir * b.size).toFixed(3)} ${(b.size * (weather.kind === "rain" && !flying ? 0.9 : 1)).toFixed(3)}) rotate(${(b.tilt * 57 + lean).toFixed(1)})`);
+      sit.style.display = flying ? "none" : "";
+      up.style.display = flying ? "" : "none";
+      if (flying) up.lastChild.setAttribute("transform", `translate(0 -1.9) scale(1 ${Math.sin(T / 42 + b.phase).toFixed(2)}) translate(0 1.9)`);
+    }
+    for (const c of Object.values(CAST)) for (const [img, on] of [[c.img, !(c.excited && c.imgBig)], [c.imgBig, c.excited]]) {
+      if (!img) continue;
+      const k = c.is, sway = weather.kind === "wind" ? Math.sin(T / 400) * 0.9 * weather.k + 1.2 * weather.k : 0, bob = talk?.name === c.name ? voice : 0;
+      img.style.opacity = on ? clamp(k * 6) : 0;
+      img.style.visibility = on && k > 0.01 ? "" : "hidden";
+      img.style.transform = `translate(${((1 - k) * 78).toFixed(2)}%, ${((1 - k) * 7).toFixed(2)}%) rotate(${((1 - k) * -13).toFixed(2)}deg) skewX(${(-sway).toFixed(2)}deg) scale(${(1 - bob * 0.004).toFixed(4)}, ${(1 + bob * 0.016).toFixed(4)})`;
+    }
+    const front = Object.values(CAST).find((c) => c.is > 0.9), torn = weather.kind === "static" && front && weather.burst > 0.12;
+    $("slice").style.opacity = torn ? 0.9 : 0;
+    if (torn) {
+      const img = front.excited && front.imgBig ? front.imgBig : front.img, n = weather.slow, a = (n * 37) % 70;
+      if ($("slice").src !== img.src) $("slice").src = img.src;
+      $("slice").style.clipPath = `inset(${a}% 0 ${100 - a - 14}% 0)`;
+      $("slice").style.transform = `translateX(${n % 2 ? -5 : 4}%)`;
+      $("slice").style.filter = `hue-rotate(${n % 2 ? 70 : -50}deg) saturate(1.6)`;
+    }
+    $("lamp").setAttribute("fill", lamp > 0.05 ? "var(--lamp)" : "#0009");
+    $("halo").setAttribute("opacity", lamp.toFixed(3));
+    $("needle").setAttribute("transform", `rotate(${(-60 + Math.min(120, used.usd * 60) + lamp * Math.sin(T / 90) * 7).toFixed(1)} 170.1 22.8)`);
+    $("parcel").setAttribute("display", parcel.on ? "" : "none");
+    if (parcel.on) $("parcel").setAttribute("transform", `translate(${parcel.x.toFixed(2)} ${(parcel.x < X1 ? lineY(parcel.x) : 4.7).toFixed(2)})`);
+    $("cursor").style.opacity = cur.a;
+    $("cursor").style.transform = `translate(${cur.x.toFixed(2)}${u}, ${cur.y.toFixed(2)}${u}) scale(${1 - cur.press * 0.22})`;
+    $("chat").style.transform = weather.kind === "wind" ? `skewX(${(-5 * weather.k * (1 + weather.burst * 0.8)).toFixed(2)}deg)` : "";
+    for (const id of ["chat", "hooks", "lines"]) $(id).style.textShadow = weather.kind === "static" ? `${(0.05 + weather.burst * 0.13).toFixed(3)}em 0 #ff2fb9b0, ${(-0.05 - weather.burst * 0.13).toFixed(3)}em 0 #35f0ffb0, var(--shade)` : "";
+    drawWeather();
+    if (saidNew) { saidNew = false; $("why").replaceChildren(...said.map(([a, b]) => { const li = document.createElement("li"), c = document.createElement("code"), s = document.createElement("span"); c.textContent = a; s.textContent = b; li.append(c, s); return li; })); }
+  }
+  function drawWeather() {
+    const f = weather.front, near = (x) => (f === null ? 0 : clamp(1 - Math.abs(x - f) / 34));
+    $("sky").style.opacity = weather.k;
+    $("sky").style.transform = `scaleY(${weather.low.toFixed(3)})`;
+    $("fall").setAttribute("y2", (42 * weather.low).toFixed(1));
+    const rain = weather.kind === "rain";
+    let falls = "";
+    if (rain) for (const [i, p] of drops.entries()) if (i < 110 * weather.k && p.y < 42 * weather.low) falls += `M${p.x.toFixed(1)} ${p.y.toFixed(1)}l-.8 ${(5 * p.s).toFixed(1)}`;
+    $("rain").setAttribute("d", falls);
+    drips.forEach(({ el, t, x, from }) => {
+      el.style.display = rain ? "" : "none";
+      if (!rain) return;
+      const grow = clamp(t / 0.45), fall = clamp((t - 0.45) / 0.55), y0 = from && hung.includes(from) ? topOf(from, 0)[1] + tall(from) : lineY(x);
+      for (const [a, b] of Object.entries({ cx: x, cy: y0 + 0.5 + fall * fall * 22, rx: 0.6 * grow, ry: (0.7 + fall * 0.6) * grow, opacity: weather.k * (1 - fall * fall) })) el.setAttribute(a, b);
+    });
+    leaves.forEach((l, i) => {
+      // Seven stay for as long as the wind does. The others only come with its front.
+      const on = weather.kind === "wind" && (i % 3 === 0 || f !== null);
+      l.el.style.display = on ? "" : "none";
+      if (!on) return;
+      const lx = i % 3 === 0 ? mix(186, -8, l.t) : f + Math.sin(l.far) * 26, ly = i % 3 === 0 ? l.y + Math.sin(l.t * 19 + i) * 2.6 : l.far + Math.sin(T / 160 + i) * 4;
+      l.el.setAttribute("transform", `translate(${lx.toFixed(2)} ${ly.toFixed(2)}) rotate(${(T / 4 + i * 50) % 360}) scale(${l.s})`);
+    });
+    bars.forEach((r, i) => {
+      const front = f !== null && weather.kind === "static", on = weather.kind === "static" && (front || (i < 7 && weather.burst > 0.1));
+      r.style.display = on ? "" : "none";
+      if (!on) return;
+      const n = Math.sin((i + 1) * 12.9 + weather.slow * 7.7) * 43758.5, q = n - Math.floor(n), m = (q * 97) % 1;
+      const at = front ? { x: f - 12 + m * 24, y: q * 100, width: 6 + m * 24, height: 0.6 + m * 1.8, opacity: 0.55 } : { x: q * 165, y: 2 + m * 20, width: 3 + m * 12, height: 0.7, opacity: 0.6 * weather.burst };
+      for (const k in at) r.setAttribute(k, at[k]);
+    });
+    // The front of the rain crosses the whole picture once. After that the game is free again.
+    let curtain = "";
+    if (rain && f !== null) for (const p of drops) for (const n of [0, 1, 2]) { const x = (p.x + n * 61) % 190, k = near(x); if (k > 0.05) curtain += `M${x.toFixed(1)} ${((p.y + n * 37) % 104).toFixed(1)}l${(-2.4 * k).toFixed(1)} ${(14 * k * p.s).toFixed(1)}`; }
+    $("curtain").setAttribute("d", curtain);
+  }
+  $("air").prepend(svg("path", { id: "curtain", stroke: "#dbe9ff", "stroke-width": 0.6, "stroke-linecap": "round", opacity: 0.8, fill: "none" }));
+
+  // ---- The game behind it, which could be any.
+  const GAMES = {
+    day: ["#7cc6f2", "#d9f0f7", "#fff3c4", "#8fc58a", "#5f9f62", "#37683f", "#5b4330"],
+    cave: ["#0a0d16", "#151a2a", "#e08a3a", "#141a2b", "#0f1422", "#090c16", "#1f2436"],
+    snow: ["#dfe9f2", "#f8fbfd", "#ffffff", "#e6eef5", "#d3dfea", "#f4f8fb", "#a9bccd"],
+  };
+  function game(name) {
+    const c = GAMES[name];
+    document.body.classList.toggle("clear", !c);
+    if (!c) return $("game").replaceChildren();
+    const tree = (x, y, s) => `<path d="M${x} ${y} l${3 * s} ${-9 * s} l${3 * s} ${9 * s} Z" fill="${c[5]}"/>`;
+    $("game").innerHTML = `<defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs>
+      <rect width="178" height="100" fill="url(#g)"/><circle cx="58" cy="30" r="9" fill="${c[2]}" opacity=".9"/>
+      <path d="M0 58 C20 40 38 44 54 54 S96 34 120 50 S160 44 178 52 V100 H0 Z" fill="${c[3]}"/><path d="M0 70 C30 58 60 66 88 66 S140 56 178 68 V100 H0 Z" fill="${c[4]}"/>
+      ${[[12, 68, 1.1], [20, 70, 1.5], [96, 67, 1.3], [104, 66, 0.9], [126, 64, 1.6]].map((t) => tree(...t)).join("")}
+      <path d="M0 84 H58 V90 H92 V80 H178 V100 H0 Z" fill="${c[6]}"/><path d="M0 84 H58 V86.4 H0 Z M58 90 H92 V92 H58 Z M92 80 H178 V82.4 H92 Z" fill="${c[5]}"/>
+      <g transform="translate(76 78)"><rect x="-2.4" y="2" width="4.8" height="6" rx="1" fill="#d94f3d"/><circle cy="0" r="2.9" fill="#f6cfa4"/><path d="M-3.2 -.6 a3.2 3.2 0 0 1 6.4 0 Z" fill="#7a3b1d"/><rect x="-2.2" y="8" width="1.7" height="4" fill="#33415c"/><rect x=".6" y="8" width="1.7" height="4" fill="#33415c"/></g>
+      ${[0, 1, 2].map((i) => `<circle cx="${98 + i * 7}" cy="70" r="1.7" fill="#ffd34d" stroke="#a06a12" stroke-width=".4"/>`).join("")}`;
+  }
+
+  // ---- The controls.
+  const THEMES = ["plain", "signal-ghost", "amber-terminal", "frutiger-aero"];
+  function wear(name) {
+    document.documentElement.dataset.look = name;
+    if (name === "plain") $("theme").removeAttribute("href"); else $("theme").href = `../../face/themes/${name}.css`;
+  }
+  const PLAYS = {
+    rest: () => 0, chat: () => (chatter(), 2500), question, ene: say("ene"), shintaro: say("shintaro"), konoha: say("konoha"), errand,
+    rain: () => vote("rain"), wind: () => vote("wind"), static: () => vote("static"), raid,
+  };
+  function stop() {
+    jobs = jobs.filter((j) => !j.play);
+    tweens = tweens.filter((w) => !w.play);
+    [...hung].forEach((h) => { h.carry = 1; unhang(h, 250); });
+    birds.filter((b) => b.fly && !b.gone).forEach((b) => goHome(b));
+    Object.assign(cur, { a: 0 });
+    Object.assign(parcel, { on: false });
+    unfold($("tag"), false);
+    glow(null);
+    for (const l of lines) l.p.className = "";
+    for (const c of Object.values(CAST)) if (talk?.name !== c.name) c.want = 0;
+    other(null);
+  }
+  function play(name) {
+    if (OTHER[name]) { stop(); other(name); } else { if (name !== "chat") stop(); at(name === "chat" ? 0 : 260, () => PLAYS[name]()); }
+    wake();
+  }
+  function tour() {
+    stop();
+    let t = 300;
+    for (const [name, ms] of [["chat", 1500], ["chat", 1800], ["question", 15200], ["shintaro", 4600], ["errand", 26000], ["rain", 24000], ["raid", 11000]]) { at(t, () => PLAYS[name]()); t += ms; }
+    wake();
+  }
+  let nav;
+  const row = () => { nav = document.createElement("div"); document.querySelector("nav").append(nav); };
+  row();
+  const button = (label, does, cls = "") => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.onclick = does; nav.append(b); return b; };
+  const word = (text) => { const e = document.createElement("em"); e.textContent = text; nav.append(e); };
+  function choice(names, does, first) {
+    const all = names.map(([label, value]) => button(label, () => set(value)));
+    const set = (value) => { all.forEach((b, i) => b.setAttribute("aria-pressed", names[i][1] === value)); does(value); wake(); };
+    set(first);
+  }
+  button("Play everything", tour, "main");
+  button("Chat message", () => play("chat")); button("Viewer’s question", () => play("question"));
+  button("Ene speaks", () => play("ene")); button("Shintaro", () => play("shintaro")); button("Konoha", () => play("konoha"));
+  button("Errand", () => play("errand")); button("Raid", () => play("raid"));
+  row(); word("Vote, won by"); for (const w of WEATHERS) button(w, () => play(w));
+  button("End the weather", () => { bring(null); wake(); });
+  row(); word("Theme"); choice(THEMES.map((n) => [n.replace("-", " "), n]), wear, THEMES.includes(query.get("theme")) ? query.get("theme") : "plain");
+  row(); word("Game behind"); choice([["bright", "day"], ["dark", "cave"], ["white", "snow"]], game, query.get("game") ?? "day");
+  word("Seen on"); choice([["a screen", false], ["a phone", true]], (on) => document.body.classList.toggle("phone", on), query.has("phone"));
+  row(); word("Not chosen"); button("A. The bar", () => play("bar")); button("C. The place", () => play("place")); button("Back to the line", () => play("rest"));
+
+  // ---- Running. Frames are drawn only while something moves.
+  function wake() {
+    if (query.has("at") || frame) return;
+    clearTimeout(timer);
+    last = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    let left = clamp(now - last, 0, 100) / 1000;
+    last = now;
+    while (left > 0.0001) { const dt = Math.min(1 / 60, left); step(dt); left -= dt; }
+    draw();
+    const on = moving();
+    $("pace").textContent = on ? "Drawing. A signal set something in motion." : "Still. No frame is drawn until the next signal.";
+    if (on) { frame = requestAnimationFrame(tick); return; }
+    frame = 0;
+    const next = Math.min(...jobs.map((j) => j.t));
+    if (Number.isFinite(next)) timer = setTimeout(() => { T = next - 1; wake(); }, Math.max(0, next - T));
+  }
+  for (const x of [14, 23.4, 28.1, 42.2]) { const b = bird(x, still(x)); b.dir = x > 40 ? -1 : 1; at(rnd(38000, 60000), () => leave(b), false); }
+  why("(at rest)", "the last four messages, sitting");
+  glow(null);
+  const first = query.get("play");
+  if (query.has("at")) {
+    document.body.classList.add("still");
+    for (let i = 0; i < 120; i++) step(1 / 60);
+    if (first) OTHER[first] ? other(first) : PLAYS[first]();
+    const show = () => { for (let ms = Number(query.get("at")); ms > 0; ms -= 1000 / 60) step(1 / 60); draw(); document.body.dataset.ready = "1"; };
+    // The theme's file first, because widths depend on its font.
+    document.fonts.ready.then(() => setTimeout(show, 250));
+  } else if (first) play(first); else tour();
+  // For the script that measures the page.
+  window.world = { moving, get T() { return T; } };
+}
+</script>
+</html>
