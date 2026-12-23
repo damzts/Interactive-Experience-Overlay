@@ -189,6 +189,10 @@ One line each: question, choice, why.
   (calculated), and stops before $0.12.
 - Memory, why is a note dropped that mixes the host's words with one viewer's? Nobody can tell which half is the viewer's.
 - Memory, which raids are kept? From 5 viewers on. Nobody asks later about a smaller one.
+- Memory, when is a day tidied up? At 5 in the morning or at the next start, not after some hours without a note, because a
+  pause is not the end of a stream. A full day is tidied at 40 notes, and gets its headline later.
+- Memory, who tidies up? Sonnet, because what it drops is gone. It is one call for each day with streams.
+- Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
 - Memory, is a note written twice? Not if four fifths of its words are the same and its numbers are.
 - Memory, does a quiet stream leave a trace? What Pulse sees itself always does. The rest needs a recap, and so `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).

@@ -30,8 +30,13 @@ const DAYS_ROOM: usize = 1_500;
 const DAYS: usize = 7;
 const DAY_CHARS: usize = 200;
 
+/// Whether what follows in `always.md` is Pulse's.
+pub(crate) fn is_learned(line: &str) -> bool {
+    line.starts_with("# Learned")
+}
+
 /// What stands above the part of `always.md` that is Pulse's. All before it is the host's.
-const LEARNED: &str = "# Learned from your streams. Pulse writes this part, and you may correct it";
+pub(crate) const LEARNED: &str = "# Learned from your streams. Pulse writes this part, and you may correct it";
 
 /// Goes with the rules of a request that has a block of it.
 pub(crate) const RULES: &str = " The JSON object inside <past> tags is what you and every other character on this stream \
@@ -44,9 +49,9 @@ It says nothing about who anybody in chat is, so do not claim to remember a view
 
 /// Who is behind a note from chat. Only in memory, for as long as the hub runs.
 #[derive(Debug)]
-struct Behind {
-    text: String,
-    who: Vec<Origin>,
+pub(crate) struct Behind {
+    pub text: String,
+    pub who: Vec<Origin>,
 }
 
 /// Clones share one memory.
@@ -76,7 +81,7 @@ struct Recap {
 
 /// The text of a file, or nothing if there is none or it cannot be read. An old editor may have saved
 /// it as Latin-1 between notes of Pulse, so each line is read by itself.
-fn read(file: &Path) -> String {
+pub(crate) fn read(file: &Path) -> String {
     match std::fs::read(file) {
         Ok(bytes) => {
             let line = |line: &[u8]| match std::str::from_utf8(line) {
@@ -95,7 +100,7 @@ fn read(file: &Path) -> String {
 }
 
 /// Written aside and renamed, so a hub that is killed leaves the old file and not half a new one.
-fn write(file: &Path, text: &str) -> std::io::Result<()> {
+pub(crate) fn write(file: &Path, text: &str) -> std::io::Result<()> {
     let part = file.with_extension("part");
     std::fs::write(&part, text)?;
     std::fs::rename(part, file)
@@ -132,20 +137,25 @@ impl Past {
         self.now.unwrap_or_else(|| Local::now().naive_local())
     }
 
-    fn file(&self, day: NaiveDate) -> PathBuf {
+    /// The day that is not over yet.
+    pub(crate) fn today(&self) -> NaiveDate {
+        day_of(self.now())
+    }
+
+    pub(crate) fn file(&self, day: NaiveDate) -> PathBuf {
         self.dir.join(format!("{day}.md"))
     }
 
-    fn always(&self) -> PathBuf {
+    pub(crate) fn always(&self) -> PathBuf {
         self.dir.join("always.md")
     }
 
-    fn lock(&self) -> MutexGuard<'_, Vec<Behind>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Vec<Behind>> {
         self.behind.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Every day that has a file, oldest first.
-    fn days(&self) -> BTreeSet<NaiveDate> {
+    pub(crate) fn days(&self) -> BTreeSet<NaiveDate> {
         let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
         files.filter_map(|file| of_file(&file.path())).collect()
     }
@@ -163,7 +173,7 @@ impl Past {
     }
 
     /// Text that is fit to use. `deny` may have grown since it was written.
-    fn fit(&self, text: &str, chars: usize) -> Option<String> {
+    pub(crate) fn fit(&self, text: &str, chars: usize) -> Option<String> {
         shortened(text, &self.deny, chars).ok()
     }
 
@@ -228,7 +238,7 @@ impl Past {
     /// The host's lines of `always.md`, and Pulse's.
     fn kept(&self) -> (Vec<String>, Vec<String>) {
         let text = read(&self.always());
-        let mark = text.lines().position(|line| line.starts_with("# Learned")).unwrap_or(usize::MAX);
+        let mark = text.lines().position(is_learned).unwrap_or(usize::MAX);
         let (mut asked, mut learned) = (vec![], vec![]);
         for (at, line) in text.lines().enumerate() {
             if let Some(line) = Note::read(line).and_then(|note| self.told(note, NOTE_CHARS)) {
@@ -255,6 +265,13 @@ impl Past {
         Some(format!("{}: {about}", named(day)))
     }
 
+    /// A line for each of the last days before this one that have notes, oldest first.
+    pub(crate) fn days_before(&self, day: NaiveDate) -> Vec<String> {
+        let days = self.days();
+        let told = days.range(..day).rev().take(DAYS).filter_map(|day| self.day(*day)).collect::<Vec<_>>();
+        room_for(told.into_iter(), DAYS_ROOM).into_iter().rev().collect()
+    }
+
     /// What goes with a request. Empty when there is nothing to remember.
     pub fn block(&self) -> String {
         let now = self.now();
@@ -268,9 +285,7 @@ impl Past {
         };
         let notes = read(&self.file(today));
         let notes = notes.lines().filter_map(Note::read).filter_map(|note| self.told(note, NOTE_CHARS)).collect();
-        let days = self.days().into_iter().filter(|day| *day < today).collect::<Vec<_>>();
-        let days = days.into_iter().rev().take(DAYS).filter_map(|day| self.day(day)).collect::<Vec<_>>();
-        let days: Vec<String> = room_for(days.into_iter(), DAYS_ROOM).into_iter().rev().collect();
+        let days = self.days_before(today);
         let (asked, learned) = (room_for(asked.into_iter(), ASKED_ROOM), room_for(learned.into_iter(), LEARNED_ROOM));
         let notes = newest_first(notes, TODAY_ROOM);
         if [&asked, &learned, &notes, &days].iter().all(|part| part.is_empty()) {

@@ -16,6 +16,7 @@ mod private;
 pub mod responder;
 mod routine;
 pub mod summarize;
+mod tidy;
 pub mod watch;
 pub mod window;
 

@@ -301,6 +301,9 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - Each note says where it is from, in one word that whoever keeps it brings along. The memory knows only `chat` by name. A recap
   gives the numbers of the messages behind a note, and Pulse alone decides from them: with a message from chat it is `chat`, and
   needs two different viewers, and only words of the host make it `host`. What a persona answered is never a source.
+- A day that is over is tidied up by one call, and its headline marks it as done. The model says from which notes each line is made.
+  Pulse works out the source from them, so a line with chat behind it stays `chat`, and a headline with chat behind it is not
+  used. The owner's lines are kept word for word, and an answer that comes after somebody changed the files is thrown away.
 - Who is behind a note is in memory, never in the file. When a moderator removes one of the messages, the note goes too. After a
   restart nobody knows any more.
 - A request has at most 8,000 characters of it, however many days there are: `always.md`, today, and a line for each of the last

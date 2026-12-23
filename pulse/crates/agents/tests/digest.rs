@@ -411,6 +411,149 @@ async fn a_note_goes_with_a_message_that_is_removed_later() {
     assert_eq!(file(&home, "2026-12-22"), "21:30 [host] The host bought a boat.\n");
 }
 
+/// A folder with the files of a memory.
+fn written(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let home = home(name);
+    std::fs::create_dir_all(home.join("cache/memory")).unwrap();
+    for (day, text) in files {
+        std::fs::write(home.join(format!("cache/memory/{day}.md")), text).unwrap();
+    }
+    home
+}
+
+fn line(text: &str, from: &[u64]) -> Value {
+    json!({"text": text, "from": from})
+}
+
+fn tidied(headline: Value, notes: &[Value], always: &[Value]) -> String {
+    let answer = json!({"headline": headline, "notes": notes, "always": always});
+    reply("claude-sonnet-5-6", "end_turn", &answer.to_string())
+}
+
+/// Lets it look for a day to tidy at `now`, and waits for the end.
+async fn look(node: &mut DigestNode, now: u64) {
+    for _ in 0..10 {
+        node.on_tick(now, &mut Out::new(None));
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+const DAY: &str = "20:05 [now] On stream: Celeste\n20:20 [chat] Chat says the vendor is a duck.\nMy own line, untouched.\n\
+                   20:30 [host] The host died a lot.\n21:00 [host] The host finished Celeste.\n## mine too\n";
+
+#[tokio::test]
+async fn a_day_that_is_over_is_tidied_once_and_what_the_owner_wrote_stays() {
+    let always = "My cat is Tofu.\n# Learned\n[chat] The bench is the office.\n[host] The host learns Japanese.\n";
+    let home = written("tidy", &[("2026-12-15", DAY), ("2026-12-22", DAY), ("always", always)]);
+    let api = MockHttpClient::new();
+    // 1 to 4 are of the day and 5 and 6 of what is known always.
+    api.push_json(
+        200,
+        tidied(
+            line("Celeste was finished.", &[4]),
+            &[
+                line("The host died a lot and finished Celeste.", &[3, 4]),
+                line("Celeste was played.", &[1]),
+                line("From nowhere.", &[]),
+                line("From nothing that is there.", &[99]),
+                line("Not of this day.", &[6]),
+            ],
+            &[line("The host's vendor is a duck.", &[2, 3]), line("The host learns Japanese.", &[6])],
+        ),
+    );
+    look(&mut remembering(&api, &past(&home), true), 0).await;
+    let request = api.last_request().json();
+    assert_eq!(request["model"], "claude-sonnet-5-6");
+    let sent = sent(&api);
+    assert!(sent.contains("2026-12-15 Tuesday") && sent.contains("My own line") && !sent.contains("Tofu"), "{sent}");
+    let day = "# Celeste was finished.\nMy own line, untouched.\n## mine too\n20:05 [now] Celeste was played.\n\
+               20:30 [host] The host died a lot and finished Celeste.\n";
+    assert_eq!(file(&home, "2026-12-15"), day);
+    // Chat is behind the first one, so it stays what chat said.
+    let always = file(&home, "always");
+    assert!(always.starts_with("My cat is Tofu.\n# Learned"), "{always}");
+    assert!(always.ends_with("\n[chat] The host's vendor is a duck.\n[host] The host learns Japanese.\n"), "{always}");
+    assert_eq!(file(&home, "2026-12-22"), DAY, "today is not over");
+    assert!(past(&home).block().contains("2026-12-15 Tuesday: Celeste was finished."));
+
+    look(&mut remembering(&api, &past(&home), true), 120_000).await;
+    assert_eq!(api.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn a_headline_that_chat_made_is_not_used() {
+    let home = written("headline", &[("2026-12-15", DAY)]);
+    let api = MockHttpClient::new();
+    api.push_json(200, tidied(line("The host is a duck.", &[2, 3]), &[line("It was finished.", &[4])], &[]));
+    look(&mut remembering(&api, &past(&home), true), 0).await;
+    assert!(file(&home, "2026-12-15").starts_with("# 2026-12-15\n"), "{}", file(&home, "2026-12-15"));
+}
+
+#[tokio::test]
+async fn a_day_stays_as_it_is_when_tidying_fails_or_somebody_edits_it_meanwhile() {
+    let edited = format!("{DAY}21:10 [host] New.\n");
+    for (name, answer, edit) in [
+        ("broken", reply("claude-sonnet-5-6", "end_turn", "no json"), false),
+        ("empty", tidied(line("", &[]), &[], &[]), false),
+        ("edit", tidied(line("Celeste.", &[1]), &[line("Celeste.", &[1])], &[]), true),
+    ] {
+        let home = written(&format!("tidy-{name}"), &[("2026-12-15", DAY)]);
+        let api = MockHttpClient::new();
+        api.push_json(200, answer);
+        let mut node = remembering(&api, &past(&home), true);
+        if edit {
+            std::fs::write(home.join("cache/memory/2026-12-15.md"), &edited).unwrap();
+        }
+        look(&mut node, 0).await;
+        look(&mut node, 120_000).await;
+        assert_eq!(file(&home, "2026-12-15"), if edit { &edited } else { DAY }, "{name}");
+        assert_eq!(api.requests().len(), 1, "{name}: it waits an hour before the next one");
+    }
+}
+
+#[tokio::test]
+async fn a_short_day_costs_nothing_and_a_full_one_does_not_wait_for_its_end() {
+    let full: String = (1..=40).map(|i| format!("20:05 [host] Note {i}.\n")).collect();
+    let short = "20:05 [now] On stream: Celeste\n20:20 [chat] Chat likes ducks.\n";
+    let home = written("short", &[("2026-12-14", short), ("2026-12-22", &full)]);
+    let api = MockHttpClient::new();
+    let mut node = remembering(&api, &past(&home), true);
+    look(&mut node, 1).await;
+    assert_eq!(file(&home, "2026-12-14"), format!("# On stream: Celeste\n{short}"));
+    assert!(api.requests().is_empty());
+    api.push_json(200, tidied(line("Notes.", &[1]), &[line("Forty notes.", &[1, 40])], &[]));
+    look(&mut node, 120_000).await;
+    assert_eq!(file(&home, "2026-12-22"), "20:05 [host] Forty notes.\n", "no headline, as the day goes on");
+}
+
+#[tokio::test]
+async fn what_a_moderator_removes_goes_from_a_tidied_day_too() {
+    let (api, home) = (MockHttpClient::new(), written("tidy-removed", &[]));
+    let memory = past(&home);
+    let mut node = remembering(&api, &memory, true);
+    api.push_json(200, noted(&[("Chat says something vile.", &[1, 2]), ("The host bought a boat.", &[101])]));
+    recap(&mut node, 1).await;
+    // Four notes of its own make the day worth a call on the morning after.
+    let more = "21:31 [host] One.\n21:32 [host] Two.\n";
+    let is = file(&home, "2026-12-22") + more;
+    std::fs::write(home.join("cache/memory/2026-12-22.md"), is).unwrap();
+    let mut node = remembering(&api, &memory.at("2026-12-23 09:00"), true);
+    api.push_json(
+        200,
+        tidied(
+            line("A boat.", &[2]),
+            &[line("Chat was vile.", &[1]), line("A boat.", &[2])],
+            &[line("Vile chat.", &[1])],
+        ),
+    );
+    look(&mut node, 0).await;
+    assert!(file(&home, "2026-12-22").contains("Chat was vile.") && file(&home, "always").contains("Vile chat."));
+    let removed = signal(9, "twitch.removed", json!({"kind": "viewer", "user_id": "2"}));
+    node.on_signal(&removed, &mut Out::new(None));
+    assert_eq!(file(&home, "2026-12-22"), "# A boat.\n21:30 [host] A boat.\n");
+    assert!(!file(&home, "always").contains("Vile"));
+}
+
 #[tokio::test]
 async fn the_memory_from_before_the_days_is_read_once() {
     let home = home("before");

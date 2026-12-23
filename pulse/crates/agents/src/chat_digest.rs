@@ -30,6 +30,10 @@ use std::{
 /// `!digest` is answered no more often than this.
 const MIN_GAP_MS: u64 = 60_000;
 
+/// How often to look whether a day of the memory needs tidying, and how long to wait after a failure.
+const LOOK_MS: u64 = 60_000;
+const AGAIN_MS: u64 = 60 * 60_000;
+
 /// The most notes of one recap.
 const MAX_NOTES: usize = 3;
 
@@ -71,6 +75,11 @@ pub struct DigestNode {
     talk: Talk,
     /// Whether viewers can read what the host says. If not, it goes in no recap.
     host_is_public: bool,
+    /// The end of a day that is being tidied, and why it was not.
+    tidying: Option<Receiver<Result<(), String>>>,
+    next_look: u64,
+    /// Of the tidying. Viewers see nothing of it but what it used.
+    tidy_watch: Watch,
 }
 
 /// Where a note is from and whose messages are behind it, or nothing if it may not be kept. The model
@@ -103,12 +112,16 @@ impl DigestNode {
             past: None,
             talk: Talk::default(),
             host_is_public: false,
+            tidying: None,
+            next_look: 0,
+            tidy_watch: Watch::new(Work::Digest, &cast.deny, false),
         }
     }
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
         self.watch.on = on;
+        self.tidy_watch.on = on;
         self
     }
 
@@ -147,6 +160,53 @@ impl DigestNode {
                 past.add_from(from, &note.text, who);
             }
         }
+    }
+
+    /// Tidies a day of the memory that is over or full, one at a time.
+    fn tidy(&mut self, now: u64, out: &mut Out) {
+        self.tidy_watch.pass_on(out);
+        if let Some(end) = &self.tidying {
+            let end = match end.try_recv() {
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Err("the call broke off".into()),
+                Ok(end) => end,
+            };
+            self.tidying = None;
+            if let Err(why) = end {
+                self.not_tidied(&why, now);
+            }
+        }
+        let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else { return };
+        if now < self.next_look {
+            return;
+        }
+        self.next_look = now.saturating_add(LOOK_MS);
+        let Some(job) = past.untidy() else { return };
+        if !job.is_worth_it() {
+            if let Err(why) = past.name(&job) {
+                self.not_tidied(&why, now);
+            }
+            return;
+        }
+        let (budget, model) = (self.budget.clone(), self.config.tidy_model);
+        let worst = job.worst_case(model);
+        if !budget.reserve(worst) {
+            return self.not_tidied("the spend cap is reached", now);
+        }
+        let teller = self.tidy_watch.start(out);
+        let (send, end) = channel();
+        tokio::spawn(async move {
+            let (tidied, cost) = past.tidy(&job, &client, model, &teller).await;
+            budget.settle(worst, cost);
+            // The node may be gone by now, and then nobody asks.
+            let _ = send.send(tidied);
+        });
+        self.tidying = Some(end);
+    }
+
+    fn not_tidied(&mut self, why: &str, now: u64) {
+        tracing::warn!(%why, "a day of the memory was not tidied, and stays as it is");
+        self.next_look = now.saturating_add(AGAIN_MS);
     }
 
     /// Keeps what happened, without asking a model.
@@ -356,6 +416,7 @@ impl Node for DigestNode {
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         self.watch.pass_on(out);
         self.finish(out);
+        self.tidy(now, out);
         let every = self.config.every_minutes.saturating_mul(60_000);
         let started = *self.started.get_or_insert(now);
         let waited = now.saturating_sub(self.last_try.unwrap_or(started)) >= every;
