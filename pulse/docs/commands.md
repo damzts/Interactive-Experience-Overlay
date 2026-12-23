@@ -23,6 +23,7 @@ does nothing.
 | `!read` | "read chat" | "lee el chat" | Reads a recent message | [`[reader]`](features/reader.md) |
 | `!theme <name>` | "theme amber terminal" | "tema amber terminal" | Changes [how the overlay looks](overlay.md#change-the-look) | |
 | `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | "empieza una votación", "voten el tema" | Lets chat decide | [`[vote]`](features/vote.md) |
+| `!effect <name>` | "make it rain" | "que llueva" | Brings [an effect](features/world.md#effects). Each has its own words | [`[world]`](features/world.md) |
 | `!digest` | "chat recap" | "resumen del chat" | Recaps chat | [`[digest]`](features/digest.md) |
 | `!forget` | "forget everything" | "olvida todo" | They forget all earlier streams, for good | [`[digest]`](features/digest.md) |
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |

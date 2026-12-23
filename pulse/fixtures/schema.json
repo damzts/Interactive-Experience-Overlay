@@ -161,6 +161,21 @@
       "title": "CardProps",
       "type": "object"
     },
+    "effect": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Something that happens in the world. The hub takes it away when it is over.",
+      "properties": {
+        "effect": {
+          "description": "Its name in `world/effects.toml`, by which the page finds its file.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect"
+      ],
+      "title": "EffectProps",
+      "type": "object"
+    },
     "image": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
@@ -1283,28 +1298,20 @@
             "frutiger-aero"
           ],
           "type": "string"
-        },
-        "Weather": {
-          "description": "The mood of the ambient world.",
-          "enum": [
-            "calm",
-            "busy",
-            "glitch"
-          ],
-          "type": "string"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "One answer, with the question it belongs to.",
       "oneOf": [
         {
+          "description": "The name of an effect.",
           "properties": {
             "about": {
               "const": "weather",
               "type": "string"
             },
             "pick": {
-              "$ref": "#/$defs/Weather"
+              "type": "string"
             }
           },
           "required": [
@@ -1377,6 +1384,34 @@
         "in_ms"
       ],
       "title": "Soon",
+      "type": "object"
+    },
+    "world.ask": {
+      "$defs": {
+        "By": {
+          "description": "What can trigger an effect.",
+          "enum": [
+            "vote",
+            "host"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/By"
+        },
+        "effect": {
+          "description": "Its name in `world/effects.toml`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "effect",
+        "by"
+      ],
+      "title": "Ask",
       "type": "object"
     }
   }

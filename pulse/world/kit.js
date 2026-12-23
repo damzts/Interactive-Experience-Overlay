@@ -1,5 +1,6 @@
 // @ts-check
-// What every file in kinds/ may use: one clock for all that moves, and places that are known by name.
+// What every file in kinds/ and effects/ may use: one clock for all that moves, and places and areas that are
+// known by name.
 // Lengths are in hundredths of the canvas height, from the top left corner of the sky.
 
 /** What went wrong so far. @type {Set<string>} */
@@ -16,15 +17,25 @@ export const width = () => (100 * innerWidth) / innerHeight;
 
 /** Moves something on by `dt` seconds, at the time `now` in milliseconds. True while it goes on by itself.
  * @typedef {(dt: number, now: number) => boolean} Step */
-/** @type {Map<HTMLElement, Step>} */
+/** @type {Map<HTMLElement, { step: Step, end?: () => void }>} */
 const steps = new Map();
 let frame = 0;
 let last = 0;
+let changes = 0;
 
-/** Calls `step` for each frame while anything moves, and once after each change on the stage. It ends with the
- * element. @param {HTMLElement} el @param {Step} step */
-export function animate(el, step) {
-  steps.set(el, step);
+/** Calls `step` for each frame while anything moves, and once after each change on the stage. When the element is gone it
+ * calls `end`, and nothing more. @param {HTMLElement} el @param {Step} step @param {() => void} [end] */
+export function animate(el, step, end) {
+  steps.set(el, { step, end });
+  wake();
+}
+
+/** How often something has happened on the stage while this page was open. */
+export const happened = () => changes;
+
+/** A signal changed the stage. */
+export function stir() {
+  changes++;
   wake();
 }
 
@@ -40,13 +51,14 @@ function tick(now) {
   const dt = Math.min(0.1, Math.max(0, now - last) / 1000);
   last = now;
   let moving = false;
-  for (const [el, step] of steps) {
-    if (!el.isConnected) {
-      steps.delete(el);
-      continue;
-    }
+  for (const [el, { step, end }] of steps) {
     try {
-      moving = step(dt, now) || moving;
+      if (el.isConnected) {
+        moving = step(dt, now) || moving;
+      } else {
+        steps.delete(el);
+        end?.();
+      }
     } catch (e) {
       steps.delete(el);
       report(`cannot move ${el.dataset.kind} ${el.dataset.id}: ${e}`);
@@ -55,16 +67,28 @@ function tick(now) {
   frame = moving ? requestAnimationFrame(tick) : 0;
 }
 
+/** What the weather is like for whoever is out in it, from 0 to about 1. An effect sets it, and a kind may heed it. */
+export const air = { rain: 0, wind: 0 };
+
+/** Sets styles of a whole area, if it is on this page. "" takes one off.
+ * @param {string} name @param {Record<string, string>} styles */
+export function dress(name, styles) {
+  const area = document.getElementById(name);
+  if (area) Object.assign(area.style, styles);
+}
+
 /** Something to sit on or hang from. `along` is a spot on it, and every place has its own way to measure that.
  * @typedef {object} Place
  * @property {(along: number) => [number, number]} at Where the spot is now.
  * @property {(who: HTMLElement) => number} seat Finds a free spot and keeps it for `who`, as long as that is there.
  * @property {(who: HTMLElement, along: number, weight: number) => void} hold `who` is at the spot, and weighs on it.
  * @property {(who: HTMLElement) => void} free `who` has left.
- * @property {(along: number, force: number) => void} touch Something strikes it there. Down is more than 0. */
+ * @property {(along: number, force: number) => void} touch Something strikes it there. Down is more than 0.
+ * @property {(who: HTMLElement, shape: (along: number) => number) => void} bend Draws it this much lower at each spot, as long as
+ *   `who` is there. */
 /** @type {Map<string, { el: HTMLElement, place: Place }>} */
 const places = new Map();
-const plain = { seat: () => 0, hold() {}, free() {}, touch() {} };
+const plain = { seat: () => 0, hold() {}, free() {}, touch() {}, bend() {} };
 
 /** Makes `el` a place that others find by `name`. What it leaves out does nothing.
  * @param {HTMLElement} el @param {string} name @param {Pick<Place, "at"> & Partial<Place>} place */

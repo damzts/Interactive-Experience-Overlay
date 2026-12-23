@@ -1,6 +1,6 @@
 //! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
 
-use pulse_core::cast::Cast;
+use pulse_core::{Language, cast::Cast, effects::Effect};
 use pulse_wire::{
     host::{Cmd, Heard},
     stage::Theme,
@@ -143,7 +143,7 @@ fn fold(word: &str) -> String {
 /// What the host said into the mic. A phrase of the table is that command, and anything else is
 /// talk for her to answer. Nothing here does more than a typed command could, and the worst a
 /// misheard word does is one of these.
-pub fn spoken(text: &str) -> Option<Cmd> {
+pub fn spoken(text: &str, effects: &[Effect]) -> Option<Cmd> {
     let text = text.trim();
     if !text.chars().any(char::is_alphanumeric) {
         return None;
@@ -156,6 +156,10 @@ pub fn spoken(text: &str) -> Option<Cmd> {
     let words: Vec<&str> = text.split_whitespace().collect();
     // "¡Cállate!" is one word, and a lone "-" is none.
     let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
+    let is = |phrase: &str| phrase.split_whitespace().map(fold).eq(heard.iter().cloned());
+    if let Some(effect) = effects.iter().find(|effect| effect.phrases().any(is)) {
+        return Some(Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None });
+    }
     let mut best: Option<((bool, usize), Cmd)> = None;
     for (cmd, rest, phrases) in PHRASES {
         for phrase in *phrases {
@@ -179,21 +183,32 @@ pub fn spoken(text: &str) -> Option<Cmd> {
     Some(best.map_or_else(|| Cmd { cmd: "talk".into(), args: text.into(), to: None }, |(_, cmd)| cmd))
 }
 
+/// The effect with this name, in any of the languages: `!effect rain`, `!effect lluvia`.
+pub fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
+    let folded = |text: &str| text.split_whitespace().map(fold).collect::<Vec<_>>();
+    let named = |effect: &Effect| {
+        [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)]
+            .iter()
+            .any(|called| folded(called) == folded(name))
+    };
+    effects.iter().find(|effect| named(effect))
+}
+
 /// What a line from the mic asks for, and of whom. Nothing if it is for nobody here.
-pub fn asked(text: &str, free: bool, cast: &Cast) -> Option<Cmd> {
+pub fn asked(text: &str, free: bool, cast: &Cast, effects: &[Effect]) -> Option<Cmd> {
     let Meant { to, text } = meant_for(text, free, cast)?;
-    Some(Cmd { to, ..spoken(&text)? })
+    Some(Cmd { to, ..spoken(&text, effects)? })
 }
 
 /// As [`asked`], for a sentence that may have been cut into recordings. It is for whoever is named
 /// first at the start of one of them, because a name can follow a breath: "... anyway. Ana, shush".
-pub fn asked_in(heard: &Heard, free: bool, cast: &Cast) -> Option<Cmd> {
+pub fn asked_in(heard: &Heard, free: bool, cast: &Cast, effects: &[Effect]) -> Option<Cmd> {
     if heard.more {
         return None;
     }
     let parts: Vec<&str> = heard.before.iter().chain([&heard.text]).map(|part| part.trim()).collect();
     let from = parts.iter().position(|part| called(part, cast).is_some_and(|(_, first)| first)).unwrap_or(0);
-    asked(parts[from..].join(" ").trim(), free, cast)
+    asked(parts[from..].join(" ").trim(), free, cast, effects)
 }
 
 /// The host is the broadcaster, or the configured `user_id`. Never a login: it can be renamed.
@@ -212,7 +227,18 @@ pub fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::cast::{Persona, Shared};
+    use pulse_core::{
+        cast::{Persona, Shared},
+        effects,
+    };
+
+    fn spoken(text: &str) -> Option<Cmd> {
+        super::spoken(text, effects::all())
+    }
+
+    fn asked(text: &str, free: bool, cast: &Cast) -> Option<Cmd> {
+        super::asked(text, free, cast, effects::all())
+    }
 
     /// Each with its id and every spelling of its name. The first is the main one.
     fn cast(of: &[(&str, &[&str])]) -> Cast {
@@ -321,6 +347,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn an_effect_is_brought_by_the_words_of_its_entry_and_by_nothing_else() {
+        for effect in effects::all() {
+            for phrase in effect.phrases() {
+                let shout = format!("¡{}!", phrase.to_uppercase());
+                let want = Cmd { cmd: "effect".into(), args: effect.name.clone(), to: None };
+                assert_eq!(spoken(&shout), Some(want), "{shout} is a phrase of its own");
+                assert_eq!(super::spoken(phrase, &[]).unwrap().cmd, "talk", "{phrase:?} is no other command");
+                assert_eq!(spoken(&format!("{phrase} tomorrow")).unwrap().cmd, "talk");
+            }
+            for name in [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)] {
+                assert_eq!(super::effect(&format!(" {name}."), effects::all()), Some(effect));
+            }
+        }
+        assert_eq!(super::effect("", effects::all()), None);
+        assert_eq!(super::effect("rain tomorrow", effects::all()), None);
+    }
+
     /// Most of them as whisper wrote them for ten voices.
     #[test]
     fn a_session_and_a_task_are_understood_as_recognizers_write_them() {
@@ -381,7 +425,7 @@ mod tests {
         let heard = |parts: &[&str]| {
             let (text, before) = parts.split_last().unwrap();
             let before = before.iter().map(|part| part.to_string()).collect();
-            asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, false, &cast)
+            asked_in(&Heard { text: text.to_string(), before, ..Default::default() }, false, &cast, &[])
                 .map(|c| (c.cmd, c.args, c.to.unwrap()))
         };
         let is = |cmd: &str, args: &str, to: &str| Some((cmd.into(), args.into(), to.into()));
@@ -401,7 +445,7 @@ mod tests {
         );
         assert_eq!(heard(&["This boss is", "so hard."]), None);
         let first = Heard { text: "Ene, clear chat.".into(), more: true, ..Default::default() };
-        assert_eq!(asked_in(&first, true, &cast), None, "it goes on");
+        assert_eq!(asked_in(&first, true, &cast, &[]), None, "it goes on");
     }
 
     #[test]

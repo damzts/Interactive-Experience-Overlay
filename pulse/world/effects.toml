@@ -1,0 +1,34 @@
+# Every effect of the world. To add one, add an entry here and a file with its name in effects/. Nothing else
+# has to know it.
+#
+# name          one word in small letters. The file is effects/<name>.js
+# english       `called` is its name for viewers, such as an answer of a vote. `say` is what the host can say to
+# spanish       the mic to bring it. Capitals, accents and punctuation make no difference
+# seconds       how long it lasts. From 30 on it is a long one, and only one of those is on at a time
+# rest_seconds  the least time from its end until it may come again
+# by            who may bring it, unless [world.effects.<name>] in pulse.toml says otherwise: "vote", "host".
+#               Chat votes on those with "vote", in this order
+
+[[effect]]
+name = "rain"
+english = { called = "rain", say = ["make it rain", "let it rain"] }
+spanish = { called = "lluvia", say = ["que llueva", "haz que llueva"] }
+seconds = 180
+rest_seconds = 30
+by = ["vote", "host"]
+
+[[effect]]
+name = "wind"
+english = { called = "wind", say = ["make it windy", "let the wind blow"] }
+spanish = { called = "viento", say = ["que haga viento", "que sople el viento"] }
+seconds = 180
+rest_seconds = 30
+by = ["vote", "host"]
+
+[[effect]]
+name = "static"
+english = { called = "static", say = ["bring the static", "break the signal"] }
+spanish = { called = "estática", say = ["que haya estática", "rompe la señal"] }
+seconds = 180
+rest_seconds = 30
+by = ["vote", "host"]

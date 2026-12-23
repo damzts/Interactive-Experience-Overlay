@@ -1,7 +1,7 @@
 //! `fixtures/schema.json` is what non-Rust nodes and the world code against.
 //! Regenerate it with `BLESS=1 cargo test -p pulse-wire --test schema`.
 
-use pulse_wire::{claude, cue, digest, host, part, persona, responder, stage, twitch, vote};
+use pulse_wire::{claude, cue, digest, host, part, persona, responder, stage, twitch, vote, world};
 use schemars::schema_for;
 use serde_json::{Value, json};
 
@@ -31,6 +31,7 @@ fn current() -> Value {
             "cue.stop": schema_for!(cue::Stop),
             "vote.result": schema_for!(vote::Outcome),
             "vote.soon": schema_for!(vote::Soon),
+            "world.ask": schema_for!(world::Ask),
         },
         "props": {
             "text": schema_for!(stage::TextProps),
@@ -38,6 +39,7 @@ fn current() -> Value {
             "image": schema_for!(stage::ImageProps),
             "avatar": schema_for!(stage::AvatarProps),
             "bird": schema_for!(stage::BirdProps),
+            "effect": schema_for!(stage::EffectProps),
             "card": schema_for!(stage::CardProps),
             "window": schema_for!(stage::WindowProps),
             "theme": schema_for!(stage::ThemeProps),

@@ -1,11 +1,11 @@
 // A message of chat. It lands on the place in `on`, hops when it stands for a newer message, and flies off at its end.
-import { animate, place } from "../kit.js";
+import { air, animate, place } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 1500;
 const WEIGHT = 48, LANDING = 26;
 /** Where it sits when there is no such place: at the top of the sky. @type {import("../kit.js").Place} */
-const NOWHERE = { at: (x) => [x, 9], seat: () => 9 + Math.random() * 50, hold() {}, free() {}, touch() {} };
+const NOWHERE = { at: (x) => [x, 9], seat: () => 9 + Math.random() * 50, hold() {}, free() {}, touch() {}, bend() {} };
 const SITTING = `<path d="M-3.3 1.7 L-1.7 -0.9 C-1.3 -1.9 -0.6 -2.6 0 -3.1 C0.2 -3.8 0.8 -4.2 1.4 -4.1 C2 -4 2.4 -3.6 2.4 -3.1 L3.2 -2.7 L2.3 -2.5 C2.4 -1.5 1.8 -0.4 0.6 -0.1 C-0.2 0.1 -1 0 -1.5 0.1 Z"/>
   <path d="M-2.2 0 C-1.8 -1.5 -0.7 -2.4 0.6 -2.3 C0.7 -1.3 -0.4 -0.4 -2.2 0 Z" stroke-width="0.22"/><circle fill="var(--rim)" stroke="none" cx="1.55" cy="-3.2" r="0.27"/>`;
 const FLYING = `<path d="M-3.9 -1.3 L-1.9 -1.9 C-0.6 -2.9 1 -3 1.9 -2.9 C2.5 -3 3 -2.7 3.1 -2.3 L3.9 -2 L3 -1.8 C2.2 -1 0 -0.7 -1.7 -1.2 L-3.7 -0.5 Z"/>
@@ -75,7 +75,9 @@ function hatch(el, on, message) {
         }
       }
     }
-    body.setAttribute("transform", `translate(${x.toFixed(2)} ${(y - 0.15).toFixed(2)}) scale(${(dir * size).toFixed(3)} ${size.toFixed(3)})`);
+    // It ducks in the rain, and leans into the wind.
+    const [tall, lean] = flight ? [size, 0] : [size * (1 - 0.1 * air.rain), -14 * air.wind];
+    body.setAttribute("transform", `translate(${x.toFixed(2)} ${(y - 0.15).toFixed(2)}) scale(${(dir * size).toFixed(3)} ${tall.toFixed(3)}) rotate(${lean.toFixed(1)})`);
     sitting.setAttribute("display", flight ? "none" : "");
     flying.setAttribute("display", flight ? "" : "none");
     if (flight) wing.setAttribute("transform", `translate(0 -1.9) scale(1 ${Math.sin(now / 42).toFixed(2)}) translate(0 1.9)`);

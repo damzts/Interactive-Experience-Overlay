@@ -1,6 +1,6 @@
 //! The frames in `fixtures/` are the contract. The page's tests replay the same file.
 
-use pulse_wire::{Down, Up, twitch, vote};
+use pulse_wire::{Down, Up, twitch, vote, world};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
@@ -28,9 +28,10 @@ fn a_chat_body_round_trips() {
 #[test]
 fn vote_results_round_trip() {
     round_trips::<vote::Outcome>(&serde_json::json!([
-        {"about":"weather","pick":"glitch","votes":5,"voters":8},
+        {"about":"weather","pick":"rain","votes":5,"voters":8},
         {"about":"theme","pick":"signal-ghost","votes":2,"voters":3},
     ]));
+    round_trips::<world::Ask>(&serde_json::json!([{"effect":"rain","by":"vote"},{"effect":"rain","by":"host"}]));
     round_trips::<vote::Soon>(&serde_json::json!([{"about":"weather","in_ms":120_000}]));
 }
 
