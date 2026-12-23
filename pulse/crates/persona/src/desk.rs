@@ -2,6 +2,7 @@
 //! the question and closes when her answer ends. The page only draws it and never reports back.
 
 use crate::nodes::body;
+use pulse_core::Language;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
@@ -43,6 +44,7 @@ type Said = Vec<(&'static str, Value)>;
 #[derive(Default)]
 pub struct Desk {
     open: Option<Open>,
+    language: Language,
     /// From the end of one window to the next.
     cooldown_ms: u64,
     /// When the last window that closed has rested.
@@ -50,8 +52,8 @@ pub struct Desk {
 }
 
 impl Desk {
-    fn new(cooldown_ms: u64) -> Self {
-        Self { cooldown_ms, ..Self::default() }
+    fn new(cooldown_ms: u64, language: Language) -> Self {
+        Self { cooldown_ms, language, ..Self::default() }
     }
 
     /// A question that comes while a window is open or rests gets none. It never waits for one.
@@ -61,12 +63,12 @@ impl Desk {
         if now < free_at {
             return vec![];
         }
-        let props = WindowProps {
-            title: format!("{} asked", asked.viewer),
-            text: asked.text,
-            note: Some("thinking".into()),
-            about: Some(asked.about.id.clone()),
+        let (title, note) = match self.language {
+            Language::English => (format!("{} asked", asked.viewer), "thinking"),
+            Language::Spanish => (format!("{} pregunta", asked.viewer), "pensando"),
         };
+        let props =
+            WindowProps { title, text: asked.text, note: Some(note.into()), about: Some(asked.about.id.clone()) };
         let (id, until) = (format!("window-{n}"), now + WAITING_MS);
         let open = Open { id, line_id: asked.line_id, from: asked.about, re, thinking: true, until };
         let said = vec![open.put(json!(props), WAITING_MS)];
@@ -120,8 +122,9 @@ pub struct DeskNode {
 }
 
 impl DeskNode {
-    pub fn new(cooldown_ms: u64) -> Self {
-        Self { desk: Desk::new(cooldown_ms) }
+    /// `language` is that of the main persona.
+    pub fn new(cooldown_ms: u64, language: Language) -> Self {
+        Self { desk: Desk::new(cooldown_ms, language) }
     }
 }
 
@@ -239,8 +242,11 @@ mod tests {
 
     #[test]
     fn a_desk_rests_from_the_end_of_a_window_even_one_that_was_missed() {
-        let mut desk = Desk::new(90_000);
-        assert_eq!(desk.asked(asked(1), 2, Some(1), 0).len(), 1, "the first one has nothing to rest from");
+        let mut desk = Desk::new(90_000, Language::Spanish);
+        let first = desk.asked(asked(1), 2, Some(1), 0);
+        assert_eq!(first.len(), 1, "the first one has nothing to rest from");
+        let props = &first[0].1["props"];
+        assert_eq!((&props["title"], &props["note"]), (&json!("Vee pregunta"), &json!("pensando")));
         assert_eq!(desk.close(5_000, |_| true), gone("window-2"));
         assert!(desk.asked(asked(3), 4, Some(3), 94_999).is_empty());
         assert_eq!(desk.asked(asked(5), 6, Some(5), 95_000).len(), 1);

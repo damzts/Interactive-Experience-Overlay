@@ -135,8 +135,9 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(WorldKeeper::new(config.effects()))).await?;
         host(hub(), || Ok(Herald::new(config.effects()))).await?;
     }
+    // Of what is shown and names nobody.
+    let language = cast.map_or(Language::default(), |cast| cast.main().language());
     if let Some(hints) = &config.hints {
-        let language = cast.map_or(Language::default(), |cast| cast.main().language());
         host(hub(), move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language))).await?;
     }
     if let Some(vote) = &config.vote {
@@ -148,10 +149,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
     if watched {
-        host(hub(), move || Ok(Backstage::default().beside_desk(desk))).await?;
+        host(hub(), move || Ok(Backstage::new(language).beside_desk(desk))).await?;
     }
     if let Some(desk) = &config.desk {
-        host(hub(), || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000)))).await?;
+        host(hub(), move || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000), language))).await?;
     }
     // Everything here speaks through a persona, so `Config` refuses it without one.
     if let Some(cast) = cast {
