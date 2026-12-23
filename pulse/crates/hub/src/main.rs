@@ -250,14 +250,14 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
                 let (known, codes) = (known.clone(), codes.clone());
                 host(hub(), move || {
-                    let node = SessionRunner::new(session.clone(), github.clone(), deny, client.clone(), &setup.home)?;
+                    let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
                     Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
                 })
                 .await?;
             }
             if let Some(task) = &config.task {
                 host(hub(), move || {
-                    let node = TaskRunner::new(task, github, deny, &setup.home)?;
+                    let node = TaskRunner::new(task, github, cast, &setup.home)?;
                     Ok(node.sharing(codes.clone()).knowing(known.clone()))
                 })
                 .await?;

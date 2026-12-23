@@ -4,7 +4,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use common::{asked_of_kaz, cmd, github, home, kept, picks, run, said};
+use common::{asked_of_kaz, cast, cmd, github, home, kept, picks, run, said};
 use pulse_agents::{Known, Past, SessionRunner};
 use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
@@ -26,7 +26,7 @@ fn table() -> SessionTable {
 fn node(api: &MockHttpClient, token: &str, home: &Path) -> SessionRunner {
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    SessionRunner::new(table(), github(token), &["forbidden".into()], client, home).unwrap().coded(|| "4711".into())
+    SessionRunner::new(table(), github(token), &cast(&["forbidden"]), client, home).unwrap().coded(|| "4711".into())
 }
 
 const AT: &str = "2026-01-01T00:00:00Z";
@@ -116,7 +116,7 @@ async fn without_confirm_it_starts_at_once_and_the_limits_stay() {
     let quick = |day: f64, name: &str| {
         let mut table = table();
         (table.confirm, table.max_usd_per_day) = (false, day);
-        SessionRunner::new(table, github("ghp_x"), &[], api.client(), &home(name)).unwrap()
+        SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home(name)).unwrap()
     };
     let mut out = Out::new(None);
     let mut poor = quick(0.01, "poor");
@@ -145,7 +145,7 @@ fn a_session_is_told_by_one_persona_and_the_next_by_another() {
     let mut table = table();
     table.who = vec!["ene".to_string(), "kaz".into()].into();
     let mut runner =
-        SessionRunner::new(table, github("ghp_x"), &[], MockHttpClient::new().client(), &home("turns")).unwrap();
+        SessionRunner::new(table, github("ghp_x"), &cast(&[]), MockHttpClient::new().client(), &home("turns")).unwrap();
     let mut by = |to: Value| {
         let mut out = Out::new(None);
         for (cmd, args) in [("session", "coder, fix it"), ("confirm", "no"), ("cancel", "")] {
@@ -202,7 +202,8 @@ async fn a_confirmed_session_runs_and_finishes() {
     let begun = requests[5].json();
     assert_eq!(begun["budget"]["max_list_cost"]["amount"], "500");
     assert_eq!(begun["resources"][0]["checkout"]["name"], "dev");
-    assert!(begun["initial_events"].to_string().contains("fix the readme"));
+    let brief = begun["initial_events"].to_string();
+    assert!(brief.contains("fix the readme") && brief.contains("Write the `ON STREAM:` line in English."), "{brief}");
 
     let report = "It is at https://github.com/o/r/pull/12\nON STREAM: The readme is fixed.";
     api.push_json(
@@ -243,6 +244,49 @@ async fn a_confirmed_session_runs_and_finishes() {
     assert_eq!(said(&mut out), ["[failed] again / out of budget", "session.failed", "The session ran out of budget."]);
     cmd(&mut runner, &mut out, "session", "coder once more");
     assert_eq!(said(&mut out), ["The session budget for today is used up."]);
+}
+
+/// Kaz tells of it in Spanish. The card is for everybody, so it stays in the language of Ene.
+#[tokio::test]
+async fn a_session_is_told_of_in_the_language_of_whoever_tells_it() {
+    let api = MockHttpClient::new();
+    made(&api);
+    let mut table = table();
+    table.who = vec!["kaz".to_string()].into();
+    let path = home("spanish");
+    let past = Past::open(&path, &[]);
+    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &path).unwrap();
+    let mut runner = runner.coded(|| "4711".into()).knowing(Known::new(Some(past)));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "session", "coder");
+    assert_eq!(said(&mut out), ["Di quién debe hacerlo, y qué: coder, reviewer."]);
+    cmd(&mut runner, &mut out, "session", "coder, arregla el readme");
+    cmd(&mut runner, &mut out, "confirm", "0000");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
+    let start = steady_ms();
+    run(&mut runner, &mut out, start).await;
+    assert_eq!(
+        said(&mut out),
+        [
+            "Sesión lista para coder. El código está en tu pantalla.",
+            "Ese no es el código de la sesión.",
+            "[working] arregla el readme / starting",
+            "[working] arregla el readme / working",
+            "session.start",
+            "Coder ya está en eso.",
+        ]
+    );
+    let brief = api.requests()[5].json()["initial_events"].to_string();
+    assert!(brief.contains("Write the `ON STREAM:` line in Spanish."), "{brief}");
+    let report = "Listo.\nON STREAM: El readme está arreglado.";
+    let report = json!({"id": "m1", "type": "agent.message", "content": [{"type": "text", "text": report}]});
+    api.push_json(200, events(json!([idle(json!({"type": "end_turn"})), report])));
+    api.push_json(200, session("sesn_1", "20"));
+    run(&mut runner, &mut out, start + 20_000).await;
+    assert_eq!(said(&mut out).last().unwrap(), "Coder terminó. El readme está arreglado.");
+    let kept = Past::open(&path, &[]).block();
+    assert!(kept.contains("La sesión para coder era: arregla el readme"), "{kept}");
 }
 
 #[tokio::test]
@@ -320,7 +364,7 @@ async fn a_session_whose_cost_cannot_be_kept_does_not_start() {
 fn a_skill_that_is_not_there_is_found_at_start() {
     let home = home("skill");
     std::fs::remove_file(home.join("skills/dev/SKILL.md")).unwrap();
-    let Err(why) = SessionRunner::new(table(), github("t"), &[], MockHttpClient::new().client(), &home) else {
+    let Err(why) = SessionRunner::new(table(), github("t"), &cast(&[]), MockHttpClient::new().client(), &home) else {
         panic!("started")
     };
     assert!(why.contains("[session.agents.coder]") && why.contains("skills/dev"), "{why}");
@@ -482,7 +526,7 @@ async fn a_session_kept_off_the_stream_still_shows_its_step_and_cost() {
     made(&api);
     let mut table = table();
     table.on_stream = false;
-    let runner = SessionRunner::new(table, github("ghp_x"), &[], api.client(), &home("private")).unwrap();
+    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home("private")).unwrap();
     let mut runner = runner.coded(|| "4711".into()).watched(true);
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder, fix the readme");
@@ -527,7 +571,7 @@ async fn she_remembers_how_a_session_ended_as_viewers_heard_it() {
         let home = home(&format!("remember-{name}"));
         let mut table = table();
         table.on_stream = on_stream;
-        let runner = SessionRunner::new(table, github("ghp_x"), &["forbidden".into()], api.client(), &home).unwrap();
+        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home).unwrap();
         let mut runner = runner.coded(|| "4711".into()).knowing(Known::new(Some(Past::open(&home, &[]))));
         let mut out = Out::new(None);
         cmd(&mut runner, &mut out, "session", &format!("coder, {goal}"));
@@ -761,7 +805,7 @@ async fn viewers_get_the_whole_report_unless_the_host_says_no() {
         let mut table = table();
         (table.full_report, table.on_stream) = (full_report, on_stream);
         let home = home(&format!("report-{name}"));
-        let runner = SessionRunner::new(table, github("ghp_x"), &["forbidden".into()], api.client(), &home).unwrap();
+        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home).unwrap();
         let known = Known::default();
         let mut runner = runner.coded(|| "4711".into()).knowing(known.clone());
         let mut out = Out::new(None);
@@ -803,7 +847,8 @@ async fn the_clone_address_of_a_repository_will_do() {
     let mut github = github("ghp_x");
     github.repo = "https://github.com/o/r.git".into();
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let mut runner = SessionRunner::new(table(), github, &[], client, &home("clone")).unwrap().coded(|| "4711".into());
+    let mut runner =
+        SessionRunner::new(table(), github, &cast(&[]), client, &home("clone")).unwrap().coded(|| "4711".into());
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder, fix it");
     cmd(&mut runner, &mut out, "confirm", "4711");

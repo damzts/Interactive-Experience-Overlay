@@ -2,12 +2,13 @@
 //! starts one, the card, what is said about it, and what the personas know of it.
 
 use crate::{
+    job_words::{self, Line, Note, remembered},
     known::{Known, Told},
     private::Private,
 };
 use pulse_core::{
-    Secret,
-    cast::Who,
+    Language, Secret,
+    cast::{Cast, Who},
     jobs::{GitHub, SessionTable, TaskTable},
 };
 use pulse_link::{Out, unix_ms};
@@ -46,6 +47,7 @@ const READ_CHARS_PER_SECOND: u64 = 20;
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Kind {
     pub name: &'static str,
+    spanish: &'static str,
     /// How the host may call it, in English and Spanish.
     words: &'static [&'static str],
     start: &'static str,
@@ -55,6 +57,7 @@ pub(crate) struct Kind {
 
 pub(crate) const SESSION: Kind = Kind {
     name: "session",
+    spanish: "sesión",
     words: &["session", "sesión", "sesion"],
     start: job::SESSION_START,
     done: job::SESSION_DONE,
@@ -62,6 +65,7 @@ pub(crate) const SESSION: Kind = Kind {
 };
 pub(crate) const TASK: Kind = Kind {
     name: "task",
+    spanish: "tarea",
     words: &["task", "tarea"],
     start: job::TASK_START,
     done: job::TASK_DONE,
@@ -71,6 +75,13 @@ pub(crate) const TASK: Kind = Kind {
 const KINDS: [Kind; 2] = [SESSION, TASK];
 
 impl Kind {
+    pub fn called(self, language: Language) -> &'static str {
+        match language {
+            Language::English => self.name,
+            Language::Spanish => self.spanish,
+        }
+    }
+
     /// Whether `!cancel <said>` is for this kind. Words that name none are for all of them, so that
     /// nothing goes on that the host wanted to stop.
     pub fn is_meant(self, said: &str) -> bool {
@@ -236,18 +247,16 @@ impl From<&TaskTable> for Manner {
 /// A job as it is told of.
 pub(crate) struct Subject {
     pub id: String,
-    /// On the card.
-    pub title: String,
-    /// "session for the coder"
-    pub called: String,
+    /// Nobody by name, if it is a task.
+    pub agent: Option<String>,
     pub goal: String,
 }
 
 /// How a job ended.
 pub(crate) struct End {
     done: bool,
-    line: String,
-    note: String,
+    line: Line,
+    note: Note,
     /// For the card. Without it the goal stays.
     text: String,
     report: Option<String>,
@@ -256,8 +265,8 @@ pub(crate) struct End {
 }
 
 impl End {
-    pub fn failed(line: impl Into<String>, note: &str, may_run: bool) -> Self {
-        Self { done: false, line: line.into(), note: note.into(), text: String::new(), report: None, may_run }
+    pub fn failed(line: Line, note: Note, may_run: bool) -> Self {
+        Self { done: false, line, note, text: String::new(), report: None, may_run }
     }
 }
 
@@ -266,6 +275,7 @@ pub(crate) struct News {
     kind: Kind,
     manner: Manner,
     private: Private,
+    cast: Cast,
     known: Known,
     /// Who tells about the job of the moment.
     by: Option<String>,
@@ -277,11 +287,12 @@ pub(crate) struct News {
 
 impl News {
     /// `tokens` are what the feature uses besides the GitHub token, and are never shown.
-    pub fn new(kind: Kind, manner: Manner, github: &GitHub, tokens: &[&Secret], deny: &[String]) -> Self {
+    pub fn new(kind: Kind, manner: Manner, github: &GitHub, tokens: &[&Secret], cast: &Cast) -> Self {
         Self {
             kind,
             manner,
-            private: Private::new(github, tokens, deny),
+            private: Private::new(github, tokens, &cast.deny),
+            cast: cast.clone(),
             known: Known::default(),
             by: None,
             said: 0,
@@ -311,14 +322,19 @@ impl News {
         self.manner.on_stream.then(|| self.private.line(text, PUBLIC_CHARS)).flatten()
     }
 
+    /// Of whoever tells about the job of the moment.
+    pub fn language(&self) -> Language {
+        self.cast.get(self.by.as_deref()).language()
+    }
+
     /// Something for a persona to say. It is public, so what others wrote comes here through
     /// [`Self::public`]. `re` is the command that it answers. Without one the mouth may drop it, as
     /// too much at once.
-    pub fn say(&mut self, text: &str, mood: Mood, re: Option<u64>, out: &mut Out) {
+    pub fn say(&mut self, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
         let offer = Offer {
             line_id: format!("{}-{}-{}", self.kind.name, unix_ms(), self.said),
-            text: text.into(),
+            text: line.text(self.language(), self.kind),
             mood,
             about: None,
             persona: self.by.clone(),
@@ -334,11 +350,11 @@ impl News {
         let name = self.kind.name;
         let (line, mood) = if token.reveal().is_none() {
             tracing::warn!("a {name} needs `github_token` under [github]");
-            (format!("I can't run {name}s yet. Check the console."), Mood::Sad)
+            (Line::NotSetUp, Mood::Sad)
         } else if busy {
-            (format!("I'm still on the last {name}."), Mood::Neutral)
+            (Line::Busy, Mood::Neutral)
         } else if goal.chars().count() > GOAL_CHARS {
-            (format!("That {name} is too long."), Mood::Neutral)
+            (Line::TooLong, Mood::Neutral)
         } else {
             return false;
         };
@@ -348,70 +364,66 @@ impl News {
 
     /// Says what came of a code that did not start anything.
     pub fn unconfirmed(&mut self, given: &Given, re: u64, out: &mut Out) {
-        let name = self.kind.name;
         match given {
-            Given::Wrong => {
-                self.say(&format!("That is not the code for the {name}."), Mood::Neutral, Some(re), out);
-            }
+            Given::Wrong => self.say(&Line::WrongCode, Mood::Neutral, Some(re), out),
             Given::Dropped => {
-                tracing::warn!("the {name} was dropped: the code was wrong or too late");
-                self.say(&format!("I dropped that {name}."), Mood::Sad, Some(re), out);
+                tracing::warn!("the {} was dropped: the code was wrong or too late", self.kind.name);
+                self.say(&Line::Dropped, Mood::Sad, Some(re), out);
             }
             Given::Right | Given::NotOurs => {}
         }
     }
 
     pub fn cannot_start(&mut self, re: u64, out: &mut Out) {
-        self.say("I can't start that. Check the console.", Mood::Sad, Some(re), out);
+        self.say(&Line::CannotStart, Mood::Sad, Some(re), out);
     }
 
     /// Shows a job under way and has the personas know of it.
-    pub fn working(&mut self, of: &Subject, note: &str, told: Told, out: &mut Out) {
+    pub fn working(&mut self, of: &Subject, note: Note, told: Told, out: &mut Out) {
         self.unseen = 0;
-        self.set_card(of, CardTone::Working, "", note);
+        self.set_card(of, CardTone::Working, "", &note);
         self.know(of, told);
         self.show_card(CARD_MS, out);
     }
 
     /// As [`Self::working`], for one from before a restart, whose card comes with the first look.
     pub fn resumes(&mut self, of: &Subject, told: Told) {
-        self.set_card(of, CardTone::Working, "", "working");
+        self.set_card(of, CardTone::Working, "", &Note::Working);
         self.know(of, told);
     }
 
-    /// Says on the bus that a job began. `line` is said aloud.
-    pub fn started(&mut self, id: &str, line: &str, re: Option<u64>, out: &mut Out) {
-        out.say(self.kind.start, json!(Job { id: id.into() }));
-        self.say(line, Mood::Happy, re, out);
+    /// Says on the bus and aloud that a job began.
+    pub fn started(&mut self, of: &Subject, re: Option<u64>, out: &mut Out) {
+        out.say(self.kind.start, json!(Job { id: of.id.clone() }));
+        self.say(&Line::Started { agent: of.agent.clone() }, Mood::Happy, re, out);
     }
 
     /// A look at the job failed. The next one tries again, because the job carries on without us.
     pub fn unseen(&mut self, of: &Subject, told: Told, re: Option<u64>, out: &mut Out) {
         self.unseen = self.unseen.saturating_add(1);
         if self.unseen >= LOST {
-            self.card.note = "not known now".into();
+            self.card.note = Note::Unknown.text(self.cast.main().language());
         }
         self.know(of, told);
         if self.unseen == LOST {
-            let line = format!("I can't see how the {} is going. Check the console.", self.kind.name);
-            self.say(&line, Mood::Sad, re, out);
+            self.say(&Line::Unseen, Mood::Sad, re, out);
         }
         self.show_card(CARD_MS, out);
     }
 
-    /// `who` is done, in what is said: "Coder" or "The task".
-    pub fn finished(&self, who: &str, came: &Finished) -> End {
+    /// `agent` did it, if it was one.
+    pub fn finished(&self, agent: Option<String>, came: &Finished) -> End {
         let opened = self.private.opened(&came.report);
         let shown = self.manner.on_stream && self.manner.full_report;
-        let line = match (self.public(&came.on_stream), &opened) {
-            (Some(result), _) => format!("{who} is done. {result}"),
-            (None, Some(opened)) => format!("{who} is done. It opened {opened}."),
-            (None, None) => format!("{who} is done. Check the console."),
+        let result = match (self.public(&came.on_stream), &opened) {
+            (Some(result), _) => job_words::Came::Result(result),
+            (None, Some(opened)) => job_words::Came::Opened(opened.clone()),
+            (None, None) => job_words::Came::Untold,
         };
         End {
             done: true,
-            line,
-            note: opened.unwrap_or("done".into()),
+            line: Line::Done { agent, came: result },
+            note: opened.map_or(Note::Done, Note::Opened),
             text: came.on_stream.clone(),
             report: shown.then(|| self.private.report(&came.report, REPORT_CHARS)).flatten(),
             may_run: false,
@@ -419,15 +431,10 @@ impl News {
     }
 
     /// Why a job did not start, as it is said and shown.
-    pub fn unstarted(&self, may_run: bool) -> End {
-        let name = self.kind.name;
+    pub fn unstarted(may_run: bool) -> End {
         match may_run {
-            true => End::failed(
-                format!("I don't know if the {name} started. Check the console."),
-                "not sure it started",
-                true,
-            ),
-            false => End::failed(format!("The {name} did not start. Check the console."), "did not start", false),
+            true => End::failed(Line::MaybeStarted, Note::MaybeStarted, true),
+            false => End::failed(Line::NotStarted, Note::NotStarted, false),
         }
     }
 
@@ -445,12 +452,14 @@ impl News {
         }
         let seconds = self.manner.show_seconds.max(self.card.scroll_seconds.unwrap_or(0));
         self.show_card(seconds.saturating_mul(1_000), out);
-        let told = Told { state: line.clone(), ended: Some(unix_ms()), may_run, report, ..told };
+        let (language, said) = (self.language(), line.text(self.language(), self.kind));
+        let told = Told { state: said.clone(), ended: Some(unix_ms()), may_run, report, ..told };
         self.know(of, told);
         out.say(topic, json!(Job { id: of.id.clone() }));
         // Only what viewers got, because it may be repeated. What came of it goes first, as a long text is cut.
         if let Some(goal) = self.public(&of.goal) {
-            self.known.remember(self.kind.name, &format!("{line} The {} was: {goal}", of.called));
+            let text = remembered(language, self.kind, of.agent.as_deref(), &said, &goal);
+            self.known.remember(self.kind.name, &text);
         }
         self.say(&line, mood, re, out);
         self.unseen = 0;
@@ -461,9 +470,12 @@ impl News {
     }
 
     /// Without `text` it shows the goal.
-    fn set_card(&mut self, of: &Subject, tone: CardTone, text: &str, note: &str) {
+    fn set_card(&mut self, of: &Subject, tone: CardTone, text: &str, note: &Note) {
         let text = self.public(if text.is_empty() { &of.goal } else { text }).unwrap_or_default();
-        self.card = CardProps { title: of.title.clone(), text, note: note.into(), tone, scroll_seconds: None };
+        // The card is for everybody, whoever tells of the job.
+        let language = self.cast.main().language();
+        let title = of.agent.clone().unwrap_or(self.kind.called(language).into());
+        self.card = CardProps { title, text, note: note.text(language), tone, scroll_seconds: None };
     }
 
     fn show_card(&self, ttl_ms: u64, out: &mut Out) {
@@ -476,6 +488,7 @@ impl News {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pulse_core::cast::{Persona, Shared};
 
     #[test]
     fn a_cancel_is_for_what_it_names_or_for_everything() {
@@ -515,7 +528,9 @@ mod tests {
     fn viewers_get_no_links_denied_words_or_long_text() {
         let github: GitHub = serde_json::from_value(json!({"repo": "https://github.com/o/r", "base": "b"})).unwrap();
         let manner = Manner { who: Who::default(), on_stream: true, full_report: true, show_seconds: 1 };
-        let mut news = News::new(SESSION, manner, &github, &[], &["secret".into()]);
+        let shared = Shared { deny: vec!["secret".into()], ..Default::default() };
+        let cast = Cast::new(shared, vec![Persona::new("ene", "Ene", "a tease")]).unwrap();
+        let mut news = News::new(SESSION, manner, &github, &[], &cast);
         assert_eq!(news.public("Fixed README.md at https://x.y now").as_deref(), Some("Fixed README.md at now"));
         assert_eq!(news.public("the SECRET plan"), None);
         assert!(news.public(&"word ".repeat(100)).unwrap().chars().count() <= PUBLIC_CHARS);

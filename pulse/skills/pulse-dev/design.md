@@ -279,8 +279,10 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   chat's questions, read-outs, idle lines, thanks, votes, and news of sessions and tasks have one. If the host names somebody, that one does
   it. What belongs together stays with one persona: a question and its credit, a vote and its result, a whole session.
 - What is written as a persona is written as the one who says it. A recap tells that one's own words from the others'.
-- Hints, votes and the lines for events have texts in English and Spanish. The first of a persona's `languages` that is one of the two decides, and
-  without one it is English. `Language` in `core` is the only code that reads those names.
+- Every text of Pulse that is said or shown has an English and a Spanish version, next to each other in a `match` on `Language`.
+  What a persona says is in its own language, and what is shown and is nobody's line, like a card, in that of `main`. The first
+  of the `languages` that is one of the two decides, and without one it is English. `Language` in `core` is the only code that
+  reads those names. The hub's window, the log and `--check` are in English.
 - `phrasebook.toml` has one kind of entry. Without an `event` it is for when it is quiet. A persona says only lines in one of
   its `languages` that are for it, and never another's. In `[idle]` the turn goes on to somebody who has a line that has rested.
 - Built-in lines fill what the file leaves open for an event, by language and by persona. So whoever speaks always has one.
