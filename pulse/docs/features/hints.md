@@ -21,7 +21,7 @@ While a vote, a session or a task is on screen, hints are hidden. A session can 
 If an answer or a recap fails, for example because its `max_usd` is reached, its hint rests for 15 minutes.
 
 The text is in Spanish or English. The first of the two in `languages` of the [`main` persona](persona.md) decides, and without one
-it is English. The card of a [vote](vote.md) follows the same rule.
+it is English. The signs of a [vote](vote.md) follow the same rule.
 
 ## What it needs
 

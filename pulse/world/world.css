@@ -18,7 +18,7 @@ html, body { margin: 0; background: transparent; overflow: hidden; --u: 1vh; }
 body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-nums; color: var(--text); text-shadow: var(--shade); }
 
 /* The areas, back to front. */
-.area { position: absolute; }
+.area { position: absolute; isolation: isolate; }
 #sky { inset: 0; }
 #chat { left: 4%; top: 8%; width: 56%; height: 66%; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
 #board { right: 2%; top: 4%; width: 32%; height: 36%; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
@@ -79,6 +79,28 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 #board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
 #board:has(> [data-id="session"]):has(> [data-id="task"]) > [data-id^="thinking-"] { display: none; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
+
+/* What hangs from the line. hang.js says where, and draws the cords in units of the sky. */
+[data-hung] { position: fixed; inset: 0 auto auto 0; box-sizing: border-box; animation: none; transform-origin: 50% 0; }
+.cords { position: absolute; left: 50%; top: 0; z-index: -1; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; fill: none; stroke-linecap: round; }
+
+/* A question to chat and its answers: rows on the board, or signs on the line. */
+.sign { --tone: var(--asks); flex: 1 1 100%; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 0.5em;
+  padding: 0.3em 0.7em; border: solid var(--tone); border-width: var(--frame); border-radius: var(--corner);
+  background: var(--panel); box-shadow: var(--glow) var(--tone); font-size: 0.9em; line-height: 1.25; }
+.sign[data-tone="done"] { --tone: var(--done); }
+.sign[data-tone="failed"] { --tone: var(--failed); }
+.sign b, .sign strong { color: var(--tone); }
+.sign span::first-letter { text-transform: capitalize; }
+.sign:not([data-answer]) > * { grid-column: 1 / -1; }
+.sign small { font-size: 0.9em; }
+.sign small:empty, .sign strong:empty { display: none; }
+.sign[data-answer] small { display: none; }
+.sign[data-hung] { font-size: 1em; }
+.sign[data-hung][data-answer] b, .sign[data-hung][data-answer] strong { font-size: 1.6em; line-height: 1.1; }
+.sign[data-hung][data-answer] span { grid-area: 2 / 1 / 3 / -1; }
+.sign[data-hung][data-answer] strong { grid-column: 3; }
+.sign[data-leaving]:not([data-hung]) { display: none; }
 
 /* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the
    window opens. When the prop goes, it clicks the cross. window.js measures, and the motion is only here. */

@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 /// Said by whoever triggers an effect. Only `world-keeper` decides whether it happens.
 pub const ASK: &str = "world.ask";
 
+/// Said when a message of chat belongs somewhere, so that its bird goes there. It answers that message.
+pub const PERCH: &str = "world.perch";
+
 /// What can trigger an effect. The last six are what happens on Twitch, named as in `[events]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -26,4 +29,10 @@ pub struct Ask {
     /// Its name in `world/effects.toml`.
     pub effect: String,
     pub by: By,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Perch {
+    /// The place, by name.
+    pub on: String,
 }

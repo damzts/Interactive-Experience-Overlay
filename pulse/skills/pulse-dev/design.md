@@ -29,10 +29,10 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | Word | Is | Example | Where it lives |
 |---|---|---|---|
 | **Feature** | Something that the owner turns on. One table in `pulse.toml`, one page in `docs/features/` | `[world]`, `[vote]` | `config.rs`, one page |
-| **Prop** | One thing on screen for as long as something is true. A node owns it | the line, a bird, a window, a card | the hub's stage |
+| **Prop** | One thing on screen for as long as something is true. A node owns it | the line, a bird, a sign, a window, a card | the hub's stage |
 | **Kind** | How a prop is drawn | `line`, `bird`, `card` | one file in `world/kinds/` |
 | **Effect** | Something with a name that anybody allowed can trigger, and that ends by itself | `rain`, `wind`, `static` | one entry in `world/effects.toml`, one file in `world/effects/` |
-| **Place** | A named spot that props can sit on or hang from | `line`, `pole` | the kind that draws it |
+| **Place** | A named spot that props can sit on or hang from | `line`, `pole`, `vote-2` | the kind that draws it |
 | **Area** | A part of the picture | `board`, `chat`, `sky` | `world/world.css` |
 | **Theme** | Colours and fonts | `signal-ghost` | `world/themes/` |
 
@@ -64,9 +64,9 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `world.perch`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
 | `herald` | Mind | `world.ask` | `twitch.event` | follows, subs and raids bring no effect | (built) |
-| `vote` | Mind | `vote.soon`, `vote.result`, `world.ask`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `vote` | Mind | `vote.soon`, `vote.result`, `world.ask`, `world.perch`, `persona.offer.reply`, `stage.put`, `stage.remove` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd` | no jobs on the key | (built) |
@@ -99,6 +99,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `vote.result` | vote | theme, chat-digest | (built) |
 | `vote.soon` | vote | hints | (built) |
 | `world.ask` | vote, host-gate, herald | world-keeper | (built) |
+| `world.perch` | vote | world-keeper | (built) |
 | `session.start/done/failed` | session-runner | anyone | (built) |
 | `task.start/done/failed` | task-runner | anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
@@ -191,13 +192,16 @@ Votes, sessions and questions stay features of their own. They say what happened
 
 - **Everything goes by its name.** A node says `kind: "bird"`, `on: "line"` or `effect: "rain"`. It never knows a file, a size or a
   position. The page finds the file by the name, and loads it when it is first used.
-- A file in `world/kinds/` uses `kit.js` and no file of another prop. It asks for a place by name. If the place is not there, it
-  draws in its own area, so nothing disappears.
+- A file in `world/kinds/` uses `kit.js`, `hang.js` and no file of another prop. It asks for a place by name. If the place is not
+  there, it draws in its own area, so nothing disappears.
+- `hang.js` hangs a prop from a place: the cords, the swing, and the weight. What came later hangs below what is in its way, and
+  never covers it.
 - The page decides nothing. How a line swings is drawing, and no node waits for it. Without `[world]` everything else looks as it
   does with it.
 - Whatever moves has a signal as its cause, and an end. Chance decides where a bird sits, never whether something happens. When
   nothing moves, the page draws no frame. Large parts change less than three times a second, because faster flashes can harm viewers.
-- `world-keeper` learns that a message came, and nothing about it. There are 12 birds at most, and one moves at most every 200 ms.
+- `world-keeper` learns that a message came, and nothing about it. A node that knows more can answer the message with
+  `world.perch` and the name of a place, and the bird of that message goes there. If the place is full or gone, it sits on the line. There are 12 birds at most, and one moves at most every 200 ms.
 
 These are the rules for effects:
 
@@ -320,9 +324,11 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 
 - A vote counts only a message that is nothing but `!` and the number of an answer, sent while the vote is open.
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
-- No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
+- No text of a viewer reaches the signs, the result or the persona. The signs change at most twice a second.
+- The question and each answer are props of their own, so a bird can sit on an answer, which is a place. The number on the sign is
+  the count, and the birds are not. A message sends its bird there only if it changed the count.
 - The weathers are the effects that a vote may trigger, in the order of the list. The winning theme stays until the next vote or `!theme`.
-- The card is in the language of `main`, and a line in that of whoever says it.
+- The signs are in the language of `main`, and a line in that of whoever says it.
 - `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
   by then. So what viewers are told comes true. A vote that the host starts has no notice.
 

@@ -119,6 +119,50 @@ test("the line swings when it is touched, comes to rest, and then draws no frame
   assert.equal(place("line"), undefined, "a place is gone with its prop");
 });
 
+test("what hangs from the line never covers what hung there before, and rises when that goes", async (t) => {
+  const { el, run } = browser(t);
+  Object.assign(globalThis, {
+    ResizeObserver: class { observe() {} },
+    document: { createElementNS: () => ({ setAttribute() {}, children: [el(), el()].map((cord) => Object.assign(cord, { setAttribute() {} })) }) },
+  });
+  t.after(() => { delete globalThis.ResizeObserver; delete globalThis.document; });
+  const [{ default: line }, { wake }, { hang }] = await Promise.all([import("./kinds/line.js"), import("./kit.js"), import("./hang.js")]);
+  const wire = el();
+  line(wire);
+  const box = () => {
+    const known = new Set();
+    return Object.assign(el(), { offsetHeight: 108, append() {}, setAttribute: (name) => known.add(name), hasAttribute: (name) => known.has(name), removeAttribute: (name) => known.delete(name) });
+  };
+  const way = { on: "line", cord: 3, weight: () => 300, spot: () => ({ x: 100, w: 40 }) };
+  const [first, second, beside] = [box(), box(), box()];
+  const [a, b, c] = [hang(first, way, true), hang(second, way, true), hang(beside, { ...way, spot: () => ({ x: 50, w: 40 }) }, true)];
+  assert.ok(run() < Infinity, "they come to rest");
+  assert.ok(b.at(0)[1] >= a.at(0)[1] + 10 + 3 - 0.1, "the second hangs below the first");
+  assert.ok(c.at(0)[1] < a.at(0)[1] + 10, "and the third beside them");
+  first.dataset.leaving = "";
+  wake();
+  run();
+  assert.ok(Math.abs(b.at(0)[1] - c.at(0)[1]) < 3, "it has the place to itself");
+  wire.isConnected = false;
+  wake();
+  assert.ok(run() < 5 && !second.hasAttribute("data-hung"), "without the line it is where world.css puts it");
+});
+
+test("the signs of a vote stay on the line and do not touch, on every canvas", async () => {
+  const [{ spot }, { NEWS }] = await Promise.all([import("./kinds/sign.js"), import("./hang.js")]);
+  for (const to of [30, 41, 80, 118, 163, 220]) {
+    for (let of = 2; of <= 9; of++) {
+      const signs = Array.from({ length: of + 1 }, (_, at) => spot(at, of, 2, to));
+      for (const [i, { x, w }] of signs.entries()) {
+        assert.ok(w >= 12 && x - w / 2 >= 1.9 && x + w / 2 <= to + 0.1, `${i} of ${of} up to ${to}: ${x} ${w}`);
+        const apart = signs.slice(i + 1).every((other) => Math.abs(other.x - x) > (other.w + w) / 2 || Math.abs(other.x - x) < 0.1 || i === 0);
+        assert.ok(apart, `${i} of ${of} up to ${to}`);
+      }
+      if (to === 163 && of <= 4) assert.ok(signs.every(({ x, w }) => x + w / 2 < to - NEWS), "clear of the news");
+    }
+  }
+});
+
 const effects = readdirSync(new URL("./effects/", import.meta.url));
 
 test("an effect knows kit.js and no other file, so that none depends on another", () => {

@@ -80,7 +80,8 @@ export function dress(name, styles) {
 /** Something to sit on or hang from. `along` is a spot on it, and every place has its own way to measure that.
  * @typedef {object} Place
  * @property {(along: number) => [number, number]} at Where the spot is now.
- * @property {(who: HTMLElement) => number} seat Finds a free spot and keeps it for `who`, as long as that is there.
+ * @property {() => [number, number]} ends Between which spots something may hang.
+ * @property {(who: HTMLElement) => number | null} seat Finds a free spot and keeps it for `who`, as long as that is there.
  * @property {(who: HTMLElement, along: number, weight: number) => void} hold `who` is at the spot, and weighs on it.
  * @property {(who: HTMLElement) => void} free `who` has left.
  * @property {(along: number, force: number) => void} touch Something strikes it there. Down is more than 0.
@@ -88,14 +89,14 @@ export function dress(name, styles) {
  *   `who` is there. */
 /** @type {Map<string, { el: HTMLElement, place: Place }>} */
 const places = new Map();
-const plain = { seat: () => 0, hold() {}, free() {}, touch() {}, bend() {} };
+const plain = { ends: () => /** @type {[number, number]} */ ([0, width()]), seat: () => 0, hold() {}, free() {}, touch() {}, bend() {} };
 
 /** Makes `el` a place that others find by `name`. What it leaves out does nothing.
  * @param {HTMLElement} el @param {string} name @param {Pick<Place, "at"> & Partial<Place>} place */
 export const offer = (el, name, place) => void places.set(name, { el, place: { ...plain, ...place } });
 
-/** The place with this name, or nothing if it is not on this page now. @param {string} name @returns {Place | undefined} */
+/** The place with this name, or nothing if it is not on this page now, or on its way out. @param {string} name @returns {Place | undefined} */
 export function place(name) {
   const found = places.get(name);
-  return found?.el.isConnected ? found.place : undefined;
+  return found?.el.isConnected && !("leaving" in found.el.dataset) ? found.place : undefined;
 }
