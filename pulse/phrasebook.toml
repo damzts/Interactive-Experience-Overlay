@@ -34,7 +34,7 @@ mood = "excited"
 text = "It got very quiet in here..."
 mood = "sad"
 
-# What she says when somebody subscribes or raids. These are examples: remove the # to use your own.
+# What she says when somebody subscribes, raids or follows. These are examples: remove the # to use your own.
 # A list replaces her lines for that event, and [] keeps her silent about it.
 # [events]
 # sub = ["Welcome aboard, {name}!"]
@@ -42,5 +42,7 @@ mood = "sad"
 # gift = ["Look, {name} gave {to} a sub! How kind!"]
 # gifts = ["Whoa! That's {count} gift subs from {name}! Thank you!"]
 # raid = ["A raid! It's {name}, with a party of {count}! Welcome in!"]
+# follow = ["Thank you for the follow, {name}!"]      # needs `client_id` under [twitch]
+# follows = ["Whoa, {count} new followers at once! Hi, everyone!"]   # too many to name
 # also = ["And thank you too, {names}!"]   # added when several things happen at once
 # someone = "someone"                      # her word for a giver who stays anonymous

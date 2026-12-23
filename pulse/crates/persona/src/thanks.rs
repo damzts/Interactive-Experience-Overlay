@@ -1,4 +1,4 @@
-//! What she says about subs, gifts and raids. Everything that arrives before she gets to
+//! What she says about subs, gifts, raids and new followers. Everything that arrives before she gets to
 //! speak is thanked in one line, led by the biggest news.
 
 use crate::{chat_reader, mouth::MAX_CHARS};
@@ -31,6 +31,9 @@ pub struct Lines {
     gift: Vec<String>,
     gifts: Vec<String>,
     raid: Vec<String>,
+    follow: Vec<String>,
+    /// For a crowd of followers, who are a number and have no names.
+    follows: Vec<String>,
     /// Added when more than one thing happened.
     also: Vec<String>,
 }
@@ -65,6 +68,16 @@ impl Default for Lines {
                 "Raid alert! Everyone say hi to {name} and a crew of {count}!",
                 "Oh! Visitors! Welcome, {name}, and your party of {count}!",
             ]),
+            follow: lines(&[
+                "Oh, a new face! Hi, {name}, thanks for the follow!",
+                "{name} is following us now. Nice to meet you!",
+                "Thank you for the follow, {name}!",
+            ]),
+            follows: lines(&[
+                "Whoa, {count} new followers at once! Hi, everyone!",
+                "{count} of you just followed? Welcome, all of you!",
+                "Hold on, where did {count} new followers come from? Hi!",
+            ]),
             also: lines(&[
                 "And thank you too, {names}!",
                 "Thanks to {names} as well!",
@@ -78,12 +91,14 @@ impl Lines {
     /// Refuses a line that could not be said, so a typo shows at the start and not on stream.
     pub fn check(&self) -> Result<(), String> {
         let longest = "x".repeat(NAME_CHARS);
-        let lists: [(&str, &[String], &[&str]); 6] = [
+        let lists: [(&str, &[String], &[&str]); 8] = [
             ("sub", &self.sub, &["name"]),
             ("resub", &self.resub, &["name", "months"]),
             ("gift", &self.gift, &["name", "to"]),
             ("gifts", &self.gifts, &["name", "count"]),
             ("raid", &self.raid, &["name", "count"]),
+            ("follow", &self.follow, &["name"]),
+            ("follows", &self.follows, &["count"]),
             ("also", &self.also, &["names"]),
         ];
         for (event, lines, keys) in lists {
@@ -159,23 +174,27 @@ impl Thanks {
         let l = &self.lines;
         let (size, who, lines, more, mood) = match what {
             Happening::Resub { who, months } if *months > 1 => {
-                ((1, *months), Some(self.name(who)?), &l.resub, vec![("months", months.to_string())], Mood::Happy)
+                ((2, *months), Some(self.name(who)?), &l.resub, vec![("months", months.to_string())], Mood::Happy)
             }
             Happening::Sub { who } | Happening::Resub { who, .. } => {
-                ((0, 0), Some(self.name(who)?), &l.sub, vec![], Mood::Happy)
+                ((1, 0), Some(self.name(who)?), &l.sub, vec![], Mood::Happy)
             }
             Happening::Gift { from, to } => {
                 let to = self.name(to).unwrap_or_else(someone);
-                ((2, 1), giver(from)?, &l.gift, vec![("to", to)], Mood::Happy)
+                ((3, 1), giver(from)?, &l.gift, vec![("to", to)], Mood::Happy)
             }
             Happening::GiftBomb { from, count: 1 } => {
-                ((2, 1), giver(from)?, &l.gift, vec![("to", someone())], Mood::Happy)
+                ((3, 1), giver(from)?, &l.gift, vec![("to", someone())], Mood::Happy)
             }
             Happening::GiftBomb { from, count } => {
-                ((3, *count), giver(from)?, &l.gifts, vec![("count", count.to_string())], Mood::Excited)
+                ((4, *count), giver(from)?, &l.gifts, vec![("count", count.to_string())], Mood::Excited)
             }
             Happening::Raid { from, viewers } => {
-                ((4, *viewers), Some(self.name(from)?), &l.raid, vec![("count", viewers.to_string())], Mood::Excited)
+                ((5, *viewers), Some(self.name(from)?), &l.raid, vec![("count", viewers.to_string())], Mood::Excited)
+            }
+            Happening::Follow { who } => ((0, 0), Some(self.name(who)?), &l.follow, vec![], Mood::Happy),
+            Happening::Follows { count } => {
+                ((0, *count), None, &l.follows, vec![("count", count.to_string())], Mood::Happy)
             }
         };
         let mut words = more;
@@ -244,6 +263,10 @@ mod tests {
         Happening::Sub { who: user(name) }
     }
 
+    fn follow(name: &str) -> Happening {
+        Happening::Follow { who: user(name) }
+    }
+
     fn bomb(name: &str, count: u32) -> Happening {
         Happening::GiftBomb { from: Some(user(name)), count }
     }
@@ -252,7 +275,8 @@ mod tests {
     fn plain() -> Lines {
         toml::from_str(
             "sub = ['Hi {name}.']\nresub = ['{name}: {months} months.']\ngift = ['{name} to {to}.']\n\
-             gifts = ['{name} gave {count}.']\nraid = ['{name} with {count}.']\nalso = ['Also {names}.']",
+             gifts = ['{name} gave {count}.']\nraid = ['{name} with {count}.']\nfollow = ['Hello {name}.']\n\
+             follows = ['{count} at once.']\nalso = ['Also {names}.']",
         )
         .unwrap()
     }
@@ -286,6 +310,8 @@ mod tests {
             (bomb("Ana", 20), "Ana gave 20.", Mood::Excited),
             (Happening::GiftBomb { from: None, count: 5 }, "someone gave 5.", Mood::Excited),
             (Happening::Raid { from: user("Ana"), viewers: 15 }, "Ana with 15.", Mood::Excited),
+            (follow("Ana"), "Hello Ana.", Mood::Happy),
+            (Happening::Follows { count: 300 }, "300 at once.", Mood::Happy),
         ];
         for (what, line, mood) in cases {
             assert_eq!(said(&mut thanks(&[]), vec![what]), Some((line.into(), mood)));
@@ -299,6 +325,14 @@ mod tests {
         let mut thanks = thanks(&[]);
         assert_eq!(said(&mut thanks, events).unwrap().0, "Raider with 40. Also Cy, Ana, Bo, +2.");
         assert_eq!(thanks.due(u64::MAX), None, "all of it was said");
+    }
+
+    #[test]
+    fn a_follow_is_the_smallest_news() {
+        let crowd = || Happening::Follows { count: 300 };
+        assert_eq!(said(&mut thanks(&[]), vec![follow("Ana"), sub("Bo")]).unwrap().0, "Hi Bo. Also Ana.");
+        assert_eq!(said(&mut thanks(&[]), vec![crowd(), sub("Bo")]).unwrap().0, "Hi Bo.");
+        assert_eq!(said(&mut thanks(&[]), vec![follow("Ana"), crowd()]).unwrap().0, "300 at once. Also Ana.");
     }
 
     #[test]
@@ -331,6 +365,7 @@ mod tests {
             bomb("xBADWORDx", 5),
             sub("www.evil.example"),
             sub("..."),
+            follow("xBADWORDx"),
         ] {
             assert_eq!(said(&mut thanks(deny), vec![what]), None);
         }

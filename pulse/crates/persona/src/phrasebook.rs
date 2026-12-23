@@ -29,7 +29,7 @@ struct File {
     events: Lines,
 }
 
-/// The host's words for subs, gifts and raids, or her own where the file has none.
+/// The host's words for subs, gifts, raids and followers, or her own where the file has none.
 pub fn events(text: &str) -> Result<Lines, String> {
     let file: File = toml::from_str(text).map_err(|e| e.to_string())?;
     file.events.check()?;

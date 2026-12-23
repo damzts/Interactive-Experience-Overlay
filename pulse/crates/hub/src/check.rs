@@ -1,11 +1,12 @@
 //! `pulse --check`: whether what the config names is there, before the stream needs it. It reads
 //! and looks. It runs no program and no node, and sends nothing.
 
-use super::{Setup, claude, phrasebook};
+use super::{Setup, claude, phrasebook, twitch_login};
 use pulse_agents::check_skills;
 use pulse_core::config::RunsOn;
 use pulse_hub::gate;
 use pulse_persona::{phrasebook::Phrasebook, program};
+use pulse_twitch::login;
 use std::{net::TcpListener, path::Path};
 
 /// What was looked at, and what to do if it is broken.
@@ -28,6 +29,10 @@ pub fn check(setup: &Setup) -> Vec<Found> {
     );
     if let Some(twitch) = &config.twitch {
         add(format!("[twitch] {}, not looked up on Twitch", twitch.channel), Ok(()));
+        match twitch.client_id() {
+            Some(id) => add("[twitch] login for follows, not tried".into(), login::missing(&twitch_login(setup), id)),
+            None => add("[twitch] no news of follows, because there is no `client_id`".into(), Ok(())),
+        }
     }
     for (name, on) in [
         ("chat", config.chat.is_some()),

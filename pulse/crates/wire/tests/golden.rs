@@ -44,5 +44,7 @@ fn event_bodies_round_trip() {
         {"id":"i","room":"r","at":1,"kind":"gift","to":user},
         {"id":"i","room":"r","at":1,"kind":"gift_bomb","from":user,"count":5},
         {"id":"i","room":"r","at":1,"kind":"raid","from":user,"viewers":15},
+        {"id":"i","room":"r","at":1,"kind":"follow","who":user},
+        {"id":"i","room":"r","at":1,"kind":"follows","count":300},
     ]));
 }

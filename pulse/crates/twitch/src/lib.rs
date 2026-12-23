@@ -1,9 +1,12 @@
 //! Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub, and
-//! `twitch.event` for subs, gifts and raids, and `twitch.removed` for what a moderator took away. Read-only (no OAuth), so there are no follows or redemptions.
+//! `twitch.event` for subs, gifts and raids, and `twitch.removed` for what a moderator took away.
+//! Follows are not in chat. With the owner's login they come over a second connection.
 //!
-//! The Twitch side and the hub side run separately, so losing one never drops the other.
+//! Chat, follows and the hub side run separately, so losing one never drops the others.
 
+pub mod follows;
 pub mod irc;
+pub mod login;
 
 use futures_util::{SinkExt, StreamExt};
 use irc::Line;
@@ -53,6 +56,8 @@ pub struct Config {
     /// Channel login, without `#`.
     pub channel: String,
     pub irc_url: String,
+    /// Without it there is no login, and nobody hears of follows.
+    pub follows: Option<follows::Config>,
     pub timing: Timing,
 }
 
@@ -67,6 +72,8 @@ pub struct Timing {
     pub silence: Duration,
     /// How long it may take to answer that. After it the link is dead.
     pub answer: Duration,
+    /// How often the login is checked. Twitch wants it hourly from every app that keeps one.
+    pub check: Duration,
 }
 
 impl Default for Timing {
@@ -77,17 +84,22 @@ impl Default for Timing {
             join: Duration::from_secs(10),
             silence: Duration::from_secs(45),
             answer: Duration::from_secs(10),
+            check: Duration::from_secs(60 * 60),
         }
     }
 }
 
-#[derive(Default)]
 struct Seen {
+    most: usize,
     ids: HashSet<String>,
     order: VecDeque<String>,
 }
 
 impl Seen {
+    fn of(most: usize) -> Self {
+        Self { most, ids: HashSet::new(), order: VecDeque::new() }
+    }
+
     /// False if `id` was already seen. A message without an id is always new.
     fn first_time(&mut self, id: &str) -> bool {
         if id.is_empty() {
@@ -97,7 +109,7 @@ impl Seen {
             return false;
         }
         self.order.push_back(id.into());
-        if self.order.len() > REMEMBERED
+        if self.order.len() > self.most
             && let Some(old) = self.order.pop_front()
         {
             self.ids.remove(&old);
@@ -109,25 +121,47 @@ impl Seen {
 /// A topic and its body.
 type Said = (&'static str, serde_json::Value);
 
+/// What is wrong with each side.
+#[derive(Default)]
+struct Health {
+    chat: Option<String>,
+    follows: Option<String>,
+}
+
+impl Health {
+    fn status(&self) -> part::Status {
+        let follows = self.follows.as_ref().map(|why| format!("no follows: {why}"));
+        let down: Vec<String> = self.chat.iter().cloned().chain(follows).collect();
+        part::Status { down: (!down.is_empty()).then(|| down.join("; ")) }
+    }
+}
+
 /// Runs for ever, retrying whichever side is down.
 pub async fn run(cfg: Config) {
     // `ring` is deprecated for lacking post-quantum key exchange; the alternative needs a
-    // heavier native build, and this link only reads public chat. Installing twice is fine.
+    // heavier native build. Installing twice is fine.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let (chat, queued) = broadcast::channel(BACKLOG);
     // Not in the queue of chat, where a flood could push it out.
-    let (tell, status) = watch::channel(part::Status { down: Some("not in the chat yet".into()) });
-    tokio::join!(listen(&cfg, chat, tell), publish(&cfg, queued, status));
+    let follows = cfg.follows.as_ref().map(|_| "not connected yet".into());
+    let health = Health { chat: Some("not in the chat yet".into()), follows };
+    let (tell, status) = watch::channel(health);
+    let follows = async {
+        if let Some(follows) = &cfg.follows {
+            follows::run(&cfg, follows, &chat, &tell).await;
+        }
+    };
+    tokio::join!(listen(&cfg, &chat, &tell), follows, publish(&cfg, queued, status));
 }
 
 /// Twitch side: keeps a chat session open.
-async fn listen(cfg: &Config, chat: broadcast::Sender<Said>, tell: watch::Sender<part::Status>) {
+async fn listen(cfg: &Config, chat: &broadcast::Sender<Said>, tell: &watch::Sender<Health>) {
     let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
-    let mut seen = Seen::default();
+    let mut seen = Seen::of(REMEMBERED);
     loop {
-        if let Err(e) = chat_session(cfg, &chat, &tell, &mut seen, &mut backoff).await {
-            report(&tell, Some(e.to_string()));
+        if let Err(e) = chat_session(cfg, chat, tell, &mut seen, &mut backoff).await {
+            report(tell, |health| &mut health.chat, Some(e.to_string()));
             tracing::warn!(error = %e, "twitch session ended");
         }
         backoff.wait().await;
@@ -135,10 +169,11 @@ async fn listen(cfg: &Config, chat: broadcast::Sender<Said>, tell: watch::Sender
 }
 
 /// Says it only if it is news.
-fn report(tell: &watch::Sender<part::Status>, down: Option<String>) {
-    tell.send_if_modified(|status| {
-        let news = status.down != down;
-        status.down = down;
+fn report(tell: &watch::Sender<Health>, side: fn(&mut Health) -> &mut Option<String>, down: Option<String>) {
+    tell.send_if_modified(|health| {
+        let side = side(health);
+        let news = *side != down;
+        *side = down;
         news
     });
 }
@@ -146,7 +181,7 @@ fn report(tell: &watch::Sender<part::Status>, down: Option<String>) {
 async fn chat_session(
     cfg: &Config,
     chat: &broadcast::Sender<Said>,
-    tell: &watch::Sender<part::Status>,
+    tell: &watch::Sender<Health>,
     seen: &mut Seen,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
@@ -195,7 +230,7 @@ async fn chat_session(
                 Line::Joined { nick: who, room } if who == nick && room == channel => {
                     joined = true;
                     backoff.reset();
-                    report(tell, None);
+                    report(tell, |health| &mut health.chat, None);
                     tracing::info!(%channel, "joined twitch chat");
                 }
                 Line::Chat(message) if seen.first_time(&message.id) => {
@@ -217,7 +252,7 @@ async fn chat_session(
 }
 
 /// Hub side: keeps a link open and drains queued chat into it.
-async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>, mut status: watch::Receiver<part::Status>) {
+async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>, mut status: watch::Receiver<Health>) {
     let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
     let mut pending = None;
     loop {
@@ -231,7 +266,7 @@ async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>, mut status
 async fn hub_session(
     cfg: &Config,
     queued: &mut broadcast::Receiver<Said>,
-    status: &mut watch::Receiver<part::Status>,
+    status: &mut watch::Receiver<Health>,
     pending: &mut Option<Said>,
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
@@ -257,7 +292,7 @@ async fn hub_session(
             },
             // Fails only when the other side is gone, and `run` holds both.
             Ok(()) = status.changed() => {
-                let now = json!(*status.borrow_and_update());
+                let now = json!(status.borrow_and_update().status());
                 hub.say(part::STATUS, now).await?;
             }
             said = queued.recv() => match said {
@@ -275,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_redelivered_message_is_recognised_and_memory_is_bounded() {
-        let mut seen = Seen::default();
+        let mut seen = Seen::of(REMEMBERED);
         assert!(seen.first_time("a"));
         assert!(!seen.first_time("a"));
         assert!(seen.first_time("") && seen.first_time(""));

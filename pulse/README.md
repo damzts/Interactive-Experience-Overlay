@@ -69,7 +69,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [Your mic](docs/features/mic.md) | `[mic]` | Hears you, and shows your words to viewers | `setup-whisper.ps1` for good recognition |
 | [She reads chat](docs/features/reader.md) | `[reader]` | Reads messages aloud when she is free | `[twitch]` |
 | [She talks when it is quiet](docs/features/idle.md) | `[idle]` | Says a line that you wrote | `phrasebook.toml` |
-| [She thanks people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs and raids | `[twitch]`, `phrasebook.toml` |
+| [She thanks people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs, raids and new followers | `[twitch]`, `phrasebook.toml` |
 | [Motes and pulses](docs/features/ambiance.md) | `[ambiance]`, `[lens]` | Motes on screen, and a pulse for each message | nothing |
 | [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the weather of the motes or the theme | `[twitch]` |
 | [Hints for viewers](docs/features/hints.md) | `[hints]` | Tells viewers what they can do, and when a vote is coming | `[twitch]`, and something that viewers can use |

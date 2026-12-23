@@ -431,6 +431,16 @@ pub struct Host {
 pub struct Twitch {
     /// Channel login, without `#`.
     pub channel: String,
+    /// Of the app that the owner registered on dev.twitch.tv, for new followers. It is public.
+    #[serde(default)]
+    client_id: String,
+}
+
+impl Twitch {
+    /// Nothing without one, and then there is no login and no news of followers.
+    pub fn client_id(&self) -> Option<&str> {
+        Some(self.client_id.as_str()).filter(|id| !id.is_empty())
+    }
 }
 
 /// Chat decides on the weather or the theme together.
@@ -724,6 +734,9 @@ impl Config {
         if self.twitch.as_ref().is_some_and(|t| t.channel.is_empty()) {
             return Err("set `channel` under [twitch]".into());
         }
+        if self.twitch.as_ref().is_some_and(|t| !t.client_id.chars().all(|c| c.is_ascii_alphanumeric())) {
+            return Err("[twitch] `client_id` must be only the Client ID of your app on dev.twitch.tv".into());
+        }
         if self.persona.as_ref().is_some_and(|p| !p.name.contains(char::is_alphanumeric)) {
             return Err("[persona] `name` needs a letter or a number, so that she can be called".into());
         }
@@ -932,6 +945,7 @@ mod tests {
             ("[persona]\ncharacter = ' '", "[persona] `character` is empty"),
             ("[persona]\n[responder]\nname = 'ene'\n[claude]\napi_key = 'k'", "`name` under [persona]"),
             ("[twitch]\nchannel = ''", "channel"),
+            ("[twitch]\nchannel = 'c'\nclient_id = 'https://dev.twitch.tv/x'", "only the Client ID"),
             ("[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\n", "needs an agent"),
             (
                 "[persona]\n[claude]\napi_key = 'k'\n[errand]\nrepo = 'r'\nbase = 'b'\nmax_usd = 0.0\n[errand.agents.coder]\ndescription = 'x'",
