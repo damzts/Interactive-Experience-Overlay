@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 
 /// Said only when somebody won. A vote with too few voters changes nothing.
 pub const RESULT: &str = "vote.result";
+/// Said a little before a vote opens by itself, and only if it will open.
+pub const SOON: &str = "vote.soon";
 
 /// What chat can be asked about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Subject {
     Weather,
@@ -39,4 +41,10 @@ pub struct Outcome {
     /// How many chose it, and how many voted at all.
     pub votes: u32,
     pub voters: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Soon {
+    pub about: Subject,
+    pub in_ms: u64,
 }

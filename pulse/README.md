@@ -72,6 +72,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [She thanks people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs and raids | `[twitch]`, `phrasebook.toml` |
 | [Motes and pulses](docs/features/ambiance.md) | `[ambiance]`, `[lens]` | Motes on screen, and a pulse for each message | nothing |
 | [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the weather of the motes or the theme | `[twitch]` |
+| [Hints for viewers](docs/features/hints.md) | `[hints]` | Tells viewers what they can do, and when a vote is coming | `[twitch]`, and something that viewers can use |
 | [She answers](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |
 | [Recaps, chat's questions and memory](docs/features/digest.md) | `[digest]` | Sums up chat, asks you what chat wants to know, and remembers earlier streams | an API key, **costs money** |
 | [They talk to each other](docs/features/banter.md) | `[banter]` | Short scenes between your characters | `[cast]` and an API key, **costs money** |
@@ -79,7 +80,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [What Claude does, on screen](docs/features/backstage.md) | `[backstage]` | Shows what Claude is thinking about and what it used | one of the four above |
 | [A window for a viewer's question](docs/features/desk.md) | `[desk]` | Shows the question while she thinks and answers | `[responder]` |
 
-All of them except `[twitch]`, `[chat]`, `[ambiance]`, `[lens]`, `[vote]` and `[backstage]` also need `[persona]`.
+All of them except `[twitch]`, `[chat]`, `[ambiance]`, `[lens]`, `[vote]`, `[hints]` and `[backstage]` also need `[persona]`.
 
 Three more parts of `pulse.toml` turn nothing on by themselves:
 

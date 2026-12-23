@@ -2,6 +2,7 @@
 //! when all of it is `!` and the number of an answer, and nothing else in it is read. Only the
 //! counted result acts.
 
+use crate::crowd::Crowd;
 use pulse_core::config::Vote;
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
@@ -9,13 +10,13 @@ use pulse_wire::{
     persona::{self, Mood, Offer},
     stage::{self, Area, CardProps, CardTone, Theme},
     twitch,
-    vote::{self, Choice, Outcome, Subject, Weather},
+    vote::{self, Choice, Outcome, Soon, Subject, Weather},
 };
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
 
-/// Chat is active when enough different people wrote within this.
-const ACTIVE_MS: u64 = 5 * 60_000;
+/// A vote that opens by itself is announced this long before, or up to a minute later than that.
+const NOTICE_MS: u64 = 2 * 60_000;
 /// The card changes at most this often, however fast chat is.
 const TICK: Duration = Duration::from_millis(500);
 /// The countdown moves in steps of this many seconds.
@@ -101,17 +102,19 @@ pub struct Votes {
     config: Vote,
     rng: Rng,
     open: Option<Ballot>,
-    /// When each viewer last wrote.
-    chatters: HashMap<String, u64>,
+    crowd: Crowd,
     /// When to ask unasked. Unset until the first tick.
     next_at: Option<u64>,
+    /// The `next_at` that was announced.
+    announced: Option<u64>,
     /// How many votes there were, which also picks the next subject.
     asked: usize,
 }
 
 impl Votes {
     pub fn new(config: Vote, seed: u64) -> Self {
-        Self { config, rng: Rng::new(seed), open: None, chatters: HashMap::new(), next_at: None, asked: 0 }
+        let (rng, crowd) = (Rng::new(seed), Crowd::default());
+        Self { config, rng, open: None, crowd, next_at: None, announced: None, asked: 0 }
     }
 
     fn every_ms(&self) -> u64 {
@@ -123,7 +126,7 @@ impl Votes {
             return;
         }
         if self.config.every_minutes > 0 {
-            self.chatters.insert(user_id.into(), now);
+            self.crowd.hear(user_id, now);
         }
         if let Some(ballot) = self.open.as_mut().filter(|b| now < b.until)
             && let Some(choice) = pick(text).filter(|i| *i < ballot.choices.len())
@@ -132,11 +135,14 @@ impl Votes {
         }
     }
 
+    fn in_turn(&self) -> Option<Subject> {
+        self.config.about.get(self.asked % self.config.about.len().max(1)).copied()
+    }
+
     /// Asks about `subject`, or about the next one in turn. False if a vote is open already, or
     /// if this is not something to vote on here.
     pub fn open(&mut self, subject: Option<Subject>, now: u64) -> bool {
-        let next = self.config.about.get(self.asked % self.config.about.len().max(1));
-        let subject = subject.or(next.copied()).filter(|s| self.config.about.contains(s));
+        let subject = subject.or(self.in_turn()).filter(|s| self.config.about.contains(s));
         let Some(subject) = subject.filter(|_| self.open.is_none()) else { return false };
         self.asked += 1;
         let until = now.saturating_add(self.config.seconds.saturating_mul(1_000));
@@ -151,8 +157,20 @@ impl Votes {
         if every == 0 || self.open.is_some() || now < next {
             return false;
         }
-        self.chatters.retain(|_, at| now.saturating_sub(*at) < ACTIVE_MS);
-        self.chatters.len() >= self.config.min_voters && self.open(None, now)
+        self.crowd.there(now) >= self.config.min_voters && self.open(None, now)
+    }
+
+    /// The vote that will open by itself in a while, once. Only if enough people will still count as
+    /// there by then, so that what viewers are told comes true.
+    pub fn coming(&mut self, now: u64) -> Option<Soon> {
+        let next = self.next_at.filter(|at| self.open.is_none() && self.announced != Some(*at))?;
+        let in_ms = next.checked_sub(now).filter(|ms| (NOTICE_MS / 2..=NOTICE_MS).contains(ms))?;
+        let about = self.in_turn()?;
+        if self.crowd.there(next) < self.config.min_voters {
+            return None;
+        }
+        self.announced = Some(next);
+        Some(Soon { about, in_ms })
     }
 
     /// Ends the vote if its time is up.
@@ -216,7 +234,7 @@ impl VoteNode {
 impl Node for VoteNode {
     const WHO: &str = "vote";
     const MAY: Grant = Grant {
-        say: &[vote::RESULT, persona::OFFER_REPLY, stage::PUT],
+        say: &[vote::SOON, vote::RESULT, persona::OFFER_REPLY, stage::PUT],
         hear: &[twitch::CHAT, host::CMD],
         ..Grant::NONE
     };
@@ -247,6 +265,8 @@ impl Node for VoteNode {
             self.finish(subject, outcome, out);
         } else if self.votes.due(now) {
             self.announce(out);
+        } else if let Some(soon) = self.votes.coming(now) {
+            out.say(vote::SOON, json!(soon));
         }
         if let Some(ballot) = &self.votes.open {
             let card = ballot.card(now);
@@ -357,6 +377,32 @@ mod tests {
 
         let mut by_hand = Votes::new(Vote { every_minutes: 0, ..Vote::default() }, 1);
         assert!(!by_hand.due(0) && !opens(&mut by_hand, 9, 99 * MINUTE, 99 * MINUTE));
+    }
+
+    #[test]
+    fn a_vote_is_announced_once_and_only_if_it_will_open() {
+        let soon = |votes: &mut Votes, viewers: usize, wrote: u64, now: u64| {
+            assert!(!opens(votes, viewers, wrote, now));
+            votes.coming(now)
+        };
+        let mut votes = Votes::new(Vote::default(), 1);
+        assert_eq!(soon(&mut votes, 9, 0, 0), None);
+        assert_eq!(soon(&mut votes, 3, 12 * MINUTE, 13 * MINUTE - 1), None, "too early");
+        let first = Some(Soon { about: Subject::Weather, in_ms: 2 * MINUTE });
+        assert_eq!(soon(&mut votes, 0, 0, 13 * MINUTE), first);
+        assert_eq!(soon(&mut votes, 3, 13 * MINUTE, 13 * MINUTE + 1), None, "once");
+        assert!(votes.due(15 * MINUTE), "nobody else wrote, and it opens as announced");
+        votes.close(16 * MINUTE);
+        assert_eq!(votes.coming(29 * MINUTE), None, "nobody is there");
+        let second = Some(Soon { about: Subject::Theme, in_ms: MINUTE });
+        assert_eq!(soon(&mut votes, 3, 30 * MINUTE, 30 * MINUTE), second, "chat woke up in time");
+
+        let mut leaving = Votes::new(Vote::default(), 1);
+        leaving.due(0);
+        assert_eq!(soon(&mut leaving, 9, 10 * MINUTE, 13 * MINUTE), None, "they will count as gone at 15");
+        assert_eq!(soon(&mut leaving, 9, 14 * MINUTE + 1, 14 * MINUTE + 1), None, "too late to be of use");
+        let mut by_hand = Votes::new(Vote { every_minutes: 0, ..Vote::default() }, 1);
+        assert_eq!(soon(&mut by_hand, 9, 0, 0), None, "only the host knows");
     }
 
     #[test]

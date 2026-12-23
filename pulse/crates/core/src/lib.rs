@@ -17,6 +17,7 @@ pub mod refusal;
 pub mod secret;
 pub mod session;
 pub mod stage;
+pub mod viewers;
 
 pub use bus::{Bus, Frame, Limits, Next, SessionId, Trust, Wake};
 pub use clock::Now;

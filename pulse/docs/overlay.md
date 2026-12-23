@@ -25,7 +25,7 @@ You can change them at any time. There is nothing about size in `pulse.toml`.
 |---|---|---|---|---|---|---|
 | `world` | motes and pulses, behind the rest | 0% | 0% | 100% | 100% | 1920 x 1080 |
 | `chat` | chat | 4% | 8% | 56% | 66% | 1075 x 713 |
-| `board` | votes, errands, what Claude thinks about, and what it used | 66% | 4% | 32% | 36% | 614 x 389 |
+| `board` | votes, hints, errands, what Claude thinks about, and what it used | 66% | 4% | 32% | 36% | 614 x 389 |
 | `desk` | the window with a viewer's question | 31% | 4% | 33% | 26% | 634 x 281 |
 | `persona` | the character who talks, and the voices | 75% | 42% | 24% | 58% | 461 x 626 |
 | `caption` | what a character says, and your words | 8% | 76% | 66% | 18% | 1267 x 194 |

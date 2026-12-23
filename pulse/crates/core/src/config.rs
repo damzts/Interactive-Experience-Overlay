@@ -6,6 +6,7 @@ use crate::{
     lint::lint,
     pass::{Pass, Passes},
     secret::{Secret, explain},
+    viewers,
 };
 use pulse_wire::{
     persona::{LEAD, Mood},
@@ -47,6 +48,7 @@ pub struct Config {
     pub ambiance: Option<Plain>,
     pub lens: Option<Plain>,
     pub vote: Option<Vote>,
+    pub hints: Option<Hints>,
     /// Removed, and kept here only to say so.
     recorder: Option<serde::de::IgnoredAny>,
     pub mic: Option<Mic>,
@@ -471,6 +473,20 @@ impl Vote {
     }
 }
 
+/// Viewers are told what they can do.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Hints {
+    /// The next one this long after the last, if chat is active.
+    pub every_minutes: u64,
+}
+
+impl Default for Hints {
+    fn default() -> Self {
+        Self { every_minutes: 10 }
+    }
+}
+
 /// The program that speaks her lines.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -682,6 +698,7 @@ impl Config {
             ("ambiance", self.ambiance.is_some(), true, true),
             ("lens", self.lens.is_some(), true, true),
             ("vote", self.vote.is_some(), true, true),
+            ("hints", self.hints.is_some(), true, true),
             ("mic", self.mic.is_some(), she, true),
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
@@ -738,6 +755,17 @@ impl Config {
             vote.check()?;
             if self.ambiance.is_none() && !vote.about.contains(&Subject::Theme) {
                 return Err("[vote] about the weather needs [ambiance]".into());
+            }
+        }
+        if let Some(hints) = &self.hints {
+            if hints.every_minutes < 1 {
+                return Err("[hints] `every_minutes` must be at least 1. For no hints, delete the table".into());
+            }
+            let votes = self.vote.as_ref().is_some_and(|vote| vote.every_minutes > 0);
+            if !votes && viewers::can(self).is_empty() {
+                return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with [voice], \
+                            [digest], [vote] or [lens]"
+                    .into());
             }
         }
         if let Some(errand) = &self.errand {
@@ -942,6 +970,9 @@ mod tests {
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
             ("[vote]\nabout = []", "`about` needs"),
             ("[vote]\nmin_voters = 0", "at least 1"),
+            ("[hints]", "nothing to tell"),
+            ("[vote]\nabout = ['theme']\nevery_minutes = 0\n[hints]", "nothing to tell"),
+            ("[lens]\n[hints]\nevery_minutes = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
@@ -1006,7 +1037,7 @@ mod tests {
 
     #[test]
     fn reserved_topics_have_at_most_one_sayer() {
-        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.result"] {
+        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.result", "vote.soon"] {
             let two = format!(
                 "pass = [{{ who = 'a', key = 'k', say = ['{topic}'] }}, {{ who = 'b', key = 'k', say = ['**'] }}]"
             );

@@ -27,6 +27,9 @@ user_id = ""
 # min_voters = 3       # fewer voters change nothing
 # show_seconds = 12    # how long the result stays on screen
 
+[hints]         # a card now and then with one thing that viewers can do, and one before a vote opens
+# every_minutes = 10   # when chat is active
+
 # Ene: your commands, what she says, her caption and her picture.
 [persona]
 # Who she is. The replies, the recap and the scenes are written as her.

@@ -46,7 +46,8 @@ Every node is optional. Saying something that nobody hears is valid.
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
 | `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `vote.result`, `twitch.chat` (peek) | still world | (built) |
 | `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
-| `vote` | Mind | `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `vote` | Mind | `vote.soon`, `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put`, `claude.done` | `host.cmd` | no errands | (built) |
 | `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
@@ -61,7 +62,7 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, ambiance and lens (metadata) | (built) |
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, ambiance and lens (metadata) | (built) |
 | `twitch.event` | twitch | thanks | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
@@ -69,13 +70,14 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host.now` | now | responder, chat-digest | (built) |
 | `host.heard` | host-mic | host-gate, host-caption, chat-asker (metadata) | (built) |
 | `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
-| `digest.ready/unavailable` | chat-digest | chat-asker, anyone | (built) |
-| `responder.asked/unavailable` | responder | desk | (built) |
+| `digest.ready/unavailable` | chat-digest | chat-asker, hints, anyone | (built) |
+| `responder.asked/unavailable` | responder | desk, hints | (built) |
 | `claude.start/thinking/done` | agents | backstage, desk | (built) |
 | `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, desk, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
+| `vote.soon` | vote | hints | (built) |
 | `errand.start/need/done/failed` | errand-runner | anyone | (built) |
 | `attention.request/resolve` | doorman | anyone | (later) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
@@ -240,6 +242,19 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
 - No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
 - The winning weather lasts three minutes. The winning theme stays until the next vote or `!theme`.
+- `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
+  by then. So what viewers are told comes true. A vote that the host starts has no notice.
+
+## Hints
+
+- `hints` tells viewers one thing that they can do, on a card, when chat is active. `crowd.rs` measures that for `vote` too.
+- `viewers::can` is the list of those things. It has only what is turned on and works without a command from the host. A
+  feature that viewers can use adds itself there.
+- What said that it is unavailable, for example because its cap is reached, is not hinted at for 15 minutes.
+- When the next vote comes, only `vote` knows. `hints` hears of it in `vote.soon`, and shows it at once.
+- A hint is last on the board, and hidden while a vote or an errand is there, because not every theme has room for both.
+  `face.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
+- The texts are in `hints.rs`, in English and Spanish. The first of the lead's `languages` that is one of the two decides.
 
 ## Models
 
