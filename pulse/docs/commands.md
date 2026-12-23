@@ -29,7 +29,7 @@ does nothing.
 | `!forget <day>` | "forget yesterday", "forget last Tuesday" | "olvida lo de ayer", "olvida el martes" | They forget that one day, for good | `[digest]` |
 | `!remember <text>` | "remember that ..." | "recuerda que ..." | They keep it for all later streams | `[digest]` |
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |
-| `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene | [`[banter]`](features/banter.md) |
+| `!huddle`, `!huddle <topic>` | "what do you all think", "what do you all think about ..." | "qué opinan", "qué opinan de ..." | They put their heads together | [`[huddle]`](features/huddle.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |
 | `!session <agent> <goal>` | "session coder, ...", "session for the coder, ...", "job for the coder, ..." | "sesión para el coder, ...", "encargo para el coder, ..." | Prepares a job for that agent, on your API key, and prints a code. With `confirm = false` it starts at once | [`[session]`](features/session.md) |
 | `!session <goal>` | "new session, ..." | "nueva sesión, ...", "encargo, ..." | The same, and Claude picks the agent | `[session]` |

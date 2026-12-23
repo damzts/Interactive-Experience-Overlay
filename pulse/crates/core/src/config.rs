@@ -50,7 +50,7 @@ pub struct Config {
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
-    pub banter: Option<Banter>,
+    pub huddle: Option<Huddle>,
     /// The repository of `session` and `task`.
     pub github: Option<GitHub>,
     pub session: Option<SessionTable>,
@@ -248,20 +248,21 @@ impl Default for Responder {
     }
 }
 
-/// The personas talk to each other when it is quiet.
+/// The personas put their heads together about what has happened.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct Banter {
+pub struct Huddle {
     pub model: Model,
-    /// A scene this often when chat is active. Zero is only on `!banter`.
-    pub every_minutes: u64,
+    /// The least time between two. The host may ask for one sooner.
+    pub gap_minutes: u64,
     /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
-impl Default for Banter {
+impl Default for Huddle {
     fn default() -> Self {
-        Self { model: Model::default(), every_minutes: 15, max_usd: 0.5 }
+        // Nobody waits for it.
+        Self { model: Model::Sonnet, gap_minutes: 15, max_usd: 0.5 }
     }
 }
 
@@ -566,7 +567,7 @@ impl Config {
             ("mic", self.mic.is_some(), she, true),
             ("digest", self.digest.is_some(), she, key),
             ("responder", self.responder.is_some(), she, key),
-            ("banter", self.banter.is_some(), she, key),
+            ("huddle", self.huddle.is_some(), she, key),
             ("session", self.session.is_some(), she, key),
             ("task", self.task.is_some(), she, true),
             ("backstage", self.backstage.is_some(), true, true),
@@ -592,8 +593,13 @@ impl Config {
         if self.twitch.as_ref().is_some_and(|t| !t.client_id.chars().all(|c| c.is_ascii_alphanumeric())) {
             return Err("[twitch] `client_id` must be only the Client ID of your app on dev.twitch.tv".into());
         }
-        if self.banter.is_some() && self.persona.len() < 2 {
-            return Err("[banter] needs somebody to talk to: add another table [persona.<id>]".into());
+        if self.huddle.is_some() {
+            if self.persona.len() < 2 {
+                return Err("[huddle] needs two personas or more: add another table [persona.<id>]".into());
+            }
+            if !self.digest.as_ref().is_some_and(|digest| digest.remember) {
+                return Err("[huddle] needs [digest] with `remember`, because it builds on what they remember".into());
+            }
         }
         self.cast()?;
         self.check_who()?;
@@ -904,8 +910,13 @@ mod tests {
             ("[digest]\nask_every_minutes = 0\n[claude]\napi_key = 'k'", "`ask = false`"),
             ("[responder]", "[responder] needs `api_key`"),
             ("[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
-            ("[banter]", "[banter] needs `api_key`"),
-            ("[banter]\n[claude]\napi_key = 'k'", "needs somebody to talk to"),
+            ("[huddle]", "[huddle] needs `api_key`"),
+            ("[huddle]\n[claude]\napi_key = 'k'", "[huddle] needs two personas"),
+            (
+                "[huddle]\n[digest]\nremember = false\n[claude]\napi_key = 'k'\n[persona.kaz]\nname = 'Kaz'\n\
+                 character = 'x'\n[cast]\nmain = 'ene'",
+                "[huddle] needs [digest] with `remember`",
+            ),
         ];
         let alone = alone.map(|(text, says)| (text.to_string(), says));
         let with_a_persona = with_a_persona.map(|(text, says)| (format!("{ENE}{text}"), says));
@@ -938,7 +949,9 @@ mod tests {
 
     #[test]
     fn reserved_topics_have_at_most_one_sayer() {
-        for topic in ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.result", "vote.soon"] {
+        for topic in
+            ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.open", "vote.result", "vote.soon"]
+        {
             let two = format!(
                 "pass = [{{ who = 'a', key = 'k', say = ['{topic}'] }}, {{ who = 'b', key = 'k', say = ['**'] }}]"
             );

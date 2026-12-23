@@ -407,6 +407,27 @@ async fn the_owner_may_edit_a_day_and_nothing_of_it_is_lost() {
 }
 
 #[tokio::test]
+async fn a_recap_says_whether_chat_left_a_note() {
+    for (of_chat, from) in [(true, vec![1, 2]), (false, vec![101])] {
+        let (api, home) = (MockHttpClient::new(), home(&format!("noted-{of_chat}")));
+        let mut node = remembering(&api, &past(&home), true);
+        api.push_json(200, noted(&[("Slower text would be nice.", &from)]));
+        chat(&mut node, 1, "slower please");
+        chat(&mut node, 2, "yes slower");
+        let mut out = Out::new(None);
+        node.on_signal(&signal(3, "host.cmd", json!({"cmd": "talk", "args": "slower text"})), &mut out);
+        let mut said = vec![];
+        for i in 0..100 {
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            node.on_tick(120_000 + i, &mut out);
+            said.extend(out.drain().into_iter().filter(|(topic, ..)| topic == "digest.ready"));
+        }
+        assert_eq!(said.len(), 1);
+        assert_eq!(said[0].1["noted"].as_bool().unwrap_or(false), of_chat);
+    }
+}
+
+#[tokio::test]
 async fn a_note_goes_with_a_message_that_is_removed_later() {
     let (api, home) = (MockHttpClient::new(), home("later"));
     let mut node = remembering(&api, &past(&home), true);
@@ -617,6 +638,20 @@ async fn what_a_moderator_removes_goes_from_a_tidied_day_too() {
     node.on_signal(&removed, &mut Out::new(None));
     assert_eq!(file(&home, "2026-12-22"), "# A boat.\n21:30 [host] A boat.\n");
     assert!(!file(&home, "always").contains("Vile"));
+}
+
+#[tokio::test]
+async fn an_idea_does_not_become_a_fact_when_a_day_is_tidied() {
+    let day = "20:05 [now] On stream: Celeste\n20:10 [session] The coder is done.\n20:20 [idea] Idea: Race chat.\n\
+               20:30 [host] One.\n20:40 [question] A question for the host: Why Celeste?\n";
+    let home = written("tidy-idea", &[("2026-12-15", day)]);
+    let api = MockHttpClient::new();
+    let joined = [line("The coder is done, and a race.", &[2, 3]), line("Celeste, and why.", &[1, 5])];
+    api.push_json(200, tidied(line("Celeste.", &[1]), &joined, &[]));
+    let mut node = remembering(&api, &past(&home), true);
+    look(&mut node, 0).await;
+    let is = file(&home, "2026-12-15");
+    assert_eq!(is, "# Celeste.\n20:05 [question] Celeste, and why.\n20:10 [idea] The coder is done, and a race.\n");
 }
 
 #[tokio::test]

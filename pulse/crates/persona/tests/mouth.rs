@@ -67,7 +67,7 @@ fn old_lines_and_thoughts_over_speech_are_dropped() {
     let mut m = Mouth::new("main", &[]);
     m.offer(line("a", Kind::Attention, HOST, &"x".repeat(200)), 0);
     assert_eq!(log(m.offer(line("t", Kind::Thought, "amb", "hm"), 1)), ["t:busy"]);
-    assert_eq!(log(m.offer(line("b", Kind::Banter, "banter", "well"), 2)), ["b:busy"]);
+    assert_eq!(log(m.offer(line("b", Kind::Huddle, "huddle", "well"), 2)), ["b:busy"]);
     m.offer(line("b", Kind::Read, "r", "soon stale"), 2);
     assert_eq!(log(m.tick(30_000)), ["a", "b:stale"]);
 }
@@ -128,7 +128,7 @@ enum Op {
 
 fn op() -> impl Strategy<Value = Op> {
     let kind = prop::sample::select(
-        &[Kind::Banter, Kind::Thought, Kind::Read, Kind::Reply, Kind::Digest, Kind::Attention][..],
+        &[Kind::Thought, Kind::Huddle, Kind::Read, Kind::Reply, Kind::Digest, Kind::Attention][..],
     );
     prop_oneof![
         6 => (kind, 0..3u8, 0..40u8).prop_map(|(k, s, t)| Op::Offer(k, s, t)),

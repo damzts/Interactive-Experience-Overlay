@@ -95,6 +95,10 @@ impl Known {
         }
     }
 
+    pub(crate) fn past(&self) -> Option<&Past> {
+        self.past.as_ref()
+    }
+
     /// Keeps something for later streams, such as how a job ended. `from` is one word that says
     /// what it is, like `session` or `task`.
     pub(crate) fn remember(&self, from: &str, text: &str) {
@@ -111,9 +115,14 @@ impl Known {
         }
     }
 
-    fn jobs(&self, now: u64) -> String {
+    /// The newest job of each kind, as a model gets it.
+    pub(crate) fn newest_jobs(&self, now: u64) -> Vec<Value> {
         let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
-        let jobs: Vec<_> = jobs.iter().map(|(kind, told)| told.data(kind, now)).collect();
+        jobs.iter().map(|(kind, told)| told.data(kind, now)).collect()
+    }
+
+    fn jobs(&self, now: u64) -> String {
+        let jobs = self.newest_jobs(now);
         if jobs.is_empty() { String::new() } else { format!("<jobs>{}</jobs>", quoted(jobs)) }
     }
 

@@ -1,7 +1,7 @@
 # The API key, and what Claude costs
 
 `[claude]` in `pulse.toml` holds one key. [Answers](features/responder.md), [recaps](features/digest.md),
-[banter](features/banter.md) and [sessions](features/session.md) use it. The table turns nothing on by itself.
+[huddles](features/huddle.md) and [sessions](features/session.md) use it. The table turns nothing on by itself.
 
 ## Set the key
 
@@ -36,8 +36,8 @@ To show viewers what Claude uses, add [`[backstage]`](features/backstage.md).
 | Feature | Default |
 |---|---|
 | [Answers](features/responder.md) and [recaps](features/digest.md) | `"haiku"` |
-| Tidying up the [memory](features/digest.md#what-they-remember) | `"sonnet"` |
-| [Banter](features/banter.md) and [sessions](features/session.md) | `"opus"` |
+| [Huddles](features/huddle.md), and tidying up the [memory](features/digest.md#what-they-remember) | `"sonnet"` |
+| [Sessions](features/session.md) | `"opus"` |
 
 For each word that it reads or writes, Haiku costs a fortieth of what Opus costs, and a twentieth of Sonnet. So `max_usd` lasts for
 far more answers. An answer took about a second with Haiku. One that takes longer than 5 seconds, or 20 with the others, is given

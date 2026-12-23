@@ -1,0 +1,44 @@
+# They put their heads together
+
+When something real has happened on stream, `[huddle]` lets your personas talk it over aloud, in two to four lines. It ends in
+something for you: an idea that you could try, or a question that only you can answer. It **costs money**: each huddle is one
+request to Claude.
+
+For example, chat asked for slower text and an hour later a session made the captions larger:
+
+> **Ene:** Chat asked for slower text tonight, and the coder made the captions larger.<br>
+> **Shintaro:** Then maybe size was never the problem. It could be gone before they finish it.<br>
+> **Ene:** Idea: Keep each caption on screen until the next one comes.
+
+Ask for one with "what do you all think?" or `!huddle`, and say what about if you like: "what do you all think about the last boss?"
+What they came up with stays in [their memory](digest.md#what-they-remember), so you can ask "what ideas did you have today?"
+
+## What runs it
+
+`huddle` starts one after a recap that left an open question or a wish of several people, after a session or a task that ended,
+after a vote that somebody won, and when you ask. Nothing starts one by the clock.
+
+It asks Claude for the whole huddle and offers each line when the one before has ended. It waits until nobody has talked for 3
+seconds. If you speak, chat is answered or a vote opens, the talk is over, and only what it ends in is said in the next quiet
+moment. After five minutes without one it is dropped.
+
+They know what is in the memory, today's notes, the newest session and task, and what you set with `!now`. Claude has to name the
+notes that a huddle builds on. Pulse drops a huddle that names none or one that is not there, that tells a number which is in no
+note, or that repeats an earlier idea. **Pulse cannot check everything.** A model may still say that something happened which did not.
+
+## What it needs
+
+At least two [personas](persona.md), [`[digest]`](digest.md) with `remember`, and [an API key](../claude.md).
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `model` | `"sonnet"` | `"opus"`, `"sonnet"` or `"haiku"`, see [models](../claude.md#models) |
+| `gap_minutes` | `15` | The least time between two. You may ask for one sooner |
+| `max_usd` | `0.5` | The most to spend in any 24 hours. With Sonnet that is about 20 huddles or more, calculated and not measured |
+
+## If it does not work
+
+`no huddle` in `cache/pulse.log` has the reason on the same line, such as a limit that is used up or an idea that they had before.
+Early in a stream there may be no note yet to build on.

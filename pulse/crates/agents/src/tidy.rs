@@ -7,6 +7,7 @@
 use crate::{
     claude::{Ask, UNHURRIED, ask, quoted},
     day::{CHAT, Note, named},
+    huddle_script::{IDEA, QUESTION},
     past::{Behind, LEARNED, Past, is_learned, read, write},
     watch::Teller,
 };
@@ -244,8 +245,10 @@ impl Past {
         at.dedup();
         let entries: Vec<&Entry> = at.iter().map(|at| &job.entries[*at]).collect();
         let first = *entries.first()?;
-        let from = if entries.iter().any(|e| e.from == CHAT) { CHAT } else { first.from.as_str() };
-        let is_of = |b: &&Behind| entries.iter().any(|e| e.from == CHAT && e.text == b.text);
+        // What only chat said, and what they only thought of, does not become a fact when it is joined with one.
+        let is_no_fact = [CHAT, IDEA, QUESTION].into_iter().find(|word| entries.iter().any(|e| e.from == *word));
+        let from = is_no_fact.unwrap_or(&first.from);
+        let is_of = |b: &&Behind| entries.iter().any(|e| e.text == b.text);
         let who = behind.iter().filter(is_of).flat_map(|b| b.who.clone()).collect();
         let text = self.fit(line.text.trim_start_matches(['#', ' ']), chars)?;
         Some(Made { at: at[0], time: first.time.clone(), from: from.into(), text, who })

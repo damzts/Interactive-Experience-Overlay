@@ -22,6 +22,8 @@ pub struct Names {
     pub effects: Vec<Effect>,
     /// Whom a session can be given to. Each is one word in small letters.
     pub agents: Vec<String>,
+    /// Whether they can put their heads together. If not, "what do you all think?" is talk.
+    pub huddle: bool,
 }
 
 /// Who a line is for, and what is left of it.
@@ -123,10 +125,20 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
     ("forget", Fixed(""), &["forget everything", "olvida todo", "olvidalo todo"]),
     ("forget", Told(day), &["forget", "olvida", "olvidate"]),
     ("remember", Told(fact), &["remember that", "recuerda que", "acuerdate de que", "acuerdate que"]),
-    ("banter", Fixed(""), &["talk to each other", "hablen entre ustedes", "hablad entre vosotros"]),
-    ("banter", Told(any), &[
-        "talk to each other about", "hablen entre ustedes sobre", "hablen entre ustedes de",
-        "hablad entre vosotros sobre", "hablad entre vosotros de",
+    ("huddle", Fixed(""), &[
+        "what do you all think", "what do yall think", "what do you guys think", "put your heads together",
+        "talk to each other",
+        "que piensan", "que piensan ustedes", "que piensan todos", "que opinan", "que opinan ustedes", "que opinan todos",
+        "que pensais", "que opinais", "hablen entre ustedes", "hablad entre vosotros",
+    ]),
+    ("huddle", Told(any), &[
+        "what do you all think of", "what do you all think about", "what do yall think of", "what do yall think about",
+        "what do you guys think of", "what do you guys think about", "put your heads together about",
+        "talk to each other about",
+        "que piensan de", "que piensan sobre", "que piensan ustedes de", "que piensan ustedes sobre",
+        "que opinan de", "que opinan sobre", "que opinan ustedes de", "que opinan ustedes sobre",
+        "que pensais de", "que pensais sobre", "que opinais de", "que opinais sobre",
+        "hablen entre ustedes de", "hablen entre ustedes sobre", "hablad entre vosotros de", "hablad entre vosotros sobre",
     ]),
     ("vote", Fixed(""), &["start a vote", "empieza una votacion", "inicia una votacion", "abre una votacion"]),
     ("vote", Fixed("weather"), &["vote on the weather", "voten el clima", "voten por el clima", "votad el clima"]),
@@ -250,7 +262,7 @@ pub fn spoken(text: &str, names: &Names) -> Option<Cmd> {
         return Some(Cmd { cmd: "session".into(), args, to: None });
     }
     let mut best: Option<((bool, usize), Cmd)> = None;
-    for (cmd, rest, phrases) in PHRASES {
+    for (cmd, rest, phrases) in PHRASES.iter().filter(|(cmd, ..)| *cmd != "huddle" || names.huddle) {
         for phrase in *phrases {
             let phrase: Vec<&str> = phrase.split(' ').collect();
             if heard.len() < phrase.len() || heard.iter().zip(&phrase).any(|(h, p)| h != p) {
@@ -326,7 +338,11 @@ mod tests {
     };
 
     fn names(agents: &[&str]) -> Names {
-        Names { effects: effects::all().to_vec(), agents: agents.iter().map(|name| name.to_string()).collect() }
+        Names {
+            effects: effects::all().to_vec(),
+            agents: agents.iter().map(|name| name.to_string()).collect(),
+            huddle: true,
+        }
     }
 
     fn spoken(text: &str) -> Option<Cmd> {
@@ -396,8 +412,13 @@ mod tests {
         assert_eq!(heard("Cancel the session."), is("cancel", "session"));
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
-        assert_eq!(heard("Talk to each other."), is("banter", ""));
-        assert_eq!(heard("Talk to each other about the boss."), is("banter", "the boss."));
+        assert_eq!(heard("Talk to each other."), is("huddle", ""));
+        assert_eq!(heard("Talk to each other about the boss."), is("huddle", "the boss."));
+        assert_eq!(heard("What do you all think?"), is("huddle", ""));
+        assert_eq!(heard("What do you guys think about the captions?"), is("huddle", "the captions?"));
+        assert_eq!(heard("what do you think"), is("talk", "what do you think"), "that is for one of them");
+        let off = super::spoken("What do you all think?", &Names::default()).unwrap();
+        assert_eq!(off.cmd, "talk", "without [huddle] one of them answers");
         assert_eq!(heard("Vote on the weather."), is("vote", "weather"));
         assert_eq!(heard("Now playing Elden Ring."), is("now", "Elden Ring."));
         assert_eq!(heard("Now playing nothing."), is("now", ""));
@@ -426,8 +447,10 @@ mod tests {
             ("Olvídate del martes pasado", "forget", "del martes pasado"),
             ("Recuerda que mañana no hay stream.", "remember", "mañana no hay stream."),
             ("Acuérdate de que mi gato es Tofu", "remember", "mi gato es Tofu"),
-            ("Hablen entre ustedes.", "banter", ""),
-            ("Hablen entre ustedes sobre el jefe.", "banter", "el jefe."),
+            ("Hablen entre ustedes.", "huddle", ""),
+            ("Hablen entre ustedes sobre el jefe.", "huddle", "el jefe."),
+            ("¿Qué opinan?", "huddle", ""),
+            ("¿Qué piensan de los subtítulos?", "huddle", "los subtítulos?"),
             ("Empieza una votación.", "vote", ""),
             ("Voten por el clima.", "vote", "weather"),
             ("Voten el tema.", "vote", "theme"),

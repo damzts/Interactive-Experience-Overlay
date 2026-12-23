@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 /// Said only when somebody won. A vote with too few voters changes nothing.
 pub const RESULT: &str = "vote.result";
+/// Said when a vote opens.
+pub const OPEN: &str = "vote.open";
 /// Said a little before a vote opens by itself, and only if it will open.
 pub const SOON: &str = "vote.soon";
 
@@ -33,6 +35,13 @@ pub struct Outcome {
     /// How many chose it, and how many voted at all.
     pub votes: u32,
     pub voters: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Open {
+    pub about: Subject,
+    /// How long it is open. Nothing is said at its end if nobody won.
+    pub for_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

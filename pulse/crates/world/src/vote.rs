@@ -10,7 +10,7 @@ use pulse_wire::{
     persona::{self, Mood, Offer},
     stage::{self, Area, CardTone, SignProps, Theme},
     twitch,
-    vote::{self, Choice, Outcome, Soon, Subject},
+    vote::{self, Choice, Open, Outcome, Soon, Subject},
     world::{self, Ask, By, Perch},
 };
 use serde_json::json;
@@ -253,12 +253,14 @@ impl VoteNode {
         self.by = named.or_else(|| self.votes.config.who.turn());
         let Some(ballot) = &self.votes.open else { return };
         let language = self.language(self.by.as_deref());
-        let what = about(language, ballot.subject);
+        let (subject, for_ms) = (ballot.subject, self.votes.config.seconds.saturating_mul(1_000));
+        let what = about(language, subject);
         let text = match language {
             Language::English => format!("Chat, vote on {what}! The answers are on screen."),
             Language::Spanish => format!("¡Chat, a votar por {what}! Las opciones están en pantalla."),
         };
         self.offer("open", text, out);
+        out.say(vote::OPEN, json!(Open { about: subject, for_ms }));
     }
 
     /// The winner stays up beside the result, and the other answers go.
@@ -307,7 +309,16 @@ impl VoteNode {
 impl Node for VoteNode {
     const WHO: &str = "vote";
     const MAY: Grant = Grant {
-        say: &[vote::SOON, vote::RESULT, world::ASK, world::PERCH, persona::OFFER_REPLY, stage::PUT, stage::REMOVE],
+        say: &[
+            vote::SOON,
+            vote::OPEN,
+            vote::RESULT,
+            world::ASK,
+            world::PERCH,
+            persona::OFFER_REPLY,
+            stage::PUT,
+            stage::REMOVE,
+        ],
         hear: &[twitch::CHAT, host::CMD],
         ..Grant::NONE
     };
@@ -547,7 +558,11 @@ mod tests {
         let mut node = new_node(Vote { show_seconds: 20, who, ..Vote::default() }, None, 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
         assert_eq!(offers[0].1["persona"], "ene");
-        assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
+        assert_eq!(
+            offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
+            [persona::OFFER_REPLY, vote::OPEN]
+        );
+        assert_eq!(offers[1].1, json!({"about": "weather", "for_ms": MINUTE}));
         let now = steady_ms();
         let signs = tick(&mut node, now);
         let ids: Vec<_> = signs.iter().map(|(_, body)| body["id"].as_str().unwrap()).collect();

@@ -1,7 +1,7 @@
 //! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists, when a table of
 //! `pulse.toml` has no page, or when a page points at nothing.
 
-use pulse_agents::{BanterNode, DigestNode, ResponderNode, SessionRunner, TaskRunner};
+use pulse_agents::{DigestNode, HuddleNode, ResponderNode, SessionRunner, TaskRunner};
 use pulse_core::config::Config;
 use pulse_hub::minds::{backstage::Backstage, chat_wall::ChatWall};
 use pulse_link::{Grant, Node};
@@ -26,7 +26,7 @@ fn grants() -> Vec<(&'static str, Grant)> {
         grant::<DigestNode>(),
         grant::<ChatAskerNode>(),
         grant::<ResponderNode>(),
-        grant::<BanterNode>(),
+        grant::<HuddleNode>(),
         grant::<ChatReaderNode>(),
         grant::<IdleNode>(),
         grant::<ThanksNode>(),

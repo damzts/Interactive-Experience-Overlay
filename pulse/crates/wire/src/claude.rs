@@ -17,7 +17,7 @@ pub enum Work {
     /// An answer to the host, which can be made beside a viewer's.
     Answer,
     Digest,
-    Banter,
+    Huddle,
     Session,
 }
 

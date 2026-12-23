@@ -780,7 +780,14 @@ async fn she_is_told_not_to_make_up_the_hosts_life_and_gets_the_newest_day_first
         hear(node, "ene when is the next stream?").await;
         assert!(api.last_request().json()["system"].to_string().contains("stream schedule you know only"));
     }
-    assert!(api.last_request().json()["system"].to_string().contains("Never add how it went on"));
+    let system = api.last_request().json()["system"].to_string();
+    for rule in [
+        "Never add how it went on",
+        "`since` is the first day that you have notes of, and days between that are not listed may have notes too",
+        "[idea] is only what you came up with",
+    ] {
+        assert!(system.contains(rule), "{rule}: {system}");
+    }
     let sent = api.last_request().json()["messages"].to_string();
     assert!(sent.contains(r#"\"since\":\"2026-11-03 Tuesday"#), "{sent}");
     let at = |day: &str| sent.rfind(day).unwrap();

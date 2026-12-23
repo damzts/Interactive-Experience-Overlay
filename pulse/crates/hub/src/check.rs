@@ -111,7 +111,7 @@ pub async fn check(setup: &Setup) -> Vec<Found> {
     for (name, on) in [
         ("digest", config.digest.is_some()),
         ("responder", config.responder.is_some()),
-        ("banter", config.banter.is_some()),
+        ("huddle", config.huddle.is_some()),
     ] {
         if on {
             add(format!("[{name}] key, not tried"), key());

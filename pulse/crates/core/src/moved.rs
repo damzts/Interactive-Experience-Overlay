@@ -163,6 +163,15 @@ pub fn moved(text: &str) -> Option<String> {
             ("ambiance", "") if !has("world", "") => "[ambiance] becomes [world]".into(),
             ("lens", "") if !has("world", "") && !has("ambiance", "") => "[lens] becomes [world]".into(),
             ("ambiance" | "lens", "") => format!("delete the table [{table}], because [world] is both"),
+            ("banter", "") if has("huddle", "") => "delete the table [banter], because [huddle] took its place".into(),
+            ("banter", "") => {
+                "[banter] becomes [huddle]. It needs [digest], because they now talk about what they remember".into()
+            }
+            ("banter", "every_minutes") if !has("huddle", "") => {
+                "`every_minutes` becomes `gap_minutes`, the least time between two. Nothing starts one by the clock"
+                    .into()
+            }
+            ("", "banter") => "write `banter` as the table [huddle], see pulse.example.toml".into(),
             ("recorder", "") => "delete the table [recorder], because Pulse does not record chat".into(),
             _ => continue,
         };
@@ -324,13 +333,17 @@ mod tests {
         let said = moved("[persona]\n[mic]\nrecord = []").unwrap();
         assert!(said.contains("needs a `name` and a `character`") && said.contains("`needs_name = false`"), "{said}");
         for (old, says) in [
+            ("[banter]\nmodel = 'FAKE'", "line 1: [banter] becomes [huddle]. It needs [digest]"),
+            ("[banter]\nevery_minutes = 9", "line 2: `every_minutes` becomes `gap_minutes`"),
+            ("[huddle]\n[banter]\nevery_minutes = 9", "line 2: delete the table [banter]"),
+            ("banter = { model = 'FAKE' }", "line 1: write `banter` as the table [huddle]"),
             ("[ambiance]", "line 1: [ambiance] becomes [world]"),
             ("[lens]", "line 1: [lens] becomes [world]"),
             ("[ambiance]\n[lens]", "line 1: [ambiance] becomes [world]\n  line 2: delete the table [lens]"),
             ("[world]\n[ambiance]", "line 2: delete the table [ambiance]"),
         ] {
             let said = moved(old).unwrap();
-            assert!(said.contains(says), "{old:?}: {said}");
+            assert!(said.contains(says) && !said.contains("FAKE"), "{old:?}: {said}");
         }
         assert_eq!(moved("[world]\n[cast]\ndeny = []\n[persona.ene]\nname = 'Ene'\n[mic]\nrecord = []"), None);
     }
