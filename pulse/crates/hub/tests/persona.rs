@@ -383,7 +383,7 @@ async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
 #[tokio::test]
 async fn a_message_is_a_bird_without_ever_being_shown_a_message() {
     let (hub, mut bus) = start_hearing("'stage.**'").await;
-    host(hub.clone(), || Ok(WorldKeeper::default())).await.unwrap();
+    host(hub.clone(), || Ok(WorldKeeper::new(vec![]))).await.unwrap();
     chat(&hub, "8", "a secret nobody should draw");
     let seen = heard(&mut bus).await;
     let kinds: Vec<&Value> = of(&seen, stage::PUT).iter().map(|b| &b["kind"]).collect();

@@ -1,14 +1,17 @@
-//! What is in the world, and for how long: the line, the pole and a bird for each message. The page
-//! draws them. It is given only that a message happened, never who wrote it or what.
+//! What is in the world, and for how long: the line, the pole, a bird for each message, and the effects
+//! that others ask for. The page draws them. It is given only that a message happened, never who
+//! wrote it or what.
 
+use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
-    stage::{self, Area, BirdProps},
+    stage::{self, Area, BirdProps, EffectProps},
     twitch,
+    world::{self, Ask, By},
 };
 use serde_json::json;
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 /// More would hide the line.
 const BIRDS: usize = 12;
@@ -39,23 +42,94 @@ impl Flock {
     }
 }
 
-#[derive(Default)]
+/// What happens now, and what may happen again.
+struct Effects {
+    list: Vec<Effect>,
+    /// The last long one, and when it ends.
+    long: Option<(String, u64)>,
+    /// When each one that was on may come again, by name.
+    rested_at: HashMap<String, u64>,
+}
+
+impl Effects {
+    /// The effect, if it happens now, and the name of the one that ends for it. If not, it is dropped,
+    /// for a reason that quotes nobody: one that came later would seem to have no cause. What chat chose
+    /// always happens, because everybody was told so.
+    fn ask(&mut self, ask: &Ask, now: u64) -> Result<(&Effect, Option<String>), &'static str> {
+        let effect = self.list.iter().find(|effect| effect.name == ask.effect);
+        let effect = effect.ok_or("it is not in world/effects.toml, or [world] turns it off")?;
+        if !effect.by.contains(&ask.by) {
+            return Err("whoever asked may not bring it");
+        }
+        let chosen = ask.by == By::Vote;
+        let on = self.long.as_ref().filter(|(_, until)| effect.is_long() && now < *until);
+        if on.is_some() && !chosen {
+            return Err("another long effect is still on");
+        }
+        if !chosen && self.rested_at.get(&effect.name).is_some_and(|at| now < *at) {
+            return Err("it is on, or was a moment ago");
+        }
+        let ended = on.map(|(name, _)| name.clone()).filter(|name| *name != effect.name);
+        if let Some(ended) = &ended {
+            let rest = self.list.iter().find(|effect| effect.name == *ended).map_or(0, |effect| effect.rest_seconds);
+            self.rested_at.insert(ended.clone(), now + rest * 1_000);
+        }
+        let end = now + effect.seconds * 1_000;
+        if effect.is_long() {
+            self.long = Some((effect.name.clone(), end));
+        }
+        self.rested_at.insert(effect.name.clone(), end + effect.rest_seconds * 1_000);
+        Ok((effect, ended))
+    }
+}
+
 pub struct WorldKeeper {
     built: bool,
     flock: Flock,
+    effects: Effects,
+}
+
+impl WorldKeeper {
+    /// `effects` are those that may happen, each with who may bring it.
+    pub fn new(effects: Vec<Effect>) -> Self {
+        let effects = Effects { list: effects, long: None, rested_at: HashMap::new() };
+        Self { built: false, flock: Flock::default(), effects }
+    }
+
+    fn bring(&mut self, ask: &Ask, now: u64, out: &mut Out) {
+        match self.effects.ask(ask, now) {
+            Ok((effect, ended)) => {
+                if let Some(ended) = ended {
+                    out.say(stage::REMOVE, json!({"id": format!("effect-{ended}")}));
+                }
+                let props = EffectProps { effect: effect.name.clone() };
+                let (id, ttl_ms) = (format!("effect-{}", effect.name), effect.seconds * 1_000);
+                // Behind the line.
+                out.say(
+                    stage::PUT,
+                    json!({"id": id, "kind": "effect", "area": Area::Sky, "props": props, "z": -1, "ttl_ms": ttl_ms}),
+                );
+            }
+            Err(why) => tracing::warn!(by = ?ask.by, "an effect does not happen: {why}"),
+        }
+    }
 }
 
 impl Node for WorldKeeper {
     // Not `world`, which is the name of every page.
     const WHO: &str = "world-keeper";
-    const MAY: Grant = Grant { say: &[stage::PUT], peek: &[twitch::CHAT], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &[stage::PUT, stage::REMOVE], hear: &[world::ASK], peek: &[twitch::CHAT] };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_secs(1))
     }
 
-    fn on_signal(&mut self, _sig: &Signal, out: &mut Out) {
-        if let Some((slot, props)) = self.flock.message(steady_ms()) {
+    fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        if sig.topic == world::ASK {
+            if let Ok(ask) = serde_json::from_value(sig.body.clone()) {
+                self.bring(&ask, steady_ms(), out);
+            }
+        } else if let Some((slot, props)) = self.flock.message(steady_ms()) {
             let id = format!("bird-{slot}");
             out.say(
                 stage::PUT,
@@ -97,9 +171,72 @@ mod tests {
         assert!(flock.message(MIN_GAP_MS).is_some());
     }
 
+    /// Two long ones and a short one. Only a vote brings the short one.
+    fn effects() -> Effects {
+        let words = json!({"called": "x", "say": []});
+        let effect = |name: &str, seconds: u64, by: &[&str]| json!({"name": name, "english": words, "spanish": words, "seconds": seconds, "rest_seconds": 10, "by": by});
+        let both = ["vote", "host"];
+        let list = json!([effect("rain", 60, &both), effect("wind", 60, &both), effect("flash", 5, &["vote"])]);
+        Effects { list: serde_json::from_value(list).unwrap(), long: None, rested_at: HashMap::new() }
+    }
+
+    fn happens(effects: &mut Effects, effect: &str, by: By, now: u64) -> bool {
+        effects.ask(&Ask { effect: effect.into(), by }, now).is_ok()
+    }
+
+    #[test]
+    fn one_long_effect_at_a_time_and_a_short_one_may_pass_over_it() {
+        let mut world = effects();
+        assert!(happens(&mut world, "rain", By::Host, 0));
+        assert!(!happens(&mut world, "wind", By::Host, 59_999), "it is dropped");
+        assert!(happens(&mut world, "flash", By::Vote, 1_000));
+        assert!(happens(&mut world, "wind", By::Host, 60_000), "nothing of the one before waits");
+    }
+
+    #[test]
+    fn an_effect_rests_before_it_comes_again() {
+        let mut world = effects();
+        assert!(happens(&mut world, "rain", By::Host, 0));
+        assert!(!happens(&mut world, "rain", By::Host, 69_999), "60 seconds on, and 10 of rest");
+        assert!(happens(&mut world, "rain", By::Host, 70_000));
+    }
+
+    #[test]
+    fn what_chat_chose_always_happens_and_ends_the_one_that_is_on() {
+        let (mut keeper, mut out) = (WorldKeeper { effects: effects(), ..WorldKeeper::new(vec![]) }, Out::new(None));
+        let mut ask = |effect: &str, by, now| {
+            keeper.bring(&Ask { effect: effect.into(), by }, now, &mut out);
+            let said =
+                out.drain().into_iter().map(|(topic, body, _)| format!("{topic} {}", body["id"].as_str().unwrap()));
+            said.collect::<Vec<_>>()
+        };
+        assert_eq!(ask("rain", By::Host, 0), ["stage.put effect-rain"]);
+        assert_eq!(ask("wind", By::Vote, 1_000), ["stage.remove effect-rain", "stage.put effect-wind"]);
+        assert_eq!(ask("wind", By::Vote, 2_000), ["stage.put effect-wind"], "it starts its time again");
+        assert!(ask("rain", By::Host, 61_999).is_empty(), "for its whole time");
+        assert_eq!(ask("rain", By::Host, 62_000), ["stage.put effect-rain"], "rest counts from when it ended");
+    }
+
+    #[test]
+    fn only_what_is_known_happens_and_only_for_those_who_may() {
+        let mut world = effects();
+        assert!(!happens(&mut world, "meteor", By::Vote, 0));
+        assert!(!happens(&mut world, "flash", By::Host, 0));
+        assert!(happens(&mut world, "flash", By::Vote, 0), "what was refused does not count");
+    }
+
+    #[test]
+    fn an_effect_is_a_prop_that_ends_by_itself() {
+        let (mut keeper, mut out) = (WorldKeeper { effects: effects(), ..WorldKeeper::new(vec![]) }, Out::new(None));
+        keeper.bring(&Ask { effect: "rain".into(), by: By::Vote }, 0, &mut out);
+        let (topic, body, _) = out.drain().remove(0);
+        assert_eq!((topic.as_str(), &body["kind"], &body["ttl_ms"]), (stage::PUT, &json!("effect"), &json!(60_000)));
+        assert_eq!(body["props"], json!({"effect": "rain"}));
+    }
+
     #[test]
     fn the_line_and_the_pole_are_put_once() {
-        let (mut keeper, mut out) = (WorldKeeper::default(), Out::new(None));
+        let (mut keeper, mut out) = (WorldKeeper::new(vec![]), Out::new(None));
         keeper.on_tick(0, &mut out);
         keeper.on_tick(1_000, &mut out);
         let ids: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["id"].clone()).collect();

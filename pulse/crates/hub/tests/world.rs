@@ -1,6 +1,6 @@
 //! The hub serves the page and hands it a key that can only read the stage.
 
-use pulse_core::{Limits, config::Config};
+use pulse_core::{Limits, config::Config, effects};
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
 use pulse_wire::{
@@ -109,6 +109,20 @@ async fn every_kind_that_a_node_names_has_a_painter_and_every_area_a_place() {
         let name = serde_json::json!(area);
         assert!(page.contains(&format!("id={name}")), "{name}");
     }
+}
+
+#[tokio::test]
+async fn every_effect_has_its_file_and_every_file_its_effect() {
+    let addr = serve(Limits::default()).await;
+    let mut listed: Vec<String> = effects::all().iter().map(|effect| format!("{}.js", effect.name)).collect();
+    for file in &listed {
+        assert!(get(&addr, &format!("/effects/{file}"), &addr).await.contains("200 OK"), "{file}");
+    }
+    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../world/effects")).unwrap();
+    let mut files: Vec<String> = files.map(|file| file.unwrap().file_name().into_string().unwrap()).collect();
+    listed.sort();
+    files.sort();
+    assert_eq!(files, listed);
 }
 
 #[tokio::test]

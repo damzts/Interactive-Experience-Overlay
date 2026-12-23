@@ -17,20 +17,12 @@ pub enum Subject {
     Theme,
 }
 
-/// The mood of the ambient world.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Weather {
-    Calm,
-    Busy,
-    Glitch,
-}
-
 /// One answer, with the question it belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "about", content = "pick", rename_all = "snake_case")]
 pub enum Choice {
-    Weather(Weather),
+    /// The name of an effect.
+    Weather(String),
     Theme(Theme),
 }
 
