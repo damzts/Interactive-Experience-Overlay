@@ -124,6 +124,17 @@ async fn a_recap_has_the_manner_the_owner_wrote_and_no_other() {
 }
 
 #[tokio::test]
+async fn whoever_says_the_recap_introduces_it_in_their_language() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("claude-opus-5-6", "end_turn", &json!({"summary": "Saltos."}).to_string()));
+    let kaz = Persona { languages: vec!["Spanish".into()], ..Persona::new("kaz", "Kaz", "a tired robot.") };
+    let kaz = Cast::new(Shared::default(), vec![kaz]).unwrap();
+    let mut node = DigestNode::new(Digest::default(), &kaz, Some(api.client()), budget(0.5));
+    chat(&mut node, 1, "that jump was great");
+    assert_eq!(ask(&mut node).await[1].1["text"], "Resumen del chat: Saltos.");
+}
+
+#[tokio::test]
 async fn an_unfit_or_declined_answer_is_never_said() {
     for (stop, text) in [
         ("end_turn", json!({"summary":"the secretword","questions":[]}).to_string()),

@@ -11,7 +11,7 @@ use crate::{
 };
 use anthropic::Client;
 use chrono::NaiveDate;
-use pulse_core::{cast::Cast, config::Digest};
+use pulse_core::{Language, cast::Cast, config::Digest};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_persona::chat_reader::denied;
 use pulse_wire::{
@@ -152,7 +152,10 @@ impl DigestNode {
         }
         self.made += 1;
         let line_id = format!("digest-{}", self.made);
-        let text = "Done. I forgot everything from before.".into();
+        let text = match self.cast.get(by.as_deref()).language() {
+            Language::English => "Done. I forgot everything from before.".into(),
+            Language::Spanish => "Listo. Olvidé todo lo de antes.".into(),
+        };
         let line = Offer { line_id, text, mood: Default::default(), about: None, persona: by };
         out.answer(re, persona::OFFER_DIGEST, json!(line));
     }
@@ -319,9 +322,13 @@ impl DigestNode {
             questions: questions.collect(),
             covers: viewers.len() as u32
         });
+        let text = match self.cast.get(Some(&by)).language() {
+            Language::English => format!("Chat recap: {}", summary.summary),
+            Language::Spanish => format!("Resumen del chat: {}", summary.summary),
+        };
         let line = json!(Offer {
             line_id: format!("digest-{}", self.made),
-            text: format!("Chat recap: {}", summary.summary),
+            text,
             mood: summary.mood,
             about: None,
             persona: Some(by),

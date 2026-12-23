@@ -193,7 +193,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
             host(hub(), move || {
                 let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
-                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, deny, config.host.user_id.clone());
+                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, cast, config.host.user_id.clone());
                 Ok(node.by(reader.who.clone()))
             })
             .await?;
@@ -215,7 +215,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if digest.ask {
                 let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
                 let host_id = &config.host.user_id;
-                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, deny, host_id.clone()).by(digest.who.clone())))
+                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, cast, host_id.clone()).by(digest.who.clone())))
                     .await?;
             }
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
@@ -263,7 +263,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 .await?;
             }
         }
-        host(hub(), || Ok(NowNode::new(deny))).await?;
+        host(hub(), || Ok(NowNode::new(cast))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
         let effects = effects::open_to(&config.effects(), By::Host);
         host(hub(), move || {
