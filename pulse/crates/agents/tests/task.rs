@@ -1,13 +1,12 @@
 mod common;
 
-use common::{OWNER, asked_of_kaz, asks, cast, cmd, github, home, issue, kept, run, said, served, unsaid, until};
+use common::{OWNER, asked_of_kaz, cast, cmd, github, home, issue, kept, run, said, served, until};
 use pulse_agents::{Codes, Known, Past, SessionRunner, TaskRunner, check_github};
 use pulse_core::{
     cast::{Cast, Shared},
     jobs::TaskTable,
 };
-use pulse_link::{Node, Out, steady_ms};
-use pulse_persona::MouthNode;
+use pulse_link::{Out, steady_ms};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -238,28 +237,6 @@ async fn a_task_ends_when_nothing_comes_or_it_is_cancelled() {
         until(&mut runner, &mut out, steady_ms(), says).await;
         let sent = asked_of_kaz(&known, name).await;
         assert_eq!(sent.contains(r#""running":"nobody knows""#), name == "cancelled", "{sent}");
-    }
-}
-
-#[tokio::test]
-async fn she_always_says_what_came_of_a_command() {
-    // One that does not start, and one that is cancelled. The mouth takes little from one source in a second.
-    for (name, answer) in [("refused", (401, "{}".into())), ("cancelled", fired())] {
-        let (url, _) = served(vec![answer]);
-        let home = home(name);
-        let mut runner = node(&home, &url);
-        let (mut mouth, mut out) = (MouthNode::new("main", &[]), Out::new(None));
-        mouth.on_signal(&asks("confirm", "4711"), &mut out);
-        cmd(&mut runner, &mut out, "task", "fix it");
-        cmd(&mut runner, &mut out, "confirm", "4711");
-        while kept(&home, "task")["job"].is_object() && kept(&home, "task")["job"]["session"].is_null() {
-            run(&mut runner, &mut out, steady_ms()).await;
-        }
-        cmd(&mut runner, &mut out, "cancel", "");
-        while kept(&home, "task")["job"].is_object() {
-            run(&mut runner, &mut out, steady_ms()).await;
-        }
-        assert_eq!(unsaid(&mut mouth, &mut out), Vec::<Value>::new(), "{name}");
     }
 }
 

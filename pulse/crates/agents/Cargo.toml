@@ -7,7 +7,6 @@ edition.workspace = true
 pulse-wire.workspace = true
 pulse-core.workspace = true
 pulse-link.workspace = true
-pulse-persona = { path = "../persona" }
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
