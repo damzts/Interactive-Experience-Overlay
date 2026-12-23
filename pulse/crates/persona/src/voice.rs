@@ -1,11 +1,12 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
-use pulse_link::program::{self, finish};
+use pulse_link::program::{self, Answers, finish};
 use std::{
     io::Write,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
     time::Duration,
 };
 
@@ -78,12 +79,21 @@ pub fn prune(cache: &Path, limit: u64) -> usize {
     deleted
 }
 
+pub struct Clip {
+    /// Its name in the cache.
+    pub file: String,
+    pub ms: u64,
+    /// Whether the program made it now, and it is not from the cache.
+    pub made: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct Synth {
     /// Program and arguments. `{out}` is replaced by the file to write.
     pub command: Vec<String>,
     /// The program that stays up for `command` to ask, with its arguments, or empty.
     pub server: Vec<String>,
+    pub answers: Arc<Answers>,
     /// Where the program runs, so the config can name files beside itself.
     pub home: PathBuf,
     pub cache: PathBuf,
@@ -109,12 +119,13 @@ impl Synth {
         }
     }
 
-    /// The clip's file name and length, making it if the cache does not have it.
+    /// The clip, made if the cache does not have it.
     /// Blocks, so call it off the async runtime.
-    pub fn clip(&self, text: &str) -> Result<(String, u64), String> {
+    pub fn clip(&self, text: &str) -> Result<Clip, String> {
         let name = clip_name(&self.command, &self.server, text);
         let file = self.cache.join(&name);
-        if !file.exists() {
+        let made = !file.exists();
+        if made {
             std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
             // Written aside and renamed, so a killed program leaves no half clip.
             let part = self.cache.join(format!("part-{name}"));
@@ -122,7 +133,7 @@ impl Synth {
             std::fs::rename(&part, &file).map_err(|e| format!("the voice wrote no file: {e}"))?;
         }
         let ms = wav_ms(&std::fs::read(&file).map_err(|e| e.to_string())?).ok_or("the voice wrote no WAV")?;
-        Ok((name, ms))
+        Ok(Clip { file: name, ms, made })
     }
 }
 

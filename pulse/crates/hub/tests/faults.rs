@@ -8,10 +8,13 @@ use pulse_hub::{
     host::{host, keep_program, keep_up},
 };
 use pulse_link::{Error, Grant, Node, Out, program::keep};
-use pulse_persona::host_mic::HostMic;
-use pulse_wire::Signal;
+use pulse_persona::{VoiceNode, host_mic::HostMic, voice::Synth};
+use pulse_wire::{Signal, cue, persona};
 use serde_json::{Value, json};
 use std::{
+    collections::HashMap,
+    fs,
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering::SeqCst},
@@ -356,8 +359,204 @@ async fn a_server_that_ends_is_started_again() {
     let server = shell("echo up>> starts");
     let (folder, log) = (home.clone(), home.join("starts"));
     let hub = Hub::with_limits(Passes::default(), quick());
-    keep_program(hub.clone(), "server", move || keep(&server, &folder)).unwrap();
+    keep_program(hub.clone(), "server", Arc::default(), move || keep(&server, &folder)).unwrap();
     until("a third start", || std::fs::read_to_string(&log).is_ok_and(|s| s.lines().count() >= 3)).await;
     assert!(part(&hub, "server").1 >= 2);
-    assert!(keep_program(hub, "none", || keep(&["no-such-program".into()], &std::env::temp_dir())).is_err());
+    assert!(
+        keep_program(hub, "none", Arc::default(), || keep(&["no-such-program".into()], &std::env::temp_dir())).is_err()
+    );
+}
+
+/// Long enough that the keeper of a program has looked at it.
+const LOOKED: Duration = Duration::from_millis(600);
+
+/// Ene's voice, with a server that answers for as long as there is a file `up`. One that `works` makes it when it starts.
+struct Voiced {
+    hub: Arc<Hub>,
+    home: PathBuf,
+    lines: u32,
+}
+
+impl Voiced {
+    async fn start(test: &str, works: bool, limits: Limits) -> Self {
+        let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(&home).unwrap();
+        // 1000 bytes a second, and 10 of them.
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        for word in [16u32, 0x0001_0001, 500, 1_000, 0x0010_0002] {
+            wav.extend(word.to_le_bytes());
+        }
+        wav.extend(b"data\x0a\0\0\0");
+        wav.extend([0; 10]);
+        fs::write(home.join("clip.wav"), wav).unwrap();
+
+        let command = if cfg!(windows) { "cmd /c .\\say.cmd {out}" } else { "sh say.sh {out}" };
+        let up = if works { "echo x> up" } else { "echo" };
+        // It reads its input until that closes, as the real one does.
+        let server = if cfg!(windows) {
+            shell(&format!("{up}& echo up>> starts& sort"))
+        } else {
+            shell(&format!("{up}; echo up>> starts; cat"))
+        };
+        let synth = Synth {
+            command: command.split(' ').map(String::from).collect(),
+            server,
+            answers: Arc::default(),
+            cache: home.join("clips"),
+            home: home.clone(),
+        };
+        let hub = Hub::with_limits(Passes::default(), limits);
+        let (server, folder) = (synth.server.clone(), home.clone());
+        keep_program(hub.clone(), "voice server", synth.answers.clone(), move || keep(&server, &folder)).unwrap();
+        let voices = HashMap::from([("ene".to_string(), synth)]);
+        host(hub.clone(), move || Ok(VoiceNode::new("ene", voices.clone()))).await.unwrap();
+        let voiced = Self { hub, home, lines: 0 };
+        until("the server is up", || voiced.starts() == 1).await;
+        voiced
+    }
+
+    fn starts(&self) -> usize {
+        fs::read_to_string(self.home.join("starts")).unwrap_or_default().lines().count()
+    }
+
+    /// The server runs on, and gives nothing any more.
+    fn hang(&self) {
+        fs::remove_file(self.home.join("up")).unwrap();
+    }
+
+    /// Lets the server answer again without a new start.
+    fn recover(&self) {
+        fs::write(self.home.join("up"), "x").unwrap();
+    }
+
+    /// Says a line that ends before its program does, because the mouth does not wait for it.
+    fn say(&mut self, outcome: &str) -> String {
+        self.lines += 1;
+        self.say_again(self.lines, outcome)
+    }
+
+    /// Says the text of a line `n`, which has a clip in the cache if it was heard before.
+    fn say_again(&mut self, n: u32, outcome: &str) -> String {
+        // Without a server it fails with the number of the line, so that each failure can be told from the last.
+        let (script, text) = if cfg!(windows) {
+            (
+                "say.cmd",
+                format!(
+                    "@sort > nul\r\n@if not exist up (echo x> tried-{0}& exit {0})\r\n@copy clip.wav %1 > nul\r\n",
+                    self.lines
+                ),
+            )
+        } else {
+            (
+                "say.sh",
+                format!(
+                    "cat > /dev/null\n[ -e up ] || {{ echo x > tried-{0}; exit {0}; }}\ncp clip.wav \"$1\"\n",
+                    self.lines
+                ),
+            )
+        };
+        fs::write(self.home.join(script), text).unwrap();
+        let id = format!("line-{}", self.hub.bus().health().n);
+        let text = format!("text {n}");
+        let speak =
+            json!({"persona": "ene", "line_id": id, "text": text, "kind": "reply", "mood": "neutral", "est_ms": 1});
+        tell(&self.hub, persona::SPEAK, speak);
+        if !outcome.is_empty() {
+            tell(&self.hub, persona::DONE, json!({"persona": "ene", "line_id": id, "outcome": outcome}));
+        }
+        id
+    }
+
+    /// Says a line and waits until it is known that it has no clip.
+    async fn silent(&mut self) {
+        self.say("spoken");
+        let code = format!(": {}", self.lines);
+        until("a line without a clip", || part(&self.hub, "voice").0.is_some_and(|why| why.ends_with(&code))).await;
+    }
+
+    /// Says a line and waits for its clip.
+    async fn heard(&mut self) {
+        let id = self.say("");
+        self.cued(id).await;
+    }
+
+    async fn cued(&self, id: String) {
+        until("a clip", || self.hub.bus().recent().any(|s| s.topic == cue::AUDIO && s.body["line_id"] == id)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voice_server_that_runs_but_gives_no_clip_is_replaced_after_the_third_line() {
+    let mut ene = Voiced::start("voice-hangs", true, quick()).await;
+    ene.heard().await;
+    // Past the time in which it may still load.
+    tokio::time::sleep(LOOKED).await;
+    ene.hang();
+    ene.silent().await;
+    ene.silent().await;
+    tokio::time::sleep(LOOKED).await;
+    assert_eq!((ene.starts(), part(&ene.hub, "voice server")), (1, (None, 0)), "two lines are not enough");
+    ene.silent().await;
+    until("another server", || ene.starts() == 2).await;
+    ene.heard().await;
+    until("the host can see that it works", || part(&ene.hub, "voice server") == (None, 1)).await;
+    assert_eq!(part(&ene.hub, "voice").0, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_from_the_cache_says_nothing_about_the_server() {
+    let mut ene = Voiced::start("voice-cached", true, quick()).await;
+    ene.heard().await;
+    let cached = ene.lines;
+    tokio::time::sleep(LOOKED).await;
+    ene.hang();
+    ene.silent().await;
+    ene.silent().await;
+    let id = ene.say_again(cached, "");
+    ene.cued(id).await;
+    assert_eq!(ene.starts(), 1);
+    ene.silent().await;
+    until("another server", || ene.starts() == 2).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_in_between_and_a_line_that_was_cut_do_not_count_as_a_hang() {
+    let mut ene = Voiced::start("voice-stumbles", true, quick()).await;
+    tokio::time::sleep(LOOKED).await;
+    for _ in 0..2 {
+        ene.hang();
+        ene.silent().await;
+        ene.say("dropped");
+        let tried = ene.home.join(format!("tried-{}", ene.lines));
+        until("the cut line fails too", || tried.exists()).await;
+        ene.silent().await;
+        tokio::time::sleep(LOOKED).await;
+        ene.recover();
+        ene.heard().await;
+    }
+    assert_eq!((ene.starts(), part(&ene.hub, "voice server")), (1, (None, 0)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voice_server_that_may_still_load_is_left_alone() {
+    let mut ene = Voiced::start("voice-loads", false, Limits { restart_max_ms: 600_000, ..quick() }).await;
+    for _ in 0..4 {
+        ene.silent().await;
+    }
+    tokio::time::sleep(LOOKED).await;
+    assert_eq!((ene.starts(), part(&ene.hub, "voice server")), (1, (None, 0)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_voice_that_never_works_is_started_less_and_less_often() {
+    let limits = Limits { restart_ms: 100, restart_max_ms: 400, ..quick() };
+    let began = Instant::now();
+    let mut ene = Voiced::start("voice-broken", false, limits).await;
+    while ene.starts() < 4 {
+        assert!(began.elapsed() < Duration::from_secs(60), "it is never given up");
+        ene.silent().await;
+    }
+    // It may load for 400, 800 and 1600, and the waits are 100, 200 and 400.
+    assert!(began.elapsed() >= Duration::from_millis(3_500), "{:?}", began.elapsed());
 }

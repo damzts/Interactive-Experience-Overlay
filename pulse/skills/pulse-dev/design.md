@@ -165,7 +165,10 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
    gone. The wait before that is 1 second and doubles to 30, and a node that ran for 30 seconds starts at 1 again. It is
    never given up. The new node hears only what is said from then on. Only the first start stops the hub when it fails.
    `host-mic` fails when its recorder ends. The servers of the voices and of `[mic]` belong to no node, and are started again
-   in the same way. The transcriber gets 30 seconds for a recording and a voice 15 for a line.
+   in the same way. So is the server of a voice that runs on but gave no clip for three lines in a row. Lines that were cut do not
+   count, nor those with a clip from the cache, nor those from its first 30 seconds, when it may still load. That time doubles up
+   to 5 minutes, and the wait to 30 seconds, until it makes a clip. The transcriber gets 30 seconds for a recording and a voice 15
+   for a line.
 9. The publisher is throttled, never the listener. A pass without a `rate` may say 50 signals a second. The Twitch reader
    that the hub starts may say 300, so a raid of 100 messages a second reaches every node.
 10. `re` must be one of the last 131,072 signals. Their root and depth are remembered long after their bodies have left
