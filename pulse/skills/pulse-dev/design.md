@@ -3,8 +3,8 @@
 Pulse is a persona-driven interaction loop between a host, a live audience, and background AI.
 
 This file is the contract. If the code and this file disagree, one of them is a bug. Fix the design first, then the
-code. `design_drift.rs` compares the node and topic tables with the code. Nothing checks the prose, so change it in the
-same commit as the behavior.
+code. `design_drift.rs` compares the node and topic tables with the code, and checks that every table of `pulse.toml` has a
+page and that no link leads nowhere. Nothing checks the prose, so change it in the same commit as the behavior.
 
 ## The loop
 
@@ -328,7 +328,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
    safe or in step, like a time limit or a rate, is a constant in the code. The default is what most streams want.
 4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
    or a key, add that to `check.rs`, which is `pulse --check`.
-5. Add its row to the node table, and its table to `pulse.example.toml` and `README.md`.
+5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
+   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`.
 6. For a new prop kind, add one file in `face/kinds/`.
 7. To speak, send an offer to the mouth.
 8. For a new look, add one file in `face/themes/` and its name in `stage::Theme`.
