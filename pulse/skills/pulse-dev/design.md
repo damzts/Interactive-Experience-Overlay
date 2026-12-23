@@ -37,6 +37,7 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | **Theme** | Colours and fonts | `signal-ghost` | `world/themes/` |
 
 "World node", "world feature", "widget" and "scene" are not used for any of these.
+
 **Where does a new idea go?** Ask in this order:
 
 1. Does the owner turn it on or set it up? It is a feature.
