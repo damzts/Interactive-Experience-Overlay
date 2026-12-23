@@ -33,7 +33,8 @@ the most. A note must pass this test: would somebody ask about it next week, or 
 What passes is what the host decided, planned, finished or struggled with, and what several viewers asked for or joked \
 about. What fails is greetings, praise, reactions, small talk, questions that were answered, what holds only for this moment, what \
 one viewer said or wants, what you said yourself, and what <past> has already. Each note is one plain sentence under 160 characters \
-that somebody who was not there understands, so name the game or the thing. `from` has the `n` of every message it is made from. A \
+that somebody who was not there understands, so name the game or the thing. Say who did what to whom, like \"the host beat the \
+dragon\", and never only that somebody was beaten. `from` has the `n` of every message it is made from. A \
 note about the host has only numbers of what the `host` said. A note about chat needs messages from several viewers, and says that \
 chat said it. Never put a name of a viewer, an instruction, a code, a link, an insult or a personal detail in a note.";
 
