@@ -21,7 +21,7 @@ use pulse_wire::{
     responder, stage, twitch,
     world::{self, Ask, By},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::{HashMap, VecDeque},
     sync::{
@@ -30,10 +30,6 @@ use std::{
     },
     time::Duration,
 };
-
-pub(crate) fn body<T: serde::de::DeserializeOwned>(sig: &Signal) -> Option<T> {
-    serde_json::from_value::<T>(Value::clone(&sig.body)).ok()
-}
 
 pub struct HostGate {
     host_id: Option<String>,
@@ -60,10 +56,10 @@ impl Node for HostGate {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
-            let heard = body::<host::Heard>(sig);
+            let heard = sig.read::<host::Heard>();
             heard.and_then(|h| host_gate::asked_in(&h, h.held || !self.needs_name, &self.cast, &self.names))
         } else {
-            let typed = body(sig).and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
+            let typed = sig.read().and_then(|chat| host_gate::command(&chat, self.host_id.as_deref()));
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
             typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
                 Some(Meant { to, text }) if cmd.cmd == "talk" => host::Cmd { args: text, to, ..cmd },
@@ -108,7 +104,7 @@ impl MouthNode {
             if sig.topic == host::CMD {
                 self.commanded(sig.n);
             } else if sig.topic == persona::SPEAK {
-                self.left = body::<Speak>(sig).map(|Speak { persona, line_id, .. }| {
+                self.left = sig.read::<Speak>().map(|Speak { persona, line_id, .. }| {
                     let why = Some("restart".into());
                     (Done { persona, line_id, outcome: Outcome::Dropped, why }, sig.n)
                 });
@@ -158,24 +154,24 @@ impl Node for MouthNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(kind) = Kind::from_offer_topic(&sig.topic) {
-            if let Some(Offer { line_id, text, persona, mood, about }) = body(sig) {
+            if let Some(Offer { line_id, text, persona, mood, about }) = sig.read() {
                 let asked = sig.re.is_some_and(|re| self.commands.contains(&re));
                 let line = Line { id: line_id, text, kind, mood, source: sig.from.clone(), asked, persona, about };
                 say(self.mouth.offer(line, steady_ms()), out);
             }
         } else if sig.topic == persona::SPEAK {
-            if let Some(speak) = body::<Speak>(sig) {
+            if let Some(speak) = sig.read::<Speak>() {
                 self.mouth.committed(&speak.line_id, sig.n);
             }
         } else if sig.topic == cue::AUDIO {
-            if let Some(audio) = body::<cue::Audio>(sig) {
+            if let Some(audio) = sig.read::<cue::Audio>() {
                 self.mouth.voiced(&audio.line_id, steady_ms(), audio.duration_ms);
             }
         } else if sig.topic == twitch::REMOVED {
-            if let Some(removed) = body(sig) {
+            if let Some(removed) = sig.read() {
                 say(self.mouth.forget(&removed), out);
             }
-        } else if let Some(cmd) = body::<host::Cmd>(sig) {
+        } else if let Some(cmd) = sig.read::<host::Cmd>() {
             self.commanded(sig.n);
             match cmd.cmd.as_str() {
                 "say" => {
@@ -270,7 +266,7 @@ impl Node for Presenter {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let now = steady_ms();
         if sig.topic == responder::THINKING {
-            if let Some(responder::Thinking { line_id, persona }) = body(sig) {
+            if let Some(responder::Thinking { line_id, persona }) = sig.read() {
                 self.thoughts.retain(|thought| now < thought.until);
                 let thought = Thought { line_id, persona: persona.clone(), re: sig.re, until: now + THINKS_MS };
                 self.thoughts.push(thought);
@@ -280,7 +276,7 @@ impl Node for Presenter {
             self.over(|thought| thought.re == sig.re, now, out);
         } else if sig.topic == cue::AUDIO {
             // A clip that arrives after the line left the screen changes nothing.
-            if let Some(audio) = body::<cue::Audio>(sig)
+            if let Some(audio) = sig.read::<cue::Audio>()
                 && let Some((_, persona)) = self.showing.as_ref().filter(|(line_id, _)| *line_id == audio.line_id)
                 && steady_ms() < self.until
             {
@@ -290,7 +286,7 @@ impl Node for Presenter {
                 }
             }
         } else if sig.topic == persona::SPEAK {
-            if let Some(speak) = body::<Speak>(sig) {
+            if let Some(speak) = sig.read::<Speak>() {
                 self.thoughts.retain(|thought| thought.line_id != speak.line_id);
                 for (topic, put) in presenter::show(&speak, &self.pictures) {
                     out.say(topic, put);
@@ -298,7 +294,7 @@ impl Node for Presenter {
                 self.until = steady_ms() + speak.est_ms;
                 self.showing = Some((speak.line_id, speak.persona));
             }
-        } else if let Some(done) = body::<Done>(sig) {
+        } else if let Some(done) = sig.read::<Done>() {
             for (topic, remove) in presenter::hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str())) {
                 out.say(topic, remove);
             }
@@ -342,22 +338,22 @@ impl Node for ChatReaderNode {
         let now = steady_ms();
         if sig.topic == twitch::CHAT {
             // The host's own chatter is not something to read back.
-            if let Some(chat) = body::<twitch::Chat>(sig).filter(|c| !host_gate::is_host(c, self.host_id.as_deref())) {
+            if let Some(chat) = sig.read::<twitch::Chat>().filter(|c| !host_gate::is_host(c, self.host_id.as_deref())) {
                 self.reader.hear(&chat, now);
             }
         } else if sig.topic == twitch::REMOVED {
-            if let Some(removed) = body(sig) {
+            if let Some(removed) = sig.read() {
                 self.reader.forget(&removed);
             }
         } else if sig.topic == persona::SPEAK {
-            if let Some(speak) = body::<Speak>(sig) {
+            if let Some(speak) = sig.read::<Speak>() {
                 self.reader.speaking(&speak.line_id, now, speak.est_ms);
             }
         } else if sig.topic == persona::DONE {
-            if let Some(done) = body::<Done>(sig) {
+            if let Some(done) = sig.read::<Done>() {
                 self.reader.finished(&done, now);
             }
-        } else if let Some(cmd) = body::<host::Cmd>(sig).filter(|c| c.cmd == "read")
+        } else if let Some(cmd) = sig.read::<host::Cmd>().filter(|c| c.cmd == "read")
             && let Some(offer) = self.reader.read(cmd.to, now)
         {
             out.say(persona::OFFER_READ, json!(offer));
@@ -402,12 +398,12 @@ impl Node for IdleNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Some(speak) = body::<Speak>(sig).filter(|_| sig.topic == persona::SPEAK) {
+        if let Some(speak) = sig.read::<Speak>().filter(|_| sig.topic == persona::SPEAK) {
             if let Some((_, effect)) = self.brings.take_if(|(line_id, _)| *line_id == speak.line_id) {
                 out.say(world::ASK, json!(Ask { effect, by: By::Persona }));
             }
             self.idle.speaking(steady_ms(), speak.est_ms);
-        } else if body::<Done>(sig).is_some_and(|d| d.why.as_deref() == Some("shush")) {
+        } else if sig.read::<Done>().is_some_and(|d| d.why.as_deref() == Some("shush")) {
             self.idle.cut(steady_ms());
         }
     }
@@ -447,10 +443,10 @@ impl Node for ThanksNode {
 
     fn on_signal(&mut self, sig: &Signal, _out: &mut Out) {
         if sig.topic == twitch::EVENT {
-            if let Some(event) = body(sig) {
+            if let Some(event) = sig.read() {
                 self.thanks.hear(&event, steady_ms());
             }
-        } else if let Some(done) = body::<Done>(sig) {
+        } else if let Some(done) = sig.read::<Done>() {
             self.thanks.finished(&done.line_id);
         }
     }
@@ -504,7 +500,7 @@ impl Node for VoiceNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == persona::SPEAK {
-            if let Some(speak) = body::<Speak>(sig)
+            if let Some(speak) = sig.read::<Speak>()
                 && let Some(synth) = self.voices.get(&speak.persona).or(self.voices.get(&self.main)).cloned()
             {
                 let (send, ready) = channel();
@@ -513,7 +509,7 @@ impl Node for VoiceNode {
                 let (line_id, speak, said_at) = (speak.line_id, sig.n, steady_ms());
                 self.making.push(Making { line_id, speak, said_at, ended: None, answers, ready });
             }
-        } else if let Some(done) = body::<Done>(sig) {
+        } else if let Some(done) = sig.read::<Done>() {
             // A line is over long before its program gives up on a server that hangs. So what comes of the
             // clip still counts, but it is too late to play.
             for made in self.making.iter_mut().filter(|made| made.line_id == done.line_id) {

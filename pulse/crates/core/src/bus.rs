@@ -315,7 +315,7 @@ impl Bus {
     pub fn publish(&mut self, by: By, topic: &str, body: Value, re: Option<u64>, now: Now) -> Result<Signal, Refusal> {
         let sig = self.log.push(by, topic, body, re, now)?;
         if sig.topic == part::STATUS
-            && let Ok(status) = serde_json::from_value::<part::Status>(sig.body.clone())
+            && let Some(status) = sig.read::<part::Status>()
         {
             match status.down {
                 Some(why) => self.parts.stopped(&sig.from, &why),

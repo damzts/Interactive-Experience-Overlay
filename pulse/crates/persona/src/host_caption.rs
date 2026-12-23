@@ -1,6 +1,6 @@
 //! The host's words on screen while they are being said, so viewers can follow both sides.
 
-use crate::{mouth::est_ms, nodes::body};
+use crate::mouth::est_ms;
 use pulse_core::text::denied;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
@@ -38,9 +38,9 @@ impl Node for HostCaption {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let text = if sig.topic == host::HEARD {
-            body::<host::Heard>(sig).map(|h| h.text)
+            sig.read::<host::Heard>().map(|h| h.text)
         } else {
-            body::<host::Hearing>(sig).map(|h| h.text)
+            sig.read::<host::Hearing>().map(|h| h.text)
         };
         // A recognizer can mishear a word into one that must not be on stream.
         let Some(text) = text.filter(|t| !t.is_empty() && !denied(t, &self.deny)) else { return };

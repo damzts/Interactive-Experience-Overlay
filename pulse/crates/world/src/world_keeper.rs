@@ -166,17 +166,17 @@ impl Node for WorldKeeper {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == world::ASK {
-            if let Ok(ask) = serde_json::from_value(sig.body.clone()) {
+            if let Some(ask) = sig.read() {
                 self.bring(&ask, steady_ms(), out);
             }
         } else if sig.topic == world::PERCH {
             let bird = sig.re.and_then(|n| self.flock.bird(n, steady_ms()));
-            if let (Some(slot), Ok(perch)) = (bird, serde_json::from_value::<Perch>(sig.body.clone())) {
+            if let (Some(slot), Some(perch)) = (bird, sig.read::<Perch>()) {
                 let id = format!("bird-{slot}");
                 out.say(stage::PUT, json!({"id": id, "kind": "bird", "props": {"on": perch.on}}));
             }
         } else if sig.topic == world::FLOCK {
-            let birds = serde_json::from_value(sig.body.clone()).map_or(0, |flock: world::Flock| flock.birds);
+            let birds = sig.read().map_or(0, |flock: world::Flock| flock.birds);
             for (i, props) in self.flock.raid(birds) {
                 let id = format!("raid-{i}");
                 out.say(

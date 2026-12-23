@@ -1,7 +1,7 @@
 //! Lets viewers bring an effect that the owner opened to them. All that leaves here is a name from the
 //! list, and `world-keeper` decides whether it happens.
 
-use crate::{host_gate::wish, nodes::body};
+use crate::host_gate::wish;
 use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
@@ -27,7 +27,7 @@ impl Node for ViewerGate {
     const MAY: Grant = Grant { say: &[world::ASK], hear: &[twitch::CHAT], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let Some(chat) = body(sig) else { return };
+        let Some(chat) = sig.read() else { return };
         if let Some(effect) = wish(&chat, self.host_id.as_deref(), &self.effects) {
             out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Viewer }));
         }

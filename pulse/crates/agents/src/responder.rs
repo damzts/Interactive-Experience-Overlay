@@ -25,7 +25,7 @@ use pulse_wire::{
     twitch::{self, Chat, Origin, Removed},
 };
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::HashMap,
     sync::mpsc::{Receiver, TryRecvError, channel},
@@ -396,17 +396,16 @@ impl Node for ResponderNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let body = Value::clone(&sig.body);
         if sig.topic == host::CMD {
-            match serde_json::from_value::<Cmd>(body) {
-                Ok(cmd) if cmd.cmd == "talk" => self.hear_host(&cmd.args, cmd.to, sig.n, out),
-                Ok(cmd) if cmd.cmd == "forget" && self.known.remembers() && self.known.forgets_now(&cmd.args) => {
+            match sig.read::<Cmd>() {
+                Some(cmd) if cmd.cmd == "talk" => self.hear_host(&cmd.args, cmd.to, sig.n, out),
+                Some(cmd) if cmd.cmd == "forget" && self.known.remembers() && self.known.forgets_now(&cmd.args) => {
                     self.memory = Memory::default()
                 }
                 _ => {}
             }
         } else if sig.topic == twitch::REMOVED {
-            if let Ok(removed) = serde_json::from_value::<Removed>(body) {
+            if let Some(removed) = sig.read::<Removed>() {
                 self.memory.forget(&removed);
                 if let Some(Calling { to: Said { viewer: Some(viewer), re, .. }, removed: gone, .. }) =
                     &mut self.viewers.calling
@@ -421,14 +420,14 @@ impl Node for ResponderNode {
                 }
             }
         } else if sig.topic == host::NOW {
-            if let Ok(now) = serde_json::from_value::<Now>(body) {
+            if let Some(now) = sig.read::<Now>() {
                 self.now = now.text;
             }
         } else if sig.topic == persona::SPEAK {
-            if let Ok(speak) = serde_json::from_value::<Speak>(body) {
+            if let Some(speak) = sig.read::<Speak>() {
                 self.memory.spoken(&speak.line_id, steady_ms());
             }
-        } else if let Ok(chat) = serde_json::from_value::<Chat>(body) {
+        } else if let Some(chat) = sig.read::<Chat>() {
             self.consider(&chat, sig.n, steady_ms(), out);
         }
     }

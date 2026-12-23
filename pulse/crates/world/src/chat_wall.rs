@@ -116,14 +116,14 @@ impl Node for ChatWall {
             return;
         }
         if sig.topic == twitch::REMOVED {
-            if let Ok(removed) = serde_json::from_value(sig.body.clone()) {
+            if let Some(removed) = sig.read() {
                 for n in self.column.forget(&removed) {
                     out.say(stage::REMOVE, json!({"id": format!("chat-{n}")}));
                 }
             }
             return;
         }
-        let Ok(chat) = serde_json::from_value::<twitch::Chat>(sig.body.clone()) else { return };
+        let Some(chat) = sig.read::<twitch::Chat>() else { return };
         let from = chat.origin();
         let mut text = format!("{}: {}", chat.display, chat.text);
         if let Some((cut, _)) = text.char_indices().nth(MAX_SHOWN) {

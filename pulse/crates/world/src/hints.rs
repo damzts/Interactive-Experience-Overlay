@@ -9,7 +9,7 @@ use pulse_wire::{
     twitch,
     vote::{self, Soon},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::time::Duration;
 
 /// Two, so that the host alone, or a bot, is not an active chat.
@@ -173,7 +173,7 @@ impl Node for HintsNode {
         match sig.topic.as_str() {
             twitch::CHAT => self.0.crowd.hear(sig.body["user_id"].as_str().unwrap_or(""), now),
             vote::SOON => {
-                if let Ok(soon) = serde_json::from_value(Value::clone(&sig.body)) {
+                if let Some(soon) = sig.read() {
                     show(&self.0.vote_soon(soon, now), out);
                 }
             }

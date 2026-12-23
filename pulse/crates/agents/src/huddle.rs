@@ -23,8 +23,7 @@ use pulse_wire::{
     twitch::{self, Event, Happening, Origin, Removed},
     vote::{self, Open},
 };
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::VecDeque,
     sync::mpsc::{Receiver, TryRecvError, channel},
@@ -86,10 +85,6 @@ pub struct HuddleNode {
     /// Whose messages the model saw for the huddle that is being said.
     behind: Option<Basis>,
     watch: Watch,
-}
-
-fn body<T: DeserializeOwned>(sig: &Signal) -> Option<T> {
-    serde_json::from_value(Value::clone(&sig.body)).ok()
 }
 
 impl HuddleNode {
@@ -342,22 +337,22 @@ impl Node for HuddleNode {
         match sig.topic.as_str() {
             host::HEARD | host::HEARING => self.floor.host_spoke(now),
             host::CMD => {
-                if let Some(cmd) = body::<Cmd>(sig) {
+                if let Some(cmd) = sig.read::<Cmd>() {
                     self.ordered(cmd, sig.n, now, out);
                 }
             }
             host::NOW => {
-                if let Some(on) = body::<Now>(sig) {
+                if let Some(on) = sig.read::<Now>() {
                     self.now = on.text;
                 }
             }
             digest::READY => {
-                if let Some(ready) = body::<Ready>(sig).filter(|ready| ready.noted || !ready.questions.is_empty()) {
+                if let Some(ready) = sig.read::<Ready>().filter(|ready| ready.noted || !ready.questions.is_empty()) {
                     self.happened(Cause::Recap(ready.questions), now);
                 }
             }
             vote::OPEN => {
-                if let Some(open) = body::<Open>(sig) {
+                if let Some(open) = sig.read::<Open>() {
                     self.floor.vote_opened(now, open.for_ms);
                 }
             }
@@ -369,19 +364,19 @@ impl Node for HuddleNode {
                 }
                 self.saw(About::Messages, 1);
             }
-            twitch::EVENT => match body::<Event>(sig).map(|event| event.what) {
+            twitch::EVENT => match sig.read::<Event>().map(|event| event.what) {
                 Some(Happening::Raid { .. }) => self.saw(About::Raid, 1),
                 Some(Happening::Follow { .. }) => self.saw(About::Followers, 1),
                 Some(Happening::Follows { count }) => self.saw(About::Followers, count),
                 _ => {}
             },
             twitch::REMOVED => {
-                if let Some(removed) = body::<Removed>(sig) {
+                if let Some(removed) = sig.read::<Removed>() {
                     self.removed(&removed);
                 }
             }
             persona::SPEAK => {
-                if let Some(speak) = body::<Speak>(sig)
+                if let Some(speak) = sig.read::<Speak>()
                     && let Some((_, Some(stays))) = self.floor.speaking(&speak.line_id, now)
                 {
                     // Only what viewers and the host heard is remembered, and holds.
@@ -396,7 +391,7 @@ impl Node for HuddleNode {
                 }
             }
             persona::DONE => {
-                if let Some(done) = body::<Done>(sig) {
+                if let Some(done) = sig.read::<Done>() {
                     self.floor.finished(&done.line_id, done.outcome, now);
                 }
             }

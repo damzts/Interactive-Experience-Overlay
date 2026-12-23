@@ -22,7 +22,7 @@ use pulse_wire::{
     persona::{self, Mood, Offer, Speak},
     stage::{self, Area, CardProps, CardTone, TagProps},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
     collections::{BTreeMap, VecDeque},
     hash::{BuildHasher, RandomState},
@@ -455,7 +455,7 @@ impl News {
                 self.mic.drain(..self.mic.len().saturating_sub(LINES));
             }
             persona::SPEAK => {
-                let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body)) else { return false };
+                let Some(speak) = sig.read::<Speak>() else { return false };
                 // What is said about a job repeats what the host asked for.
                 if !KINDS.iter().any(|kind| speak.line_id.starts_with(&format!("{}-", kind.name))) {
                     self.lines.push_back(speak.text);
