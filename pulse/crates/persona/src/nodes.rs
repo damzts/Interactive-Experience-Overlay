@@ -18,7 +18,7 @@ use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue, host, part,
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
-    stage, twitch,
+    responder, stage, twitch,
     world::{self, Ask, By},
 };
 use serde_json::{Value, json};
@@ -203,8 +203,21 @@ impl Node for MouthNode {
     }
 }
 
+/// The longest an answer may be made, and then wait for the mouth.
+const THINKS_MS: u64 = 60_000;
+
+/// Somebody who works on an answer.
+struct Thought {
+    line_id: String,
+    persona: String,
+    /// What it answers.
+    re: Option<u64>,
+    until: u64,
+}
+
 #[derive(Default)]
 pub struct Presenter {
+    thoughts: Vec<Thought>,
     /// The line on screen, and whose it is.
     showing: Option<(String, String)>,
     /// When the hub takes the current line down.
@@ -214,17 +227,55 @@ pub struct Presenter {
 
 impl Presenter {
     pub fn new(pictures: Pictures) -> Self {
-        Self { showing: None, until: 0, pictures }
+        Self { pictures, ..Self::default() }
+    }
+
+    fn speaks(&self, persona: &str, now: u64) -> bool {
+        now < self.until && self.showing.as_ref().is_some_and(|(_, showing)| showing == persona)
+    }
+
+    /// Takes away the thoughts that are over, and whoever looked in only for them.
+    fn over(&mut self, which: impl Fn(&Thought) -> bool, now: u64, out: &mut Out) {
+        let ended: Vec<Thought> = self.thoughts.extract_if(.., |thought| which(thought)).collect();
+        for Thought { persona, .. } in ended {
+            if !self.speaks(&persona, now) && !self.thoughts.iter().any(|thought| thought.persona == persona) {
+                let (topic, body) = presenter::look_away(&persona);
+                out.say(topic, body);
+            }
+        }
+    }
+
+    /// Lets somebody look in who works on something and does not talk meanwhile.
+    fn look_in(&self, persona: &str, now: u64, out: &mut Out) {
+        let until =
+            self.thoughts.iter().filter(|thought| thought.persona == persona).map(|thought| thought.until).max();
+        if let Some(until) = until.filter(|until| now < *until && !self.speaks(persona, now)) {
+            let (topic, body) = presenter::look_in(persona, &self.pictures, until - now);
+            out.say(topic, body);
+        }
     }
 }
 
 impl Node for Presenter {
     const WHO: &str = "presenter";
-    const MAY: Grant =
-        Grant { say: &[stage::PUT, stage::REMOVE], hear: &[persona::SPEAK, persona::DONE, cue::AUDIO], ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[stage::PUT, stage::REMOVE],
+        hear: &[responder::THINKING, responder::UNAVAILABLE, persona::SPEAK, persona::DONE, cue::AUDIO],
+        ..Grant::NONE
+    };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if sig.topic == cue::AUDIO {
+        let now = steady_ms();
+        if sig.topic == responder::THINKING {
+            if let Some(responder::Thinking { line_id, persona }) = body(sig) {
+                self.thoughts.retain(|thought| now < thought.until);
+                let thought = Thought { line_id, persona: persona.clone(), re: sig.re, until: now + THINKS_MS };
+                self.thoughts.push(thought);
+                self.look_in(&persona, now, out);
+            }
+        } else if sig.topic == responder::UNAVAILABLE {
+            self.over(|thought| thought.re == sig.re, now, out);
+        } else if sig.topic == cue::AUDIO {
             // A clip that arrives after the line left the screen changes nothing.
             if let Some(audio) = body::<cue::Audio>(sig)
                 && let Some((_, persona)) = self.showing.as_ref().filter(|(line_id, _)| *line_id == audio.line_id)
@@ -237,6 +288,7 @@ impl Node for Presenter {
             }
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = body::<Speak>(sig) {
+                self.thoughts.retain(|thought| thought.line_id != speak.line_id);
                 for (topic, put) in presenter::show(&speak, &self.pictures) {
                     out.say(topic, put);
                 }
@@ -247,6 +299,10 @@ impl Node for Presenter {
             for (topic, remove) in presenter::hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str())) {
                 out.say(topic, remove);
             }
+            self.showing.take_if(|(line_id, _)| *line_id == done.line_id);
+            // It may have been dropped while it waited.
+            self.over(|thought| thought.line_id == done.line_id, now, out);
+            self.look_in(&done.persona, now, out);
         }
     }
 }

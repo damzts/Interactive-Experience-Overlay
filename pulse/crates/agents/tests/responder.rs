@@ -63,6 +63,24 @@ fn node(api: &MockHttpClient, config: Responder) -> ResponderNode {
     ResponderNode::new(config, &persona(), Some(api.client()), budget)
 }
 
+/// What it said, without that somebody thinks. `whoever_works_on_an_answer_is_said_first` is about that.
+fn offered(out: &mut Out) -> Vec<(String, Value, Option<u64>)> {
+    out.drain().into_iter().filter(|(topic, ..)| topic != "responder.thinking").collect()
+}
+
+#[tokio::test]
+async fn whoever_works_on_an_answer_is_said_first() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("Hi!"));
+    let (mut node, mut out) = (node(&api, Responder::default()), Out::new(None));
+    node.on_signal(&chat(7, "ene hi"), &mut out);
+    let thinking = json!({"line_id": "reply-7", "persona": "ene"});
+    assert_eq!(out.drain(), [("responder.thinking".to_string(), thinking, Some(7))]);
+    // Nobody works on what is not asked.
+    node.on_signal(&chat(8, "nice energy"), &mut out);
+    assert_eq!(out.drain(), []);
+}
+
 /// Hands the node one message and collects what it says while the call runs.
 async fn hear(node: &mut ResponderNode, text: &str) -> Vec<(String, Value)> {
     hear_nth(node, 7, text).await
@@ -75,7 +93,7 @@ async fn hear_nth(node: &mut ResponderNode, n: u64, text: &str) -> Vec<(String, 
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         node.on_tick(0, &mut out);
     }
-    out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect()
+    offered(&mut out).into_iter().map(|(topic, body, _)| (topic, body)).collect()
 }
 
 #[tokio::test]
@@ -154,7 +172,7 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         node.on_tick(0, &mut out);
     }
-    let said: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["text"].clone()).collect();
+    let said: Vec<Value> = offered(&mut out).into_iter().map(|(_, body, _)| body["text"].clone()).collect();
     assert_eq!(said, [json!("Hi boss!"), json!("Still here.")]);
     assert!(api.last_request().json()["system"].to_string().contains("your host"));
 }
@@ -240,7 +258,7 @@ async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what
     let mut again = build();
     let mut out = Out::new(Some(8));
     again.on_signal(&chat(8, "ene hi"), &mut out);
-    assert_eq!(out.drain()[0].1["why"], "the spend cap is reached");
+    assert_eq!(offered(&mut out)[0].1["why"], "the spend cap is reached");
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(hear(&mut build(), "ene hi").await[0].1["text"], "Vee, Hi!");
 }
@@ -388,7 +406,8 @@ async fn a_removed_message_gets_no_answer_and_is_not_remembered() {
     node.on_signal(&removed, &mut out);
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     node.on_tick(0, &mut out);
-    assert!(out.drain().is_empty(), "the answer came, and is not said");
+    let gone = ("responder.unavailable".to_string(), json!({"why": "it was removed"}), Some(7));
+    assert_eq!(offered(&mut out), [gone], "the answer came, and is not said");
 
     let said = hear(&mut node, "ene zebra").await;
     let speak =
@@ -433,7 +452,7 @@ async fn whoever_is_named_answers_and_knows_what_the_others_said() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             node.on_tick(0, &mut out);
         }
-        assert_eq!(out.drain()[0].1["persona"], who);
+        assert_eq!(offered(&mut out)[0].1["persona"], who);
         assert!(system(&api).contains(&format!("You are {name}")));
     }
 }
@@ -463,10 +482,10 @@ async fn viewers_do_not_see_her_think_about_a_removed_message() {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         node.on_tick(0, &mut out);
     }
-    let said = out.drain();
+    let said = offered(&mut out);
     let topics: Vec<&str> = said.iter().map(|(topic, ..)| topic.as_str()).collect();
-    assert_eq!(topics, ["claude.start", "claude.thinking", "claude.done"], "{said:?}");
-    assert_eq!(said[1].1["title"], "thinking");
+    assert_eq!(topics, ["claude.start", "responder.unavailable", "claude.thinking", "claude.done"], "{said:?}");
+    assert_eq!(said[2].1["title"], "thinking");
 }
 
 #[tokio::test]
@@ -526,7 +545,7 @@ async fn the_host_is_answered_while_a_viewers_reply_hangs() {
     ticks(&mut node, &mut out).await;
     node.on_signal(&talk(2, "hello"), &mut out);
     ticks(&mut node, &mut out).await;
-    let said: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["text"].clone()).collect();
+    let said: Vec<Value> = offered(&mut out).into_iter().map(|(_, body, _)| body["text"].clone()).collect();
     assert_eq!(said, [json!("Hi boss!")]);
 }
 
@@ -539,7 +558,7 @@ async fn both_answers_at_their_worst_must_fit_under_the_cap() {
     let (mut node, mut out) = (patient(&api, config), Out::new(None));
     node.on_signal(&chat(1, "ene hi"), &mut out);
     node.on_signal(&talk(2, "hello"), &mut out);
-    assert_eq!(out.drain()[0].1["why"], "the spend cap is reached");
+    assert_eq!(offered(&mut out)[0].1["why"], "the spend cap is reached");
 }
 
 #[tokio::test(start_paused = true)]
@@ -553,17 +572,17 @@ async fn a_reply_that_hangs_is_given_up_and_the_viewer_may_ask_again() {
         node.on_signal(&chat(1, "ene hi"), &mut out);
         tokio::time::sleep(std::time::Duration::from_secs(seconds - 1)).await;
         ticks(&mut node, &mut out).await;
-        assert!(!out.drain().iter().any(|(topic, ..)| topic == "responder.unavailable"));
+        assert!(!offered(&mut out).iter().any(|(topic, ..)| topic == "responder.unavailable"));
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         ticks(&mut node, &mut out).await;
-        let said = out.drain();
+        let said = offered(&mut out);
         let gave_up = said.iter().find(|(topic, ..)| topic == "responder.unavailable").unwrap();
         assert!(gave_up.1["why"].as_str().unwrap().contains("too long"), "{said:?}");
 
         let mut node = node.watched(false);
         node.on_signal(&Signal { n: 2, ..chat(1, "ene hi") }, &mut out);
         ticks(&mut node, &mut out).await;
-        assert_eq!(out.drain()[0].1["text"], "Vee, Hi!", "{model:?}, watched: {watched}");
+        assert_eq!(offered(&mut out)[0].1["text"], "Vee, Hi!", "{model:?}, watched: {watched}");
     }
 }
 
@@ -703,7 +722,7 @@ async fn a_lookup_gives_haiku_ten_seconds_in_all_and_without_one_it_has_five() {
         let mut node = node.knowing(memory(&format!("limit-{looked}-{seconds}"), &DAYS));
         let mut out = Out::new(None);
         node.on_signal(&chat(1, "ene ¿cuántas veces perdimos en Celeste?"), &mut out);
-        let gave_up = |out: &mut Out| out.drain().iter().any(|(topic, ..)| topic == "responder.unavailable");
+        let gave_up = |out: &mut Out| offered(out).iter().any(|(topic, ..)| topic == "responder.unavailable");
         ticks(&mut node, &mut out).await;
         assert_eq!(api.requests().len(), if looked { 2 } else { 1 });
         tokio::time::sleep(std::time::Duration::from_secs(seconds - 1)).await;

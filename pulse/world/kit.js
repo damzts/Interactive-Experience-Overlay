@@ -70,6 +70,11 @@ function tick(now) {
 /** What the weather is like for whoever is out in it, from 0 to about 1. An effect sets it, and a kind may heed it. */
 export const air = { rain: 0, wind: 0 };
 
+/** The voice that is heard now. `from` is where on the line it comes from, since `at` in milliseconds, or null while nobody talks.
+ * `sounds` is true once this page has played a clip, and `loud` says how loud the last one is, from 0 to 1, or null after its end.
+ * @type {{ from: number | null, at: number, sounds: boolean, loud: (() => number | null) | null }} */
+export const voice = { from: null, at: 0, sounds: false, loud: null };
+
 /** Sets styles of a whole area, if it is on this page. "" takes one off.
  * @param {string} name @param {Record<string, string>} styles */
 export function dress(name, styles) {

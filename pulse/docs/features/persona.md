@@ -2,7 +2,7 @@
 
 Each `[persona.<id>]` table puts a character on your stream. You can have one or several, and all of them have the same
 settings. They obey your [commands](../commands.md), and each has a caption, a picture and, if you like, a voice. A picture is
-on screen only while its persona talks, and then fades out.
+on screen only while its persona works on an answer or talks. It looks in from the edge first, steps out to talk, and then fades out.
 
 You and your viewers call them by name. They take turns, so nobody talks over anybody, and `!shush` stops whoever is talking.
 
@@ -23,7 +23,7 @@ These tables alone make them say only what you type with `!say`. Other tables gi
 - `host-gate` hears chat and your mic, and turns what you ask for into a command. Everybody else's chat stays chat.
 - `mouth` hears every line that a feature would like a persona to say. It picks one at a time, the most important first, and
   drops what is too old, too long or denied. Only it decides what is said.
-- `presenter` hears what the mouth says, and shows the caption and the picture.
+- `presenter` hears who works on an answer and what the mouth says, and shows the caption and the picture.
 - `now` hears `!now`, and tells the other features what is on stream.
 
 All personas share these, and the [responder](responder.md) with its limits. So more personas do not cost more.

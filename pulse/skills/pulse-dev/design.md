@@ -56,13 +56,13 @@ Every node is optional. Saying something that nobody hears is valid.
 | `now` | Mind | `host.now`, `persona.offer.attention` | `host.cmd` | she doesn't know what is on | (built) |
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
-| `responder` | Agent | `persona.offer.reply`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
+| `responder` | Agent | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
 | `huddle` | Agent | `persona.offer.huddle`, `claude.done` | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | they don't put their heads together | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs, raids and follows | (built) |
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
-| `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
+| `presenter` | Mind | `stage.put`, `stage.remove` | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
 | `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `world.perch`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
 | `herald` | Mind | `world.ask` | `twitch.event` | follows, subs and raids bring no effect | (built) |
@@ -91,7 +91,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `host.heard` | host-mic | host-gate, host-caption, chat-asker and huddle (metadata) | (built) |
 | `host.hearing` | host-mic | host-caption, chat-asker and huddle (metadata) | (built) |
 | `digest.ready/unavailable` | chat-digest | chat-asker, huddle, hints, anyone | (built) |
-| `responder.asked/unavailable` | responder | desk, hints | (built) |
+| `responder.thinking/asked/unavailable` | responder | presenter, desk, hints | (built) |
 | `claude.start/thinking/done` | agents | backstage, desk | (built) |
 | `persona.offer.attention/digest/reply/read/huddle/thought` | sources | mouth, chat-digest (replies) | (built) |
 | `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, huddle, desk, sources | (built) |
@@ -197,6 +197,9 @@ Votes, sessions and questions stay features of their own. They say what happened
   there, it draws in its own area, so nothing disappears.
 - `hang.js` hangs a prop from a place: the cords, the swing, and the weight. What came later hangs below what is in its way, and
   never covers it.
+- The caption makes the voice run along the line, because it is there for as long as she talks. A page that plays sound goes by the clip,
+  which `loudness.js` reads apart from the sound, and any other by the letters. `voice` in `kit.js` says from where it comes, and the
+  birds turn there.
 - What is about the pole is bolted to it, in the strip below its box, where nothing hangs. The lamp and the dial are places like the
   line. `backstage` lights the lamp for as long as a call runs, and puts the meter on the dial, which shows the numbers for some
   seconds after each change. A session or a task is a card when it starts and when it ends. In between it is a `tag` on the pole. It is one prop
@@ -479,7 +482,8 @@ Of a task:
   A test checks both limits.
 - A theme is one file in `world/themes/` that sets the properties under `:root` in `world.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
-- A picture is there only while its persona talks. The hub takes the prop away, and the page fades it out for 1.5 seconds.
+- A picture is there only while its persona talks or works on an answer. While she works on it she looks in from the edge, and she
+  steps out to talk. `responder.thinking` starts that, and her line, a `responder.unavailable` or 60 seconds end it. The hub takes the prop away, and the page fades it out for 1.5 seconds.
 - Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
 
 ## Add a feature
