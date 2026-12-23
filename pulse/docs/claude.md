@@ -31,8 +31,27 @@ To show viewers what Claude uses, add [`[backstage]`](features/backstage.md).
 
 ## Models
 
-`model` picks `"opus"` (the default), `"sonnet"` or `"haiku"`. Haiku is the cheapest, and the fastest for answers. An answer that
-takes longer than 5 seconds with Haiku, or 20 with the others, is given up on.
+`model` in the table of a feature picks one of three. Haiku is the default where somebody waits for the result.
+
+| Feature | Default |
+|---|---|
+| [Answers](features/responder.md) and [recaps](features/digest.md) | `"haiku"` |
+| [Banter](features/banter.md) and [errands](features/errand.md) | `"opus"` |
+
+For each word that it reads or writes, Haiku costs a fortieth of what Opus costs, and a twentieth of Sonnet. So `max_usd` lasts for
+far more answers. An answer took about a second with Haiku. One that takes longer than 5 seconds, or 20 with the others, is given
+up on.
+
+Opus was the default of all four before. Whether Haiku plays your characters as well is for you to judge. To go back, set it and
+restart the hub:
+
+```toml
+[responder]
+model = "opus"
+
+[digest]
+model = "opus"
+```
 
 ## What is sent
 

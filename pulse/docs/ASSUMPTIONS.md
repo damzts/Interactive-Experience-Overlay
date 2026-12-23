@@ -22,7 +22,8 @@ One line each: question, choice, why.
 - Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
 - Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
 - Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
-- Which model writes the digest? `claude-opus-5-6` by default; `model` under `[digest]` or `[responder]` picks a cheaper one.
+- Which model answers and writes the digest? `claude-haiku-5-5` by default (owner's choice), because somebody waits for it or it
+  is simple. `model` under `[digest]` or `[responder]` picks another one.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
 - What if a file with spending is damaged? Its whole limit counts as used for 24 hours, because nobody knows what was

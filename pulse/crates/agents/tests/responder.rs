@@ -97,7 +97,7 @@ async fn nothing_is_sent_unless_she_is_named_and_the_cap_allows() {
     }
     let mut keyless = ResponderNode::new(Responder::default(), &persona(), None, budget(0.5));
     assert!(hear(&mut keyless, "ene hi").await.is_empty());
-    let poor = Responder { max_usd: 0.01, ..Default::default() };
+    let poor = Responder { model: Model::Opus, max_usd: 0.01, ..Default::default() };
     assert_eq!(hear(&mut node(&api, poor), "ene hi").await[0].1["why"], "the spend cap is reached");
     assert!(api.requests().is_empty());
 }
@@ -232,7 +232,8 @@ async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what
     api.push_json(200, reply("Lost.")).push_json(200, reply("Hi!"));
     // Enough for one call at its worst, and not for two.
     let budget = budget(0.15);
-    let build = || ResponderNode::new(Responder::default(), &persona(), Some(api.client()), budget.clone());
+    let config = Responder { model: Model::Opus, ..Default::default() };
+    let build = || ResponderNode::new(config.clone(), &persona(), Some(api.client()), budget.clone());
     build().on_signal(&chat(7, "ene hi"), &mut Out::new(Some(7)));
     let mut again = build();
     let mut out = Out::new(Some(8));
@@ -326,7 +327,8 @@ async fn what_she_remembers_counts_against_the_cap() {
         let api = MockHttpClient::new();
         api.push_json(200, reply("Hi.")).push_json(200, reply("Hi."));
         let max_usd = enough as f64 / 1e9;
-        let mut node = node(&api, Responder { gap_seconds: 0, viewer_gap_seconds: 0, max_usd, ..Default::default() });
+        let model = Model::Opus;
+        let mut node = node(&api, Responder { model, gap_seconds: 0, viewer_gap_seconds: 0, max_usd });
         hear(&mut node, "ene hi").await;
         if said {
             speaks(&mut node, 7);
@@ -531,7 +533,8 @@ async fn both_answers_at_their_worst_must_fit_under_the_cap() {
     let api = MockHttpClient::new();
     api.push_stall();
     // Enough for one call at its worst, and not for two.
-    let (mut node, mut out) = (patient(&api, Responder { max_usd: 0.15, ..Default::default() }), Out::new(None));
+    let config = Responder { model: Model::Opus, max_usd: 0.15, ..Default::default() };
+    let (mut node, mut out) = (patient(&api, config), Out::new(None));
     node.on_signal(&chat(1, "ene hi"), &mut out);
     node.on_signal(&talk(2, "hello"), &mut out);
     assert_eq!(out.drain()[0].1["why"], "the spend cap is reached");
