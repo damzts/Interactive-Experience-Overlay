@@ -1,7 +1,10 @@
 //! Which chat line the persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
-use pulse_core::cast::Who;
+use pulse_core::{
+    Language,
+    cast::{Cast, Who},
+};
 use pulse_wire::{
     persona::{Done, Offer},
     text::invisible,
@@ -89,22 +92,31 @@ fn cut(text: &str, max_chars: usize) -> String {
     format!("{}…", words.trim_end_matches(|c: char| !c.is_alphanumeric()))
 }
 
-/// The sentence to say for a message, or nothing if it is not fit to repeat.
-pub fn public_line(chat: &Chat, deny: &[String]) -> Option<String> {
-    let line = format!("{} says: {}", chat.display, clean(&chat.words(), deny, MAX_CHARS)?);
-    (!denied(&line, deny)).then_some(line)
+/// The words of a message as they may be said, or nothing if they or the name are not fit to repeat.
+fn public_words(chat: &Chat, deny: &[String]) -> Option<String> {
+    let words = clean(&chat.words(), deny, MAX_CHARS)?;
+    (!denied(&format!("{}: {words}", chat.display), deny)).then_some(words)
+}
+
+/// The sentence to say for a message.
+fn says(language: Language, name: &str, words: &str) -> String {
+    match language {
+        Language::English => format!("{name} says: {words}"),
+        Language::Spanish => format!("{name} dice: {words}"),
+    }
 }
 
 struct Candidate {
     from: Origin,
-    line: String,
+    name: String,
+    words: String,
     at: u64,
 }
 
 /// Reads chat by itself when the persona is free, newest fit line first. A line waits
 /// out whatever is being said, so nothing is lost by arriving at a busy moment.
-#[derive(Default)]
 pub struct ChatReader {
+    cast: Cast,
     pub(crate) who: Who,
     /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.
     every: u64,
@@ -112,7 +124,6 @@ pub struct ChatReader {
     gap_ms: u64,
     /// The same author is not read unasked twice within this.
     viewer_gap_ms: u64,
-    deny: Vec<String>,
     unread: u64,
     latest: Option<Candidate>,
     read_at: HashMap<String, u64>,
@@ -126,13 +137,27 @@ pub struct ChatReader {
 }
 
 impl ChatReader {
-    pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, deny: &[String]) -> Self {
-        Self { every, gap_ms, viewer_gap_ms, deny: deny.to_vec(), ..Default::default() }
+    pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, cast: &Cast) -> Self {
+        Self {
+            cast: cast.clone(),
+            who: Who::default(),
+            every,
+            gap_ms,
+            viewer_gap_ms,
+            unread: 0,
+            latest: None,
+            read_at: HashMap::new(),
+            last_read: None,
+            reads: 0,
+            offered: None,
+            busy: None,
+            free_since: None,
+        }
     }
 
     pub fn hear(&mut self, chat: &Chat, now: u64) {
-        if let Some(line) = public_line(chat, &self.deny) {
-            self.latest = Some(Candidate { from: chat.origin(), line, at: now });
+        if let Some(words) = public_words(chat, &self.cast.deny) {
+            self.latest = Some(Candidate { from: chat.origin(), name: chat.display.clone(), words, at: now });
             self.unread += 1;
         }
     }
@@ -170,9 +195,10 @@ impl ChatReader {
         self.read_at.insert(next.from.user_id.clone(), now);
         self.reads += 1;
         let line_id = format!("read-{}", self.reads);
-        let (text, about) = (next.line.clone(), Some(next.from.clone()));
-        self.offered = Some((line_id.clone(), next));
         let persona = by.or_else(|| self.who.turn());
+        let text = says(self.cast.get(persona.as_deref()).language(), &next.name, &next.words);
+        let about = Some(next.from.clone());
+        self.offered = Some((line_id.clone(), next));
         Some(Offer { line_id, text, persona, mood: Default::default(), about })
     }
 
@@ -195,6 +221,7 @@ impl ChatReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::phrasebook::tests::cast;
     use pulse_wire::persona::Outcome;
 
     fn chat(user: &str, text: &str) -> Chat {
@@ -207,7 +234,7 @@ mod tests {
     }
 
     fn reads(every: u64) -> ChatReader {
-        ChatReader::new(every, 10_000, 20_000, &[])
+        ChatReader::new(every, 10_000, 20_000, &cast(&[("kaz", &[]), ("ene", &["Spanish"]), ("ana", &[])]))
     }
 
     #[test]
@@ -252,17 +279,16 @@ mod tests {
             ("version 2.5 is out. nice", Some("version 2.5 is out. nice")),
         ];
         for (text, want) in cases {
-            let got = public_line(&chat("1", text), &deny);
-            assert_eq!(got, want.map(|w| format!("U1 says: {w}")), "{text:?}");
+            assert_eq!(public_words(&chat("1", text), &deny).as_deref(), *want, "{text:?}");
         }
-        assert_eq!(public_line(&chat("badword", "hi"), &deny), None, "the name is said too");
+        assert_eq!(public_words(&chat("badword", "hi"), &deny), None, "the name is said too");
     }
 
     #[test]
     fn emote_names_are_not_read() {
         let kappa = |text: &str, emotes: &[(usize, usize)]| Chat { emotes: emotes.to_vec(), ..chat("1", text) };
-        assert_eq!(public_line(&kappa("Kappa Kappa", &[(0, 5), (6, 11)]), &[]), None);
-        assert_eq!(public_line(&kappa("so good Kappa", &[(8, 13)]), &[]), Some("U1 says: so good".into()));
+        assert_eq!(public_words(&kappa("Kappa Kappa", &[(0, 5), (6, 11)]), &[]), None);
+        assert_eq!(public_words(&kappa("so good Kappa", &[(8, 13)]), &[]), Some("so good".into()));
     }
 
     #[test]
@@ -350,8 +376,17 @@ mod tests {
     }
 
     #[test]
+    fn a_message_is_introduced_in_the_language_of_whoever_reads_it() {
+        let mut reader = reads(0);
+        for (by, line) in [("ene", "U1 dice: hi"), ("kaz", "U1 says: hi")] {
+            reader.hear(&chat("1", "hi"), 0);
+            assert_eq!(reader.read(Some(by.into()), 0).unwrap().text, line);
+        }
+    }
+
+    #[test]
     fn the_gaps_are_the_owners() {
-        let mut reader = ChatReader::new(1, 30_000, 60_000, &[]);
+        let mut reader = ChatReader::new(1, 30_000, 60_000, &cast(&[("ene", &[])]));
         reader.hear(&chat("1", "one"), 0);
         assert!(reader.due(0).is_some());
         reader.hear(&chat("2", "two"), 1_000);

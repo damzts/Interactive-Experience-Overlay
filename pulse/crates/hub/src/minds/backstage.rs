@@ -1,6 +1,7 @@
 //! Shows viewers what Claude does for the stream: a card for each call that thinks, and a
 //! quiet one that adds up what was used. Speaking and drawing answers stays with others.
 
+use pulse_core::Language;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
@@ -33,13 +34,17 @@ impl Usage {
         self.usd += done.usd.max(0.0);
     }
 
-    fn line(&self) -> String {
-        let mut line = format!("{} call{}", self.calls, if self.calls == 1 { "" } else { "s" });
+    fn line(&self, language: Language) -> String {
+        let (one, more, thinking) = match language {
+            Language::English => ("call", "calls", "thinking"),
+            Language::Spanish => ("llamada", "llamadas", "pensando"),
+        };
+        let mut line = format!("{} {}", self.calls, if self.calls == 1 { one } else { more });
         line += &format!(" · {} tokens", short(self.tokens));
         if self.thinking > 0 {
-            line += &format!(" ({} thinking)", short(self.thinking));
+            line += &format!(" ({} {thinking})", short(self.thinking));
         }
-        if let Some(money) = money(self.usd) {
+        if let Some(money) = money(language, self.usd) {
             line += &format!(" · {money}");
         }
         line
@@ -60,20 +65,28 @@ fn short(n: u64) -> String {
 }
 
 /// Nothing for nothing, because `$0.00` would say that a call was free.
-fn money(usd: f64) -> Option<String> {
+fn money(language: Language, usd: f64) -> Option<String> {
+    let (under, about) = match language {
+        Language::English => ("under", "about"),
+        Language::Spanish => ("menos de", "unos"),
+    };
     match usd {
         _ if usd <= 0.0 => None,
-        _ if usd < 0.01 => Some("under $0.01".into()),
-        _ => Some(format!("about ${usd:.2}")),
+        _ if usd < 0.01 => Some(format!("{under} $0.01")),
+        _ => Some(format!("{about} ${usd:.2}")),
     }
 }
 
 /// The card of a kind of work: its id, and its title and note for viewers.
-fn thinker(work: Work) -> Option<(&'static str, &'static str, &'static str)> {
+fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str, &'static str)> {
+    let (reply, answering, recap, sums_up) = match language {
+        Language::English => ("reply", "Claude is answering", "recap", "Claude sums up chat"),
+        Language::Spanish => ("respuesta", "Claude está respondiendo", "resumen", "Claude resume el chat"),
+    };
     match work {
-        Work::Reply => Some(("thinking-reply", "reply", "Claude is answering")),
-        Work::Answer => Some(("thinking-answer", "reply", "Claude is answering")),
-        Work::Digest => Some(("thinking-digest", "recap", "Claude sums up chat")),
+        Work::Reply => Some(("thinking-reply", reply, answering)),
+        Work::Answer => Some(("thinking-answer", reply, answering)),
+        Work::Digest => Some(("thinking-digest", recap, sums_up)),
         // A session has a card of its own, and a scene comes as a surprise.
         Work::Session | Work::Banter => None,
     }
@@ -82,11 +95,17 @@ fn thinker(work: Work) -> Option<(&'static str, &'static str, &'static str)> {
 #[derive(Default)]
 pub struct Backstage {
     used: Usage,
+    language: Language,
     /// A viewer's question has a window, so it needs no card as well.
     desk: bool,
 }
 
 impl Backstage {
+    /// `language` is that of the main persona.
+    pub fn new(language: Language) -> Self {
+        Self { language, ..Self::default() }
+    }
+
     pub fn beside_desk(mut self, on: bool) -> Self {
         self.desk = on;
         self
@@ -96,19 +115,23 @@ impl Backstage {
         if self.desk && work == Work::Reply {
             return;
         }
-        let Some((id, title, note)) = thinker(work) else { return };
+        let Some((id, title, note)) = thinker(self.language, work) else { return };
         let props = CardProps { title: title.into(), text: text.into(), note: note.into(), ..CardProps::default() };
         out.say(stage::PUT, card(id, props, THINKING_Z, Some(THINKING_MS)));
     }
 
     fn done(&mut self, done: &Done, out: &mut Out) {
-        if let Some((id, ..)) = thinker(done.work) {
+        if let Some((id, ..)) = thinker(self.language, done.work) {
             out.say(stage::REMOVE, json!({"id": id}));
         }
         self.used.add(done);
+        let title = match self.language {
+            Language::English => "Claude so far",
+            Language::Spanish => "Claude hasta ahora",
+        };
         let props = CardProps {
-            title: "Claude so far".into(),
-            text: self.used.line(),
+            title: title.into(),
+            text: self.used.line(self.language),
             tone: CardTone::Done,
             ..CardProps::default()
         };
@@ -133,7 +156,11 @@ impl Node for Backstage {
         match sig.topic.as_str() {
             claude::START => {
                 let Ok(Start { work }) = serde_json::from_value(body) else { return };
-                self.think(work, "thinking", out);
+                let text = match self.language {
+                    Language::English => "thinking",
+                    Language::Spanish => "pensando",
+                };
+                self.think(work, text, out);
             }
             claude::THINKING => {
                 let Ok(Thinking { work, title }) = serde_json::from_value(body) else { return };
@@ -192,6 +219,17 @@ mod tests {
     }
 
     #[test]
+    fn its_cards_are_in_the_language_of_the_main_persona() {
+        let mut node = Backstage::new(Language::Spanish);
+        let (_, put) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(0);
+        let CardProps { title, text, note, .. } = serde_json::from_value(put["props"].clone()).unwrap();
+        assert_eq!([title, text, note], ["respuesta", "pensando", "Claude está respondiendo"]);
+        assert_eq!(line(&mut node, done("reply", [1, 1, 0], 0.004)), "1 llamada · 2 tokens · menos de $0.01");
+        let usage = "2 llamadas · 4 tokens (1 pensando) · unos $1.00";
+        assert_eq!(line(&mut node, done("reply", [1, 1, 1], 1.0)), usage);
+    }
+
+    #[test]
     fn two_kinds_at_once_have_a_card_each() {
         let mut node = Backstage::default();
         let ids =
@@ -242,7 +280,8 @@ mod tests {
     fn numbers_are_short_and_money_is_never_shown_as_free() {
         let shown = [0, 999, 1_000, 12_449, 999_999, 1_000_000, 1_250_000].map(short);
         assert_eq!(shown, ["0", "999", "1k", "12.4k", "999.9k", "1M", "1.2M"]);
-        let shown = [0.0, 0.0001, 0.0099, 0.01, 0.034, 12.0].map(|usd| money(usd).unwrap_or_default());
+        let shown =
+            [0.0, 0.0001, 0.0099, 0.01, 0.034, 12.0].map(|usd| money(Language::English, usd).unwrap_or_default());
         assert_eq!(shown, ["", "under $0.01", "under $0.01", "about $0.01", "about $0.03", "about $12.00"]);
     }
 

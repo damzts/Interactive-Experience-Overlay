@@ -135,8 +135,9 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(WorldKeeper::new(config.effects()))).await?;
         host(hub(), || Ok(Herald::new(config.effects()))).await?;
     }
+    // Of what is shown and names nobody.
+    let language = cast.map_or(Language::default(), |cast| cast.main().language());
     if let Some(hints) = &config.hints {
-        let language = cast.map_or(Language::default(), |cast| cast.main().language());
         host(hub(), move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language))).await?;
     }
     if let Some(vote) = &config.vote {
@@ -148,10 +149,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
     if watched {
-        host(hub(), move || Ok(Backstage::default().beside_desk(desk))).await?;
+        host(hub(), move || Ok(Backstage::new(language).beside_desk(desk))).await?;
     }
     if let Some(desk) = &config.desk {
-        host(hub(), || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000)))).await?;
+        host(hub(), move || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000), language))).await?;
     }
     // Everything here speaks through a persona, so `Config` refuses it without one.
     if let Some(cast) = cast {
@@ -192,7 +193,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
             host(hub(), move || {
                 let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
-                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, deny, config.host.user_id.clone());
+                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, cast, config.host.user_id.clone());
                 Ok(node.by(reader.who.clone()))
             })
             .await?;
@@ -214,7 +215,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if digest.ask {
                 let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
                 let host_id = &config.host.user_id;
-                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, deny, host_id.clone()).by(digest.who.clone())))
+                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, cast, host_id.clone()).by(digest.who.clone())))
                     .await?;
             }
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
@@ -249,20 +250,20 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
                 let (known, codes) = (known.clone(), codes.clone());
                 host(hub(), move || {
-                    let node = SessionRunner::new(session.clone(), github.clone(), deny, client.clone(), &setup.home)?;
+                    let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
                     Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
                 })
                 .await?;
             }
             if let Some(task) = &config.task {
                 host(hub(), move || {
-                    let node = TaskRunner::new(task, github, deny, &setup.home)?;
+                    let node = TaskRunner::new(task, github, cast, &setup.home)?;
                     Ok(node.sharing(codes.clone()).knowing(known.clone()))
                 })
                 .await?;
             }
         }
-        host(hub(), || Ok(NowNode::new(deny))).await?;
+        host(hub(), || Ok(NowNode::new(cast))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
         let effects = effects::open_to(&config.effects(), By::Host);
         host(hub(), move || {

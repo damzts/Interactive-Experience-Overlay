@@ -71,7 +71,8 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     host(hub.clone(), move || Ok(ChatWall::default())).await.unwrap();
     host(hub.clone(), || Ok(WorldKeeper::new(vec![]))).await.unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
-    host(hub.clone(), move || Ok(ChatReaderNode::new(1, 10_000, 20_000, &[], None))).await.unwrap();
+    let reads = cast.clone();
+    host(hub.clone(), move || Ok(ChatReaderNode::new(1, 10_000, 20_000, &reads, None))).await.unwrap();
     let budget = Budget::open(0.0, &home, "raid");
     let spent = budget.clone();
     let (chatters, gate) = (cast.clone(), cast.clone());

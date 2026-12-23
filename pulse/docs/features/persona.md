@@ -119,13 +119,16 @@ said as you wrote them, so change those there.
 
 ### The languages
 
-Answers, recaps and scenes can be in any language. These have texts in English and Spanish, without a model:
+Answers, recaps and scenes can be in any language. What Pulse says without a model is in English or Spanish:
 
 - The lines for [quiet moments](idle.md) and [events](events.md) can be in each of the two that the persona has in `languages`.
-- What is said about a [vote](vote.md) is in the first of the two. The cards for votes and [hints](hints.md) follow `main`.
+- Everything else that a persona says is in the first of the two: "Ana says: ..." before a message, what it says about a
+  [vote](vote.md), and news of [sessions](session.md) and [tasks](task.md).
+- What is shown, like cards and [hints](hints.md), is in the first of the two that `main` has.
 
-A persona with neither uses English. Some short lines are always in English: "Ana says: ..." before a message, the question from chat,
-the answer to `!now`, and news of sessions and tasks.
+A persona with neither uses English. Three things can still be in another language. The title of what a task opened is read as
+it is on GitHub. A question from chat is in the language of whoever made the recap. Claude's own words for what it is thinking
+about come in English.
 
 ### A new name
 

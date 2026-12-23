@@ -14,6 +14,14 @@ use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+/// Ene is the main one and speaks English, and Kaz speaks Spanish.
+pub fn cast(deny: &[&str]) -> Cast {
+    let kaz = Persona { languages: vec!["Spanish".into()], ..Persona::new("kaz", "Kaz", "a robot") };
+    let deny = deny.iter().map(|d| d.to_string()).collect();
+    let shared = Shared { main: Some("ene".into()), deny, ..Default::default() };
+    Cast::new(shared, vec![Persona::new("ene", "Ene", "a tease"), kaz]).unwrap()
+}
+
 pub fn github(token: &str) -> GitHub {
     serde_json::from_value(json!({"github_token": token, "repo": "https://github.com/o/r", "base": "dev"})).unwrap()
 }
@@ -91,12 +99,10 @@ pub fn picks(name: &str) -> String {
 
 /// What is sent to the model when the host asks `kaz` something.
 pub async fn asked_of_kaz(known: &Known, name: &str) -> String {
-    let personas = vec![Persona::new("ene", "Ene", "a tease"), Persona::new("kaz", "Kaz", "a robot")];
-    let cast = Cast::new(Shared { main: Some("ene".into()), ..Default::default() }, personas).unwrap();
     let api = MockHttpClient::new();
     api.push_json(200, picks(""));
     let budget = Budget::open(5.0, &home(&format!("ask-{name}")), "responder");
-    let node = ResponderNode::new(Responder::default(), &cast, Some(api.client()), budget);
+    let node = ResponderNode::new(Responder::default(), &cast(&[]), Some(api.client()), budget);
     let mut node = node.knowing(known.clone());
     let body = json!({"cmd": "talk", "args": "how is it going?", "to": "kaz"});
     let sig =
