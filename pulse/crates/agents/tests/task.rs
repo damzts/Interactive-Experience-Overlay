@@ -1,6 +1,6 @@
 mod common;
 
-use common::{asked_of_kaz, asks, cast, cmd, github, home, kept, run, said, served, unsaid, until};
+use common::{OWNER, asked_of_kaz, asks, cast, cmd, github, home, issue, kept, run, said, served, unsaid, until};
 use pulse_agents::{Codes, Known, SessionRunner, TaskRunner, check_github};
 use pulse_core::{
     cast::{Cast, Shared},
@@ -284,4 +284,114 @@ async fn a_check_says_what_the_owner_has_to_do_on_github() {
         let asked = asked.join().unwrap();
         assert!(asked.get(1).is_none_or(|get| get.starts_with("GET /repos/o/r/branches/team%2Fdev ")), "{asked:?}");
     }
+}
+
+#[tokio::test]
+async fn a_task_gets_the_text_of_the_issue_and_viewers_only_its_title() {
+    let home = home("issue");
+    let edited = |issue: &mut Value| {
+        issue["lastEditedAt"] = json!("2026-12-01T00:00:00Z");
+        issue["userContentEdits"]["nodes"] = json!([{"by": {"id": OWNER}}, {"by": {"id": OWNER}}]);
+        issue["timelineItems"]["nodes"] = json!([{"by": {"id": OWNER}}]);
+    };
+    let (url, asked) = served(vec![issue(edited), fired()]);
+    let known = Known::default();
+    let (mut runner, mut out) = (node(&home, &url).knowing(known.clone()), Out::new(None));
+    cmd(&mut runner, &mut out, "task", "do issue one twenty seven, and also add a test");
+    let ready = "Task ready: do issue 127 (Errands read issues), and also add a test. The code is on your screen.";
+    let mut all = until(&mut runner, &mut out, steady_ms(), ready).await;
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let started = "The task is under way: do issue 127 (Errands read issues), and also add a test.";
+    all.extend(until(&mut runner, &mut out, steady_ms(), started).await);
+    assert!(!all.iter().any(|line| line.contains("WHOLE PLAN")), "{all:?}");
+    assert!(!asked_of_kaz(&known, "issue").await.contains("WHOLE PLAN"));
+
+    let asked = asked.join().unwrap();
+    assert!(asked[0].starts_with("POST /graphql ") && asked[0].contains("authorization: Bearer ghp_x\r\n"));
+    let body = |request: &str| serde_json::from_str::<Value>(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(body(&asked[0])["variables"], json!({"owner": "o", "name": "r", "number": 127}));
+    assert!(!asked[0].to_lowercase().contains("comment"), "{}", asked[0]);
+    let sent = body(&asked[1])["text"].as_str().unwrap().to_string();
+    assert!(sent.contains("The owner asks: do issue 127 (Errands read issues), and also add a test\n"), "{sent}");
+    assert!(sent.contains("`Closes #127`"), "{sent}");
+    let end = "is the text of issue 127.\n\n# Errands read issues\n\nTHE WHOLE PLAN\n\nDone when it works.";
+    assert!(sent.ends_with(end), "{sent}");
+}
+
+#[tokio::test]
+async fn only_an_issue_that_is_all_the_owners_is_handed_over() {
+    let foreign = "I won't pass on issue 127. Not all of it is by the owner of the repository.";
+    let unread = "I can't read issue 127. Check the console.";
+    let edited = |nodes: Value| {
+        issue(move |issue| {
+            issue["lastEditedAt"] = json!("2026-12-01T00:00:00Z");
+            issue["userContentEdits"]["nodes"] = nodes;
+        })
+    };
+    let answer = |body: Value| (200, body.to_string());
+    let nothing = |errors: Value| {
+        answer(json!({"data": {"repository": {"owner": {"id": OWNER}, "issueOrPullRequest": null}}, "errors": errors}))
+    };
+    let mut hidden: Value = serde_json::from_str(&issue(|_| ()).1).unwrap();
+    hidden["errors"] = json!([{"type": "FORBIDDEN", "message": "no", "path": ["repository", "issueOrPullRequest", "userContentEdits"]}]);
+    let cases = [
+        // A stranger, who may say in the text what they like.
+        (
+            issue(|issue| {
+                issue["author"]["id"] = json!("U_stranger");
+                issue["body"] = json!("author: U_owner");
+            }),
+            foreign,
+        ),
+        // An app or a bot, and an account that is gone.
+        (issue(|issue| issue["author"] = json!({})), foreign),
+        (issue(|issue| issue["author"] = Value::Null), foreign),
+        // Somebody with write access changed the text, also if the owner did so later.
+        (edited(json!([{"by": {"id": OWNER}}, {"by": {"id": "U_helper"}}, {"by": {"id": OWNER}}])), foreign),
+        (edited(json!([{"by": null}])), foreign),
+        (edited(json!([null])), foreign),
+        (edited(json!([])), foreign),
+        (issue(|issue| issue["userContentEdits"]["pageInfo"]["hasNextPage"] = json!(true)), foreign),
+        // Or the title, or brought it here from another repository.
+        (issue(|issue| issue["timelineItems"]["nodes"] = json!([{"by": {"id": "U_helper"}}])), foreign),
+        (issue(|issue| issue["timelineItems"]["nodes"] = json!([{}])), foreign),
+        (issue(|issue| *issue = json!({"__typename": "PullRequest"})), "Number 127 is a pull request, not an issue."),
+        (
+            nothing(json!([{"type": "NOT_FOUND", "message": "no", "path": ["repository", "issueOrPullRequest"]}])),
+            "There is no issue 127.",
+        ),
+        (issue(|issue| issue["body"] = json!("a".repeat(16_000))), "Issue 127 is too long."),
+        // What GitHub leaves out may be who edited it.
+        (answer(hidden), unread),
+        (
+            answer(json!({"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "path": ["repository"]}]})),
+            unread,
+        ),
+        ((401, "{}".into()), unread),
+        ((502, "{}".into()), unread),
+    ];
+    for (n, (answer, says)) in cases.into_iter().enumerate() {
+        let (url, _) = served(vec![answer]);
+        let mut table = table();
+        table.confirm = false;
+        let runner = TaskRunner::new(&table, &github("ghp_x"), &cast(&[]), &home(&format!("unfit-{n}"))).unwrap();
+        let (mut runner, mut out) = (runner.served_by(&url).trusting_github(), Out::new(None));
+        cmd(&mut runner, &mut out, "task", "do issue 127");
+        assert_eq!(until(&mut runner, &mut out, steady_ms(), says).await, [says], "{n}");
+        cmd(&mut runner, &mut out, "cancel", "");
+        assert!(said(&mut out).is_empty(), "nothing waits or runs: {n}");
+    }
+}
+
+#[tokio::test]
+async fn a_task_can_be_cancelled_while_its_issue_is_read() {
+    let (url, asked) = served(vec![issue(|_| ())]);
+    let (mut runner, mut out) = (node(&home("issue-cancelled"), &url), Out::new(None));
+    cmd(&mut runner, &mut out, "task", "do issue 127");
+    cmd(&mut runner, &mut out, "cancel", "");
+    while !asked.is_finished() {
+        run(&mut runner, &mut out, steady_ms()).await;
+    }
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert_eq!(said(&mut out), ["Cancelling the task."]);
 }

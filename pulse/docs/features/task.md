@@ -42,6 +42,8 @@ You do this once. Claude now calls a routine a **scheduled task**, also when it 
    the token is accepted.
 7. Start the hub and try something small, like "new task, fix one typo in the README".
 
+"New task, do issue 127" gives Claude the text of that issue, if you wrote it. See [Do an issue](../github.md#do-an-issue).
+
 ### If you used errands before
 
 `errand-routine.md` is now `task-routine.md`, and its words changed. Open your routine on claude.ai and paste the new prompt in

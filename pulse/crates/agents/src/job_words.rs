@@ -1,7 +1,7 @@
 //! What is said and shown about a job, in both languages. A line is in the language of whoever says
 //! it, and the card in that of the main persona. Nothing here decides anything.
 
-use crate::{cloud::Step, github::Missing, job::Kind};
+use crate::{cloud::Step, github::Missing, issue::Unfit, job::Kind};
 use pulse_core::Language::{self, English, Spanish};
 
 /// What a persona says about a job. Whatever others wrote in it has been through `Private`.
@@ -15,6 +15,8 @@ pub(crate) enum Line {
     /// What is to be done is known, so a name is enough.
     Who(Vec<String>),
     Missing(Missing),
+    /// The issue that the host named is not handed over.
+    Unfit(Unfit),
     SayWhat,
     NothingLeftToday,
     /// It waits for its code.
@@ -116,6 +118,26 @@ impl Line {
             (Spanish, Self::Missing(Missing::Protection)) => {
                 "Ojo, GitHub no protege la rama base. Revisa la consola.".into()
             }
+            (English, Self::Unfit(unfit)) => match unfit {
+                Unfit::Nothing(number) => format!("There is no issue {number}."),
+                Unfit::PullRequest(number) => format!("Number {number} is a pull request, not an issue."),
+                Unfit::NotOwners(number) => {
+                    format!("I won't pass on issue {number}. Not all of it is by the owner of the repository.")
+                }
+                Unfit::TooLong(number) => format!("Issue {number} is too long."),
+                Unfit::Unread(number) => format!("I can't read issue {number}. Check the console."),
+                Unfit::Several => "Only one issue at a time, please.".into(),
+            },
+            (Spanish, Self::Unfit(unfit)) => match unfit {
+                Unfit::Nothing(number) => format!("No existe el issue {number}."),
+                Unfit::PullRequest(number) => format!("El número {number} es un pull request, no un issue."),
+                Unfit::NotOwners(number) => {
+                    format!("No voy a pasar el issue {number}. No todo lo escribió quien tiene el repositorio.")
+                }
+                Unfit::TooLong(number) => format!("El issue {number} es demasiado largo."),
+                Unfit::Unread(number) => format!("No puedo leer el issue {number}. Revisa la consola."),
+                Unfit::Several => "Solo un issue a la vez, por favor.".into(),
+            },
             (English, Self::SayWhat) => format!("Say what the {job} is."),
             (Spanish, Self::SayWhat) => format!("Di cuál es la {job}."),
             (English, Self::NothingLeftToday) => format!("The {job} budget for today is used up."),

@@ -3,6 +3,7 @@
 
 use crate::{
     github::{Missing, Repo},
+    issue::{Goal, Issue, Unfit},
     job_words::{self, Line, Note, remembered},
     known::{Known, Told},
     private::Private,
@@ -12,7 +13,7 @@ use pulse_core::{
     cast::{Cast, Who},
     jobs::{GitHub, SessionTable, TaskTable},
 };
-use pulse_link::{Out, unix_ms};
+use pulse_link::{Out, PRIVATE, unix_ms};
 use pulse_wire::{
     job::{self, Job},
     persona::{self, Mood, Offer},
@@ -227,7 +228,12 @@ impl<T: Send + 'static> Call<T> {
 }
 
 /// What came of a look at GitHub before a job.
-pub(crate) type Looked = Result<Option<Missing>, String>;
+pub(crate) struct Looked {
+    /// What the repository lacks, if that was looked at.
+    missing: Option<Result<Option<Missing>, String>>,
+    /// The issue that the host named, if any.
+    issue: Option<Result<Issue, Unfit>>,
+}
 
 /// What the table says about telling of its jobs.
 pub(crate) struct Manner {
@@ -326,15 +332,65 @@ impl News {
         self.looked = true;
     }
 
-    /// What to await before the first job, to know early what is missing on GitHub.
-    pub fn look(&self) -> Option<impl Future<Output = Looked> + Send + use<>> {
-        let (repo, base) = (self.repo.clone().filter(|_| !self.looked)?, self.base.clone());
-        Some(async move { repo.missing(&base).await })
+    /// What to await before a job: what is missing on GitHub, until that was seen, and the issue that
+    /// the host named.
+    pub fn look(&self, goal: &Goal) -> Option<impl Future<Output = Looked> + Send + use<>> {
+        let named = goal.unread();
+        let repo = self.repo.clone();
+        let lacks = repo.clone().filter(|_| !self.looked);
+        if lacks.is_none() && named.is_none() {
+            return None;
+        }
+        let base = self.base.clone();
+        Some(async move {
+            let missing = match lacks {
+                Some(repo) => Some(repo.missing(&base).await),
+                None => None,
+            };
+            let read = async |number| match repo {
+                Some(repo) => repo.issue(number).await,
+                None => Err("[github] `repo` is not on github.com".into()),
+            };
+            let issue = match named {
+                None => None,
+                Some(Err(unfit)) => Some(Err(unfit)),
+                Some(Ok(number)) => Some(read(number).await.unwrap_or_else(|why| {
+                    tracing::warn!(%why, "issue {number} could not be read");
+                    Err(Unfit::Unread(number))
+                })),
+            };
+            Looked { missing, issue }
+        })
+    }
+
+    /// The goal with the issue that it names, or nothing if a job must not start. Says why.
+    pub fn goes_on(&mut self, found: Looked, goal: Goal, re: u64, out: &mut Out) -> Option<Goal> {
+        if !found.missing.is_none_or(|missing| self.is_ready(missing, re, out)) {
+            return None;
+        }
+        match found.issue {
+            None => Some(goal),
+            Some(Ok(issue)) => {
+                let Issue { number, title, text } = &issue;
+                tracing::info!(target: PRIVATE, "issue {number}, as Claude gets it: {title}\n{text}");
+                Some(goal.with(issue))
+            }
+            Some(Err(unfit)) => {
+                if let Unfit::NotOwners(number) = unfit {
+                    tracing::warn!(
+                        "issue {number} was not passed on. Only an issue that the owner of the repository wrote, and \
+                         that nobody else edited or renamed, is. Say it in your own words, or write an issue of your own"
+                    );
+                }
+                self.say(&Line::Unfit(unfit), Mood::Neutral, Some(re), out);
+                None
+            }
+        }
     }
 
     /// Says what is missing. False if a job would only fail.
-    pub fn goes_on(&mut self, found: Looked, re: u64, out: &mut Out) -> bool {
-        match found {
+    fn is_ready(&mut self, missing: Result<Option<Missing>, String>, re: u64, out: &mut Out) -> bool {
+        match missing {
             Ok(None) => self.looked = true,
             Ok(Some(missing)) => {
                 tracing::warn!("{}", missing.advice());

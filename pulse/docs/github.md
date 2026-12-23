@@ -22,6 +22,19 @@ table turns nothing on by itself.
    whether `base` exists and is protected. It cannot tell whether you may bypass the rules, or whether the token may write.
 5. Start the hub again. It looks for the same things before the first session and the first task, and she says what is missing.
 
+## Do an issue
+
+Say "session for the coder, do issue 127" or "new task, do issue 127", and Claude gets the title and the text of that issue. You can
+add to it, as in "do issue 127 and also add a test". She says the title, so you hear whether she understood the number. The hub's
+window prints the text that Claude gets.
+
+- **Only your own issues count.** The account that owns the repository must have written it. If anybody else ever edited or renamed
+  it, she refuses. Then say what you want in your own words, or put it in a new issue. If an organization owns the repository, no
+  issue counts.
+- What you paste into your issue counts as yours. So do issues that your own sessions and tasks opened, because they act as you.
+- Claude never gets comments, and it cannot read any other issue. Pulse takes one issue at a time, of at most 16,000 characters.
+- Viewers see and hear the number and the title, not the text. The pull request says `Closes #127` if it does all of it.
+
 ## Settings
 
 | Setting | Default | Does |
@@ -39,4 +52,6 @@ table turns nothing on by itself.
 | "GitHub can't find the repository" | Correct `repo`, or give the token access to that repository |
 | "The base branch is not on GitHub" | Correct `base`, or push that branch |
 | "Careful, GitHub does not protect the base branch" | [Protect it](#set-it-up). The job starts all the same |
+| "I won't pass on issue 127" | It is not all yours. See [Do an issue](#do-an-issue) |
+| "I can't read issue 127" | The hub's window says why. The token needs **Issues**, as [above](#set-it-up) |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |
