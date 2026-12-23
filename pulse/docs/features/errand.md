@@ -134,5 +134,6 @@ runs in Anthropic's cloud and cannot see your PC.
 |---|---|
 | The hub does not start, `must be only the id` | Set `routine` to the `trig_...` part of the address, not all of it |
 | `firing the routine failed: 401` | The token is wrong. Generate a new one and paste it again |
+| She says that she can't see how the errand is going | It may go on all the same. The hub's window says why. She follows it again when it can be read, and `!cancel` lets go of it |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |
 | A persona says that the errand failed after two hours | Nothing with the errand's id was opened. Open the link in the hub's window to see why |

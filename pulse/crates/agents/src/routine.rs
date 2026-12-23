@@ -96,12 +96,12 @@ impl Routine {
 
     pub async fn progress(&self, errand: &str, began: u64) -> Result<Progress, String> {
         let late = unix_ms().saturating_sub(began) > GIVE_UP_MS;
-        match self.opened(errand).await {
-            Ok(Some(done)) => Ok(done),
-            _ if late => Ok(Progress::Failed("it opened nothing in two hours. Look at its page".into())),
-            Ok(None) => Ok(Progress::Working(Step::Other)),
-            Err(why) => Err(why),
-        }
+        // A look that failed does not say that nothing is there.
+        Ok(match self.opened(errand).await? {
+            Some(done) => done,
+            None if late => Progress::Failed("it opened nothing in two hours. Look at its page".into()),
+            None => Progress::Working(Step::Other),
+        })
     }
 
     /// What the errand opened. Nobody else knows its id before that, so the oldest one is its own.

@@ -39,6 +39,8 @@ const KEPT: &str = "cache/errand.json";
 const CONFIRM_MS: u64 = 5 * 60_000;
 const TRIES: u8 = 3;
 const POLL_MS: u64 = 10_000;
+/// This many failed looks in a row are more than a blip, so she says it.
+const LOST: u8 = 6;
 const GOAL_CHARS: usize = 1_000;
 /// The card is renewed at each poll, so it goes away by itself if this program does.
 const CARD_MS: u64 = 60_000;
@@ -82,6 +84,9 @@ struct Job {
     /// The command that cancelled it.
     #[serde(skip)]
     stopping: Option<u64>,
+    /// How many looks at it have failed in a row.
+    #[serde(skip)]
+    unseen: u8,
     /// As far as it is known.
     #[serde(skip)]
     used: Usage,
@@ -610,7 +615,10 @@ impl ErrandNode {
             // Without an answer the tokens seen last still hold, but the cost is unknown.
             job.used = used.clone().unwrap_or(Usage { usd: None, ..std::mem::take(&mut job.used) });
         }
-        let usd = job.used.usd;
+        if let Reply::Seen(seen, _) = &reply {
+            job.unseen = if seen.is_ok() { 0 } else { job.unseen.saturating_add(1) };
+        }
+        let (usd, unseen) = (job.used.usd, job.unseen);
         match reply {
             Reply::Picked(..) => {}
             Reply::Started(made, session) => {
@@ -655,9 +663,9 @@ impl ErrandNode {
                         Some(asks) => format!("The {} asks: {asks}", who.to_lowercase()),
                         None => format!("The {} needs you. Check the console.", who.to_lowercase()),
                     };
-                    self.set_card(CardTone::Asks, &on_stream, "waiting for an answer");
                     self.announce(&line, Mood::Excited, re, out);
                 }
+                self.set_card(CardTone::Asks, &on_stream, "waiting for an answer");
                 let asks = self.public(&on_stream).map(|asks| format!(": {asks}")).unwrap_or_default();
                 self.tell(&format!("waiting for the host to answer a question{asks}"), None);
                 self.show_card(CARD_MS, out);
@@ -687,7 +695,14 @@ impl ErrandNode {
             // The next poll tries again: the session carries on without us.
             Reply::Seen(Err(why), _) => {
                 tracing::warn!(%why, "errand {id}");
+                if unseen >= LOST {
+                    job.card.note = "not known now".into();
+                }
                 self.tell("not known now, because its session could not be read", None);
+                if unseen == LOST {
+                    let line = "I can't see how the errand is going. Check the console.";
+                    self.announce(line, Mood::Sad, re, out);
+                }
                 self.show_card(CARD_MS, out);
             }
             Reply::Answered(calls, Ok(())) => {

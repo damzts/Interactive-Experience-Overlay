@@ -1077,6 +1077,54 @@ async fn she_always_says_what_came_of_a_command() {
     }
 }
 
+/// A folder with an errand on the subscription that began long ago.
+fn long_ago(name: &str) -> PathBuf {
+    let home = home(name);
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "session": "session_1", "agent": "coder", "goal": "g", "runs_on": "subscription", "began": 1});
+    std::fs::write(home.join("cache/errand.json"), json!({"job": job}).to_string()).unwrap();
+    home
+}
+
+/// What GitHub lists when the errand has opened a pull request with this text.
+fn opened(body: &str) -> (u16, String) {
+    (200, json!([{"number": 12, "title": "The readme is fixed.", "body": body, "pull_request": {}}]).to_string())
+}
+
+#[tokio::test]
+async fn one_look_that_fails_does_not_end_an_errand() {
+    let (url, _) = served(vec![(502, "{}".into()), opened("All tests pass.\n\nErrand id: 1-4711")]);
+    let mut runner = on_a_plan(&long_ago("blip"), &url);
+    let (mut out, now) = (Out::new(None), steady_ms());
+    run(&mut runner, &mut out, now).await;
+    until(&mut runner, &mut out, now + 10_000, "Coder is done. The readme is fixed.").await;
+}
+
+#[tokio::test]
+async fn she_says_once_when_an_errand_cannot_be_followed() {
+    let api = MockHttpClient::new();
+    made(&api);
+    let mut runner = node(&api, "ghp_x", &home("unseen"));
+    let mut out = Out::new(None);
+    cmd(&mut runner, &mut out, "errand", "coder, fix it");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let start = steady_ms();
+    let mut looks = vec![];
+    for look in 0..9 {
+        api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
+        run(&mut runner, &mut out, start + look * 10_000).await;
+        looks.push(said(&mut out));
+    }
+    let line = "I can't see how the errand is going. Check the console.";
+    assert!(!looks[0].iter().any(|said| said == line), "one is often a blip: {looks:?}");
+    assert_eq!(looks.concat().iter().filter(|said| *said == line).count(), 1, "{looks:?}");
+    assert!(looks[8].contains(&"[working] fix it / not known now".to_string()), "{looks:?}");
+    let working = json!([{"id": "s1", "type": "session.status_running"}]);
+    api.push_json(200, events(working)).push_json(200, session("sesn_1", "10"));
+    run(&mut runner, &mut out, start + 90_000).await;
+    assert_eq!(said(&mut out), ["[working] fix it / working"]);
+}
+
 #[tokio::test]
 async fn an_errand_whose_account_is_gone_is_let_go_and_counted() {
     let home = home("switched");
