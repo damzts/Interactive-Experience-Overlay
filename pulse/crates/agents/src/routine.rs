@@ -1,7 +1,10 @@
 //! Fires the routine that the owner made once on claude.ai, which does a task on their Claude
 //! subscription.
 
-use crate::{github::http, job::Unstarted};
+use crate::{
+    github::{Pull, http},
+    job::Unstarted,
+};
 use pulse_core::jobs::TaskTable;
 use serde::Deserialize;
 use serde_json::json;
@@ -43,9 +46,9 @@ impl Routine {
         Self { api: url.into(), ..self }
     }
 
-    /// Starts the task and returns the id of its page on claude.ai. It is asked for once, because
-    /// each request starts one.
-    pub async fn fire(&self, id: &str, goal: &str) -> Result<String, Unstarted> {
+    /// Starts the task, or another round on `pull`, and returns the id of its page on claude.ai. It is
+    /// asked for once, because each request starts one.
+    pub async fn fire(&self, id: &str, goal: &str, pull: Option<&Pull>) -> Result<String, Unstarted> {
         let no = |why: String, may_run| Unstarted { why: format!("firing the routine failed: {why}"), may_run };
         let request = self
             .http
@@ -54,7 +57,7 @@ impl Routine {
             .header("anthropic-version", "2023-06-01")
             .header("anthropic-beta", "experimental-cc-routine-2026-04-01")
             .header("content-type", "application/json")
-            .body(json!({"text": self.brief(id, goal)}).to_string());
+            .body(json!({"text": self.brief(id, goal, pull)}).to_string());
         let answer = request.send().await.map_err(|e| no(e.to_string(), !e.is_connect()))?;
         let status = answer.status();
         if !status.is_success() {
@@ -67,12 +70,15 @@ impl Routine {
     }
 
     /// What the routine's saved prompt does not know.
-    fn brief(&self, id: &str, goal: &str) -> String {
+    fn brief(&self, id: &str, goal: &str, pull: Option<&Pull>) -> String {
         let how = match self.instructions.as_str() {
             "" => String::new(),
             how => format!("How to work: {how}\n"),
         };
-        format!("{MARK} {id}\nStart from the branch: {}\n{how}The owner asks: {goal}", self.base)
+        let pull = pull.map_or_else(String::new, |pull| {
+            format!("Continue the pull request: {}, on the branch {}\n", pull.number, pull.branch())
+        });
+        format!("{MARK} {id}\nStart from the branch: {}\n{pull}{how}The owner asks: {goal}", self.base)
     }
 }
 

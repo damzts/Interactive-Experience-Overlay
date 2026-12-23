@@ -543,7 +543,7 @@ fn finished(report: String) -> Progress {
     let split =
         report.rsplit_once(ON_STREAM).map(|(report, line)| (report.trim().to_string(), line.trim().to_string()));
     let (report, on_stream) = split.unwrap_or((report, String::new()));
-    Progress::Finished(Finished { report, on_stream })
+    Progress::Finished(Finished { report, on_stream, pull: None })
 }
 
 fn last_message(newest_first: &[Event]) -> String {

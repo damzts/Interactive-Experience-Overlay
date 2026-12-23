@@ -118,6 +118,8 @@ pub(crate) struct Finished {
     pub report: String,
     /// One sentence for viewers, or nothing.
     pub on_stream: String,
+    /// The number of the pull request, if that is what it opened.
+    pub pull: Option<u64>,
 }
 
 /// Four digits from the system's randomness.

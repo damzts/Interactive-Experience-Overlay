@@ -16,7 +16,7 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
 | Persona | Persona | A huddle about something that happened, from `huddle`. Anybody else who speaks ends the talk |
-| Host | Background AI | `!digest`, `!talk`, `!huddle`, and `!session` and `!task`, which need a code before they start unless `confirm = false` |
+| Host | Background AI | `!digest`, `!talk`, `!huddle`, and `!session`, `!task` and `!round`, which need a code before they start unless `confirm = false` |
 | Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the card of a session or a task |
 
 ## Words
@@ -141,7 +141,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | Which question has the window | `desk`, in memory | no |
 | The session under way, and what sessions cost today | `session-runner`, in `cache/session.json` | yes |
-| The task under way | `task-runner`, in `cache/task.json` | yes |
+| The task under way, and the pull request that the newest one opened | `task-runner`, in `cache/task.json` | yes |
 | Which repository sessions and tasks work on | `[github]` in `pulse.toml` | yes |
 | What recaps, replies and huddles cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-huddle.json` | yes |
 
