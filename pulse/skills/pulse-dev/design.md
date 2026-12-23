@@ -78,6 +78,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `overlay` | World | none | `stage.**`, `cue.**` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
 | `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
+| `demo` | Sense | `twitch.chat`, `twitch.event`, `responder.thinking`, `responder.asked`, `persona.offer.reply`, `persona.offer.digest`, `persona.offer.attention`, `claude.start`, `claude.thinking`, `claude.done`, `session.*`, `stage.put` | none | nothing, it runs only with `--demo` | (built) |
 
 ## Topics
 
@@ -505,6 +506,15 @@ Of a task:
   steps out to talk. `responder.thinking` starts that, and her line, a `responder.unavailable` or 60 seconds end it. The hub takes the prop away, and the page fades it out for 1.5 seconds.
 - Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
 
+## Demo
+
+- `pulse --demo` runs the usual nodes on `Config::demo`, which has no table of a part that reaches outside, runs a program or writes
+  a file. So none of them starts, whatever is in `pulse.toml`. Only the address and the look of the owner's file are left.
+- `demo` stands in for those parts and says what they would say. A test runs three rounds and names all that has to come on in each.
+- It says `stage.put` only for the card and the tag of a job, because the runner that says it would start one. The code that draws them
+  is `News`, the runner's own.
+- A round is a table of times in `demo_script.rs`, two minutes long, without chance. Nothing in it is from a real chat.
+
 ## Add a feature
 
 1. Add the topics and bodies to `wire`, with a schema and a golden frame.
@@ -518,7 +528,7 @@ Of a task:
    space is a setting at its default, and `# text` is a comment. Tests check both. Write its page in `docs/features/`, with the same
    headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`. Two features
    on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
-   nothing on.
+   nothing on. If viewers see it, bring it on in `demo_script.rs`, and add it to `Config::demo`.
 6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
 7. For a new effect, add one entry in `world/effects.toml` and one file in `world/effects/`.
 8. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put

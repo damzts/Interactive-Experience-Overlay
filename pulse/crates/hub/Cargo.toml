@@ -28,6 +28,6 @@ tracing-subscriber.workspace = true
 axum = { version = "0.8", features = ["ws"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 tokio-tungstenite = "0.30"
 anthropic = { version = "0.4.0", features = ["test-util"] }

@@ -73,11 +73,14 @@ pub struct World {
     effects: BTreeMap<String, Allowed>,
     /// From the end of an effect that a viewer brought until the next one of any viewer.
     pub viewers_rest_seconds: u64,
+    /// Only the demo sets it.
+    #[serde(skip)]
+    most_effect_seconds: Option<u64>,
 }
 
 impl Default for World {
     fn default() -> Self {
-        Self { effects: BTreeMap::new(), viewers_rest_seconds: 120 }
+        Self { effects: BTreeMap::new(), viewers_rest_seconds: 120, most_effect_seconds: None }
     }
 }
 
@@ -101,6 +104,7 @@ impl World {
     fn effects(&self) -> Vec<Effect> {
         let mut effects = effects::all().to_vec();
         effects.retain_mut(|effect| {
+            effect.seconds = effect.seconds.min(self.most_effect_seconds.unwrap_or(u64::MAX));
             let Some(set) = self.effects.get(&effect.name) else { return true };
             effect.by = set.by.clone().unwrap_or(std::mem::take(&mut effect.by));
             set.on
@@ -507,6 +511,37 @@ impl Config {
     pub fn open() -> Self {
         let somebody = Persona::new("pulse", "Pulse", "a cheerful companion on screen during a livestream.");
         Self { bind: DEFAULT_BIND.into(), chat: Some(Chat::default()), persona: vec![somebody], ..Self::default() }
+    }
+
+    /// Only the address and the look of the owner's file are left. Every key and program is dropped here, so
+    /// add no table that reaches outside or writes a file.
+    pub fn demo(owners: Self) -> Self {
+        let Self { bind, origins, theme, chat, cast, mut persona, .. } = owners;
+        if persona.is_empty() {
+            persona = Self::open().persona;
+        }
+        persona.iter_mut().for_each(|persona| persona.voice = None);
+        // Everybody has a turn, so that each picture is seen.
+        let who = Who::from(persona.iter().map(|persona| persona.id.clone()).collect::<Vec<_>>());
+        // Only on `!vote`, and never on the theme, which is the owner's.
+        let vote =
+            Vote { about: vec![Subject::Weather], every_minutes: 0, seconds: 20, show_seconds: 8, ..Vote::default() };
+        Self {
+            bind,
+            origins,
+            theme,
+            chat: Some(chat.unwrap_or_default()),
+            cast,
+            persona,
+            events: Some(Events { who: who.clone(), ..Events::default() }),
+            // As short as a long effect can be, so that all of them fit in a round.
+            world: Some(World { most_effect_seconds: Some(effects::LONG_SECONDS), ..World::default() }),
+            vote: Some(Vote { who, ..vote }),
+            hints: Some(Hints { every_minutes: 1 }),
+            backstage: Some(Plain {}),
+            desk: Some(Desk::default()),
+            ..Self::default()
+        }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {

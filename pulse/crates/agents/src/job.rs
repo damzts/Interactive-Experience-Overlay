@@ -269,10 +269,10 @@ pub(crate) struct Looked {
 
 /// What the table says about telling of its jobs.
 pub(crate) struct Manner {
-    who: Who,
-    on_stream: bool,
-    full_report: bool,
-    show_seconds: u64,
+    pub who: Who,
+    pub on_stream: bool,
+    pub full_report: bool,
+    pub show_seconds: u64,
 }
 
 impl From<&SessionTable> for Manner {

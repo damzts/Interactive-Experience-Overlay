@@ -304,3 +304,7 @@ One line each: question, choice, why.
 - GitHub, does a base branch without protection stop a job? No, she warns once. Not every plan has protection for private
   repositories.
 - GitHub, which rules count as protection? Classic protection, or a ruleset that asks for a pull request or restricts updates.
+- Demo, does it read `pulse.toml`? Yes, for the address and the look only, because the owner wants to see their own personas and theme.
+  `Config::demo` names the few tables that it keeps, so a table that is added later stays out until somebody puts it in.
+- Demo, why does chat vote only on the weather? A vote on the theme would replace the look that the owner wants to judge.
+- Demo, why does the job not come from the runner? The runner would start a real one. The demo uses the code that draws it.

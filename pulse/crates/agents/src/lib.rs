@@ -7,6 +7,8 @@ pub mod chat_digest;
 mod claude;
 mod cloud;
 mod day;
+pub mod demo;
+mod demo_script;
 mod floor;
 mod github;
 pub mod huddle;
@@ -30,6 +32,7 @@ pub mod window;
 
 pub use chat_digest::DigestNode;
 pub use cloud::check_skills;
+pub use demo::DemoNode;
 pub use github::check_github;
 pub use huddle::HuddleNode;
 pub use job::Codes;

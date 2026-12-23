@@ -9,6 +9,23 @@ transparent, and it only shows things: nothing can be clicked in it.
 2. Set **URL** to `http://127.0.0.1:7777`.
 3. Set **Width** and **Height** to the size of your canvas, such as 1920 and 1080.
 
+## See it without a stream
+
+`cargo run --release -p pulse-hub -- --demo`
+
+The overlay then shows made-up viewers who chat, vote, follow, subscribe and raid, a job for Claude, and a character who answers and
+sums up chat. A round takes two minutes and always has the same order, so you can place the overlay, change something, and compare.
+
+1. Close Pulse if it is running. The demo has the same address, so the sources that you have in OBS show it.
+2. Start the demo, and place the sources in OBS.
+3. Press Ctrl+C in its window, and start Pulse as usual.
+
+It works without a `pulse.toml`. If there is one, your theme, your chat settings, and the names and pictures of your personas are used,
+and nothing else in it. Effects are shorter than on a stream, so that all of them fit in a round.
+
+It does not connect to Twitch, Claude or GitHub, costs nothing, keeps nothing, and starts no voice and no mic. So it does not show your
+own words, and nothing is heard.
+
 ## How big the canvas is
 
 The page has no size of its own. It fills the Browser Source, so **Width** and **Height** in OBS are the size of the canvas.

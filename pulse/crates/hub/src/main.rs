@@ -1,8 +1,10 @@
 mod check;
+#[cfg(test)]
+mod demo_tests;
 mod keep_log;
 
 use pulse_agents::{
-    Codes, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget,
+    Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget,
 };
 use pulse_core::{
     Language,
@@ -38,7 +40,15 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --check]";
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --check | --demo]
+
+  --config FILE   what to run, instead of pulse.toml
+  --bind ADDR     the address of the overlay, instead of `bind` in the config
+  --check         looks whether everything that the config names is there, and ends
+  --demo          shows the overlay with made-up viewers, votes, a raid, a job and Claude, round after round, to place it
+                  in OBS. It needs no pulse.toml. If there is one, only its look and its address count. It connects to
+                  nothing, costs nothing and keeps nothing
+  --dev-open      any program on this PC may say anything, for development";
 
 struct Setup {
     bind: SocketAddr,
@@ -50,27 +60,41 @@ struct Setup {
     open: bool,
     /// Only look whether everything is there.
     check: bool,
+    /// The config is that of [`Config::demo`].
+    demo: bool,
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
-    let (mut path, mut bind, mut open, mut check) = (None, None, false, false);
+    let (mut path, mut bind, mut open, mut check, mut demo) = (None, None, false, false, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
             "--bind" => bind = Some(args.next().ok_or(USAGE)?),
             "--dev-open" => open = true,
             "--check" => check = true,
+            "--demo" => demo = true,
             _ => return Err(USAGE.into()),
         }
     }
+    if demo && (open || check) {
+        return Err(USAGE.into());
+    }
+    let named = path.is_some();
     let path = path.unwrap_or_else(|| "pulse.toml".into());
-    let (config, passes) = if open {
-        (Config::open(), Passes::open())
-    } else {
+    let read = || {
         let text = std::fs::read_to_string(&path).map_err(|e| {
             format!("cannot read {path}: {e}\nwrite a config, or pass --dev-open for local development")
         })?;
-        let config = Config::parse(&text).map_err(|e| format!("{path}: {e}"))?;
+        Config::parse(&text).map_err(|e| format!("{path}: {e}"))
+    };
+    let (config, passes) = if open {
+        (Config::open(), Passes::open())
+    } else if demo {
+        // It works without a file, but not without the one that was asked for.
+        let owners = if named || Path::new(&path).exists() { read()? } else { Config::open() };
+        (Config::demo(owners), Passes::default())
+    } else {
+        let config = read()?;
         let passes = config.passes();
         (config, passes)
     };
@@ -80,7 +104,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
         return Err("--dev-open only binds a loopback address".into());
     }
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
-    Ok(Setup { bind, passes, config, home, open, check })
+    Ok(Setup { bind, passes, config, home, open, check, demo })
 }
 
 /// Where a node in this process reaches the hub. A wildcard bind is reached on loopback.
@@ -94,8 +118,11 @@ fn local_ws(mut bind: SocketAddr) -> String {
     format!("ws://{bind}/ws")
 }
 
-/// Reads the host's lines from `file`.
+/// Reads the host's lines from `file`. A demo has only the built-in ones.
 fn phrasebook(setup: &Setup, file: &str, cast: &Cast, seed: u64) -> Result<Phrasebook, String> {
+    if setup.demo {
+        return Phrasebook::parse("", cast, seed);
+    }
     let path = setup.home.join(file);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     Phrasebook::parse(&text, cast, seed).map_err(|e| format!("{}: {e}", path.display()))
@@ -130,7 +157,8 @@ fn fake_github() -> Option<String> {
 async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::Error> {
     let config = &setup.config;
     let hub = || hub.clone();
-    let now = pulse_hub::hub::now().unix_ms;
+    // Every demo picks the same lines, so that two of them can be compared.
+    let seed = if setup.demo { 0 } else { pulse_hub::hub::now().unix_ms };
     // Kept as long as the hub, like the config that it is made from.
     let cast: Option<&'static Cast> = config.cast()?.map(|cast| &*Box::leak(Box::new(cast)));
     if let Some(chat) = &config.chat {
@@ -154,8 +182,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         let mut vote = vote.clone();
         let weathers = config.weathers();
         vote.about.retain(|subject| *subject != Subject::Weather || !weathers.is_empty());
-        tracing::info!(seed = now, "ties in a vote are seeded");
-        host(hub(), move || Ok(VoteNode::new(vote.clone(), weathers.clone(), cast.cloned(), now))).await?;
+        tracing::info!(seed, "ties in a vote are seeded");
+        host(hub(), move || Ok(VoteNode::new(vote.clone(), weathers.clone(), cast.cloned(), seed))).await?;
     }
     let (watched, desk) = (config.backstage.is_some(), config.desk.is_some());
     if watched {
@@ -209,14 +237,14 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             .await?;
         }
         if let Some(idle) = &config.idle {
-            tracing::info!(seed = now, "phrasebook picks are seeded");
-            let book = phrasebook(setup, &idle.phrasebook, cast, now)?;
+            tracing::info!(seed, "phrasebook picks are seeded");
+            let book = phrasebook(setup, &idle.phrasebook, cast, seed)?;
             let gap_ms = idle.seconds.saturating_mul(1_000);
             host(hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()))).await?;
         }
         if let Some(events) = &config.events {
-            tracing::info!(seed = now, "lines for events are seeded");
-            let book = phrasebook(setup, &events.phrasebook, cast, now)?;
+            tracing::info!(seed, "lines for events are seeded");
+            let book = phrasebook(setup, &events.phrasebook, cast, seed)?;
             host(hub(), move || Ok(ThanksNode::new(events.clone(), book.clone(), deny))).await?;
         }
         let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
@@ -298,6 +326,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             }
             host(hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
         }
+        // Last, so that everybody hears it.
+        if setup.demo {
+            host(hub(), || Ok(DemoNode::new(cast, &config.effects()))).await?;
+        }
     }
     if let Some(twitch) = &config.twitch {
         let fake = fake("PULSE_FAKE_TWITCH");
@@ -352,6 +384,9 @@ async fn main() {
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
     }
+    if setup.demo {
+        eprintln!("\n  DEMO: the viewers, the job and Claude are made up. It connects to nothing and costs nothing.\n");
+    }
     let hub = Hub::new(std::mem::take(&mut setup.passes));
     hub.allow_origins(setup.config.origins.clone());
     // Twitch joins over the socket, so it starts once the port is known to be ours.
@@ -361,7 +396,7 @@ async fn main() {
     });
     // After the bind, so that a second hub that cannot start leaves the log of the first alone.
     let logs = setup.home.join("cache");
-    keep_log::start((!setup.open).then_some(logs.as_path()));
+    keep_log::start((!setup.open && !setup.demo).then_some(logs.as_path()));
     // Read once and kept for as long as the hub runs, so every node can be made from it again.
     let setup: &'static Setup = Box::leak(Box::new(setup));
     if let Err(e) = start(&hub, setup).await {

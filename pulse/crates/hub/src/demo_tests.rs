@@ -1,0 +1,149 @@
+//! `pulse --demo` with every node that it starts, on a clock that jumps to whatever comes next.
+
+use super::{setup, start};
+use pulse_hub::{Hub, Pass, session::serve};
+use pulse_link::{Join, Link};
+use pulse_wire::{Down, Signal, persona, stage, twitch};
+use serde_json::Value;
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use tokio::time::Instant;
+
+const ROUND: Duration = Duration::from_secs(120);
+
+const LOOK: &str = "theme = 'amber-terminal'\n[chat]\nlines = 5\n[cast]\nmain = 'ene'\nmedia = 'pics'\n\
+    [persona.ene]\nname = 'Ene'\ncharacter = 'x'\navatar = { neutral = 'ene.webp' }\n\
+    [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\nlanguages = ['Spanish']\navatar = { neutral = 'kaz.webp' }\n";
+
+const IN_EACH_ROUND: [&str; 33] = [
+    "Captain-Biscuit is thanked",
+    "Lost-Pixel is thanked",
+    "Tea-Kettle is thanked",
+    "a bird for a message",
+    "a caption of attention",
+    "a caption of digest",
+    "a caption of reply",
+    "a flock",
+    "a hint",
+    "a line of chat",
+    "a vote with counts",
+    "ene looks in",
+    "ene talks",
+    "excited",
+    "fireworks",
+    "happy",
+    "kaz looks in",
+    "kaz talks",
+    "lanterns",
+    "neutral",
+    "rain",
+    "sad",
+    "spark",
+    "static",
+    "the dial with a cost",
+    "the job begins",
+    "the job is away, with a share of its limit",
+    "the job is done",
+    "the lamp",
+    "what Claude thinks of chat",
+    "what a viewer asked",
+    "what chat chose",
+    "wind",
+];
+
+/// Each signal with the time since the start.
+async fn watch(name: &str, file: &str, rounds: u32) -> (Arc<Hub>, Vec<(Duration, Signal)>) {
+    let home = std::env::temp_dir().join(format!("pulse-demo-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let path = home.join("pulse.toml");
+    std::fs::write(&path, file).unwrap();
+    let args = ["--demo", "--config", path.to_str().unwrap()].map(String::from);
+    let setup = setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
+    std::fs::remove_dir_all(&home).unwrap();
+
+    let hub = Hub::new(setup.passes.clone());
+    let hear = vec!["**".to_string()];
+    hub.bus().admit(Pass { who: "eyes".into(), hear: hear.clone(), ..Pass::default() }).unwrap();
+    let (mut link, end) = Link::local(Join { who: "eyes".into(), hear, ..Join::default() }).await.unwrap();
+    tokio::spawn(serve(end, hub.clone(), pulse_core::Trust::InProcess));
+    let began = Instant::now();
+    start(&hub, Box::leak(Box::new(setup))).await.unwrap();
+    let mut seen = vec![];
+    while let Ok(frame) = tokio::time::timeout_at(began + ROUND * rounds, link.recv()).await {
+        match frame.unwrap().expect("the hub let go") {
+            Down::Signal(signal) => seen.push((began.elapsed(), signal)),
+            Down::Nope { why, .. } => panic!("{why}"),
+            _ => {}
+        }
+    }
+    (hub, seen)
+}
+
+/// In the words of [`IN_EACH_ROUND`].
+fn shown(signal: &Signal) -> Vec<String> {
+    let (body, props) = (&signal.body, &signal.body["props"]);
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    if signal.topic != stage::PUT {
+        return vec![];
+    }
+    let one = |what: &str| vec![what.to_string()];
+    match body["kind"].as_str().unwrap_or_default() {
+        "text" if body["area"] == "chat" => one("a line of chat"),
+        "bird" if props["turn"].is_u64() => one("a flock"),
+        "bird" => one("a bird for a message"),
+        "effect" => vec![text(&props["effect"])],
+        "lamp" => one("the lamp"),
+        "meter" if props["usd"].as_f64() > Some(0.0) => one("the dial with a cost"),
+        "window" if props["title"].is_string() => one("what a viewer asked"),
+        "sign" if props["tone"] == "done" => one("what chat chose"),
+        "sign" if props["count"].as_u64() > Some(1) => one("a vote with counts"),
+        "tag" if props["used"].as_f64() > Some(0.0) => one("the job is away, with a share of its limit"),
+        "card" => match (text(&body["id"]).as_str(), text(&props["tone"]).as_str()) {
+            ("hint", _) => one("a hint"),
+            ("session", "done") => one("the job is done"),
+            ("session", _) => one("the job begins"),
+            _ => one("what Claude thinks of chat"),
+        },
+        "caption" => {
+            let said = text(&props["text"]);
+            let named = ["Captain-Biscuit", "Lost-Pixel", "Tea-Kettle"].into_iter().filter(|name| said.contains(name));
+            let thanked = named.map(|name| format!("{name} is thanked"));
+            thanked.chain([format!("a caption of {}", text(&props["tone"]))]).collect()
+        }
+        "avatar" => {
+            let who = text(&props["src"]).replace("/media/", "").replace(".webp", "");
+            let does = if props["talking"] == true { "talks" } else { "looks in" };
+            vec![format!("{who} {does}"), text(&props["mood"])]
+        }
+        _ => vec![],
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn everything_comes_on_in_each_round() {
+    let (hub, seen) = watch("round", LOOK, 3).await;
+    for round in 0..3 {
+        let during = seen.iter().filter(|(at, _)| (ROUND * round..ROUND * (round + 1)).contains(at));
+        let shown: BTreeSet<String> = during.flat_map(|(_, signal)| shown(signal)).collect();
+        assert_eq!(shown.iter().map(String::as_str).collect::<Vec<_>>(), IN_EACH_ROUND, "round {round}");
+    }
+    let look = seen.iter().find(|(_, signal)| signal.body["kind"] == "theme").expect("a theme");
+    assert_eq!(look.1.body["props"]["name"], "amber-terminal", "the look is the owner's");
+
+    let dropped = seen.iter().filter(|(_, s)| s.topic == persona::DONE && s.body["outcome"] != "spoken");
+    assert_eq!(dropped.map(|(_, s)| &s.body).collect::<Vec<_>>(), Vec::<&Value>::new());
+    for part in hub.bus().health().parts {
+        assert_eq!((part.down, part.stops, part.refused), (None, 0, 0), "{}", part.who);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_demos_are_the_same() {
+    let mut told = vec![];
+    for name in ["first", "second"] {
+        let (_, seen) = watch(name, LOOK, 1).await;
+        let lines = seen.iter().filter(|(_, s)| s.topic == twitch::CHAT || s.topic == persona::SPEAK);
+        told.push(lines.map(|(at, s)| (at.as_secs(), s.body["text"].to_string())).collect::<Vec<_>>());
+    }
+    assert!(told[0].len() > 40, "{}", told[0].len());
+    assert_eq!(told[0], told[1]);
+}
