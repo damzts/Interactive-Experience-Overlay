@@ -10,7 +10,7 @@ message is cut after 80 characters.
 
 ## What it needs
 
-[`[twitch]`](twitch.md), or there is nothing to show. For `!clear`, also [`[persona]`](persona.md).
+[`[twitch]`](twitch.md), or there is nothing to show. For `!clear`, also [a persona](persona.md).
 
 ## Settings
 

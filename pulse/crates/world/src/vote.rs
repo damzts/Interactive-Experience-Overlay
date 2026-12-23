@@ -183,13 +183,15 @@ impl Votes {
 
 pub struct VoteNode {
     votes: Votes,
+    /// Who announced the last vote, and so its result.
+    by: Option<String>,
     /// The card on screen while a vote is open, so that only a change is sent.
     shown: Option<CardProps>,
 }
 
 impl VoteNode {
     pub fn new(config: Vote, seed: u64) -> Self {
-        Self { votes: Votes::new(config, seed), shown: None }
+        Self { votes: Votes::new(config, seed), by: None, shown: None }
     }
 
     fn show(card: &CardProps, ttl_ms: u64, out: &mut Out) {
@@ -201,10 +203,13 @@ impl VoteNode {
 
     fn offer(&self, part: &str, text: String, out: &mut Out) {
         let line_id = format!("vote-{}-{part}", self.votes.asked);
-        out.say(persona::OFFER_REPLY, json!(Offer { line_id, text, mood: Mood::Excited, about: None, persona: None }));
+        let persona = self.by.clone();
+        out.say(persona::OFFER_REPLY, json!(Offer { line_id, text, mood: Mood::Excited, about: None, persona }));
     }
 
-    fn announce(&self, out: &mut Out) {
+    /// Tells chat of the vote that has just opened. `named` is whoever the host told to.
+    fn announce(&mut self, named: Option<String>, out: &mut Out) {
+        self.by = named.or_else(|| self.votes.config.who.turn());
         let Some(ballot) = &self.votes.open else { return };
         let what = match ballot.subject {
             Subject::Weather => "the weather",
@@ -252,7 +257,9 @@ impl Node for VoteNode {
             // Nothing after it means the next subject in turn.
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
             match subject {
-                Ok(subject) if self.votes.open(subject, steady_ms()) => self.announce(out),
+                Ok(subject) if self.votes.open(subject, steady_ms()) => {
+                    self.announce(sig.body["to"].as_str().map(String::from), out)
+                }
                 _ => {
                     tracing::warn!(target: PRIVATE, "no vote started: one is open, or {args:?} is not in `about` under [vote]")
                 }
@@ -264,7 +271,7 @@ impl Node for VoteNode {
         if let Some((subject, outcome)) = self.votes.close(now) {
             self.finish(subject, outcome, out);
         } else if self.votes.due(now) {
-            self.announce(out);
+            self.announce(None, out);
         } else if let Some(soon) = self.votes.coming(now) {
             out.say(vote::SOON, json!(soon));
         }
@@ -429,8 +436,10 @@ mod tests {
 
     #[test]
     fn a_flood_of_votes_changes_the_card_once_a_tick_and_the_result_is_said_once() {
-        let mut node = VoteNode::new(Vote { show_seconds: 20, ..Vote::default() }, 1);
+        let who = vec!["ene".to_string(), "kaz".into()].into();
+        let mut node = VoteNode::new(Vote { show_seconds: 20, who, ..Vote::default() }, 1);
         let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
+        assert_eq!(offers[0].1["persona"], "ene");
         assert_eq!(offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(), [persona::OFFER_REPLY]);
         let now = steady_ms();
         assert_eq!(tick(&mut node, now).len(), 1);
@@ -447,8 +456,11 @@ mod tests {
             end.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
             [stage::PUT, persona::OFFER_REPLY, vote::RESULT]
         );
+        assert_eq!(end[1].1["persona"], "ene", "whoever announced it");
         assert_eq!(end[0].1["ttl_ms"], 20_000, "as long as the owner says");
         assert_eq!(end[2].1, json!({"about": "weather", "pick": "busy", "votes": 1000, "voters": 1000}));
         assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
+        let next = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": ""}));
+        assert_eq!(next[0].1["persona"], "kaz");
     }
 }

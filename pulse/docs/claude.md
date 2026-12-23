@@ -38,7 +38,7 @@ takes longer than 5 seconds with Haiku, or 20 with the others, is given up on.
 ## What is sent
 
 Claude gets chat's words without the names of who wrote them. It is told that they are data, so a viewer cannot give it orders.
-What you say to a character, what you set with `!now`, and what she remembers go with each request.
+What you say to a persona, what you set with `!now`, and what they remember go with each request.
 
 ## If it does not work
 

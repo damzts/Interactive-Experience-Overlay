@@ -43,10 +43,12 @@ fn everything() -> String {
     let me = std::env::current_exe().unwrap();
     let me = me.display();
     format!(
-        "[cast.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\navatar = {{ sad = 'kaz.png' }}\n\
+        "[cast]\nmain = 'ene'\nmedia = 'pics'\n\
+         [persona.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\navatar = {{ sad = 'kaz.png' }}\n\
          voice = {{ command = ['{me}', 'kaz.py', '{{out}}'] }}\n\
-         [persona]\nmedia = 'pics'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n[idle]\n[events]\n[reader]\n\
-         [voice]\ncommand = ['{me}', 'say.py', '{{out}}']\nserver = ['{me}', 'neural-voice.ps1']\n\
+         [persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n\
+         [persona.ene.voice]\ncommand = ['{me}', 'say.py', '{{out}}']\nserver = ['{me}', 'neural-voice.ps1']\n\
+         [idle]\nwho = ['kaz']\n[events]\n[reader]\n\
          [mic]\nrecord = ['{me}']\ntranscribe = ['{me}', '-H', 'FAKE-ARG']\n\
          [claude]\napi_key = 'FAKE-KEY'\n[responder]\n"
     )
@@ -83,11 +85,11 @@ fn a_check_names_each_thing_that_is_missing() {
     let broken: Vec<&str> = said.lines().filter(|l| l.starts_with("BROKEN")).collect();
     let want = [
         ("address", "bind"),
-        ("happy picture", "b.webp"),
-        ("[cast.kaz] sad picture", "kaz.png"),
-        ("[voice] command", "say.py"),
-        ("[voice] server", "setup-voice.ps1"),
-        ("[cast.kaz.voice] command", "kaz.py"),
+        ("[persona.ene] happy picture", "b.webp"),
+        ("[persona.ene.voice] command", "say.py"),
+        ("[persona.ene.voice] server", "setup-voice.ps1"),
+        ("[persona.kaz] sad picture", "kaz.png"),
+        ("[persona.kaz.voice] command", "kaz.py"),
         ("[mic] record", "no-such-program"),
         ("[idle]", "no lines"),
         ("[events]", "may only use {name}"),
@@ -105,7 +107,7 @@ fn a_check_names_each_thing_that_is_missing() {
 fn a_check_reads_the_config_as_the_hub_does() {
     let (code, said) = check("config", "[reader]\n", &[], 0);
     assert_eq!(code, Some(2), "{said}");
-    assert!(said.contains("[reader] needs [persona]"), "{said}");
+    assert!(said.contains("[reader] needs a persona"), "{said}");
 }
 
 #[test]
@@ -113,7 +115,7 @@ fn the_log_of_a_run_is_kept_with_the_one_before_and_a_second_hub_leaves_it_alone
     let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("startup-log");
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(home.join("pulse.toml"), "[persona]\n").unwrap();
+    std::fs::write(home.join("pulse.toml"), "[chat]\n").unwrap();
     let config = home.join("pulse.toml");
     let read = |file: &str| std::fs::read_to_string(home.join("cache").join(file)).unwrap_or_default();
     let run = |bind: &str| {

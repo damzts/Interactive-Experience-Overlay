@@ -3,8 +3,8 @@ mod keep_log;
 
 use pulse_agents::{BanterNode, DigestNode, ErrandNode, Known, Past, ResponderNode, budget::Budget};
 use pulse_core::{
-    cast::Member,
-    config::{Config, Mic, Voice},
+    cast::{Cast, Voice},
+    config::Config,
     viewers,
 };
 use pulse_hub::{
@@ -14,7 +14,7 @@ use pulse_hub::{
     unheard,
 };
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, Names, NowNode, Presenter,
+    ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
     ThanksNode, VoiceNode,
     host_mic::HostMic,
     phrasebook::{self, Phrasebook},
@@ -23,7 +23,7 @@ use pulse_persona::{
     voice::{self, Synth},
 };
 use pulse_twitch::follows;
-use pulse_wire::{persona::LEAD, vote::Subject};
+use pulse_wire::vote::Subject;
 use pulse_world::{AmbianceNode, HintsNode, Language, LensNode, ThemeNode, VoteNode};
 use std::{
     collections::HashMap,
@@ -122,6 +122,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     let config = &setup.config;
     let hub = || hub.clone();
     let now = pulse_hub::hub::now().unix_ms;
+    // Kept as long as the hub, like the config that it is made from.
+    let cast: Option<&'static Cast> = config.cast()?.map(|cast| &*Box::leak(Box::new(cast)));
     if let Some(chat) = &config.chat {
         host(hub(), || Ok(ChatWall::new(chat))).await?;
     }
@@ -134,7 +136,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(LensNode::default())).await?;
     }
     if let Some(hints) = &config.hints {
-        let language = Language::first_of(config.persona.as_ref().map_or(&[], |lead| &lead.languages));
+        let language = Language::first_of(cast.map_or(&[], |cast| &cast.main().languages));
         host(hub(), move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language))).await?;
     }
     if let Some(vote) = &config.vote {
@@ -151,15 +153,15 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     if let Some(desk) = &config.desk {
         host(hub(), || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000)))).await?;
     }
-    // Everything here speaks through the persona, so `Config` refuses it without one.
-    if let (Some(persona), Some(cast)) = (&config.persona, config.cast()) {
-        let deny = &persona.deny;
-        if let Some(dir) = &persona.media {
+    // Everything here speaks through a persona, so `Config` refuses it without one.
+    if let Some(cast) = cast {
+        let deny = &cast.deny;
+        if let Some(dir) = &cast.media {
             hub().serve_media(setup.home.join(dir));
         }
-        let pictures: Pictures = cast.members().map(|m| (m.id.clone(), m.who.avatar.clone())).collect();
+        let pictures: Pictures = cast.personas().iter().map(|p| (p.id.clone(), p.avatar.clone())).collect();
         host(hub(), move || Ok(Presenter::new(pictures.clone()))).await?;
-        if let Some(voice) = &config.voice {
+        if cast.personas().iter().any(|persona| persona.voice.is_some()) {
             // Absolute, because the program runs in the config's folder.
             let here = if setup.home.as_os_str().is_empty() { Path::new(".") } else { &setup.home };
             let home = std::path::absolute(here)?;
@@ -175,64 +177,68 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 home: home.clone(),
                 cache: cache.clone(),
             };
-            let own = config.cast.iter().filter_map(|(id, guest)| Some((id.clone(), synth(guest.voice.as_ref()?))));
-            let (lead, guests) = (synth(voice), own.collect::<HashMap<_, _>>());
-            for voice in std::iter::once(&lead).chain(guests.values()).filter(|v| !v.server.is_empty()) {
+            let voices = cast.personas().iter().filter_map(|p| Some((p.id.clone(), synth(p.voice.as_ref()?))));
+            let voices: HashMap<String, Synth> = voices.collect();
+            for voice in voices.values().filter(|v| !v.server.is_empty()) {
                 let (server, home) = (voice.server.clone(), voice.home.clone());
                 keep_program(hub(), "voice server", move || keep(&server, &home))?;
             }
-            host(hub(), move || Ok(VoiceNode::new(lead.clone(), guests.clone()))).await?;
+            host(hub(), move || Ok(VoiceNode::new(&cast.main().id, voices.clone()))).await?;
             unheard::watch(hub());
         }
         let bus = hub();
-        host(hub(), move || Ok(MouthNode::new(LEAD, deny).after(bus.bus().recent()))).await?;
+        host(hub(), move || Ok(MouthNode::new(&cast.main().id, deny).after(bus.bus().recent()))).await?;
         if let Some(reader) = &config.reader {
             let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
             host(hub(), move || {
                 let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
-                Ok(ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, deny, config.host.user_id.clone()))
+                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, deny, config.host.user_id.clone());
+                Ok(node.by(reader.who.clone()))
             })
             .await?;
         }
         if let Some(idle) = &config.idle {
             tracing::info!(seed = now, "phrasebook picks are seeded");
             let book = phrasebook(setup, &idle.phrasebook, |text| Phrasebook::parse(text, now))?;
-            host(hub(), move || Ok(IdleNode::new(idle.seconds.saturating_mul(1_000), book.clone()))).await?;
+            let gap_ms = idle.seconds.saturating_mul(1_000);
+            host(hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()))).await?;
         }
         if let Some(events) = &config.events {
             tracing::info!(seed = now, "lines for events are seeded");
             let lines = phrasebook(setup, &events.phrasebook, phrasebook::events)?;
-            host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now))).await?;
+            host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now).by(events.who.clone()))).await?;
         }
         let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
         let known = Known::new(past.clone());
         if let Some(digest) = &config.digest {
             if digest.ask {
                 let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
-                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, deny, config.host.user_id.clone()))).await?;
+                let host_id = &config.host.user_id;
+                host(hub(), move || Ok(ChatAskerNode::new(gap_ms, deny, host_id.clone()).by(digest.who.clone())))
+                    .await?;
             }
             let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
             let (past, public) = (past.clone(), config.mic.as_ref().is_none_or(|mic| mic.captions));
             host(hub(), move || {
-                let node = DigestNode::new(digest.clone(), persona, client.clone(), budget.clone());
+                let node = DigestNode::new(digest.clone(), cast, client.clone(), budget.clone());
                 Ok(node.watched(watched).remembering(past.clone(), public))
             })
             .await?;
         }
         if let Some(responder) = &config.responder {
             let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
-            let (cast, known) = (cast.clone(), known.clone());
+            let known = known.clone();
             host(hub(), move || {
-                let node = ResponderNode::new(responder.clone(), &cast, client.clone(), budget.clone());
+                let node = ResponderNode::new(responder.clone(), cast, client.clone(), budget.clone());
                 Ok(node.watched(watched).at_desk(desk).knowing(known.clone()))
             })
             .await?;
         }
         if let Some(banter) = &config.banter {
             let (client, budget) = (claude(setup)?, Budget::open(banter.max_usd, &setup.home, "banter"));
-            let (cast, known) = (cast.clone(), known.clone());
+            let known = known.clone();
             host(hub(), move || {
-                let node = BanterNode::new(banter.clone(), &cast, client.clone(), budget.clone());
+                let node = BanterNode::new(banter.clone(), cast, client.clone(), budget.clone());
                 Ok(node.watched(watched).knowing(known.clone()))
             })
             .await?;
@@ -246,13 +252,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             .await?;
         }
         host(hub(), || Ok(NowNode::new(deny))).await?;
-        let called = |member: &Member| member.called().map(String::from).collect();
-        let names = Names {
-            lead: called(cast.get(None)),
-            needed: config.mic.as_ref().is_some_and(Mic::needs_a_name),
-            guests: cast.guests().iter().map(|guest| (guest.id.clone(), called(guest))).collect(),
-        };
-        host(hub(), move || Ok(HostGate::new(config.host.user_id.clone(), names.clone()))).await?;
+        let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
+        host(hub(), move || Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name))).await?;
         if let Some(mic) = &config.mic {
             if mic.captions {
                 host(hub(), || Ok(HostCaption::new(deny))).await?;

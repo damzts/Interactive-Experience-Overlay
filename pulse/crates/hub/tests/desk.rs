@@ -4,8 +4,8 @@
 use anthropic::transport::mock::MockHttpClient;
 use pulse_agents::{ResponderNode, budget::Budget};
 use pulse_core::{
-    cast::{Cast, Member},
-    config::{Persona, Responder},
+    cast::{Cast, Persona, Shared},
+    config::Responder,
 };
 use pulse_hub::{Hub, Pass, Passes, host::host};
 use pulse_link::{Join, Link};
@@ -35,7 +35,7 @@ async fn desk(api: &MockHttpClient, name: &str) -> (Arc<Hub>, Link) {
     let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&home);
     let budget = Budget::open(0.5, &home, "test");
-    let cast = Cast::new(Member { id: "main".into(), names: vec![], who: Persona::default() }, vec![]);
+    let cast = Cast::new(Shared::default(), vec![Persona::new("ene", "Ene", "a tease.")]).unwrap();
     let client = api.client();
     let build =
         move || Ok(ResponderNode::new(Responder::default(), &cast, Some(client.clone()), budget.clone()).at_desk(true));

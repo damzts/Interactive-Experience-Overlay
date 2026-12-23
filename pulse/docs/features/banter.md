@@ -1,6 +1,6 @@
 # They talk to each other
 
-`[banter]` lets your characters play a short scene of two to four lines when it is quiet. `!banter the last boss` asks for one
+`[banter]` lets your personas play a short scene of two to four lines when it is quiet. `!banter the last boss` asks for one
 now, about that. It **costs money**: each scene is one request to Claude.
 
 People come first. When you speak, or a character answers somebody or reads chat, the rest of the scene is dropped. The
@@ -15,7 +15,7 @@ It starts a scene by itself when nobody has talked for 8 seconds and somebody wr
 
 ## What it needs
 
-[`[persona]`](persona.md), at least one [`[cast]`](cast.md) table and [an API key](../claude.md).
+At least two [personas](persona.md) and [an API key](../claude.md).
 
 ## Settings
 

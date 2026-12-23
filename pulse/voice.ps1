@@ -1,6 +1,6 @@
 # The default voice: Windows' built-in speech. Reads the line from stdin, so chat text is
 # never part of a command, and writes a WAV file.
-# Any program with the same contract can replace it under [voice] command in pulse.toml.
+# Any program with the same contract can replace it as `command` of a persona's voice in pulse.toml.
 param(
     [Parameter(Mandatory)][string]$Out,
     [string]$Voice = "Microsoft Zira Desktop",

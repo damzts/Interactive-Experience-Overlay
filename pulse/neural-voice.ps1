@@ -1,6 +1,6 @@
 # A natural voice in Spanish and English, on the processor: Supertonic 3 through sherpa-onnx.
-# Run setup-voice.ps1 first. [voice] server in pulse.toml starts this and it stays loaded.
-# [voice] command sends it a line as the body of a POST and gets a WAV file back, so another
+# Run setup-voice.ps1 first. `server` of a persona's voice in pulse.toml starts this and it stays loaded.
+# `command` sends it a line as the body of a POST and gets a WAV file back, so another
 # program that answers the same way can take its place.
 param(
     # Which of its voices, from 0. -Samples lets you hear them all.

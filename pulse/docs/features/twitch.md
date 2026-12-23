@@ -23,7 +23,7 @@ For new followers it needs a login, which [the page about thanks](events.md#set-
 | Setting | Default | Does |
 |---|---|---|
 | `channel` | none, you must set it | Your channel's name, as in the address of your Twitch page and without `#` |
-| `client_id` | none | The Client ID of your app on dev.twitch.tv, so that she thanks [new followers](events.md#set-up-new-followers) |
+| `client_id` | none | The Client ID of your app on dev.twitch.tv, to thank [new followers](events.md#set-up-new-followers) |
 
 To be recognised in a channel that is not yours, see [who can command](../commands.md#who-can-command).
 

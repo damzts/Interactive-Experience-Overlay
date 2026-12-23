@@ -4,7 +4,7 @@ use anthropic::{
 };
 use pulse_agents::{ErrandNode, Known, Past, ResponderNode, budget::Budget};
 use pulse_core::{
-    cast::{Cast, Member},
+    cast::{Cast, Persona, Shared},
     config::{Errand, Responder},
 };
 use pulse_link::{Node, Out, steady_ms};
@@ -162,6 +162,26 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
     run(&mut tokenless, &mut out, steady_ms()).await;
     assert_eq!(said(&mut out), ["I can't run errands yet. Check the console."]);
     assert!(api.requests().is_empty());
+}
+
+#[test]
+fn an_errand_is_told_by_one_persona_and_the_next_by_another() {
+    let mut config = config("t");
+    config.who = vec!["ene".to_string(), "kaz".into()].into();
+    let mut runner = ErrandNode::new(config, &[], Some(MockHttpClient::new().client()), &home("turns")).unwrap();
+    let mut by = |to: Value| {
+        let mut out = Out::new(None);
+        for (cmd, args) in [("errand", "coder, fix it"), ("confirm", "no"), ("cancel", "")] {
+            let body = json!({"cmd": cmd, "args": args, "to": if cmd == "errand" { to.clone() } else { Value::Null }});
+            let (topic, from) = ("host.cmd".into(), "host-gate".into());
+            runner.on_signal(&Signal { n: 1, at: 0, topic, from, re: None, root: 1, depth: 0, body }, &mut out);
+        }
+        out.drain().into_iter().map(|(_, body, _)| body["persona"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    assert_eq!(by(Value::Null), ["ene"; 3]);
+    assert_eq!(by(Value::Null), ["kaz"; 3]);
+    assert_eq!(by(json!("ana")), ["ana"; 3], "whoever the host told");
+    assert_eq!(by(Value::Null), ["ene"; 3]);
 }
 
 #[tokio::test]
@@ -718,13 +738,10 @@ async fn what_was_deleted_in_the_console_is_made_again() {
     assert_eq!(api.remaining(), 0);
 }
 
-/// What is sent to the model when the host asks the guest `kaz` something.
+/// What is sent to the model when the host asks `kaz` something.
 async fn asked_of_kaz(known: &Known, name: &str) -> String {
-    let member = |id: &str, name: &str| {
-        let who = serde_json::from_value(json!({"name": name})).unwrap();
-        Member { id: id.into(), names: vec![], who }
-    };
-    let cast = Cast::new(member("main", "Ene"), vec![member("kaz", "Kaz")]);
+    let personas = vec![Persona::new("ene", "Ene", "a tease"), Persona::new("kaz", "Kaz", "a robot")];
+    let cast = Cast::new(Shared { main: Some("ene".into()), ..Default::default() }, personas).unwrap();
     let api = MockHttpClient::new();
     api.push_json(200, picks(""));
     let budget = Budget::open(5.0, &home(&format!("ask-{name}")), "responder");

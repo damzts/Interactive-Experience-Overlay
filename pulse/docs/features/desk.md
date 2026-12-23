@@ -1,7 +1,7 @@
 # A window for a viewer's question
 
-`[desk]` opens a small window with a viewer's question while she thinks and answers. Her cursor picks the message in chat, and
-the window shows what Claude is thinking about. It closes when she has answered.
+`[desk]` opens a small window with a viewer's question while a persona thinks and answers. A cursor picks the message in chat, and
+the window shows what Claude is thinking about. It closes when the persona has answered.
 
 There is one window at a time. A question that comes meanwhile is answered without one.
 
@@ -18,6 +18,6 @@ opens and closes the window, and nothing else does. If a moderator removes the m
 
 | Setting | Default | Does |
 |---|---|---|
-| `cooldown_seconds` | `0` | The least time from the end of one window to the next. She still answers in between |
+| `cooldown_seconds` | `0` | The least time from the end of one window to the next. Questions still get an answer in between |
 
 To place the window in OBS, use [`?area=desk`](../overlay.md#one-source-for-each-part).

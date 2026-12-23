@@ -13,7 +13,7 @@ One line each: question, choice, why.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
 - Does `--check` try the voice or the mic? No, it only looks for the program, its script and what our own scripts load.
-- Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `[voice] command` swaps it.
+- Which voice? Windows speech (Zira) through `voice.ps1`, because it needs no download. `command` of a persona's voice swaps it.
 - Which natural voice? Supertonic 3, on the processor. Kokoro took 7 s for a line, Piper has no voice that speaks both
   languages, and the larger models (Qwen3-TTS, Chatterbox) need Python and memory on the game's graphics card.
 - Which face is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
@@ -118,12 +118,10 @@ One line each: question, choice, why.
   stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
 - Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
   and resume, and it keeps no position on disk: a program that is started again begins from now.
-- Persona, does an old `[responder] name` keep working? No, the hub stops and names the new place. Two places for one
-  name is what this change removes, and the fix is one line.
 - Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
   words as before. The recap now has her character too.
 - Persona, may a built-in rule ask for a tone? No. The recap asked for "friendly" sentences, against a character who is not.
-- Persona, what does an empty `character` do? It stops the hub, as for a guest. Before, she was told "You are Ene, ."
+- Persona, what does an empty `character` do? It stops the hub. Before, she was told "You are Ene, ."
 - Persona, does `languages` set the recognizer's language? No. `-Language` belongs to the program in `[mic] server`.
 - Now, why a node of its own? So that one place cleans the text, keeps it to 100 characters and confirms it, whichever
   agents are on.
@@ -142,9 +140,16 @@ One line each: question, choice, why.
 - Cast, a set of nodes for each persona, or one set for all? One set. Two mouths would need a third part to decide who
   talks, and each responder would bring its own spend cap.
 - Cast, who answers a message with two names? The first one named. Two answers would cost twice and hold the mouth for longer.
-- Cast, do guests get the gaps of `[responder]` each? No, they share them. A viewer who asked Ene waits for Shintaro as well.
-- Cast, is there an "everybody" to call? Not yet. A line without a name is the lead's, as before.
-- Cast, may a viewer make a guest say something? Only through the model, as with the lead. `say` is the host's.
+- Cast, does each persona get the gaps of `[responder]`? No, they share them. A viewer who asked Ene waits for Shintaro as well.
+- Cast, is there an "everybody" to call? Not yet. A line without a name goes to `main`.
+- Cast, may a viewer make a persona say something? Only through the model. `say` is the host's.
+- Cast, who has a job without a `who`? `main`, so that a small file needs no `who` at all.
+- Cast, may `who` hold more than a list, like odds or times? No. A list that takes turns is easy to foresee, and every job reads it
+  the same way.
+- Cast, what if the host names somebody who is not in `who`? They do it. What the host asks for now goes before the file.
+- Cast, what does a wrong id in `who` do? It stops the hub, which says which one it is by its place in the list. It never quotes it.
+- Mic, why `needs_name` and not "no names"? Whether an open mic needs a name depended on whether `names` was empty, and that says
+  nothing once each persona has its own. A held key never needs one.
 - Banter, why one call for a scene, and not one for each line? It costs a quarter, the lines fit together, and it has an end.
 - Banter, why a kind of its own? `thought` needs 20 seconds between lines, and a scene would block the idle lines.
 - Banter, does a scene go on after an interruption? No. Its next line would answer something that viewers have forgotten.
@@ -166,7 +171,7 @@ One line each: question, choice, why.
 - Memory, what if a moderator removes a message after its recap was made? It stays. A recap does not say who it came from.
 - Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
 - Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
-- Memory, do guests and the banter use it? Yes, all personas share one (owner's choice).
+- Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).
 - Memory, what of an errand is in it? The goal and the line she said at its end, as one more recap. The report is not, because
   a recap has 300 characters. A recap later folds it into the lasting text.
 - Memory, do they know of an errand that is still running? Yes (owner's choice), without a setting, and also without `[digest]`.

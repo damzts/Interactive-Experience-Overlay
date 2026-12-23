@@ -1,58 +1,118 @@
-# Your persona
+# Your personas
 
-`[persona]` puts a character on your stream, called Ene unless you change it. She obeys your
-[commands](../commands.md), and she has a caption and a picture. The picture is on screen only while she talks, and
-then fades out.
+Each `[persona.<id>]` table puts a character on your stream. You can have one or several, and all of them have the same
+settings. They obey your [commands](../commands.md), and each has a caption, a picture and, if you like, a voice. A picture is
+on screen only while its persona talks, and then fades out.
 
-This table alone makes her say only what you type with `!say`. Other tables give her more to do:
+You and your viewers call them by name. They take turns, so nobody talks over anybody, and `!shush` stops whoever is talking.
 
-| To make her | Add |
+These tables alone make them say only what you type with `!say`. Other tables give them more to do:
+
+| To make them | Add |
 |---|---|
-| speak aloud | [`[voice]`](voice.md) |
 | read chat | [`[reader]`](reader.md) |
 | talk when it is quiet | [`[idle]`](idle.md) |
 | thank people for subs and raids | [`[events]`](events.md) |
 | hear you | [`[mic]`](mic.md) |
 | answer you and your viewers | [`[responder]`](responder.md) |
 | recap chat, and remember earlier streams | [`[digest]`](digest.md) |
-| share the stream with other characters | [`[cast]`](cast.md) |
+| talk among themselves | [`[banter]`](banter.md) |
 
 ## What runs it
 
 - `host-gate` hears chat and your mic, and turns what you ask for into a command. Everybody else's chat stays chat.
-- `mouth` hears every line that a feature would like her to say. It picks one at a time, the most important first, and
-  drops what is too old, too long or denied. Only it decides what she says.
+- `mouth` hears every line that a feature would like a persona to say. It picks one at a time, the most important first, and
+  drops what is too old, too long or denied. Only it decides what is said.
 - `presenter` hears what the mouth says, and shows the caption and the picture.
 - `now` hears `!now`, and tells the other features what is on stream.
 
+All personas share these, and the [responder](responder.md) with its limits. So more personas do not cost more.
+
 ## What it needs
 
-Nothing. Without a picture she gets a drawn face.
+Nothing. A persona without a picture gets a drawn face.
+
+## Set it up
+
+Add a table for each persona. The word after the dot is its id: one word in small letters that you choose, and that viewers never
+see.
+
+```toml
+[cast]
+main = "ene"
+media = "persona"
+
+[persona.ene]
+name = "Ene"
+character = "a cheerful, slightly teasing companion on screen during a livestream."
+avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
+
+[persona.shintaro]
+name = "Shintaro"
+character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
+names = ["shin taro", "chintaro"]
+```
+
+- **You** call one by name: "Shintaro, what do you think?", or `!talk Shintaro, what do you think?`. "Shintaro, say hello"
+  makes him say it. What you say without a name goes to `main`.
+- **Viewers** do the same in chat. If a message has two names, the first one answers.
+- **Each other**: they know who else is there and what was said in the last ten minutes, so "Konoha, is Shintaro right?"
+  works.
+
+### Who does what
+
+Any persona can have any job. `[reader]`, `[idle]`, `[events]`, `[vote]`, `[digest]` and `[errand]` have a setting `who`, a list of
+ids:
+
+```toml
+[reader]
+who = ["ene", "shintaro"]     # they take turns
+
+[idle]
+who = ["shintaro"]
+```
+
+- Without `who`, `main` does it.
+- If you say a command to somebody, that one does it: "Ene, read chat".
+- Whoever starts something also ends it. The persona who announces a vote says who won, and an errand stays with one persona.
+
+`[responder]` and `[banter]` have no `who`. Whoever is called answers, and all of them play in the scenes.
 
 ## Settings
 
+Under `[persona.<id>]`, for each persona:
+
 | Setting | Default | Does |
 |---|---|---|
-| `name` | `"Ene"` | What she calls herself, and what viewers and you call her |
-| `character` | `"a cheerful, slightly teasing companion on screen during a livestream."` | Her personality: how the replies, the recap and the scenes sound. It finishes "You are Ene, ...", and more sentences may follow |
-| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language she is spoken to in |
-| `media` | none | The folder with the pictures, next to `pulse.toml` |
+| `name` | none, you must set it | What the persona calls itself, and what viewers and you call it |
+| `character` | none, you must set it | The personality: how the replies, the recap and the scenes sound. It finishes "You are Ene, ...", and more sentences may follow |
+| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language the persona is spoken to in |
+| `names` | `[]` | Other spellings of the name that your mic's recognizer writes |
 | `avatar` | `{}` | A picture in `media` for each mood: `neutral`, `happy`, `sad` and `excited`. A mood without one uses `neutral`'s |
+| `voice` | the voice of `main` | A table `[persona.<id>.voice]`, see [voices](voice.md) |
+
+Under `[cast]`, for all of them together:
+
+| Setting | Default | Does |
+|---|---|---|
+| `main` | the only persona | The id of the persona who gets what you say without a name, and the jobs without a `who`. With several personas you must set it |
+| `media` | none | The folder with the pictures, next to `pulse.toml` |
 | `deny` | `[]` | A line with any of these is never said, answered or remembered |
 
-### Her character
+### The character
 
-`character` goes into every prompt that is written as her. For more than one line, use three quotes:
+`character` goes into every prompt that is written as this persona. For more than one line, use three quotes:
 
 ```toml
-[persona]
+[persona.kaz]
+name = "Kaz"
 character = """
 a tired old robot who has seen every game before.
 You answer dryly and in few words. You hate Mondays, and you never use exclamation marks.
 """
 ```
 
-Claude also picks her mood for each reply and recap, which picks the picture from `avatar`. Her rules on links, insults
+Claude also picks the mood for each reply and recap, which picks the picture from `avatar`. The rules on links, insults
 and personal details are built in, so nothing you write in `character` removes them. Lines from `phrasebook.toml` are said
 as you wrote them, so change those there.
 
@@ -60,10 +120,10 @@ as you wrote them, so change those there.
 
 With `[mic]` on, also do these:
 
-1. Change `names` under `[mic]` to spellings of the new name.
+1. Change `names` to spellings of the new name.
 2. Add `"-Prompt", "Hey Kaz, how are you?"` to the `whisper-server.ps1` line, so that the name is written correctly.
 
-### Words she never says
+### Words they never say
 
 An entry of `deny` is a whole word or phrase, so `"spic"` leaves "spicy" alone. A `*` at an end lets the word go on there, so
 `"*word*"` also finds it inside longer words and names. Capitals do not matter, accents do. `pulse.example.toml` has a list
@@ -73,6 +133,11 @@ of slurs and threats to start from.
 
 | What you see | What to do |
 |---|---|
-| `[persona] avatar needs media` | Set `media` to the folder that the pictures are in |
+| ``[cast] `main` must be one of these`` | Set `main` to the id of the persona who gets what you say without a name |
+| ``number 1 is not on stream`` | An id in `who` has no `[persona.<id>]` table. The message lists the ids that you have |
+| `use one word in small letters` | The id has a capital, a number or a space |
+| `is called ..., and so is ...` | Two personas have the same name, or one of the `names`. Change one |
+| ``avatar needs `media` `` | Set `media` under `[cast]` to the folder that the pictures are in |
 | The drawn face, and not your picture | Run `--check`. It names each picture that is not there |
 | `a line was dropped` in the hub's window | The reason is on the same line |
+| A persona does not react when you say its name | Look for `mic heard` in the hub's window, and add that spelling to its `names` |

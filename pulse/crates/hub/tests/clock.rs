@@ -2,9 +2,10 @@
 //! shared by all tests of a file.
 
 use pulse_core::Passes;
+use pulse_core::cast::{Cast, Persona, Shared};
 use pulse_hub::{Hub, host};
 use pulse_link::{CLOCK_MOVED, unix_ms};
-use pulse_persona::{HostGate, MouthNode, Names};
+use pulse_persona::{HostGate, MouthNode};
 use serde_json::json;
 use std::{
     sync::atomic::Ordering::Relaxed,
@@ -14,7 +15,8 @@ use std::{
 #[tokio::test]
 async fn a_line_ends_on_time_when_the_clock_goes_back_an_hour() {
     let hub = Hub::new(Passes::default());
-    host(hub.clone(), || Ok(HostGate::new(Some("7".into()), Names::default()))).await.unwrap();
+    let cast = Cast::new(Shared::default(), vec![Persona::new("ene", "Ene", "a tease")]).unwrap();
+    host(hub.clone(), move || Ok(HostGate::new(Some("7".into()), cast.clone(), false))).await.unwrap();
     host(hub.clone(), || Ok(MouthNode::new("main", &[]))).await.unwrap();
     let said = |topic: &str| hub.bus().recent().any(|s| s.topic == topic);
     let until = async |topic: &str| {

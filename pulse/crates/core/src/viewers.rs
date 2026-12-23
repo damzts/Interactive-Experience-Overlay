@@ -16,9 +16,12 @@ pub enum Can {
 
 /// Only what is turned on, and what happens without a command from the host.
 pub fn can(config: &Config) -> Vec<Can> {
-    let answering = config.cast().filter(|_| config.responder.is_some());
-    let calls = answering.iter().flat_map(Cast::members).map(|member| Can::Call(member.who.name.clone()));
-    let reads = config.voice.is_some() && config.reader.as_ref().is_some_and(|r| r.every > 0);
+    // `Config` refuses a cast that cannot work.
+    let cast = config.cast().ok().flatten();
+    let answering = cast.iter().filter(|_| config.responder.is_some());
+    let calls = answering.flat_map(Cast::personas).map(|persona| Can::Call(persona.name.clone()));
+    let reader = config.reader.as_ref().filter(|reader| reader.every > 0).zip(cast.as_ref());
+    let reads = reader.is_some_and(|(reader, cast)| cast.doing(&reader.who).any(|p| cast.voice(p).is_some()));
     let asks = config.digest.as_ref().is_some_and(|d| d.ask && d.every_minutes > 0);
     let rest = [(reads, Can::BeRead), (asks, Can::Ask), (config.lens.is_some(), Can::Pulse)];
     calls.chain(rest.into_iter().filter(|(on, _)| *on).map(|(_, can)| can)).collect()
@@ -31,11 +34,16 @@ mod tests {
     #[test]
     fn viewers_can_do_only_what_is_turned_on_and_needs_no_host() {
         let can = |text: &str| can(&Config::parse(text).unwrap());
-        let voice = "[voice]\ncommand = ['v']\n";
-        let cast = "[persona]\n[claude]\napi_key = 'k'\n[cast.kaz]\nname = 'Kaz'\ncharacter = 'x'\n";
+        let voice = "[persona.ene.voice]\ncommand = ['v']\n";
+        let cast = "[claude]\napi_key = 'k'\n[cast]\nmain = 'ene'\n[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n\
+                    [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\n";
         assert_eq!(can(&format!("{cast}[responder]")), [Can::Call("Ene".into()), Can::Call("Kaz".into())]);
         assert_eq!(can(&format!("{cast}[reader]\n{voice}[lens]\n[digest]")), [Can::BeRead, Can::Ask, Can::Pulse]);
         assert_eq!(can(&format!("{cast}[reader]\n[vote]\n[events]\n[chat]\n[idle]")), [], "nothing is read aloud");
+        let his = "[persona.kaz.voice]\ncommand = ['v']\n[reader]\n";
+        assert_eq!(can(&format!("{cast}{his}")), [], "she reads, and only he has a voice");
+        assert_eq!(can(&format!("{cast}{his}who = ['ene', 'kaz']")), [Can::BeRead]);
+        assert_eq!(can(&format!("{cast}{voice}[reader]\nwho = ['kaz']")), [Can::BeRead], "in her voice");
         let by_hand = format!("{cast}{voice}[reader]\nevery = 0\n[digest]\nevery_minutes = 0");
         assert_eq!(can(&by_hand), [], "these wait for the host's command");
         assert_eq!(can(&format!("{cast}[digest]\nask = false")), []);

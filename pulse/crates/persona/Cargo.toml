@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+pulse-core.workspace = true
 pulse-wire.workspace = true
 pulse-link.workspace = true
 serde.workspace = true

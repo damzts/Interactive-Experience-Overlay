@@ -1,13 +1,13 @@
-# She answers
+# Answering
 
-`[responder]` lets your characters answer you, and viewers who say their name. The answer is a caption, and it is spoken with
-[`[voice]`](voice.md). It **costs money**.
+`[responder]` lets your personas answer you, and viewers who say their name. The answer is a caption, and it is spoken if they
+have [a voice](voice.md). It **costs money**.
 
-- **You** talk with [your mic](mic.md) or with `!talk <text>`. You are always answered.
+- **You** talk with [your mic](mic.md) or with `!talk <text>`. You are always answered, by `main` if you name nobody.
 - **Viewers** write a name in chat: "Ene, what game is this?". They wait for each other, and your answer never waits for theirs.
 
-She remembers the last few things said to her, for ten minutes or until the hub stops. With [`[digest]`](digest.md) she also
-knows about earlier streams, and with [`[errand]`](errand.md) about the job under way.
+They remember the last few things that were said, for ten minutes or until the hub stops. With [`[digest]`](digest.md) they also
+know about earlier streams, and with [`[errand]`](errand.md) about the job under way.
 
 ## What runs it
 
@@ -18,7 +18,7 @@ Claude gets the text of the message without the viewer's name. Links, mentions a
 
 ## What it needs
 
-[`[persona]`](persona.md) and [an API key](../claude.md). For viewers, [`[twitch]`](twitch.md).
+[A persona](persona.md) and [an API key](../claude.md). For viewers, [`[twitch]`](twitch.md).
 
 ## Settings
 
@@ -37,4 +37,4 @@ Look in `cache/pulse.log`:
 |---|---|
 | `a viewer got no answer` | The reason is on the same line, such as one of the two gaps above |
 | `no reply` | The call failed or reached `max_usd`. The reason is on the same line |
-| Nothing at all | The message did not have her name, or the hub did not get it. See [`[twitch]`](twitch.md) |
+| Nothing at all | The message did not have a persona's name, or the hub did not get it. See [`[twitch]`](twitch.md) |

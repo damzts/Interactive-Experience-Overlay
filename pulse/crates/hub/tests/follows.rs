@@ -55,7 +55,7 @@ async fn a_follow_becomes_a_caption_and_no_token_is_ever_shown() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let config = format!(
-        "[twitch]\nchannel = '{CHANNEL}'\nclient_id = '{CLIENT_ID}'\n[persona]\n[events]\n\
+        "[twitch]\nchannel = '{CHANNEL}'\nclient_id = '{CLIENT_ID}'\n[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[events]\n\
          [[pass]]\nwho = 'ears'\nkey = 'e'\nhear = ['stage.**']\n"
     );
     std::fs::write(home.join("pulse.toml"), config).unwrap();

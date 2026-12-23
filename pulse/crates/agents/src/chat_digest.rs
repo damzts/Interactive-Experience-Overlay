@@ -8,7 +8,7 @@ use crate::{
     window::{Talk, Window},
 };
 use anthropic::Client;
-use pulse_core::config::{Digest, Persona};
+use pulse_core::{cast::Cast, config::Digest};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
@@ -30,6 +30,8 @@ const MIN_GAP_MS: u64 = 60_000;
 
 struct Calling {
     reply: Receiver<Reply>,
+    /// The id of the persona that it is written as, who will say it.
+    by: String,
     /// Who wrote each message, in the order of their numbers.
     viewers: Vec<(Origin, String)>,
     /// What a moderator took away meanwhile.
@@ -44,7 +46,7 @@ struct Calling {
 
 pub struct DigestNode {
     config: Digest,
-    persona: Persona,
+    cast: Cast,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
     budget: Budget,
@@ -67,10 +69,10 @@ pub struct DigestNode {
 }
 
 impl DigestNode {
-    pub fn new(config: Digest, persona: &Persona, client: Option<Client>, budget: Budget) -> Self {
+    pub fn new(config: Digest, cast: &Cast, client: Option<Client>, budget: Budget) -> Self {
         Self {
             config,
-            persona: persona.clone(),
+            cast: cast.clone(),
             client,
             budget,
             window: Window::default(),
@@ -79,12 +81,12 @@ impl DigestNode {
             started: None,
             last_try: None,
             made: 0,
-            watch: Watch::new(Work::Digest, &persona.deny, true),
+            watch: Watch::new(Work::Digest, &cast.deny, true),
             past: None,
             talk: Talk::default(),
             host_is_public: false,
             folding: None,
-            fold_watch: Watch::new(Work::Digest, &persona.deny, false),
+            fold_watch: Watch::new(Work::Digest, &cast.deny, false),
         }
     }
 
@@ -103,8 +105,8 @@ impl DigestNode {
         self
     }
 
-    /// Everything from before, and this stream too.
-    fn forget(&mut self, re: u64, out: &mut Out) {
+    /// Everything from before, and this stream too. `by` is whoever was told to.
+    fn forget(&mut self, by: Option<String>, re: u64, out: &mut Out) {
         let Some(past) = &self.past else { return };
         past.forget();
         self.talk = Talk::default();
@@ -115,7 +117,7 @@ impl DigestNode {
         self.made += 1;
         let line_id = format!("digest-{}", self.made);
         let text = "Done. I forgot everything from before.".into();
-        let line = Offer { line_id, text, mood: Default::default(), about: None, persona: None };
+        let line = Offer { line_id, text, mood: Default::default(), about: None, persona: by };
         out.answer(re, persona::OFFER_DIGEST, json!(line));
     }
 
@@ -141,8 +143,8 @@ impl DigestNode {
         }
     }
 
-    /// Starts a digest of what is in the window, or says why not.
-    fn start(&mut self, now: u64, re: Option<u64>, out: &mut Out) {
+    /// Starts a digest of what is in the window, or says why not. `by` is whoever the host named.
+    fn start(&mut self, now: u64, by: Option<String>, re: Option<u64>, out: &mut Out) {
         self.last_try = Some(now);
         if self.calling.is_some() {
             return;
@@ -154,17 +156,19 @@ impl DigestNode {
             return Self::unavailable("chat has said nothing new", re, out);
         }
         let (chat, viewers) = self.window.take();
-        let (talk, answered) = self.talk.take();
+        let by = by.or_else(|| self.config.who.turn());
+        let me = self.cast.get(by.as_deref());
+        let (talk, answered) = self.talk.take(&me.name);
         let past = self.past.as_ref().map(Past::block).unwrap_or_default();
         let (model, remember) = (self.config.model, self.past.is_some());
-        let system = system(&self.persona, remember, !past.is_empty());
+        let system = system(me, remember, !past.is_empty());
         let block = [on_now(&self.now), past, talk, chat].concat();
         let worst = request(model, remember, &system, &block).worst_case();
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached", re, out);
         }
         let (send, reply) = channel();
-        let (deny, budget) = (self.persona.deny.clone(), self.budget.clone());
+        let (deny, budget) = (self.cast.deny.clone(), self.budget.clone());
         let teller = self.watch.start(out);
         tokio::spawn(async move {
             let reply = summarize(&client, request(model, remember, &system, &block), &deny, &teller).await;
@@ -172,7 +176,8 @@ impl DigestNode {
             // The node may be gone by now, and then nobody wants the answer.
             let _ = send.send(reply);
         });
-        self.calling = Some(Calling { reply, viewers, removed: vec![], answered, forget: false, re });
+        self.calling =
+            Some(Calling { reply, by: me.id.clone(), viewers, removed: vec![], answered, forget: false, re });
     }
 
     fn finish(&mut self, out: &mut Out) {
@@ -185,7 +190,7 @@ impl DigestNode {
             }
             Ok(reply) => reply,
         };
-        let Some(Calling { viewers, removed, answered, forget, re, .. }) = self.calling.take() else { return };
+        let Some(Calling { by, viewers, removed, answered, forget, re, .. }) = self.calling.take() else { return };
         tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,
@@ -216,7 +221,7 @@ impl DigestNode {
             text: format!("Chat recap: {}", summary.summary),
             mood: summary.mood,
             about: None,
-            persona: None,
+            persona: Some(by),
         });
         match re {
             Some(n) => {
@@ -251,9 +256,10 @@ impl Node for DigestNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
+        let named = || sig.body["to"].as_str().map(String::from);
         if sig.topic == twitch::CHAT {
             if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
-                self.window.hear(&chat, &self.persona.deny);
+                self.window.hear(&chat, &self.cast.deny);
             }
         } else if sig.topic == twitch::REMOVED {
             if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
@@ -275,7 +281,8 @@ impl Node for DigestNode {
             if sig.from == ResponderNode::WHO
                 && let Ok(offer) = serde_json::from_value::<Offer>(Value::clone(&sig.body))
             {
-                self.talk.offered(offer);
+                let name = &self.cast.get(offer.persona.as_deref()).name;
+                self.talk.offered(offer, name);
             }
         } else if sig.topic == persona::SPEAK {
             if let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body)) {
@@ -283,16 +290,16 @@ impl Node for DigestNode {
             }
         } else if sig.body["cmd"] == "talk" {
             if self.host_is_public {
-                self.talk.host(sig.body["args"].as_str().unwrap_or_default(), &self.persona.deny);
+                self.talk.host(sig.body["args"].as_str().unwrap_or_default(), &self.cast.deny);
             }
         } else if sig.body["cmd"] == "forget" {
-            self.forget(sig.n, out);
+            self.forget(named(), sig.n, out);
         } else if sig.body["cmd"] == "digest" {
             let now = steady_ms();
             if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
                 return Self::unavailable("asked again too soon", Some(sig.n), out);
             }
-            self.start(now, Some(sig.n), out);
+            self.start(now, named(), Some(sig.n), out);
         }
     }
 
@@ -305,7 +312,7 @@ impl Node for DigestNode {
         let waited = now.saturating_sub(self.last_try.unwrap_or(started)) >= every;
         // Without a key the timer stays quiet. Only `!digest` says why there is none.
         if every > 0 && waited && self.client.is_some() && self.window.fresh() >= self.config.min_messages {
-            self.start(now, None, out);
+            self.start(now, None, None, out);
         }
     }
 }

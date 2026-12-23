@@ -9,7 +9,7 @@ use anthropic::{
         BetaThinkingConfigAdaptive, BetaThinkingDisplayMode, MessageCreateParams,
     },
 };
-use pulse_core::config::{Model, Persona};
+use pulse_core::{cast::Persona, config::Model};
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};

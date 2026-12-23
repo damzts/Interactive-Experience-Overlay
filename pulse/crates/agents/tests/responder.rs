@@ -7,8 +7,8 @@ use pulse_agents::{
     budget::{self, Budget},
 };
 use pulse_core::{
-    cast::{Cast, Member},
-    config::{Model, Persona, Responder},
+    cast::{Cast, Persona, Shared},
+    config::{Model, Responder},
 };
 use pulse_link::{Node, Out};
 use pulse_wire::Signal;
@@ -44,16 +44,16 @@ fn budget(max_usd: f64) -> Budget {
     Budget::open(max_usd, &home, "test")
 }
 
-fn member(id: &str, who: Persona) -> Member {
-    Member { id: id.into(), names: vec![], who }
+fn ene() -> Persona {
+    Persona::new("ene", "Ene", "a cheerful tease.")
 }
 
-fn alone(who: Persona) -> Cast {
-    Cast::new(member("main", who), vec![])
+fn alone(who: Persona, deny: &str) -> Cast {
+    Cast::new(Shared { deny: vec![deny.into()], ..Default::default() }, vec![who]).unwrap()
 }
 
 fn persona() -> Cast {
-    alone(Persona { deny: vec!["secretword".into()], ..Default::default() })
+    alone(ene(), "secretword")
 }
 
 fn node(api: &MockHttpClient, config: Responder) -> ResponderNode {
@@ -246,12 +246,9 @@ async fn a_node_started_again_during_a_call_knows_what_it_may_cost_and_then_what
 async fn she_is_who_the_owner_says_and_the_rules_stay() {
     let api = MockHttpClient::new();
     api.push_json(200, reply("Hola.")).push_json(200, reply("Hi."));
-    let kaz = alone(Persona {
-        name: "Kaz".into(),
-        character: "a tired old robot. You hate Mondays".into(),
-        languages: vec!["Spanish".into(), "English".into()],
-        ..Default::default()
-    });
+    let languages = vec!["Spanish".into(), "English".into()];
+    let kaz = Persona { languages, ..Persona::new("kaz", "Kaz", "a tired old robot. You hate Mondays") };
+    let kaz = alone(kaz, "secretword");
     let mut other = ResponderNode::new(Responder::default(), &kaz, Some(api.client()), budget(0.5));
     assert!(hear(&mut other, "ene hi").await.is_empty(), "that is not her name");
     assert_eq!(hear(&mut other, "KAZ, hi").await.len(), 1);
@@ -264,8 +261,7 @@ async fn she_is_who_the_owner_says_and_the_rules_stay() {
 
     hear(&mut node(&api, Responder::default()), "ene hi").await;
     let system = api.last_request().json()["system"].to_string();
-    let today =
-        "You are Ene, a cheerful, slightly teasing companion on screen during a livestream. A viewer spoke to you.";
+    let today = "You are Ene, a cheerful tease. A viewer spoke to you.";
     assert!(system.contains(today) && !system.contains("Write only in"), "{system}");
 }
 
@@ -288,7 +284,7 @@ async fn she_makes_the_face_the_model_chose_and_never_loses_a_line_to_it() {
 
 /// The mouth starts to say the reply to signal `n`.
 fn speaks(node: &mut ResponderNode, n: u64) {
-    let body = json!({"persona":"main","line_id":format!("reply-{n}"),"text":"x","kind":"reply","mood":"neutral","est_ms":2000});
+    let body = json!({"persona":"ene","line_id":format!("reply-{n}"),"text":"x","kind":"reply","mood":"neutral","est_ms":2000});
     let sig = Signal { body, topic: "persona.speak".into(), from: "mouth".into(), ..chat(8, "") };
     node.on_signal(&sig, &mut Out::new(None));
 }
@@ -392,7 +388,7 @@ async fn a_removed_message_gets_no_answer_and_is_not_remembered() {
 
     let said = hear(&mut node, "ene zebra").await;
     let speak =
-        json!({"persona":"main","line_id":said[0].1["line_id"],"text":"x","kind":"reply","mood":"neutral","est_ms":1});
+        json!({"persona":"ene","line_id":said[0].1["line_id"],"text":"x","kind":"reply","mood":"neutral","est_ms":1});
     node.on_signal(&Signal { topic: "persona.speak".into(), body: speak, ..chat(8, "") }, &mut out);
     hear(&mut node, "ene again").await;
     assert!(api.last_request().json().to_string().contains("zebra"), "she remembers it until then");
@@ -404,15 +400,15 @@ async fn a_removed_message_gets_no_answer_and_is_not_remembered() {
 #[tokio::test]
 async fn whoever_is_named_answers_and_knows_what_the_others_said() {
     let api = MockHttpClient::new();
-    let kaz = Persona { name: "Kaz".into(), character: "a tired old robot".into(), ..Default::default() };
-    let cast = Cast::new(member("main", Persona::default()), vec![member("kaz", kaz)]);
+    let kaz = Persona::new("kaz", "Kaz", "a tired old robot");
+    let cast = Cast::new(Shared { main: Some("ene".into()), ..Default::default() }, vec![ene(), kaz]).unwrap();
     let config = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
     let mut node = ResponderNode::new(config, &cast, Some(api.client()), budget(0.5));
     let system = |api: &MockHttpClient| api.last_request().json()["system"].to_string();
 
     api.push_json(200, reply("The red one."));
     let said = hear_nth(&mut node, 1, "Ene, does Kaz like cars?").await;
-    assert_eq!(said[0].1["persona"], "main", "the first name counts");
+    assert_eq!(said[0].1["persona"], "ene", "the first name counts");
     assert!(system(&api).contains("You are Ene") && system(&api).contains("on stream with you: Kaz."));
     speaks(&mut node, 1);
 
@@ -424,7 +420,7 @@ async fn whoever_is_named_answers_and_knows_what_the_others_said() {
     assert!(sent.contains(r#""by":"Ene","answer":"The red one.""#), "{sent}");
 
     // The gate has already found out who the host means, so a name in the words changes nothing.
-    for (to, who) in [(json!("kaz"), "Kaz"), (Value::Null, "Ene")] {
+    for (to, who, name) in [(json!("kaz"), "kaz", "Kaz"), (Value::Null, "ene", "Ene")] {
         api.push_json(200, reply("Yes."));
         let body = json!({"cmd":"talk","args":"do you like Kaz?","to":to});
         let mut out = Out::new(None);
@@ -433,8 +429,8 @@ async fn whoever_is_named_answers_and_knows_what_the_others_said() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             node.on_tick(0, &mut out);
         }
-        assert_eq!(out.drain()[0].1.get("persona").cloned().unwrap_or_default(), to);
-        assert!(system(&api).contains(&format!("You are {who}")));
+        assert_eq!(out.drain()[0].1["persona"], who);
+        assert!(system(&api).contains(&format!("You are {name}")));
     }
 }
 
@@ -579,7 +575,7 @@ async fn at_a_desk_the_question_is_told_before_the_answer_unless_the_name_is_den
     assert_eq!((told.len(), &told[0].1), (1, &want), "{said:?}");
 
     api.push_json(200, reply("Yes."));
-    let shy = alone(Persona { deny: vec!["vee".into()], ..Default::default() });
+    let shy = alone(ene(), "vee");
     let mut node = ResponderNode::new(Responder::default(), &shy, Some(api.client()), budget(0.5)).at_desk(true);
     assert!(hear(&mut node, "ene hi").await.iter().all(|(topic, _)| topic != "responder.asked"));
 }
