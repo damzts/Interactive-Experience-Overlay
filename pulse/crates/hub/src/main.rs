@@ -120,7 +120,7 @@ fn fake(name: &str) -> Option<SocketAddr> {
     at.parse().ok().filter(|at: &SocketAddr| at.ip().is_loopback())
 }
 
-/// Asked instead of GitHub.
+/// Asked instead of GitHub, and of claude.ai for a task.
 fn fake_github() -> Option<String> {
     fake("PULSE_FAKE_GITHUB").map(|at| format!("http://{at}"))
 }
@@ -257,6 +257,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 let (known, codes) = (known.clone(), codes.clone());
                 host(hub(), move || {
                     let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
+                    let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
                     Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
                 })
                 .await?;
@@ -264,6 +265,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             if let Some(task) = &config.task {
                 host(hub(), move || {
                     let node = TaskRunner::new(task, github, cast, &setup.home)?;
+                    let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
                     Ok(node.sharing(codes.clone()).knowing(known.clone()))
                 })
                 .await?;

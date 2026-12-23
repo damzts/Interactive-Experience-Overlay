@@ -92,6 +92,7 @@ can tell what it is doing at the moment or what it uses.
 | What you see | What to do |
 |---|---|
 | The hub does not start, `must be only the id` | Set `routine` to the `trig_...` part of the address, not all of it |
+| She says that something is missing on GitHub | [Your GitHub repository](../github.md#if-it-does-not-work) says what to do |
 | `firing the routine failed: 401` | The token is wrong. Generate a new one and paste it again |
 | She says that she can't see how the task is going | It may go on all the same. The hub's window says why. She follows it again when GitHub can be read |
 | A persona says that the task failed after two hours | Nothing with the task's id was opened. Open the link in the hub's window to see why. If you used errands before, [paste the new prompt](#if-you-used-errands-before) |

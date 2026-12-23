@@ -33,6 +33,7 @@ does nothing.
 | `!session <goal>` | "new session, ..." | "nueva sesión, ...", "encargo, ..." | The same, and Claude picks the agent | `[session]` |
 | `!task <goal>` | "new task, ..." | "nueva tarea, ..." | Prepares a job on your Claude subscription, and prints a code. With `confirm = false` it starts at once | [`[task]`](features/task.md) |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts the one with this code | `[session]` or `[task]` |
+| `!session <agent>` | "the coder" | "el coder" | Answers "Who should do it?" | `[session]` |
 | `!cancel session` | "cancel the session", "cancel the job" | "cancela la sesión", "cancela el encargo" | Stops it | `[session]` |
 | `!cancel task` | "cancel the task" | "cancela la tarea" | Stops following it | `[task]` |
 | `!cancel` | | | Both of these | `[session]` or `[task]` |

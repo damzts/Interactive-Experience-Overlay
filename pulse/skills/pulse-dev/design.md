@@ -406,6 +406,9 @@ Of both:
 - It sees nothing of the host's computer. One of each runs at a time, and both may run at once.
 - It starts only after the host repeats a code that is printed in the hub's window. With `confirm = false` the owner gives
   that up. A code for one is no wrong try for the other.
+- She repeats the goal when it is ready and when it starts, so the host hears a mishearing early.
+- Before the first one Pulse looks on GitHub whether the token is accepted, `base` exists and GitHub protects it. If one of the
+  first two is missing, nothing starts. If only the protection is, she warns once. If GitHub cannot be asked, it goes on.
 - What came of `!confirm` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
   at once. `!cancel` stops what it names, and both if it names neither.
 - Claude never asks. It decides, and says in the pull request what it chose. So only what it opened needs the host.
@@ -425,6 +428,7 @@ Of both:
 
 Of a session:
 
+- If nobody fits, she asks who should do it. For five minutes the name of an agent alone is the answer.
 - What it needs in the owner's account is made once and reused. If the API refuses a start, Pulse looks whether any
   of it was deleted, makes that again, and tries once more. The key of another workspace is the same case.
 - A start that got no answer may have worked, so Pulse looks for it by its title. If it finds none, the whole limit counts. Only

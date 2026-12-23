@@ -1,7 +1,7 @@
 //! What is said and shown about a job, in both languages. A line is in the language of whoever says
 //! it, and the card in that of the main persona. Nothing here decides anything.
 
-use crate::{cloud::Step, job::Kind};
+use crate::{cloud::Step, github::Missing, job::Kind};
 use pulse_core::Language::{self, English, Spanish};
 
 /// What a persona says about a job. Whatever others wrote in it has been through `Private`.
@@ -10,19 +10,24 @@ pub(crate) enum Line {
     NotSetUp,
     Busy,
     TooLong,
-    /// Nobody could be chosen. These can be.
+    /// Neither who nor what is known. These can be sent.
     SayWho(Vec<String>),
+    /// What is to be done is known, so a name is enough.
+    Who(Vec<String>),
+    Missing(Missing),
     SayWhat,
     NothingLeftToday,
     /// It waits for its code.
     Ready {
         agent: Option<String>,
+        goal: Option<String>,
     },
     WrongCode,
     Dropped,
     CannotStart,
     Started {
         agent: Option<String>,
+        goal: Option<String>,
     },
     MaybeStarted,
     NotStarted,
@@ -69,6 +74,16 @@ fn capital(name: &str) -> String {
     chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
+/// What was understood, to end a sentence with. Nothing if it is not to be repeated.
+fn repeated(goal: &Option<String>) -> String {
+    let goal = goal.as_deref().map(|goal| goal.trim_end_matches(['.', ' '])).filter(|goal| !goal.is_empty());
+    match goal {
+        Some(goal) if goal.ends_with(['…', '!', '?']) => format!(": {goal}"),
+        Some(goal) => format!(": {goal}."),
+        None => ".".into(),
+    }
+}
+
 impl Line {
     pub fn text(&self, language: Language, kind: Kind) -> String {
         let job = kind.called(language);
@@ -87,21 +102,35 @@ impl Line {
             (Spanish, Self::TooLong) => format!("Esa {job} es demasiado larga."),
             (English, Self::SayWho(names)) => format!("Say who should do it, and what: {}.", names.join(", ")),
             (Spanish, Self::SayWho(names)) => format!("Di quién debe hacerlo, y qué: {}.", names.join(", ")),
+            (English, Self::Who(names)) => format!("Who should do it: {}?", names.join(", ")),
+            (Spanish, Self::Who(names)) => format!("¿Quién debe hacerlo: {}?", names.join(", ")),
+            (English, Self::Missing(Missing::Token)) => "GitHub does not accept the token. Check the console.".into(),
+            (Spanish, Self::Missing(Missing::Token)) => "GitHub no acepta el token. Revisa la consola.".into(),
+            (English, Self::Missing(Missing::Repo)) => "GitHub can't find the repository. Check the console.".into(),
+            (Spanish, Self::Missing(Missing::Repo)) => "GitHub no encuentra el repositorio. Revisa la consola.".into(),
+            (English, Self::Missing(Missing::Base)) => "The base branch is not on GitHub. Check the console.".into(),
+            (Spanish, Self::Missing(Missing::Base)) => "La rama base no está en GitHub. Revisa la consola.".into(),
+            (English, Self::Missing(Missing::Protection)) => {
+                "Careful, GitHub does not protect the base branch. Check the console.".into()
+            }
+            (Spanish, Self::Missing(Missing::Protection)) => {
+                "Ojo, GitHub no protege la rama base. Revisa la consola.".into()
+            }
             (English, Self::SayWhat) => format!("Say what the {job} is."),
             (Spanish, Self::SayWhat) => format!("Di cuál es la {job}."),
             (English, Self::NothingLeftToday) => format!("The {job} budget for today is used up."),
             (Spanish, Self::NothingLeftToday) => format!("Se acabó el presupuesto de hoy para otra {job}."),
-            (English, Self::Ready { agent: Some(agent) }) => {
-                format!("{} ready for the {agent}. The code is on your screen.", capital(job))
+            (English, Self::Ready { agent: Some(agent), goal }) => {
+                format!("{} ready for the {agent}{} The code is on your screen.", capital(job), repeated(goal))
             }
-            (Spanish, Self::Ready { agent: Some(agent) }) => {
-                format!("{} lista para {agent}. El código está en tu pantalla.", capital(job))
+            (Spanish, Self::Ready { agent: Some(agent), goal }) => {
+                format!("{} lista para {agent}{} El código está en tu pantalla.", capital(job), repeated(goal))
             }
-            (English, Self::Ready { agent: None }) => {
-                format!("{} ready. The code is on your screen.", capital(job))
+            (English, Self::Ready { agent: None, goal }) => {
+                format!("{} ready{} The code is on your screen.", capital(job), repeated(goal))
             }
-            (Spanish, Self::Ready { agent: None }) => {
-                format!("{} lista. El código está en tu pantalla.", capital(job))
+            (Spanish, Self::Ready { agent: None, goal }) => {
+                format!("{} lista{} El código está en tu pantalla.", capital(job), repeated(goal))
             }
             (English, Self::WrongCode) => format!("That is not the code for the {job}."),
             (Spanish, Self::WrongCode) => format!("Ese no es el código de la {job}."),
@@ -109,10 +138,12 @@ impl Line {
             (Spanish, Self::Dropped) => format!("Descarté esa {job}."),
             (English, Self::CannotStart) => "I can't start that. Check the console.".into(),
             (Spanish, Self::CannotStart) => "No puedo empezar eso. Revisa la consola.".into(),
-            (English, Self::Started { agent: Some(agent) }) => format!("The {agent} is on it."),
-            (Spanish, Self::Started { agent: Some(agent) }) => format!("{} ya está en eso.", capital(agent)),
-            (English, Self::Started { agent: None }) => format!("The {job} is under way."),
-            (Spanish, Self::Started { agent: None }) => format!("La {job} está en marcha."),
+            (English, Self::Started { agent: Some(agent), goal }) => format!("The {agent} is on it{}", repeated(goal)),
+            (Spanish, Self::Started { agent: Some(agent), goal }) => {
+                format!("{} ya está en eso{}", capital(agent), repeated(goal))
+            }
+            (English, Self::Started { agent: None, goal }) => format!("The {job} is under way{}", repeated(goal)),
+            (Spanish, Self::Started { agent: None, goal }) => format!("La {job} está en marcha{}", repeated(goal)),
             (English, Self::MaybeStarted) => format!("I don't know if the {job} started. Check the console."),
             (Spanish, Self::MaybeStarted) => format!("No sé si la {job} empezó. Revisa la consola."),
             (English, Self::NotStarted) => format!("The {job} did not start. Check the console."),
@@ -191,5 +222,36 @@ pub(crate) fn remembered(language: Language, kind: Kind, agent: Option<&str>, en
         (English, None) => format!("{ended} The {job} was: {goal}"),
         (Spanish, Some(agent)) => format!("{ended} La {job} para {agent} era: {goal}"),
         (Spanish, None) => format!("{ended} La {job} era: {goal}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job::{REPEATED_CHARS, SESSION, TASK};
+
+    /// The mouth drops a line over 200.
+    #[test]
+    fn the_longest_goal_fits_in_a_line_with_the_longest_name() {
+        for goal in ["x".repeat(REPEATED_CHARS), "x".repeat(REPEATED_CHARS - 1) + "…"] {
+            for (kind, agent) in [(SESSION, Some("a".repeat(20))), (TASK, None)] {
+                let (agent, goal) = (agent.clone(), Some(goal.clone()));
+                for line in [Line::Ready { agent: agent.clone(), goal: goal.clone() }, Line::Started { agent, goal }] {
+                    for language in [English, Spanish] {
+                        let text = line.text(language, kind);
+                        assert!(text.chars().count() <= 200 && !text.contains("…."), "{text}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_goal_ends_the_sentence_as_it_was_said() {
+        let started =
+            |goal: &str| Line::Started { agent: Some("coder".into()), goal: Some(goal.into()) }.text(English, SESSION);
+        assert_eq!(started("add a dark theme."), "The coder is on it: add a dark theme.");
+        assert_eq!(started("why does it fail?"), "The coder is on it: why does it fail?");
+        assert_eq!(started("..."), "The coder is on it.");
     }
 }

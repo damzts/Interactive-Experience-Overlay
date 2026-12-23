@@ -2,6 +2,7 @@
 //! starts one, the card, what is said about it, and what the personas know of it.
 
 use crate::{
+    github::{Missing, Repo},
     job_words::{self, Line, Note, remembered},
     known::{Known, Told},
     private::Private,
@@ -27,7 +28,8 @@ use std::{
     },
 };
 
-const CONFIRM_MS: u64 = 5 * 60_000;
+/// How long a job waits for its code, or for a name.
+pub(crate) const CONFIRM_MS: u64 = 5 * 60_000;
 const TRIES: u8 = 3;
 /// The time between two looks at a job.
 pub(crate) const POLL_MS: u64 = 10_000;
@@ -38,6 +40,8 @@ const GOAL_CHARS: usize = 1_000;
 const CARD_MS: u64 = 60_000;
 /// What fits on the card, and in a line with a few words before it.
 pub(crate) const PUBLIC_CHARS: usize = 160;
+/// Of what a persona repeats, with the words around it in a line of the mouth.
+pub(crate) const REPEATED_CHARS: usize = 120;
 /// Of a report, on the card and in what the personas know.
 const REPORT_CHARS: usize = 3_000;
 /// How fast a report scrolls by, which is a little faster than people read aloud.
@@ -222,6 +226,9 @@ impl<T: Send + 'static> Call<T> {
     }
 }
 
+/// What came of a look at GitHub before a job.
+pub(crate) type Looked = Result<Option<Missing>, String>;
+
 /// What the table says about telling of its jobs.
 pub(crate) struct Manner {
     who: Who,
@@ -283,6 +290,11 @@ pub(crate) struct News {
     card: CardProps,
     /// How many looks in a row have failed.
     unseen: u8,
+    /// Where jobs work, if it is on GitHub.
+    repo: Option<Repo>,
+    base: String,
+    /// Whether everything that a job needs was seen on GitHub, or the owner was told.
+    looked: bool,
 }
 
 impl News {
@@ -298,7 +310,48 @@ impl News {
             said: 0,
             card: CardProps::default(),
             unseen: 0,
+            repo: Repo::of(github).ok(),
+            base: github.base.clone(),
+            looked: false,
         }
+    }
+
+    /// Asks `url` instead of GitHub, for tests.
+    pub fn at(&mut self, url: &str) {
+        self.repo = self.repo.take().map(|repo| repo.at(url));
+    }
+
+    /// As if GitHub had everything, for tests.
+    pub fn trusting(&mut self) {
+        self.looked = true;
+    }
+
+    /// What to await before the first job, to know early what is missing on GitHub.
+    pub fn look(&self) -> Option<impl Future<Output = Looked> + Send + use<>> {
+        let (repo, base) = (self.repo.clone().filter(|_| !self.looked)?, self.base.clone());
+        Some(async move { repo.missing(&base).await })
+    }
+
+    /// Says what is missing. False if a job would only fail.
+    pub fn goes_on(&mut self, found: Looked, re: u64, out: &mut Out) -> bool {
+        match found {
+            Ok(None) => self.looked = true,
+            Ok(Some(missing)) => {
+                tracing::warn!("{}", missing.advice());
+                self.say(&Line::Missing(missing), Mood::Sad, Some(re), out);
+                // What stops a job is looked for again, because the owner may mend it meanwhile.
+                self.looked = !missing.stops();
+                return self.looked;
+            }
+            // It says nothing about the repository. The next job looks again.
+            Err(why) => tracing::warn!(%why, "nobody knows whether GitHub is ready for a {}", self.kind.name),
+        }
+        true
+    }
+
+    /// The goal as a persona may repeat it, or nothing if viewers may not know it.
+    pub fn repeated(&self, goal: &str) -> Option<String> {
+        self.manner.on_stream.then(|| self.private.line(goal, REPEATED_CHARS)).flatten()
     }
 
     /// Shares what a job does with every persona.
@@ -395,7 +448,8 @@ impl News {
     /// Says on the bus and aloud that a job began.
     pub fn started(&mut self, of: &Subject, re: Option<u64>, out: &mut Out) {
         out.say(self.kind.start, json!(Job { id: of.id.clone() }));
-        self.say(&Line::Started { agent: of.agent.clone() }, Mood::Happy, re, out);
+        let goal = self.repeated(&of.goal);
+        self.say(&Line::Started { agent: of.agent.clone(), goal }, Mood::Happy, re, out);
     }
 
     /// A look at the job failed. The next one tries again, because the job carries on without us.

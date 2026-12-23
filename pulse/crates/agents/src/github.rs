@@ -24,6 +24,12 @@ pub enum Missing {
 }
 
 impl Missing {
+    /// Whether a job would only fail. Without protection it works, and nothing but its instructions
+    /// keeps it off the branch.
+    pub fn stops(self) -> bool {
+        self != Self::Protection
+    }
+
     /// What the owner has to do.
     pub fn advice(self) -> &'static str {
         match self {

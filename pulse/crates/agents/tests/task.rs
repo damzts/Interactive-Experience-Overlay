@@ -17,7 +17,11 @@ fn table() -> TaskTable {
 }
 
 fn node(home: &Path, url: &str) -> TaskRunner {
-    TaskRunner::new(&table(), &github("ghp_x"), &cast(&[]), home).unwrap().coded(|| "4711".into()).served_by(url)
+    TaskRunner::new(&table(), &github("ghp_x"), &cast(&[]), home)
+        .unwrap()
+        .coded(|| "4711".into())
+        .served_by(url)
+        .trusting_github()
 }
 
 fn fired() -> (u16, String) {
@@ -33,10 +37,10 @@ async fn a_task_runs_on_the_subscription_and_ends_with_what_it_opened() {
     cmd(&mut runner, &mut out, "task", "");
     assert_eq!(said(&mut out), ["Say what the task is."]);
     cmd(&mut runner, &mut out, "task", "coder, fix the readme");
-    assert_eq!(said(&mut out), ["Task ready. The code is on your screen."]);
+    assert_eq!(said(&mut out), ["Task ready: coder, fix the readme. The code is on your screen."]);
     cmd(&mut runner, &mut out, "confirm", "4711");
     let start = steady_ms();
-    until(&mut runner, &mut out, start, "The task is under way.").await;
+    until(&mut runner, &mut out, start, "The task is under way: coder, fix the readme.").await;
     // The first look on GitHub finds nothing.
     while !asked.is_finished() {
         run(&mut runner, &mut out, start).await;
@@ -74,7 +78,7 @@ async fn a_spanish_main_persona_has_its_card_and_its_news_in_spanish() {
     let (url, _) = served(vec![fired(), (502, "{}".into())]);
     let cast = Cast::new(Shared::default(), vec![cast(&[]).get(Some("kaz")).clone()]).unwrap();
     let runner = TaskRunner::new(&table(), &github("ghp_x"), &cast, &home("spanish")).unwrap();
-    let (mut runner, mut out) = (runner.coded(|| "4711".into()).served_by(&url), Out::new(None));
+    let (mut runner, mut out) = (runner.coded(|| "4711".into()).served_by(&url).trusting_github(), Out::new(None));
     cmd(&mut runner, &mut out, "task", "arregla el readme");
     cmd(&mut runner, &mut out, "confirm", "4711");
     let titles = |out: &mut Out| {
@@ -86,7 +90,7 @@ async fn a_spanish_main_persona_has_its_card_and_its_news_in_spanish() {
             .collect::<Vec<_>>()
     };
     assert_eq!(titles(&mut out), [["tarea", "empezando"]]);
-    until(&mut runner, &mut out, steady_ms(), "La tarea está en marcha.").await;
+    until(&mut runner, &mut out, steady_ms(), "La tarea está en marcha: arregla el readme.").await;
     cmd(&mut runner, &mut out, "cancel", "");
     assert_eq!(
         said(&mut out),
@@ -197,7 +201,8 @@ async fn a_session_and_a_task_wait_and_run_side_by_side() {
     let client = anthropic::transport::mock::MockHttpClient::new().client();
     let session =
         SessionRunner::new(serde_json::from_value(sessions).unwrap(), github("ghp_x"), &cast(&[]), client, &home);
-    let mut session = session.unwrap().coded(|| "1234".into()).sharing(codes.clone()).knowing(known.clone());
+    let mut session =
+        session.unwrap().coded(|| "1234".into()).trusting_github().sharing(codes.clone()).knowing(known.clone());
     let (url, _) = served(vec![fired(), (200, "[]".into())]);
     let mut task = node(&home, &url).sharing(codes).knowing(known.clone());
     let mut out = Out::new(None);
@@ -208,9 +213,9 @@ async fn a_session_and_a_task_wait_and_run_side_by_side() {
     };
     assert_eq!(
         both(&mut out, "session", "coder, add a test"),
-        ["Session ready for the coder. The code is on your screen."]
+        ["Session ready for the coder: add a test. The code is on your screen."]
     );
-    assert_eq!(both(&mut out, "task", "fix the readme"), ["Task ready. The code is on your screen."]);
+    assert_eq!(both(&mut out, "task", "fix the readme"), ["Task ready: fix the readme. The code is on your screen."]);
     let lines = both(&mut out, "confirm", "0000");
     assert_eq!(lines, ["That is not the code for the session.", "That is not the code for the task."]);
     // Each takes its own code, and the other says nothing of it.
@@ -220,7 +225,7 @@ async fn a_session_and_a_task_wait_and_run_side_by_side() {
     for part in [r#""kind":"session""#, r#""asked":"add a test""#, r#""kind":"task""#, r#""asked":"fix the readme""#] {
         assert!(sent.contains(part), "{part}: {sent}");
     }
-    until(&mut task, &mut out, steady_ms(), "The task is under way.").await;
+    until(&mut task, &mut out, steady_ms(), "The task is under way: fix the readme.").await;
     cmd(&mut session, &mut out, "cancel", "task");
     assert!(said(&mut out).is_empty(), "it is not the session's");
     cmd(&mut task, &mut out, "cancel", "task");
@@ -235,10 +240,22 @@ async fn without_confirm_a_task_starts_at_once() {
     let mut table = table();
     table.confirm = false;
     let runner = TaskRunner::new(&table, &github("ghp_x"), &cast(&[]), &home("quick")).unwrap();
+    let (mut runner, mut out) = (runner.served_by(&url).trusting_github(), Out::new(None));
+    cmd(&mut runner, &mut out, "task", "fix it");
+    let all = until(&mut runner, &mut out, steady_ms(), "The task is under way: fix it.").await;
+    assert!(!all.iter().any(|line| line.contains("code")), "{all:?}");
+}
+
+#[tokio::test]
+async fn a_task_that_github_could_not_take_is_not_asked_for() {
+    let (url, _) = served(vec![(401, "{}".into())]);
+    let runner = TaskRunner::new(&table(), &github("ghp_x"), &cast(&[]), &home("missing")).unwrap();
     let (mut runner, mut out) = (runner.served_by(&url), Out::new(None));
     cmd(&mut runner, &mut out, "task", "fix it");
-    let all = until(&mut runner, &mut out, steady_ms(), "The task is under way.").await;
-    assert!(!all.iter().any(|line| line.contains("code")), "{all:?}");
+    let line = "GitHub does not accept the token. Check the console.";
+    assert_eq!(until(&mut runner, &mut out, steady_ms(), line).await, [line]);
+    cmd(&mut runner, &mut out, "cancel", "");
+    assert!(said(&mut out).is_empty(), "nothing waits");
 }
 
 #[tokio::test]

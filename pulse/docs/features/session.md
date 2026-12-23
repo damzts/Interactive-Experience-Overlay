@@ -23,7 +23,8 @@ there are [tasks](task.md). You can have both, and one of each can run at the sa
 3. Restart the hub and say what you want done, like "session for the coder, fix the typo in the README".
 
 "Job for the coder, ..." does the same. If you name nobody, as in "new session, fix the typo", a small call on the key chooses by
-the descriptions.
+the descriptions. If none fits, she asks who should do it, and "the coder" is enough for an answer. She repeats what she
+understood when it is ready and when it starts, so you can still cancel it.
 
 **Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
@@ -57,8 +58,8 @@ Under each `[session.agents.<name>]`, where the name is one word in small letter
 
 ### Without a code
 
-With `confirm = false` you say "job for the coder, fix the typo in the README", and the coder starts. The card shows what was
-understood. If it is wrong, say "cancel the session". What was spent until then is spent.
+With `confirm = false` you say "job for the coder, fix the typo in the README", and the coder starts. She says what she
+understood, and the card shows it. If it is wrong, say "cancel the session". What was spent until then is spent.
 
 Only you can start one, as before, and `max_usd` and `max_usd_per_day` still hold. With an open mic, anybody whom it hears can
 start one, so think of a guest or a loud speaker in the room.
@@ -86,6 +87,7 @@ runs in Anthropic's cloud and cannot see your PC.
 
 | What you see | What to do |
 |---|---|
-| Nothing starts when you say it | Say "session for the" or "job for the" and the agent's name. "Session" alone is an ordinary word |
+| Nothing starts when you say it | Say "session" and the agent's name, like "session coder, ...". Without a name, "session" is an ordinary word |
+| She says that something is missing on GitHub | [Your GitHub repository](../github.md#if-it-does-not-work) says what to do |
 | She says that she can't see how the session is going | It may go on all the same. The hub's window says why. She follows it again when it can be read, and `!cancel session` stops it |
 | `The session failed` after an update of Pulse | An agent from before the update may have waited for an answer. Agents do not ask any more, so start it again |
