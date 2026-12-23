@@ -491,6 +491,8 @@ mod tests {
         for (text, cmd, args) in [
             ("Job for the coder, fix the readme.", "session", "coder, fix the readme."),
             ("The session for the reviewer look for bugs.", "session", "reviewer look for bugs."),
+            ("Session for the coder, do issue 127.", "session", "coder, do issue 127."),
+            ("Nueva tarea, haz el issue 127.", "task", "haz el issue 127."),
             ("New session. Fix the readme.", "session", "Fix the readme."),
             ("Cesión para el coder, arregla el readme.", "session", "coder, arregla el readme."),
             ("En cargo, coder arregla el readme.", "session", "coder arregla el readme."),

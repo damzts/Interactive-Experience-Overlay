@@ -26,6 +26,9 @@ there are [tasks](task.md). You can have both, and one of each can run at the sa
 the descriptions. If none fits, she asks who should do it, and "the coder" is enough for an answer. She repeats what she
 understood when it is ready and when it starts, so you can still cancel it.
 
+**Issues.** "Session for the coder, do issue 127" gives the agent the text of that issue, if you wrote it. See
+[Do an issue](../github.md#do-an-issue).
+
 **Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
 agent something new, write a folder like `skills/pulse-dev` and add it to the list.
@@ -63,6 +66,9 @@ understood, and the card shows it. If it is wrong, say "cancel the session". Wha
 
 Only you can start one, as before, and `max_usd` and `max_usd_per_day` still hold. With an open mic, anybody whom it hears can
 start one, so think of a guest or a loud speaker in the room.
+
+With "do issue 127" nobody reads the issue before the start. That is why only [an issue that is all yours](../github.md#do-an-issue)
+is taken. She says its title, so cancel if it is the wrong one.
 
 ### Cost and privacy
 

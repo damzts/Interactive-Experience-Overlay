@@ -75,7 +75,14 @@ One line each: question, choice, why.
   multilingual `base` model, and a voice detector. Without the detector it wrote words for noise.
 - Sessions, where do they run? Anthropic's cloud (owner's choice), with their API key and a cap of 5 USD each.
 - M9, is a separate doorman needed? No. An agent never asks, so nothing waits for the host's attention.
-- M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
+- M9, may the agent read issues? No. The repository is public, so issues are strangers' text. Pulse hands over the text of one
+  that the owner names and wrote.
+- Issues, what if only a helper with write access edited the owner's issue? It is refused, also if the owner edited it later. The
+  helper's words may still be in it, and nobody reads it first with `confirm = false`.
+- Issues, why is a long one refused and not cut? The part that is cut off could be what must not be done.
+- Issues, what if the words name an issue only in passing, as in "fix what issue 88 broke"? It counts as named. If it is a
+  stranger's, she refuses, and the host says it again without the number.
+- Issues, does a closed one count? Yes. Only the owner and those with write access can close it, and she says its title.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may [github] have an empty token? Yes. `!session` and `!task` then say what is missing, and the hub runs.
 - Refactor, where does a prop without an area go? `sky`, so a node that names none still shows.

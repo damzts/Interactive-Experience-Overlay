@@ -4,7 +4,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use common::{asked_of_kaz, cast, cmd, github, home, kept, picks, run, said, served, until};
+use common::{asked_of_kaz, cast, cmd, github, home, issue, kept, picks, run, said, served, until};
 use pulse_agents::{Known, Past, SessionRunner};
 use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
@@ -1022,4 +1022,44 @@ async fn she_says_once_when_a_session_cannot_be_followed() {
     api.push_json(200, events(working)).push_json(200, session("sesn_1", "10"));
     run(&mut runner, &mut out, start + 90_000).await;
     assert_eq!(said(&mut out), ["[working] fix it / working"]);
+}
+
+#[tokio::test]
+async fn an_issue_is_read_once_and_stays_while_she_asks_who_should_do_it() {
+    let api = MockHttpClient::new();
+    api.push_json(200, picks(""));
+    made(&api);
+    let (url, asked) = served(vec![issue(|_| ())]);
+    let (mut runner, mut out) = (node(&api, "ghp_x", &home("issue")).served_by(&url), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "do issue 127");
+    until(&mut runner, &mut out, steady_ms(), "Who should do it: coder, reviewer?").await;
+    // Whoever chooses knows what it is about, and no more.
+    let choice = api.last_request().json().to_string();
+    assert!(choice.contains("Errands read issues") && !choice.contains("WHOLE PLAN"), "{choice}");
+    asked.join().unwrap();
+    cmd(&mut runner, &mut out, "session", "coder");
+    let ready = "Session ready for the coder: do issue 127 (Errands read issues). The code is on your screen.";
+    assert_eq!(said(&mut out), [ready]);
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let started = "The coder is on it: do issue 127 (Errands read issues).";
+    let all = until(&mut runner, &mut out, steady_ms(), started).await;
+    assert!(!all.iter().any(|line| line.contains("WHOLE PLAN")), "{all:?}");
+    // The choice, and what is made for the coder before the session.
+    let sent = api.requests()[6].json();
+    let sent = sent["initial_events"][0]["content"][0]["text"].as_str().unwrap();
+    assert!(sent.contains("The owner asks: do issue 127 (Errands read issues)\n"), "{sent}");
+    assert!(sent.ends_with("\n\nTHE WHOLE PLAN\n\nDone when it works."), "{sent}");
+}
+
+#[tokio::test]
+async fn the_agent_that_is_named_gets_no_issue_of_a_stranger() {
+    let api = MockHttpClient::new();
+    let (url, _) = served(vec![issue(|issue| issue["author"]["id"] = json!("U_stranger"))]);
+    let (mut runner, mut out) = (node(&api, "ghp_x", &home("strange")).served_by(&url), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "coder, do issue 127");
+    let says = "I won't pass on issue 127. Not all of it is by the owner of the repository.";
+    assert_eq!(until(&mut runner, &mut out, steady_ms(), says).await, [says]);
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert!(said(&mut out).is_empty() && api.requests().is_empty());
 }

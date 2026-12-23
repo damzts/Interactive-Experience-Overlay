@@ -6,6 +6,7 @@
 use crate::{
     budget::{load, save},
     github::Repo,
+    issue::Goal,
     job::{
         Call, Came, Codes, End, Finished, Given, Looked, News, POLL_MS, Subject, TASK as KIND, Unstarted, Waiting, code,
     },
@@ -65,12 +66,12 @@ impl Running {
 
 enum State {
     Free,
-    /// GitHub is looked at, before the first task.
+    /// GitHub is looked at, before the first task and for an issue.
     Looking {
-        goal: String,
+        goal: Goal,
         re: u64,
     },
-    Confirming(Waiting<String>),
+    Confirming(Waiting<Goal>),
     Busy(Box<Running>),
 }
 
@@ -215,26 +216,26 @@ impl TaskRunner {
         if goal.is_empty() {
             return self.news.say(&Line::SayWhat, Mood::Neutral, Some(re), out);
         }
-        let goal = goal.to_string();
-        if let Some(look) = self.news.look() {
+        let goal = Goal::said(goal);
+        if let Some(look) = self.news.look(&goal) {
             self.state = State::Looking { goal, re };
             return self.call.spawn(Some(re), async move { Reply::Looked(look.await) });
         }
         self.prepare(goal, re, now, out);
     }
 
-    fn prepare(&mut self, goal: String, re: u64, now: u64, out: &mut Out) {
+    fn prepare(&mut self, goal: Goal, re: u64, now: u64, out: &mut Out) {
         let code = self.codes.draw(KIND, self.new_code);
         let next = if self.confirm {
             format!("To start it: !confirm {code}")
         } else {
             "It starts now. To stop following it: !cancel task".into()
         };
-        tracing::info!(target: PRIVATE, "task asked: {goal:?}, on your Claude subscription. {next}");
+        tracing::info!(target: PRIVATE, "task asked: {:?}, on your Claude subscription. {next}", goal.words);
         if !self.confirm {
             return self.start(goal, &code, re, out);
         }
-        let line = Line::Ready { agent: None, goal: self.news.repeated(&goal) };
+        let line = Line::Ready { agent: None, goal: self.news.repeated(&goal.words) };
         self.state = State::Confirming(Waiting::new(goal, code, now));
         self.news.say(&line, Mood::Neutral, Some(re), out);
     }
@@ -254,10 +255,10 @@ impl TaskRunner {
     }
 
     /// `code` makes its id one that nobody can guess.
-    fn start(&mut self, goal: String, code: &str, re: u64, out: &mut Out) {
+    fn start(&mut self, goal: Goal, code: &str, re: u64, out: &mut Out) {
         let began = unix_ms();
         let id = format!("{}-{code}", began / 1_000);
-        let job = Running { id: id.clone(), goal: goal.clone(), began, ..Running::default() };
+        let job = Running { id: id.clone(), goal: goal.words.clone(), began, ..Running::default() };
         self.state = State::Busy(Box::new(job.clone()));
         if !self.keep() {
             self.state = State::Free;
@@ -265,7 +266,7 @@ impl TaskRunner {
         }
         self.news.working(&job.subject(), Note::Starting, job.told("starting"), out);
         let routine = self.routine.clone();
-        self.call.spawn(Some(re), async move { Reply::Started(routine.fire(&id, &goal).await) });
+        self.call.spawn(Some(re), async move { Reply::Started(routine.fire(&id, &goal.brief()).await) });
     }
 
     /// A task can be stopped only on its page, so this lets go of it.
@@ -302,7 +303,7 @@ impl TaskRunner {
                 let State::Looking { goal, re } = &self.state else { return };
                 let (goal, re) = (goal.clone(), *re);
                 self.state = State::Free;
-                if self.news.goes_on(found, re, out) {
+                if let Some(goal) = self.news.goes_on(found, goal, re, out) {
                     self.prepare(goal, re, now, out);
                 }
                 return;

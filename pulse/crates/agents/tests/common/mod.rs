@@ -161,3 +161,15 @@ pub async fn until(runner: &mut impl Node, out: &mut Out, now: u64, last: &str) 
     }
     panic!("{last:?} was never said: {all:?}")
 }
+
+/// Who has the repository, in what GitHub says about an issue.
+pub const OWNER: &str = "U_owner";
+
+/// What GitHub says about an issue of the owner. `change` makes it another one.
+pub fn issue(change: impl FnOnce(&mut Value)) -> (u16, String) {
+    let none = json!({"pageInfo": {"hasNextPage": false}, "nodes": []});
+    let mut issue = json!({"__typename": "Issue", "title": "Errands read issues", "body": "THE WHOLE PLAN\n\nDone when it works.",
+        "lastEditedAt": null, "author": {"id": OWNER}, "userContentEdits": none, "timelineItems": none});
+    change(&mut issue);
+    (200, json!({"data": {"repository": {"owner": {"id": OWNER}, "issueOrPullRequest": issue}}}).to_string())
+}

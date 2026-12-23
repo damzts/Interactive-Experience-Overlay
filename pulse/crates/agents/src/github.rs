@@ -1,6 +1,9 @@
-//! Looking on GitHub for what a job opened there.
+//! Looking on GitHub for what a job opened there, and for the one issue that a job is about.
 
-use crate::job::Finished;
+use crate::{
+    issue::{ISSUE_CHARS, Issue, Unfit},
+    job::Finished,
+};
 use pulse_core::jobs::GitHub;
 use regex::Regex;
 use reqwest::{RequestBuilder, StatusCode};
@@ -8,6 +11,7 @@ use serde::{
     Deserialize,
     de::{DeserializeOwned, IgnoredAny},
 };
+use serde_json::json;
 use std::time::Duration;
 
 const API: &str = "https://api.github.com";
@@ -89,6 +93,119 @@ struct Rule {
     kind: String,
 }
 
+/// Everything that decides whose words are in an issue. Only this API tells who edited one. A comment
+/// is never asked for.
+const ISSUE: &str = "query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name, followRenames: false) {
+    owner { id }
+    issueOrPullRequest(number: $number) {
+      __typename
+      ... on Issue {
+        title body lastEditedAt
+        author { ...who }
+        userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { by: editor { ...who } } }
+        timelineItems(first: 100, itemTypes: [RENAMED_TITLE_EVENT, TRANSFERRED_EVENT, CONVERTED_FROM_DRAFT_EVENT]) {
+          pageInfo { hasNextPage }
+          nodes {
+            ... on RenamedTitleEvent { by: actor { ...who } }
+            ... on TransferredEvent { by: actor { ...who } }
+            ... on ConvertedFromDraftEvent { by: actor { ...who } }
+          }
+        }
+      }
+    }
+  }
+}
+fragment who on Actor { ... on User { id } }";
+
+#[derive(Deserialize)]
+struct Answer {
+    data: Option<Data>,
+    #[serde(default)]
+    errors: Vec<Fault>,
+}
+
+#[derive(Deserialize)]
+struct Fault {
+    #[serde(rename = "type", default)]
+    kind: String,
+    #[serde(default)]
+    message: String,
+    #[serde(default)]
+    path: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct Data {
+    repository: Option<Repository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Repository {
+    owner: Account,
+    issue_or_pull_request: Option<Item>,
+}
+
+/// The id is missing if it is an app, a bot or an account that is gone.
+#[derive(Deserialize)]
+struct Account {
+    id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "__typename")]
+enum Item {
+    Issue(Written),
+    PullRequest {},
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Written {
+    title: String,
+    body: String,
+    last_edited_at: Option<String>,
+    author: Option<Account>,
+    user_content_edits: Option<Changes>,
+    timeline_items: Changes,
+}
+
+/// Changes to the text, or to the title and the place.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Changes {
+    page_info: PageInfo,
+    nodes: Vec<Option<Change>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageInfo {
+    has_next_page: bool,
+}
+
+#[derive(Deserialize)]
+struct Change {
+    by: Option<Account>,
+}
+
+impl Written {
+    /// Whether every word of it is of the account with this id. What GitHub does not tell counts as no.
+    fn is_all_of(&self, owner: &str) -> bool {
+        let by = |who: &Option<Account>| who.as_ref().and_then(|who| who.id.as_deref()) == Some(owner);
+        let only = |changes: &Changes| {
+            !changes.page_info.has_next_page
+                && changes.nodes.iter().all(|change| change.as_ref().is_some_and(|change| by(&change.by)))
+        };
+        let edits = match &self.user_content_edits {
+            Some(edits) => only(edits) && (self.last_edited_at.is_none() || !edits.nodes.is_empty()),
+            None => self.last_edited_at.is_none(),
+        };
+        by(&self.author) && edits && only(&self.timeline_items)
+    }
+}
+
 /// A branch may be called "feature/x", which is one part of a path.
 fn encoded(part: &str) -> String {
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~".contains(&b);
@@ -114,6 +231,22 @@ pub fn http() -> Result<reqwest::Client, String> {
     client.build().map_err(|e| e.to_string())
 }
 
+/// What GitHub answers to somebody who waits for it.
+async fn answered<T: DeserializeOwned>(request: RequestBuilder) -> Result<Look<T>, String> {
+    let fail = |e: reqwest::Error| format!("looking on GitHub failed: {e}");
+    let answer = request.timeout(LOOK).send().await.map_err(fail)?;
+    match answer.status() {
+        StatusCode::UNAUTHORIZED => Ok(Look::Refused),
+        // It answers with a redirect when the repository was renamed.
+        status if status == StatusCode::NOT_FOUND || status.is_redirection() => Ok(Look::Nothing),
+        status if status.is_success() => {
+            let body = answer.bytes().await.map_err(fail)?;
+            serde_json::from_slice(&body).map(Look::There).map_err(|e| format!("GitHub's answer is odd: {e}"))
+        }
+        status => Err(format!("looking on GitHub failed: {status}")),
+    }
+}
+
 impl Repo {
     pub fn of(github: &GitHub) -> Result<Self, String> {
         let name = github.name().ok_or("[github] `repo` is not on github.com")?.into();
@@ -135,18 +268,41 @@ impl Repo {
 
     /// The answer, or nothing if there is no such thing for this token.
     async fn look<T: DeserializeOwned>(&self, path: &str) -> Result<Look<T>, String> {
-        let fail = |e: reqwest::Error| format!("looking on GitHub failed: {e}");
-        let answer = self.get(path).timeout(LOOK).send().await.map_err(fail)?;
-        match answer.status() {
-            StatusCode::UNAUTHORIZED => Ok(Look::Refused),
-            // It answers with a redirect when the repository was renamed.
-            status if status == StatusCode::NOT_FOUND || status.is_redirection() => Ok(Look::Nothing),
-            status if status.is_success() => {
-                let body = answer.bytes().await.map_err(fail)?;
-                serde_json::from_slice(&body).map(Look::There).map_err(|e| format!("GitHub's answer is odd: {e}"))
-            }
-            status => Err(format!("looking on GitHub failed: {status}")),
+        answered(self.get(path)).await
+    }
+
+    /// The issue with this number, if the owner of the repository wrote it and nobody else changed it.
+    pub async fn issue(&self, number: u32) -> Result<Result<Issue, Unfit>, String> {
+        let (owner, name) = self.name.split_once('/').unwrap_or_default();
+        let ask = json!({"query": ISSUE, "variables": {"owner": owner, "name": name, "number": number}});
+        let request = self.http.post(format!("{}/graphql", self.api)).bearer_auth(&self.token);
+        let request = request.header("content-type", "application/json").body(ask.to_string());
+        let answer: Answer = match answered(request).await? {
+            Look::There(answer) => answer,
+            Look::Refused => return Err(Missing::Token.advice().into()),
+            Look::Nothing => return Err("GitHub has no answer about issues".into()),
+        };
+        // That there is no such issue comes as an error too. Any other one may hide who edited it.
+        let absent = |e: &Fault| e.kind == "NOT_FOUND" && e.path.last().is_some_and(|at| at == "issueOrPullRequest");
+        if let Some(e) = answer.errors.iter().find(|e| !absent(e)) {
+            return Err(format!("GitHub said: {} {}", e.kind, e.message));
         }
+        let repository = answer.data.and_then(|data| data.repository).ok_or(Missing::Repo.advice())?;
+        let written = match repository.issue_or_pull_request {
+            None => return Ok(Err(Unfit::Nothing(number))),
+            Some(Item::PullRequest {}) => return Ok(Err(Unfit::PullRequest(number))),
+            Some(Item::Issue(written)) => written,
+        };
+        Ok(match repository.owner.id {
+            Some(owner) if written.is_all_of(&owner) => {
+                let Written { title, body: text, .. } = written;
+                match title.chars().count() + text.chars().count() <= ISSUE_CHARS {
+                    true => Ok(Issue { number, title, text }),
+                    false => Err(Unfit::TooLong(number)),
+                }
+            }
+            _ => Err(Unfit::NotOwners(number)),
+        })
     }
 
     /// The first thing that is missing for a job that starts from the branch `base`. An error says

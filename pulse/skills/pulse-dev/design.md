@@ -418,7 +418,13 @@ Of both:
 - What came of `!confirm` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
   at once. `!cancel` stops what it names, and both if it names neither.
 - Claude never asks. It decides, and says in the pull request what it chose. So only what it opened needs the host.
-- It may not read issues, because strangers write them.
+- It may not read issues, because strangers write them. The one exception is an issue that the host names, as in "do issue 127".
+  Pulse reads that one and hands over its text, marked as the text of an issue. It still cannot read any other.
+- Pulse takes an issue only if the account that owns the repository wrote it, and if nobody else ever edited, renamed or moved it.
+  GitHub's ids decide, never the text. What GitHub does not tell counts as no, and then nothing starts. It never asks for comments,
+  and refuses a pull request, a second issue, and more than 16,000 characters.
+- The issue is read once, before the code is drawn. So the hub's window shows exactly what Claude gets, and a later edit changes
+  nothing. Viewers and personas get its number and title through `private.rs`, and never its text.
 - Viewers get the goal, one sentence for the result, and the whole report, which scrolls on the card. With
   `full_report = false` the report stays in the hub's window, and with `on_stream = false` all of it.
 - Whatever Claude or the host wrote about it reaches viewers and personas only through `private.rs`. It hides secrets
