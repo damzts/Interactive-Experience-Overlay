@@ -70,7 +70,111 @@ async fn a_task_runs_on_the_subscription_and_ends_with_what_it_opened() {
     let all = until(&mut runner, &mut out, start + 20_000, "The task is done. The readme is fixed.").await;
     assert!(all.iter().any(|line| line.contains(r"pull request 12\nAll tests pass.")), "{all:?}");
     assert!(!all.iter().any(|line| line.contains("Task id")), "{all:?}");
-    assert_eq!(kept(&home, "task"), json!({"job": null}));
+    assert_eq!(kept(&home, "task"), json!({"job": null, "pull": 12}));
+}
+
+/// Pull request 12, as GitHub tells of it.
+fn pull(state: &str, merged: bool, title: &str, body: &str) -> (u16, String) {
+    let head = json!({"ref": "claude/readme"});
+    let pull = json!({"number": 12, "title": title, "body": body, "state": state, "merged": merged, "head": head});
+    (200, pull.to_string())
+}
+
+/// A folder where the newest task opened pull request 12.
+fn with_pull(name: &str) -> PathBuf {
+    let home = home(name);
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    std::fs::write(home.join("cache/task.json"), json!({"job": null, "pull": 12}).to_string()).unwrap();
+    home
+}
+
+#[tokio::test]
+async fn another_round_goes_on_with_the_same_pull_request() {
+    let home = with_pull("round");
+    let old = pull("open", false, "The readme is fixed.", "Task id: 1-1111");
+    let (url, asked) = served(vec![old.clone(), fired(), old, (200, "[]".into())]);
+    let (mut runner, mut out, start) = (node(&home, &url), Out::new(None), steady_ms());
+    cmd(&mut runner, &mut out, "round", "make it smaller");
+    until(&mut runner, &mut out, start, "Task ready: make it smaller. The code is on your screen.").await;
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    until(&mut runner, &mut out, start, "The task is under way: make it smaller.").await;
+    // The id of the round before says nothing about this one.
+    while !asked.is_finished() {
+        run(&mut runner, &mut out, start).await;
+    }
+    let asked = asked.join().unwrap();
+    assert!(asked[0].starts_with("GET /repos/o/r/pulls/12 "), "{}", asked[0]);
+    assert!(asked[1].contains("Continue the pull request: 12, on the branch claude/readme"), "{}", asked[1]);
+    assert!(asked[1].contains("The owner asks: make it smaller"), "{}", asked[1]);
+    let kept_now = kept(&home, "task");
+    assert_eq!((&kept_now["job"]["pull"], &kept_now["pull"]), (&json!(12), &json!(12)));
+
+    // It ends once the round's own id is there, also after a restart, and one more can follow.
+    drop(runner);
+    out.drain();
+    let body = format!("It is shorter.\n\nTask id: {}", kept_now["job"]["id"].as_str().unwrap());
+    let (url, _) = served(vec![pull("open", false, "The readme is short.", &body)]);
+    let mut runner = node(&home, &url);
+    let all = until(&mut runner, &mut out, start + 20_000, "The task is done. The readme is short.").await;
+    assert!(all.iter().any(|line| line.contains(r"pull request 12\nIt is shorter.")), "{all:?}");
+    assert_eq!(kept(&home, "task"), json!({"job": null, "pull": 12}));
+}
+
+#[tokio::test]
+async fn a_round_that_opened_something_new_is_found_too() {
+    let home = home("round-new");
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "session": "session_1", "goal": "g", "began": 1, "pull": 12});
+    std::fs::write(home.join("cache/task.json"), json!({"job": job, "pull": 12}).to_string()).unwrap();
+    let issue = json!([{"number": 15, "title": "I could not push.", "body": "Task id: 1-4711"}]);
+    let (url, _) = served(vec![pull("open", false, "Old", "Task id: 1-1111"), (200, issue.to_string())]);
+    let (mut runner, mut out) = (node(&home, &url), Out::new(None));
+    until(&mut runner, &mut out, steady_ms(), "The task is done. I could not push.").await;
+    assert_eq!(kept(&home, "task")["pull"], 12, "the pull request is still there to go on with");
+}
+
+#[tokio::test]
+async fn a_task_is_over_with_its_pull_request() {
+    let nothing = "There is no open task. Ask for a new one.";
+    for (merged, says) in [
+        (true, "Pull request 12 is already merged. Ask for a new task."),
+        (false, "Pull request 12 is already closed. Ask for a new task."),
+    ] {
+        let home = with_pull(&format!("over-{merged}"));
+        let (url, _) = served(vec![pull("closed", merged, "The readme is fixed.", "")]);
+        let (mut runner, mut out) = (node(&home, &url), Out::new(None));
+        cmd(&mut runner, &mut out, "round", "make it smaller");
+        assert_eq!(until(&mut runner, &mut out, steady_ms(), says).await, [says]);
+        cmd(&mut runner, &mut out, "round", "make it smaller");
+        assert_eq!(said(&mut out), [nothing]);
+    }
+}
+
+#[tokio::test]
+async fn a_round_starts_only_if_its_pull_request_can_be_read() {
+    let home = with_pull("round-unread");
+    let (url, _) = served(vec![(502, "{}".into())]);
+    let (mut runner, mut out) = (node(&home, &url), Out::new(None));
+    cmd(&mut runner, &mut out, "round", "make it smaller");
+    let says = "I can't start that. Check the console.";
+    assert_eq!(until(&mut runner, &mut out, steady_ms(), says).await, [says]);
+    assert_eq!(kept(&home, "task")["pull"], 12, "it can be tried again");
+}
+
+/// Otherwise "on the task" would change the pull request of the one before.
+#[tokio::test]
+async fn a_new_task_leaves_the_last_pull_request_behind() {
+    let home = with_pull("round-left");
+    let (url, _) = served(vec![fired()]);
+    let (mut runner, mut out) = (node(&home, &url), Out::new(None));
+    cmd(&mut runner, &mut out, "task", "fix it");
+    assert_eq!(kept(&home, "task")["pull"], 12, "not before it runs");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    until(&mut runner, &mut out, steady_ms(), "The task is under way: fix it.").await;
+    cmd(&mut runner, &mut out, "cancel", "");
+    said(&mut out);
+    cmd(&mut runner, &mut out, "round", "make it smaller");
+    assert_eq!(said(&mut out), ["There is no open task. Ask for a new one."]);
 }
 
 #[tokio::test]

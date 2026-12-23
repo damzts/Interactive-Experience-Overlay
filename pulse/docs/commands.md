@@ -35,6 +35,7 @@ does nothing.
 | `!session <goal>` | "new session, ..." | "nueva sesión, ...", "encargo, ..." | The same, and Claude picks the agent | `[session]` |
 | `!idea`, `!idea <agent>` | "do that one", "give that one to the coder" | "haz esa", "dale esa al coder" | Prepares their newest [idea](features/huddle.md#do-that-one) of today as a session. It always needs its code | `[huddle]` and `[session]` |
 | `!task <goal>` | "new task, ..." | "nueva tarea, ..." | Prepares a job on your Claude subscription, and prints a code. With `confirm = false` it starts at once | [`[task]`](features/task.md) |
+| `!round <goal>` | "on the task, make it smaller" | "en la tarea, hazla más pequeña" | Prepares [another round](features/task.md#more-rounds) on the pull request of your newest task | `[task]` |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts the one with this code | `[session]` or `[task]` |
 | `!session <agent>` | "the coder" | "el coder" | Answers "Who should do it?" | `[session]` |
 | `!cancel session` | "cancel the session", "cancel the job" | "cancela la sesión", "cancela el encargo" | Stops it | `[session]` |

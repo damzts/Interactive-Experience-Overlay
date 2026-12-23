@@ -20,6 +20,13 @@ pub(crate) enum Line {
     /// The issue that the host named is not handed over.
     Unfit(Unfit),
     SayWhat,
+    /// No task has a pull request that more could be done on.
+    NothingOpen,
+    /// The pull request of the task is merged or closed.
+    PullOver {
+        number: u64,
+        merged: bool,
+    },
     NothingLeftToday,
     /// It waits for its code.
     Ready {
@@ -144,6 +151,16 @@ impl Line {
             (Spanish, Self::NoIdea) => "Hoy no tengo ninguna idea que pueda pasar.".into(),
             (English, Self::SayWhat) => format!("Say what the {job} is."),
             (Spanish, Self::SayWhat) => format!("Di cuál es la {job}."),
+            (English, Self::NothingOpen) => format!("There is no open {job}. Ask for a new one."),
+            (Spanish, Self::NothingOpen) => format!("No hay ninguna {job} abierta. Pide una nueva."),
+            (English, Self::PullOver { number, merged }) => {
+                let over = if *merged { "merged" } else { "closed" };
+                format!("Pull request {number} is already {over}. Ask for a new {job}.")
+            }
+            (Spanish, Self::PullOver { number, merged }) => {
+                let over = if *merged { "fusionado" } else { "cerrado" };
+                format!("El pull request {number} ya está {over}. Pide una nueva {job}.")
+            }
             (English, Self::NothingLeftToday) => format!("The {job} budget for today is used up."),
             (Spanish, Self::NothingLeftToday) => format!("Se acabó el presupuesto de hoy para otra {job}."),
             (English, Self::Ready { agent: Some(agent), goal }) => {

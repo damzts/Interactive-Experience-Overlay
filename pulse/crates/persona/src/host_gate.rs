@@ -154,6 +154,7 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
         "encargo", "en cargo", "recado",
     ]),
     ("task", Told(any), &["new task", "nueva tarea"]),
+    ("round", Told(any), &["on the task", "en la tarea"]),
     ("confirm", Told(code), &["confirm", "confirma", "confirmo"]),
     ("cancel", Fixed("session"), &[
         "cancel session", "cancel the session", "cancel the job",
@@ -484,6 +485,7 @@ mod tests {
         assert_eq!(heard("should I clear chat"), is("talk", "should I clear chat"));
         assert_eq!(heard("Session for the coder, fix the README."), is("session", "coder, fix the README."));
         assert_eq!(heard("New task, the vote card."), is("task", "the vote card."));
+        assert_eq!(heard("On the task, make it smaller."), is("round", "make it smaller."));
         assert_eq!(heard("New task"), is("talk", "New task"), "it says nothing to do");
         assert_eq!(heard("Confirm 1 2 3 4."), is("confirm", "1 2 3 4."));
         assert_eq!(heard("confirm the order"), is("talk", "confirm the order"));
@@ -565,6 +567,7 @@ mod tests {
             ("Sesión para el coder, arregla el README.", "session", "coder, arregla el README."),
             ("Encargo, arregla el README.", "session", "arregla el README."),
             ("Nueva tarea, la tarjeta de votos.", "task", "la tarjeta de votos."),
+            ("En la tarea, hazla más pequeña.", "round", "hazla más pequeña."),
             ("Confirma 1 2 3 4.", "confirm", "1 2 3 4."),
             ("Cancela el encargo.", "cancel", "session"),
         ] {

@@ -72,6 +72,33 @@ struct Opened {
     pull_request: Option<IgnoredAny>,
 }
 
+/// A pull request that a task may go on with.
+#[derive(Deserialize)]
+pub(crate) struct Pull {
+    pub number: u64,
+    title: String,
+    body: Option<String>,
+    state: String,
+    pub merged: bool,
+    head: Head,
+}
+
+#[derive(Deserialize)]
+struct Head {
+    #[serde(rename = "ref")]
+    branch: String,
+}
+
+impl Pull {
+    pub fn is_open(&self) -> bool {
+        self.state == "open"
+    }
+
+    pub fn branch(&self) -> &str {
+        &self.head.branch
+    }
+}
+
 /// The newest first.
 const LIST: &str = "issues?state=all&sort=created&direction=desc&per_page=50";
 
@@ -341,13 +368,41 @@ impl Repo {
         let body = answer.bytes().await.map_err(fail)?;
         let all: Vec<Opened> = serde_json::from_slice(&body).map_err(|e| format!("GitHub's answer is odd: {e}"))?;
         let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(id)));
-        Ok(own.map(|own| {
-            let path = if own.pull_request.is_some() { "pull" } else { "issues" };
-            // The link goes first, because the text may name others.
-            let link = format!("https://github.com/{}/{path}/{}", self.name, own.number);
-            let text = unmarked(&own.body.unwrap_or_default(), id);
-            Finished { report: format!("{link}\n{}", text.trim()), on_stream: own.title }
-        }))
+        Ok(own.map(|own| self.finished(own, id)))
+    }
+
+    /// What came of the job with this id, which may have gone on with the pull request `pull`. It puts its
+    /// id there when it is done, and opens something new only if it could not go on.
+    pub async fn came(&self, id: &str, pull: Option<u64>) -> Result<Option<Finished>, String> {
+        if let Some(number) = pull {
+            let Pull { number, title, body, .. } = self.pull(number).await?;
+            if body.as_ref().is_some_and(|body| body.contains(id)) {
+                let own = Opened { number, title, body, pull_request: Some(IgnoredAny) };
+                return Ok(Some(self.finished(own, id)));
+            }
+        }
+        self.opened(id).await
+    }
+
+    pub async fn pull(&self, number: u64) -> Result<Pull, String> {
+        match self.look(&format!("pulls/{number}")).await? {
+            Look::There(pull) => Ok(pull),
+            Look::Refused => Err(Missing::Token.advice().into()),
+            Look::Nothing => Err(format!("GitHub shows this token no pull request {number}")),
+        }
+    }
+
+    fn finished(&self, own: Opened, id: &str) -> Finished {
+        let is_pull = own.pull_request.is_some();
+        let path = if is_pull { "pull" } else { "issues" };
+        // The link goes first, because the text may name others.
+        let link = format!("https://github.com/{}/{path}/{}", self.name, own.number);
+        let text = unmarked(&own.body.unwrap_or_default(), id);
+        Finished {
+            report: format!("{link}\n{}", text.trim()),
+            on_stream: own.title,
+            pull: is_pull.then_some(own.number),
+        }
     }
 }
 
