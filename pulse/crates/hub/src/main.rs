@@ -165,6 +165,9 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(ChatWall::new(chat))).await?;
     }
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
+    if let Some(told) = config.off_but_seen() {
+        tracing::info!("{told}");
+    }
     if let Some(world) = &config.world {
         host(hub(), || Ok(WorldKeeper::new(config.effects()).viewers_rest(world.viewers_rest_seconds))).await?;
         host(hub(), || Ok(Herald::new(config.effects()))).await?;

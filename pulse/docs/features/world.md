@@ -89,7 +89,7 @@ by = ["host"]
 ```
 
 An event brings every effect that names it. Its size makes no difference, and what you turn off in `[events]` still brings
-its effect.
+its effect. The hub's window says so at the start, and so does `--check`.
 
 ### Open an effect to viewers
 
