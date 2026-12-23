@@ -50,7 +50,7 @@ The word in brackets says where a note is from:
 | Word | Who writes it |
 |---|---|
 | `now`, `vote`, `raid` | Pulse, when it happens. A raid counts from 5 viewers |
-| `session`, `task` | Pulse, when a job of an agent ends, see [errands](errand.md). With `on_stream = false` it leaves nothing |
+| `session`, `task` | Pulse, when a [session](session.md) or a [task](task.md) ends. With `on_stream = false` it leaves nothing |
 | `host` | A recap, about what you decided, planned, finished or struggled with |
 | `chat` | A recap, about what at least two viewers asked for or joked about. They tell it as what chat said, not as a fact |
 

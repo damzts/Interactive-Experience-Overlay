@@ -1,7 +1,7 @@
 # The API key, and what Claude costs
 
 `[claude]` in `pulse.toml` holds one key. [Answers](features/responder.md), [recaps](features/digest.md),
-[banter](features/banter.md) and [errands](features/errand.md) use it. The table turns nothing on by itself.
+[banter](features/banter.md) and [sessions](features/session.md) use it. The table turns nothing on by itself.
 
 ## Set the key
 
@@ -15,8 +15,7 @@
 
 3. Restart the hub.
 
-A Claude subscription does not replace the key, except for errands: see
-[key or subscription](features/errand.md#key-or-subscription).
+A Claude subscription does not replace the key. It has a feature of its own, [tasks](features/task.md).
 Pulse ignores an `ANTHROPIC_API_KEY` in the environment, so nothing is billed unless you put a key in this file.
 
 ## Limits
@@ -24,7 +23,7 @@ Pulse ignores an `ANTHROPIC_API_KEY` in the environment, so nothing is billed un
 Each feature has its own `max_usd`. It counts the last 24 hours, and a restart does not reset it. Before each call Pulse checks
 that the most it could cost still fits, so a feature stops a little before its limit. A call that got lost counts in full.
 
-What was spent is in the `spent-*.json` files in `cache`, and for errands in `cache/errand.json`. If one is damaged, its whole
+What was spent is in the `spent-*.json` files in `cache`, and for sessions in `cache/session.json`. If one is damaged, its whole
 limit counts as used for 24 hours, and the hub's window names the file. For a limit per month, set one for the workspace in the
 Claude Console.
 
@@ -38,7 +37,7 @@ To show viewers what Claude uses, add [`[backstage]`](features/backstage.md).
 |---|---|
 | [Answers](features/responder.md) and [recaps](features/digest.md) | `"haiku"` |
 | Tidying up the [memory](features/digest.md#what-they-remember) | `"sonnet"` |
-| [Banter](features/banter.md) and [errands](features/errand.md) | `"opus"` |
+| [Banter](features/banter.md) and [sessions](features/session.md) | `"opus"` |
 
 For each word that it reads or writes, Haiku costs a fortieth of what Opus costs, and a twentieth of Sonnet. So `max_usd` lasts for
 far more answers. An answer took about a second with Haiku. One that takes longer than 5 seconds, or 20 with the others, is given

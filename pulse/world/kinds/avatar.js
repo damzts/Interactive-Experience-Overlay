@@ -1,5 +1,8 @@
 // The persona on screen: the host's picture, or a face drawn in CSS when there is none.
 
+/** As long as the fade in world.css. */
+export const LEAVE_MS = 1500;
+
 /** @param {HTMLElement} el @param {Record<string, any>} props */
 export default function avatar(el, props) {
   el.dataset.mood = String(props.mood ?? "neutral");

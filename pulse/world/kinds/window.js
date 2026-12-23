@@ -1,5 +1,7 @@
 // A window at her desk: a title, a text and a note. world.css has the motion, and nothing waits for it.
 
+/** As long as the cursor and the window take to leave, in world.css. */
+export const LEAVE_MS = 700;
 /** Longer than the wall takes to draw the message that the window is about. */
 const LOOK_MS = 300;
 
