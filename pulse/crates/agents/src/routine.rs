@@ -5,6 +5,7 @@
 use crate::cloud::{PREBUILT, Progress, Step, Task, Unstarted};
 use pulse_core::config::{Errand, Opens};
 use pulse_link::unix_ms;
+use regex::Regex;
 use serde::Deserialize;
 use serde_json::json;
 use std::time::Duration;
@@ -120,17 +121,22 @@ impl Routine {
         }
         let body = answer.bytes().await.map_err(fail)?;
         let all: Vec<Opened> = serde_json::from_slice(&body).map_err(|e| format!("GitHub's answer is odd: {e}"))?;
-        let mark = format!("{MARK} {errand}");
-        let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(&mark)));
+        let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(errand)));
         Ok(own.map(|own| {
             let path = if own.pull_request.is_some() { "pull" } else { "issues" };
             // The link goes first, because the text may name others.
             let link = format!("https://github.com/{}/{path}/{}", self.repo, own.number);
-            let text = own.body.unwrap_or_default().replace(&mark, "");
+            let text = unmarked(&own.body.unwrap_or_default(), errand);
             let report = format!("{link}\n{}", text.trim());
             Progress::Finished { report, on_stream: own.title }
         }))
     }
+}
+
+/// The text without the errand's id, which agents like to write in bold or as code.
+fn unmarked(text: &str, errand: &str) -> String {
+    let mark = format!(r"(?i)[*_`]*errand id[*_`: ]*{}[*_`]*", regex::escape(errand));
+    Regex::new(&mark).map_or_else(|_| text.into(), |mark| mark.replace_all(text, "").into())
 }
 
 /// What the routine's saved prompt does not know: who does this errand, how, and what it is.

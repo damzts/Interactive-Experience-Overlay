@@ -1101,6 +1101,17 @@ async fn one_look_that_fails_does_not_end_an_errand() {
 }
 
 #[tokio::test]
+async fn an_id_in_markdown_is_found_and_not_shown() {
+    for (n, line) in ["**Errand id:** 1-4711", "`Errand id: 1-4711`", "Errand ID: `1-4711`"].iter().enumerate() {
+        let (url, _) = served(vec![opened(&format!("{line}\n\nAll tests pass."))]);
+        let mut runner = on_a_plan(&long_ago(&format!("marked-{n}")), &url);
+        let mut out = Out::new(None);
+        let all = until(&mut runner, &mut out, steady_ms(), "Coder is done. The readme is fixed.").await;
+        assert!(all.iter().any(|line| line.contains(r"pull request 12\nAll tests pass.")), "{all:?}");
+    }
+}
+
+#[tokio::test]
 async fn she_says_once_when_an_errand_cannot_be_followed() {
     let api = MockHttpClient::new();
     made(&api);
