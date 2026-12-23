@@ -3,6 +3,7 @@
 //! decided here.
 
 use crate::{
+    bet::{self, About, BET, Bet},
     claude::{Ask, UNHURRIED, ask, mood, moods, quoted},
     day::{CHAT, Note},
     known::Known,
@@ -63,6 +64,23 @@ never speak for the host or a viewer, and do not claim to do things that you can
 const FOR_AN_AGENT: &str = " Set `code` to true if the idea is a change to the program that runs the stream's overlay, its \
 captions, its signs and these characters, and to false for all else.";
 
+/// Goes with the rules if there is something to bet on.
+const A_BET: &str = " Its `kind` may also be `bet`, if the talk ends in two of them who expect different things. Then leave \
+`text` empty and write `bet`, which is null for the other kinds. What it can be `about` is in the JSON array inside <bets> tags, \
+and nothing else can be checked. `yes` is the name of who says that it happens and `no` of who does not. Choose `count` and \
+`minutes`, 5 to 60, so that both may win, and do not tell them in the talk. Chat wrote as many messages in the last ten minutes \
+as <pace> says.";
+
+/// What can come of a huddle besides an idea or a question, now.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Can {
+    /// Who could do an idea: the agents of `[session]`.
+    pub agents: Vec<String>,
+    pub bets: Vec<About>,
+    /// The messages in chat in the last ten minutes.
+    pub pace: usize,
+}
+
 /// Why they put their heads together.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Cause {
@@ -95,6 +113,8 @@ pub enum End {
     Idea,
     /// Something that only the host can answer.
     Question,
+    /// Two of them bet on what happens next.
+    Bet,
 }
 
 impl End {
@@ -102,6 +122,7 @@ impl End {
         match self {
             Self::Idea => IDEA,
             Self::Question => QUESTION,
+            Self::Bet => BET,
         }
     }
 
@@ -113,6 +134,7 @@ impl End {
             (Self::Idea, _) => idea,
             (Self::Question, Language::English) => english,
             (Self::Question, Language::Spanish) => spanish,
+            (Self::Bet, _) => "",
         };
         format!("{first}{text}")
     }
@@ -121,7 +143,7 @@ impl End {
         match self {
             // The same word in both languages.
             Self::Idea => format!("Idea: {text}"),
-            Self::Question => text.into(),
+            Self::Question | Self::Bet => text.into(),
         }
     }
 }
@@ -143,7 +165,14 @@ pub struct Huddle {
     /// The notes that it builds on.
     pub from: Vec<String>,
     /// What stays of it once its end is said.
-    pub(crate) leaves: Leaves,
+    pub(crate) stays: Stays,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Stays {
+    Note(Leaves),
+    /// It is noted when it is over.
+    Bet(Bet),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -168,6 +197,8 @@ struct Upshot {
     /// It is work for an agent.
     #[serde(default)]
     code: bool,
+    #[serde(default)]
+    bet: Option<bet::Wish>,
     #[serde(flatten)]
     said: Said,
 }
@@ -195,8 +226,7 @@ pub(crate) struct Basis {
     earlier: Vec<String>,
     system: String,
     data: String,
-    /// Who could do an idea.
-    agents: Vec<String>,
+    can: Can,
 }
 
 /// The words that [`End::note`] puts first.
@@ -224,7 +254,7 @@ fn offered(idea: &str, agents: &[String], language: Language) -> String {
     format!("{idea}{end} {offer}")
 }
 
-fn system(cast: &Cast, agents: &[String]) -> String {
+fn system(cast: &Cast, can: &Can) -> String {
     let mut system = String::from("These are the characters:\n");
     for who in cast.personas() {
         system += &format!("- {}, {}", who.name.trim(), who.character.trim());
@@ -233,10 +263,17 @@ fn system(cast: &Cast, agents: &[String]) -> String {
         }
         system.push('\n');
     }
-    system + RULES + if agents.is_empty() { "" } else { FOR_AN_AGENT }
+    system += RULES;
+    if !can.agents.is_empty() {
+        system += FOR_AN_AGENT;
+    }
+    if !can.bets.is_empty() {
+        system += A_BET;
+    }
+    system
 }
 
-fn schema(cast: &Cast, agents: &[String]) -> Value {
+fn schema(cast: &Cast, can: &Can) -> Value {
     let names: Vec<&str> = cast.personas().iter().map(|who| who.name.trim()).collect();
     let line = json!({
         "type": "object",
@@ -246,11 +283,17 @@ fn schema(cast: &Cast, agents: &[String]) -> Value {
     });
     let mut upshot = line.clone();
     upshot["properties"]["kind"] = json!({"type": "string", "enum": ["idea", "question"]});
-    upshot["required"] = json!(["kind", "who", "text", "mood"]);
-    if !agents.is_empty() {
+    let mut required = vec!["kind", "who", "text", "mood"];
+    if !can.agents.is_empty() {
         upshot["properties"]["code"] = json!({"type": "boolean"});
-        upshot["required"] = json!(["kind", "code", "who", "text", "mood"]);
+        required.push("code");
     }
+    if !can.bets.is_empty() {
+        upshot["properties"]["kind"] = json!({"type": "string", "enum": ["idea", "question", "bet"]});
+        upshot["properties"]["bet"] = bet::schema(&can.bets, &names);
+        required.push("bet");
+    }
+    upshot["required"] = json!(required);
     // They are written in the order of their names: first the notes, then the talk, then what follows from it.
     json!({
         "type": "object",
@@ -266,8 +309,7 @@ fn schema(cast: &Cast, agents: &[String]) -> Value {
 
 impl Basis {
     /// Nothing if they know nothing that a huddle could build on. `now` is what the host says is on.
-    /// `agents` are those of `[session]`.
-    pub fn of(cause: &Cause, known: &Known, now: &str, cast: &Cast, agents: &[String]) -> Result<Self, &'static str> {
+    pub fn of(cause: &Cause, known: &Known, now: &str, cast: &Cast, can: Can) -> Result<Self, &'static str> {
         let past = known.past().ok_or("they remember nothing, see `remember` under [digest]")?;
         let mut entries: Vec<Entry> = vec![];
         let mut add = |note: Value, text: String, who: Vec<Origin>| {
@@ -313,13 +355,17 @@ impl Basis {
         }
         let earlier = past.all_from(&ENDS);
         let newest = &earlier[earlier.len().saturating_sub(EARLIER)..];
+        let bets = match can.bets.is_empty() {
+            true => String::new(),
+            false => format!("<bets>{}</bets><pace>{}</pace>", quoted(json!(bet::list(&can.bets))), can.pace),
+        };
         let data = format!(
-            "<notes>{}</notes><earlier>{}</earlier><because>{}</because>Put your heads together.",
+            "<notes>{}</notes><earlier>{}</earlier>{bets}<because>{}</because>Put your heads together.",
             quoted(told),
             quoted(json!(newest)),
             quoted(cause.told()),
         );
-        Ok(Self { entries, earlier, system: system(cast, agents), data, agents: agents.into() })
+        Ok(Self { entries, earlier, system: system(cast, &can), data, can })
     }
 
     fn request(&self, model: Model, cast: &Cast) -> Ask<'_> {
@@ -327,7 +373,7 @@ impl Basis {
             model,
             system: &self.system,
             data: &self.data,
-            schema: schema(cast, &self.agents),
+            schema: schema(cast, &self.can),
             max_tokens: MAX_TOKENS,
             limit: UNHURRIED,
             tool: None,
@@ -371,7 +417,15 @@ impl Basis {
             Ok(Line { who: who.id.clone(), text, mood: said.mood })
         };
         let lines = talk.iter().map(|said| line(said, LINE_CHARS)).collect::<Result<Vec<_>, _>>()?;
-        let end = line(&upshot.said, END_CHARS)?;
+        let bet = match (upshot.kind, &upshot.bet) {
+            (End::Bet, Some(bet)) => Some(bet.fit(&self.can.bets, cast)?),
+            (End::Bet, None) => return Err("it says a bet and has none"),
+            _ => None,
+        };
+        let end = match &bet {
+            Some(bet) => Line { who: bet.yes.clone(), text: bet.aloud(cast), mood: upshot.said.mood },
+            None => line(&upshot.said, END_CHARS)?,
+        };
         if !(MIN_TALK..=MAX_TALK).contains(&lines.len()) {
             return Err("the talk was too short or too long");
         }
@@ -391,6 +445,10 @@ impl Basis {
         if told.into_iter().any(|line| !numbers(&line.text).is_subset(&there)) {
             return Err("it tells a number that no note has");
         }
+        let from = built_on.iter().map(|entry| entry.text.clone()).collect();
+        if let Some(bet) = bet {
+            return Ok(Huddle { talk: lines, end, kind: End::Bet, from, stays: Stays::Bet(bet) });
+        }
         let is_old = |old: &String| shares(&end.text, bare(old)) >= SAME || shares(bare(old), &end.text) >= SAME;
         if self.earlier.iter().any(is_old) {
             return Err("it repeats an earlier one");
@@ -401,12 +459,11 @@ impl Basis {
             who: built_on.iter().flat_map(|entry| entry.who.clone()).collect(),
         };
         let mut text = upshot.kind.aloud(&end.text);
-        if upshot.kind == End::Idea && upshot.code && !self.agents.is_empty() {
-            text = offered(&text, &self.agents, cast.get(Some(&end.who)).language());
+        if upshot.kind == End::Idea && upshot.code && !self.can.agents.is_empty() {
+            text = offered(&text, &self.can.agents, cast.get(Some(&end.who)).language());
         }
         let end = Line { text, ..end };
-        let from = built_on.iter().map(|entry| entry.text.clone()).collect();
-        Ok(Huddle { talk: lines, end, kind: upshot.kind, from, leaves })
+        Ok(Huddle { talk: lines, end, kind: upshot.kind, from, stays: Stays::Note(leaves) })
     }
 }
 
@@ -419,7 +476,7 @@ pub async fn one(
     now: &str,
     cause: &Cause,
 ) -> (Result<Huddle, String>, u64) {
-    match Basis::of(cause, known, now, cast, &[]) {
+    match Basis::of(cause, known, now, cast, Can::default()) {
         Ok(basis) => basis.huddle(client, model, cast, &Teller::nobody(pulse_wire::claude::Work::Huddle)).await,
         Err(why) => (Err(why.into()), 0),
     }
@@ -427,5 +484,5 @@ pub async fn one(
 
 /// The most that [`one`] may cost, in billionths of a dollar.
 pub fn worst_case(model: Model, cast: &Cast, known: &Known, now: &str, cause: &Cause) -> u64 {
-    Basis::of(cause, known, now, cast, &[]).map_or(0, |basis| basis.worst_case(model, cast))
+    Basis::of(cause, known, now, cast, Can::default()).map_or(0, |basis| basis.worst_case(model, cast))
 }
