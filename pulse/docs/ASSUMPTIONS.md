@@ -202,6 +202,10 @@ One line each: question, choice, why.
   pause is not the end of a stream. A full day is tidied at 40 notes, and gets its headline later.
 - Memory, who tidies up? Sonnet, because what it drops is gone. It is one call for each day with streams.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
+- Memory, may chat tell them who somebody is? No. A note from chat about a real name, an address or a phone number is neither
+  kept nor used, and they are told not to repeat such things as a rumour either. What the host wrote by hand is up to the host.
+- Memory, what if nobody told them about the host's plans or schedule? They say that they do not know. One made up the days
+  of the streams, three times out of three, so the rules say it with every answer.
 - Memory, when does Pulse look something up by itself? When the question names a day in the past, or says something like
   "remember when" or "la última vez". A persona that is not sure may look once with a tool.
 - Memory, does "on Tuesday" mean the last one? Yes, and on a Tuesday the one a week ago. "Next Tuesday" is no question about before.

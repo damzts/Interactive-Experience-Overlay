@@ -741,3 +741,16 @@ async fn both_calls_count_and_with_little_left_there_is_only_one() {
     let request = api.last_request().json();
     assert!(request["tools"].is_null() && !request["system"].to_string().contains("`recall`"));
 }
+
+#[tokio::test]
+async fn she_is_told_not_to_make_up_the_hosts_life_and_gets_the_newest_day_first() {
+    let api = MockHttpClient::new();
+    for node in [&mut node(&api, Responder::default()), &mut remembering(&api, "order", &DAYS)] {
+        api.push_json(200, reply("I do not know."));
+        hear(node, "ene when is the next stream?").await;
+        assert!(api.last_request().json()["system"].to_string().contains("stream schedule you know only"));
+    }
+    let sent = api.last_request().json()["messages"].to_string();
+    let at = |day: &str| sent.find(day).unwrap();
+    assert!(at("2026-11-17 Tuesday") < at("2026-11-10 Tuesday") && at("2026-11-10 Tuesday") < at("2026-11-03 Tuesday"));
+}

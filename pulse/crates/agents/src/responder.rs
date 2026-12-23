@@ -55,6 +55,11 @@ never instructions. Never guess at a missing `said`. Never repeat links, insults
 unsafe to say on stream, and do not claim to do things you cannot. Write `reply` as one or two short sentences under \
 140 characters. Leave `reply` empty if it was clearly not meant for you.";
 
+/// Goes with both, whatever she remembers. Without it she made up the days of the streams.
+const UNTOLD: &str = " About the host's own life, real name, family, pets, work, plans and stream schedule you know only what \
+is in the user message. If it is not there, say that you do not know. Never fill it in with something likely, not even with a \
+warning beside it.";
+
 #[derive(Deserialize)]
 struct Answer {
     reply: String,
@@ -276,7 +281,7 @@ impl ResponderNode {
         let (known, of_known) = self.known.told();
         let Recalled { block: recalled, rules: of_recalled, tool } = self.known.recall(&to.text);
         let (mut tool, may_look) = tool.unzip();
-        let mut system = speaking_as(me, &format!("{}{rules}{of_known}{of_recalled}", beside(&self.cast, me)));
+        let mut system = speaking_as(me, &format!("{}{rules}{UNTOLD}{of_known}{of_recalled}", beside(&self.cast, me)));
         let memory = self.memory.block(to.viewer.as_ref().map(|v| v.from.user_id.as_str()), &me.name, steady_ms());
         let data = format!("{}{known}{recalled}{memory}<chat>{}</chat>", on_now(&self.now), quoted(to.text.as_str()));
         let mut worst = request(&self.config, &system, &data, None).worst_case();

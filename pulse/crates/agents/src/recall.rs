@@ -11,14 +11,14 @@ use chrono::{Duration, NaiveDate};
 use pulse_persona::host_gate::fold;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::{cmp::Reverse, collections::HashSet};
 
 /// The most lines that a search brings, and the most bytes of JSON.
 const MOST: usize = 20;
 const ROOM: usize = 4_000;
 
 /// Goes with the rules of a request that has such a block.
-const FOUND: &str = " The JSON array inside <recalled> tags is what the notes of earlier days have about this, oldest first. It is \
+const FOUND: &str = " The JSON array inside <recalled> tags is what the notes of earlier days have about this, newest first. It is \
 part of what you remember and the same rules hold for it. If it is empty, nothing was noted, so say that you do not remember.";
 
 /// Goes with the rules when she may look something up.
@@ -88,6 +88,18 @@ fn worth_it<'a>(words: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         .collect()
 }
 
+/// The first of them, as many as may be sent.
+fn within<T>(found: impl Iterator<Item = T>, line: impl Fn(&T) -> &String) -> impl Iterator<Item = T> {
+    // The brackets and the commas count as well.
+    let mut left = ROOM - 2;
+    found.take(MOST).take_while(move |one| {
+        let size = quoted(line(one).as_str()).len() + 1;
+        let fits = size <= left;
+        left = left.saturating_sub(size);
+        fits
+    })
+}
+
 /// What goes with a question besides what they always know.
 #[derive(Default)]
 pub(crate) struct Recalled {
@@ -133,7 +145,7 @@ impl Past {
         (search.dated || !found.is_empty()).then_some((found, search.dated))
     }
 
-    /// At most 20 lines, oldest first.
+    /// At most 20 lines, the newest day first.
     fn search(&self, search: &Search) -> Vec<String> {
         let mut lines: Vec<Line> = vec![];
         for day in self.days().range(search.from..=search.to) {
@@ -170,35 +182,21 @@ impl Past {
         let any = lines.iter().any(|line| line.has_word);
         if search.dated && !any && search.to - search.from > Duration::days(1) {
             // Many days and no word that helps, so a line about each of them.
-            return self
-                .days()
-                .range(search.from..=search.to)
-                .rev()
-                .filter_map(|day| self.day(*day))
-                .take(MOST)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect();
+            let days = self.days();
+            let told = days.range(search.from..=search.to).rev().filter_map(|day| self.day(*day));
+            return within(told, |line| line).collect();
         }
         if !search.dated || search.to != search.from {
             lines.retain(|line| line.score > 0.0);
         }
         let mut best: Vec<(usize, Line)> = lines.into_iter().enumerate().collect();
-        best.sort_by(|(_, a), (_, b)| b.score.total_cmp(&a.score));
-        best.truncate(MOST);
+        best.sort_by(|(_, a), (_, b)| b.score.total_cmp(&a.score).then(b.day.cmp(&a.day)));
         if let Some((_, first)) = best.first().filter(|(_, line)| line.has_word) {
             self.was_recalled(&first.note);
         }
-        // The brackets and the commas count as well.
-        let mut left = ROOM - 2;
-        best.retain(|(_, line)| {
-            let size = quoted(line.told.as_str()).len() + 1;
-            let fits = size <= left;
-            left = left.saturating_sub(size);
-            fits
-        });
-        best.sort_by_key(|(at, _)| *at);
+        let mut best: Vec<(usize, Line)> = within(best.into_iter(), |(_, line)| &line.told).collect();
+        // The newest day first, and each day in its order.
+        best.sort_by_key(|(at, line)| (Reverse(line.day), *at));
         best.into_iter().map(|(_, line)| line.told).collect()
     }
 
