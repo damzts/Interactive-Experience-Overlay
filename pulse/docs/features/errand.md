@@ -6,8 +6,8 @@ shows where it stands. With a key it **costs money**.
 
 ## What runs it
 
-`errand-runner` hears only your commands. It prints a code in the hub's window, and starts the job when you repeat it. One job
-runs at a time. The commands are in [the list](../commands.md#commands).
+`errand-runner` hears only your commands. It prints a code in the hub's window, and starts the job when you repeat it. With
+`confirm = false` it starts at once. One job runs at a time. The commands are in [the list](../commands.md#commands).
 
 ## What it needs
 
@@ -94,6 +94,7 @@ Under `[errand]`:
 | `base` | none, you must set it | The branch that agents start from and open pull requests into |
 | `routine`, `routine_token` | none | [The routine](#set-up-the-subscription) that does errands on your subscription |
 | `runs_on` | `"subscription"` with a routine, or else `"key"` | What errands run on |
+| `confirm` | `true` | `false` starts an errand as soon as you ask for it, [without a code](#without-a-code) |
 | `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"`. Only for a key |
 | `effort` | the model's own | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. More costs more. Only for a key |
 | `max_usd` | `5.0` | The most for one errand. Only for a key |
@@ -111,6 +112,14 @@ Under each `[errand.agents.<name>]`, where the name is one word in small letters
 | `skills` | `[]` | Folders with a `SKILL.md`, or `pdf`, `docx`, `xlsx` and `pptx` |
 | `opens` | `["pull_request", "issue"]` | What it may open on GitHub |
 | `runs_on`, `model`, `effort`, `max_usd` | those of `[errand]` | The same, for this agent only |
+
+### Without a code
+
+With `confirm = false` you say "job for the coder, fix the typo in the README", and the coder starts. The card shows what was
+understood. If it is wrong, say "cancel the job". What was spent until then is spent.
+
+Only you can start one, as before, and `max_usd` and `max_usd_per_day` still hold. On your subscription there is no such limit.
+With an open mic, anybody whom it hears can start one, so think of a guest or a loud speaker in the room.
 
 ### Cost and privacy
 

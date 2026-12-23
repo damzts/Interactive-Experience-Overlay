@@ -27,7 +27,7 @@ them.
 | The characters | viewers | One line at a time, with a caption, a picture and a voice |
 | You | viewers | Your words as captions |
 | The characters | each other | Short scenes when it is quiet |
-| You | Claude | Questions, recaps, and jobs on GitHub, which need a code before they start |
+| You | Claude | Questions, recaps, and jobs on GitHub, which need a code before they start unless you turn that off |
 | Claude | you and viewers | A character says what it wrote. It never speaks by itself |
 
 Each feature is one or more **nodes**: small parts that hear some of what happens and say something back. For example, Vee writes

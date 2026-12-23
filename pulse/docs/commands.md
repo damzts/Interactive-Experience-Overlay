@@ -28,7 +28,7 @@ does nothing.
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |
 | `!banter`, `!banter <topic>` | "talk to each other", "talk to each other about ..." | "hablen entre ustedes", "hablen entre ustedes sobre ..." | They play a short scene | [`[banter]`](features/banter.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |
-| `!errand <goal>` | "errand ..." | "encargo ..." | Picks an agent, prepares the job and prints a code | [`[errand]`](features/errand.md) |
+| `!errand <goal>` | "errand ..." | "encargo ..." | Picks an agent, prepares the job and prints a code. With `confirm = false` it starts at once | [`[errand]`](features/errand.md) |
 | `!errand <agent> <goal>` | "job for the coder, ...", "errand coder, ..." | "encargo para el coder, ...", "tarea para el coder, ..." | The same, with the agent you name | `[errand]` |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts it | `[errand]` |
 | `!answer <text>` | "tell the agent ..." | "dile al agente ..." | Answers its question | `[errand]` |
