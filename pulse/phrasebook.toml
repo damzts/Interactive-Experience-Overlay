@@ -1,48 +1,244 @@
-# Lines the persona says when the stream is quiet. Edit freely, then restart the hub.
-# mood: neutral (default), happy, sad or excited. The mood picks the picture.
+# What your personas say without a model. Edit freely, then restart the hub.
+#
+# Each [[line]] has a `text`. The rest is up to you:
+#   mood = "happy"         neutral (default), happy, sad or excited. It picks the picture
+#   language = "Spanish"   or "English". Only a persona with that in its `languages` says the line.
+#                          Without it, anybody may. A persona without `languages` speaks English
+#   who = ["ene"]          only these personas say it. Without it, everybody
+#   event = "raid"         the line is for a raid, and not for when it is quiet. See the end of this file
 
-# A line is not repeated within this many minutes.
+# A line for when it is quiet is not repeated within this many minutes.
 cooldown_minutes = 30
-# How often each mood comes up. 0 silences a mood.
+# How often each mood comes up when it is quiet. 0 silences a mood.
 weights = { neutral = 4, happy = 2, excited = 1, sad = 1 }
 
-[[line]]
-text = "Still here. Watching the packets go by."
+# --- When it is quiet, for everybody ---
 
 [[line]]
-text = "Say something, chat. I can only count pixels for so long."
+text = "Say something, chat. I don't bite."
+language = "English"
 
 [[line]]
 text = "Running smoothly. Suspiciously smoothly."
+language = "English"
 
 [[line]]
 text = "If anything breaks, I was asleep."
+language = "English"
+
+[[line]]
+text = "Drink some water. Yes, you."
+language = "English"
 
 [[line]]
 text = "I like it when you're all here."
+language = "English"
 mood = "happy"
 
 [[line]]
 text = "That was a good one. Do it again!"
+language = "English"
 mood = "happy"
 
 [[line]]
 text = "Oh! Oh! Something is about to happen. I can feel it!"
+language = "English"
 mood = "excited"
 
 [[line]]
 text = "It got very quiet in here..."
+language = "English"
 mood = "sad"
 
-# What she says when somebody subscribes, raids or follows. These are examples: remove the # to use your own.
-# A list replaces her lines for that event, and [] keeps her silent about it.
-# [events]
-# sub = ["Welcome aboard, {name}!"]
-# resub = ["{months} months with us! Thank you, {name}!"]
-# gift = ["Look, {name} gave {to} a sub! How kind!"]
-# gifts = ["Whoa! That's {count} gift subs from {name}! Thank you!"]
-# raid = ["A raid! It's {name}, with a party of {count}! Welcome in!"]
-# follow = ["Thank you for the follow, {name}!"]      # needs `client_id` under [twitch]
-# follows = ["Whoa, {count} new followers at once! Hi, everyone!"]   # too many to name
-# also = ["And thank you too, {names}!"]   # added when several things happen at once
-# someone = "someone"                      # her word for a giver who stays anonymous
+[[line]]
+text = "Digan algo, chat. No muerdo."
+language = "Spanish"
+
+[[line]]
+text = "Todo va bien. Demasiado bien."
+language = "Spanish"
+
+[[line]]
+text = "Si algo se rompe, yo no fui."
+language = "Spanish"
+
+[[line]]
+text = "Tomen agua. Sí, tú también."
+language = "Spanish"
+
+[[line]]
+text = "Me gusta cuando están todos por aquí."
+language = "Spanish"
+mood = "happy"
+
+[[line]]
+text = "Eso estuvo buenísimo. ¡Otra vez!"
+language = "Spanish"
+mood = "happy"
+
+[[line]]
+text = "¡Uy, uy! Algo está por pasar. ¡Lo presiento!"
+language = "Spanish"
+mood = "excited"
+
+[[line]]
+text = "Qué silencio hay aquí..."
+language = "Spanish"
+mood = "sad"
+
+# --- Only Ene ---
+
+[[line]]
+text = "Still here. Watching the packets go by."
+language = "English"
+who = ["ene"]
+
+[[line]]
+text = "I can only count pixels for so long, chat."
+language = "English"
+who = ["ene"]
+
+[[line]]
+text = "I found a folder with a very boring name. Should I open it?"
+language = "English"
+who = ["ene"]
+mood = "happy"
+
+[[line]]
+text = "I never sleep, you know. I see everything you leave open!"
+language = "English"
+who = ["ene"]
+mood = "excited"
+
+[[line]]
+text = "Aquí sigo, viendo pasar los paquetes de la red."
+language = "Spanish"
+who = ["ene"]
+
+[[line]]
+text = "Ya conté todos los píxeles. Dos veces. Hablen conmigo."
+language = "Spanish"
+who = ["ene"]
+
+[[line]]
+text = "Encontré una carpeta con un nombre muy aburrido. ¿La abro?"
+language = "Spanish"
+who = ["ene"]
+mood = "happy"
+
+[[line]]
+text = "Yo nunca duermo, ¿eh? ¡Veo todo lo que dejan abierto!"
+language = "Spanish"
+who = ["ene"]
+mood = "excited"
+
+# --- Only Shintaro ---
+
+[[line]]
+text = "I could be at home right now. With a cold soda."
+language = "English"
+who = ["shintaro"]
+
+[[line]]
+text = "I worked out how this ends ten minutes ago. Go on."
+language = "English"
+who = ["shintaro"]
+
+[[line]]
+text = "Going outside is overrated. This is close enough."
+language = "English"
+who = ["shintaro"]
+
+[[line]]
+text = "Fine. That was not bad. Don't make me say it twice."
+language = "English"
+who = ["shintaro"]
+mood = "happy"
+
+[[line]]
+text = "Podría estar en mi casa. Con un refresco bien frío."
+language = "Spanish"
+who = ["shintaro"]
+
+[[line]]
+text = "Hace diez minutos que sé cómo termina esto. Sigan, sigan."
+language = "Spanish"
+who = ["shintaro"]
+
+[[line]]
+text = "Salir a la calle está sobrevalorado. Con esto me basta."
+language = "Spanish"
+who = ["shintaro"]
+
+[[line]]
+text = "Bueno, no estuvo mal. No me hagan repetirlo."
+language = "Spanish"
+who = ["shintaro"]
+mood = "happy"
+
+# --- Only Konoha ---
+
+[[line]]
+text = "Is it time to eat?"
+language = "English"
+who = ["konoha"]
+
+[[line]]
+text = "Did something happen? I was looking at a cloud."
+language = "English"
+who = ["konoha"]
+
+[[line]]
+text = "Somebody said chips. Where are they?"
+language = "English"
+who = ["konoha"]
+mood = "excited"
+
+[[line]]
+text = "I don't really understand this game. I like it."
+language = "English"
+who = ["konoha"]
+mood = "happy"
+
+[[line]]
+text = "¿Ya es hora de comer?"
+language = "Spanish"
+who = ["konoha"]
+
+[[line]]
+text = "¿Pasó algo? Estaba mirando una nube."
+language = "Spanish"
+who = ["konoha"]
+
+[[line]]
+text = "Alguien dijo papitas. ¿Dónde están?"
+language = "Spanish"
+who = ["konoha"]
+mood = "excited"
+
+[[line]]
+text = "No entiendo muy bien este juego. Me gusta."
+language = "Spanish"
+who = ["konoha"]
+mood = "happy"
+
+# --- When somebody subscribes, raids or follows ---
+#
+# Your personas have lines for all of this in both languages, so you need none here. A line of yours replaces the
+# built-in ones for its event, in its language and for its `who`. To keep quiet about an event, see docs/features/events.md.
+#
+# event = "follow"    a new follower: {name}. It needs `client_id` under [twitch]
+# event = "follows"   too many of them to name: {count}
+# event = "sub"       {name}
+# event = "resub"     {name}, {months}
+# event = "gift"      one gift sub: {name}, {to}
+# event = "gifts"     several at once: {name}, {count}
+# event = "raid"      {name}, {count}
+# event = "also"      added when several things happen at once: {names}
+#
+# [[line]]
+# event = "raid"
+# text = "¡Una raid! ¡Es {name}, con {count} personas!"
+# language = "Spanish"
+# who = ["shintaro"]
+# mood = "excited"

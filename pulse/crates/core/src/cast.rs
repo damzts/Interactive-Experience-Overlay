@@ -62,6 +62,11 @@ impl Persona {
     pub fn language(&self) -> Language {
         Language::first_of(&self.languages)
     }
+
+    /// Whether it may say a text in this language.
+    pub fn speaks(&self, language: Language) -> bool {
+        self.language() == language || self.languages.iter().any(|name| Language::named(name) == Some(language))
+    }
 }
 
 /// The tables under `[persona]`, each with the id from its header.
@@ -91,22 +96,38 @@ pub struct Shared {
 #[serde(from = "Vec<String>")]
 pub struct Who {
     ids: Vec<String>,
-    /// How many turns there were.
-    turns: usize,
+    /// The place in `ids` of whoever is next.
+    next: usize,
 }
 
 impl From<Vec<String>> for Who {
     fn from(ids: Vec<String>) -> Self {
-        Self { ids, turns: 0 }
+        Self { ids, next: 0 }
     }
 }
 
 impl Who {
     /// Whose turn it is now, as an offer names its speaker: nobody stands for the main persona.
     pub fn turn(&mut self) -> Option<String> {
-        let id = self.ids.get(self.turns % self.ids.len().max(1)).cloned();
-        self.turns = self.turns.wrapping_add(1);
-        id
+        self.turn_with(|_| Some(())).and_then(|(id, ())| id)
+    }
+
+    /// The next one for whom `find` finds something, with what it found. Whoever is passed over has
+    /// lost the turn, and if nobody has anything the turn does not move.
+    pub fn turn_with<T>(&mut self, mut find: impl FnMut(Option<&str>) -> Option<T>) -> Option<(Option<String>, T)> {
+        let count = self.ids.len().max(1);
+        let mut from_next = (self.next..self.next + count).map(|at| at % count);
+        let (at, id, found) = from_next.find_map(|at| {
+            let id = self.ids.get(at);
+            Some((at, id.cloned(), find(id.map(String::as_str))?))
+        })?;
+        self.next = (at + 1) % count;
+        Some((id, found))
+    }
+
+    /// The ids in it, as the owner wrote them.
+    pub fn ids(&self) -> &[String] {
+        &self.ids
     }
 
     /// Whether everybody in it is on stream. The error says which one is not without quoting it.
@@ -262,5 +283,28 @@ mod tests {
         assert_eq!(turns(&["ene", "kaz"]), ["ene", "kaz", "ene"]);
         assert_eq!(turns(&["kaz"]), ["kaz"; 3]);
         assert_eq!(turns(&[]), [""; 3]);
+    }
+
+    #[test]
+    fn a_turn_goes_to_the_next_one_who_has_something() {
+        let mut who = Who::from(["ene", "kaz", "ana"].map(String::from).to_vec());
+        let mut turn = |not: &str| who.turn_with(|id| id.filter(|id| *id != not).map(String::from));
+        let said = |id: &str| Some((Some(id.to_string()), id.to_string()));
+        assert_eq!([turn("ene"), turn("ene"), turn("ene")], [said("kaz"), said("ana"), said("kaz")]);
+        assert_eq!(who.turn_with(|_| None::<()>), None);
+        assert_eq!(who.turn().as_deref(), Some("ana"), "nobody had anything, so nobody lost a turn");
+    }
+
+    #[test]
+    fn a_persona_speaks_its_languages_and_without_any_english() {
+        let speaks = |languages: &[&str]| {
+            let languages = languages.iter().map(|l| l.to_string()).collect();
+            let persona = Persona { languages, ..Persona::new("ene", "Ene", "a tease") };
+            (persona.language(), [Language::English, Language::Spanish].map(|l| persona.speaks(l)))
+        };
+        assert_eq!(speaks(&[]), (Language::English, [true, false]));
+        assert_eq!(speaks(&["Japanese"]), (Language::English, [true, false]));
+        assert_eq!(speaks(&["Spanish"]), (Language::Spanish, [false, true]));
+        assert_eq!(speaks(&["Spanish", "English"]), (Language::Spanish, [true, true]));
     }
 }

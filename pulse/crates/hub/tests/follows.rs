@@ -61,7 +61,7 @@ async fn a_follow_becomes_a_caption_and_no_token_is_ever_shown() {
     std::fs::write(home.join("pulse.toml"), config).unwrap();
     std::fs::write(
         home.join("phrasebook.toml"),
-        "[events]\nfollow = ['Hi {name}.']\nfollows = ['Hi, all {count}.']\nalso = ['Also {names}.']",
+        "line = [{ event = 'follow', text = 'Hi {name}.' }, { event = 'follows', text = 'Hi, all {count}.' }]",
     )
     .unwrap();
     let bind = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();

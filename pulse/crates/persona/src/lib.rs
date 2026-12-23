@@ -1,6 +1,7 @@
 //! The persona: who may command it, what it says next, and how that looks. Each rule
 //! is a pure piece with a thin node around it (`nodes`).
 
+mod built_in;
 pub mod chat_asker;
 pub mod chat_reader;
 pub mod desk;

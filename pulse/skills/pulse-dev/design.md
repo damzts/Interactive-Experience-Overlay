@@ -111,7 +111,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
-| Idle lines, and lines for subs, raids and follows that differ from the built-in ones | `phrasebook.toml` | yes |
+| Lines for when it is quiet, and those for subs, raids and follows that replace built-in ones: in which language, and who may say each | `phrasebook.toml` | yes |
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | Which question has the window | `desk`, in memory | no |
@@ -227,6 +227,9 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - What is written as a persona is written as the one who says it. A recap tells that one's own words from the others'.
 - Hints, votes and the lines for events have texts in English and Spanish. The first of a persona's `languages` that is one of the two decides, and
   without one it is English. `Language` in `core` is the only code that reads those names.
+- `phrasebook.toml` has one kind of entry. Without an `event` it is for when it is quiet. A persona says only lines in one of
+  its `languages` that are for it, and never another's. In `[idle]` the turn goes on to somebody who has a line that has rested.
+- Built-in lines fill what the file leaves open for an event, by language and by persona. So whoever speaks always has one.
 - One line gets one answer, from whoever is named first. A name at the start of what the host says goes before one at the
   end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by

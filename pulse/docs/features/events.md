@@ -50,12 +50,24 @@ in your Twitch settings, and empty `client_id`.
 | Setting | Default | Does |
 |---|---|---|
 | `who` | `main` | Who says thanks, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
-| `phrasebook` | `"phrasebook.toml"` | The file whose `[events]` table has your lines, next to `pulse.toml` |
+| `phrasebook` | `"phrasebook.toml"` | The file with your own lines, next to `pulse.toml` |
 
-Without your own lines they use built-in ones in English. To write your own, remove the `#` in front of `[events]` at the end of
-`phrasebook.toml` and in front of the lines that you want to change:
+### Your own lines
 
-| List | For | Is filled in |
+There are built-in lines in English and Spanish for everything, so you need none. A persona uses those in its
+[`languages`](persona.md#settings), or English without any. To write your own, add a `[[line]]` with an `event` to `phrasebook.toml`:
+
+```toml
+[[line]]
+event = "raid"
+text = "¡Una raid! ¡Es {name}, con {count} personas!"
+language = "Spanish"
+who = ["shintaro"]
+```
+
+Only `event` and `text` are needed. [The page of `[idle]`](idle.md#settings) explains the rest, which is the same for every line.
+
+| `event` | For | Is filled in |
 |---|---|---|
 | `sub` | a new sub | `{name}` |
 | `resub` | a sub that goes on | `{name}`, `{months}` |
@@ -66,12 +78,17 @@ Without your own lines they use built-in ones in English. To write your own, rem
 | `follows` | a crowd of new followers | `{count}` |
 | `also` | what is added when several things happen at once | `{names}` |
 
-A list replaces the built-in lines for that event, and with `[]` nobody says anything about it. `someone` is the word for a giver
-who stays anonymous. A name with something from `deny` is not thanked.
+Your line replaces the built-in ones for its event, but only in its `language` and for those in its `who`. So with the line above,
+Shintaro says only that about a raid in Spanish, and everybody else keeps the built-in lines.
+
+A giver who stays anonymous is "someone" or "alguien". A name with something from `deny` is not thanked.
 
 ## If it does not work
 
-`http://127.0.0.1:7777/healthz` says after `no follows:` what is wrong, and so does the hub's window.
+If the hub says that `the table [events] is gone from this file`, your phrasebook is from an older Pulse. The message has the lines
+to put in its place.
+
+For new followers, `http://127.0.0.1:7777/healthz` says after `no follows:` what is wrong, and so does the hub's window.
 
 | What you see | What to do |
 |---|---|

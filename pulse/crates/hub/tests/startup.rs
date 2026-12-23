@@ -76,10 +76,17 @@ fn a_check_passes_when_everything_is_there() {
 #[test]
 fn a_check_names_each_thing_that_is_missing() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let config = everything().replace("record = ['", "record = ['no-such-program', '")
+    let config = everything()
+        .replace("record = ['", "record = ['no-such-program', '")
+        .replace("[events]", "[events]\nphrasebook = 'lines.toml'")
         + "[errand]\nrepo = 'r'\nbase = 'b'\n\
         [errand.agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n";
-    let files = [("neural-voice.ps1", ""), ("phrasebook.toml", "[events]\nsub = ['{nmae}']"), ("pics/a.png", "")];
+    let files = [
+        ("neural-voice.ps1", ""),
+        ("phrasebook.toml", "line = [{ text = 'his', who = ['ene'] }]"),
+        ("lines.toml", "line = [{ event = 'sub', text = '{nmae}' }]"),
+        ("pics/a.png", ""),
+    ];
     let (code, said) = check("broken", &config, &files, taken.local_addr().unwrap().port());
     assert_eq!(code, Some(1), "{said}");
     let broken: Vec<&str> = said.lines().filter(|l| l.starts_with("BROKEN")).collect();
@@ -91,8 +98,8 @@ fn a_check_names_each_thing_that_is_missing() {
         ("[persona.kaz] sad picture", "kaz.png"),
         ("[persona.kaz.voice] command", "kaz.py"),
         ("[mic] record", "no-such-program"),
-        ("[idle]", "no lines"),
         ("[events]", "may only use {name}"),
+        ("[idle] lines for kaz", "no line that it may say"),
         ("[errand] github_token", "empty"),
         ("[errand] skills", "skills/dev"),
     ];

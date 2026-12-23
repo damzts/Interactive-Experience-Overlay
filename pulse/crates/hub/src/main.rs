@@ -18,7 +18,7 @@ use pulse_persona::{
     ChatAskerNode, ChatReaderNode, DeskNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter,
     ThanksNode, VoiceNode,
     host_mic::HostMic,
-    phrasebook::{self, Phrasebook},
+    phrasebook::Phrasebook,
     presenter::Pictures,
     program::keep,
     voice::{self, Synth},
@@ -92,10 +92,10 @@ fn local_ws(mut bind: SocketAddr) -> String {
 }
 
 /// Reads the host's lines from `file`.
-fn phrasebook<T>(setup: &Setup, file: &str, parse: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
+fn phrasebook(setup: &Setup, file: &str, cast: &Cast, seed: u64) -> Result<Phrasebook, String> {
     let path = setup.home.join(file);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+    Phrasebook::parse(&text, cast, seed).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The model account, if a key was given.
@@ -200,14 +200,14 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         }
         if let Some(idle) = &config.idle {
             tracing::info!(seed = now, "phrasebook picks are seeded");
-            let book = phrasebook(setup, &idle.phrasebook, |text| Phrasebook::parse(text, now))?;
+            let book = phrasebook(setup, &idle.phrasebook, cast, now)?;
             let gap_ms = idle.seconds.saturating_mul(1_000);
             host(hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()))).await?;
         }
         if let Some(events) = &config.events {
             tracing::info!(seed = now, "lines for events are seeded");
-            let lines = phrasebook(setup, &events.phrasebook, phrasebook::events)?;
-            host(hub(), move || Ok(ThanksNode::new(lines.clone(), deny, now).by(events.who.clone()))).await?;
+            let book = phrasebook(setup, &events.phrasebook, cast, now)?;
+            host(hub(), move || Ok(ThanksNode::new(book.clone(), deny).by(events.who.clone()))).await?;
         }
         let past = config.digest.as_ref().filter(|d| d.remember).map(|_| Past::open(&setup.home, deny));
         let known = Known::new(past.clone());

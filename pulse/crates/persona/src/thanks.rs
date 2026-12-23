@@ -1,14 +1,16 @@
 //! What she says about subs, gifts, raids and new followers. Everything that arrives before she gets to
 //! speak is thanked in one line, led by the biggest news.
 
-use crate::{chat_reader, mouth::MAX_CHARS};
-use pulse_core::cast::Who;
-use pulse_link::rng::Rng;
+use crate::{
+    chat_reader,
+    mouth::MAX_CHARS,
+    phrasebook::{self, NAME_CHARS, Phrasebook, Word},
+};
+use pulse_core::{Language, cast::Who};
 use pulse_wire::{
-    persona::{Mood, Offer},
+    persona::Offer,
     twitch::{Event, Happening, User},
 };
-use serde::Deserialize;
 use std::cmp::Reverse;
 
 /// How long the first event waits for others, so that a burst is one line.
@@ -16,135 +18,24 @@ const SETTLE_MS: u64 = 2_000;
 /// When to stop waiting for the `done` of a line. The mouth keeps one for a minute at most
 /// before it says it.
 const GIVE_UP_MS: u64 = 120_000;
-/// Twitch's own limit.
-const NAME_CHARS: usize = 25;
 /// More names than this become a number.
 const NAMES: usize = 3;
-
-/// The host's words for each event. An empty list keeps her silent about it.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Lines {
-    /// Stands in for an anonymous giver, and for a receiver whose name she may not say.
-    someone: String,
-    sub: Vec<String>,
-    resub: Vec<String>,
-    gift: Vec<String>,
-    gifts: Vec<String>,
-    raid: Vec<String>,
-    follow: Vec<String>,
-    /// For a crowd of followers, who are a number and have no names.
-    follows: Vec<String>,
-    /// Added when more than one thing happened.
-    also: Vec<String>,
-}
-
-impl Default for Lines {
-    fn default() -> Self {
-        let lines = |all: &[&str]| all.iter().map(|l| l.to_string()).collect();
-        Self {
-            someone: "someone".into(),
-            sub: lines(&[
-                "Welcome aboard, {name}!",
-                "A new subscriber! Hi, {name}, make yourself at home!",
-                "Thank you for the sub, {name}!",
-            ]),
-            resub: lines(&[
-                "{months} months with us! Thank you, {name}!",
-                "Welcome back, {name}! That makes {months} months.",
-                "Still here after {months} months, {name}? I like you.",
-            ]),
-            gift: lines(&[
-                "Look, {name} gave {to} a sub! How kind!",
-                "Aww, {name} got {to} a sub. That was sweet.",
-                "One gift sub from {name}, for {to}! Thank you!",
-            ]),
-            gifts: lines(&[
-                "Whoa! That's {count} gift subs from {name}! Thank you!",
-                "Hold on, {name} just gave away {count} subs? All at once?",
-                "It's raining subs! {count} of them, all from {name}!",
-            ]),
-            raid: lines(&[
-                "A raid! It's {name}, with a party of {count}! Welcome in!",
-                "Raid alert! Everyone say hi to {name} and a crew of {count}!",
-                "Oh! Visitors! Welcome, {name}, and your party of {count}!",
-            ]),
-            follow: lines(&[
-                "Oh, a new face! Hi, {name}, thanks for the follow!",
-                "{name} is following us now. Nice to meet you!",
-                "Thank you for the follow, {name}!",
-            ]),
-            follows: lines(&[
-                "Whoa, {count} new followers at once! Hi, everyone!",
-                "{count} of you just followed? Welcome, all of you!",
-                "Hold on, where did {count} new followers come from? Hi!",
-            ]),
-            also: lines(&[
-                "And thank you too, {names}!",
-                "Thanks to {names} as well!",
-                "Lots of love for {names} too!",
-            ]),
-        }
-    }
-}
-
-impl Lines {
-    /// Refuses a line that could not be said, so a typo shows at the start and not on stream.
-    pub fn check(&self) -> Result<(), String> {
-        let longest = "x".repeat(NAME_CHARS);
-        let lists: [(&str, &[String], &[&str]); 8] = [
-            ("sub", &self.sub, &["name"]),
-            ("resub", &self.resub, &["name", "months"]),
-            ("gift", &self.gift, &["name", "to"]),
-            ("gifts", &self.gifts, &["name", "count"]),
-            ("raid", &self.raid, &["name", "count"]),
-            ("follow", &self.follow, &["name"]),
-            ("follows", &self.follows, &["count"]),
-            ("also", &self.also, &["names"]),
-        ];
-        for (event, lines, keys) in lists {
-            let words: Vec<_> = keys.iter().map(|k| (*k, longest.clone())).collect();
-            for line in lines {
-                let filled = fill(line, &words).ok_or_else(|| {
-                    let known: Vec<_> = keys.iter().map(|k| format!("{{{k}}}")).collect();
-                    format!("[events] {event}: {line:?} may only use {}", known.join(" and "))
-                })?;
-                if filled.chars().count() > MAX_CHARS {
-                    return Err(format!("[events] {event}: {line:?} is too long to say"));
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Puts the words in their `{places}`, in one pass, so a name cannot bring a place of its own.
-fn fill(line: &str, words: &[(&str, String)]) -> Option<String> {
-    let mut parts = line.split('{');
-    let mut out = parts.next()?.to_string();
-    for part in parts {
-        let (key, rest) = part.split_once('}')?;
-        out += &words.iter().find(|(k, _)| *k == key)?.1;
-        out += rest;
-    }
-    Some(out)
-}
 
 struct News {
     /// Which event leads the line: first by kind, then by size.
     size: (u8, u32),
-    /// Nothing for an anonymous giver.
+    about: phrasebook::Event,
+    /// Nothing for an anonymous giver, and for a crowd.
     who: Option<String>,
-    text: String,
-    mood: Mood,
+    /// What else its line may tell.
+    more: Vec<Word>,
     at: u64,
 }
 
 pub struct Thanks {
     pub(crate) who: Who,
-    lines: Lines,
+    book: Phrasebook,
     deny: Vec<String>,
-    rng: Rng,
     news: Vec<News>,
     /// The line offered last, and when to stop waiting for its `done`.
     open: Option<(String, u64)>,
@@ -152,16 +43,8 @@ pub struct Thanks {
 }
 
 impl Thanks {
-    pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
-        Self {
-            who: Who::default(),
-            lines,
-            deny: deny.to_vec(),
-            rng: Rng::new(seed),
-            news: vec![],
-            open: None,
-            offered: 0,
-        }
+    pub fn new(book: Phrasebook, deny: &[String]) -> Self {
+        Self { who: Who::default(), book, deny: deny.to_vec(), news: vec![], open: None, offered: 0 }
     }
 
     /// The name as she may say it.
@@ -174,43 +57,31 @@ impl Thanks {
         self.news.extend(news);
     }
 
-    /// Nothing if the name is not fit to say, or the host left this event without a line.
-    fn told(&mut self, what: &Happening, at: u64) -> Option<News> {
-        let someone = || self.lines.someone.clone();
+    /// Nothing if the name is not fit to say.
+    fn told(&self, what: &Happening, at: u64) -> Option<News> {
+        use phrasebook::Event;
         let giver = |from: &Option<User>| match from {
             Some(user) => self.name(user).map(Some),
             None => Some(None),
         };
-        let l = &self.lines;
-        let (size, who, lines, more, mood) = match what {
+        let number = |place, n: &u32| vec![(place, Some(n.to_string()))];
+        let (size, about, who, more) = match what {
+            Happening::Follow { who } => ((0, 0), Event::Follow, Some(self.name(who)?), vec![]),
+            Happening::Follows { count } => ((0, *count), Event::Follows, None, number("count", count)),
             Happening::Resub { who, months } if *months > 1 => {
-                ((2, *months), Some(self.name(who)?), &l.resub, vec![("months", months.to_string())], Mood::Happy)
+                ((2, *months), Event::Resub, Some(self.name(who)?), number("months", months))
             }
             Happening::Sub { who } | Happening::Resub { who, .. } => {
-                ((1, 0), Some(self.name(who)?), &l.sub, vec![], Mood::Happy)
+                ((1, 0), Event::Sub, Some(self.name(who)?), vec![])
             }
-            Happening::Gift { from, to } => {
-                let to = self.name(to).unwrap_or_else(someone);
-                ((3, 1), giver(from)?, &l.gift, vec![("to", to)], Mood::Happy)
-            }
-            Happening::GiftBomb { from, count: 1 } => {
-                ((3, 1), giver(from)?, &l.gift, vec![("to", someone())], Mood::Happy)
-            }
-            Happening::GiftBomb { from, count } => {
-                ((4, *count), giver(from)?, &l.gifts, vec![("count", count.to_string())], Mood::Excited)
-            }
+            Happening::Gift { from, to } => ((3, 1), Event::Gift, giver(from)?, vec![("to", self.name(to))]),
+            Happening::GiftBomb { from, count: 1 } => ((3, 1), Event::Gift, giver(from)?, vec![("to", None)]),
+            Happening::GiftBomb { from, count } => ((4, *count), Event::Gifts, giver(from)?, number("count", count)),
             Happening::Raid { from, viewers } => {
-                ((5, *viewers), Some(self.name(from)?), &l.raid, vec![("count", viewers.to_string())], Mood::Excited)
-            }
-            Happening::Follow { who } => ((0, 0), Some(self.name(who)?), &l.follow, vec![], Mood::Happy),
-            Happening::Follows { count } => {
-                ((0, *count), None, &l.follows, vec![("count", count.to_string())], Mood::Happy)
+                ((5, *viewers), Event::Raid, Some(self.name(from)?), number("count", viewers))
             }
         };
-        let mut words = more;
-        words.push(("name", who.clone().unwrap_or_else(someone)));
-        let text = fill(pick(&mut self.rng, lines)?, &words)?;
-        Some(News { size, who, text, mood, at })
+        Some(News { size, about, who, more, at })
     }
 
     pub fn finished(&mut self, line_id: &str) {
@@ -233,8 +104,10 @@ impl Thanks {
                 names.push(name);
             }
         }
-        let mut text = lead.text;
-        if let Some(also) = self.also(names)
+        let words = [lead.more, vec![("name", lead.who)]].concat();
+        let (persona, said) = self.who.turn_with(|id| self.book.about(lead.about, &words, id, None))?;
+        let mut text = said.text;
+        if let Some(also) = self.also(names, persona.as_deref(), said.language)
             && text.chars().count() + 1 + also.chars().count() <= MAX_CHARS
         {
             text = format!("{text} {also}");
@@ -242,10 +115,11 @@ impl Thanks {
         self.offered += 1;
         let line_id = format!("thanks-{}", self.offered);
         self.open = Some((line_id.clone(), now.saturating_add(GIVE_UP_MS)));
-        Some(Offer { line_id, text, mood: lead.mood, about: None, persona: self.who.turn() })
+        Some(Offer { line_id, text, mood: said.mood, about: None, persona })
     }
 
-    fn also(&mut self, mut names: Vec<String>) -> Option<String> {
+    /// The rest of the news, from the same persona and in the language of the line it follows.
+    fn also(&mut self, mut names: Vec<String>, persona: Option<&str>, language: Language) -> Option<String> {
         if names.is_empty() {
             return None;
         }
@@ -253,17 +127,16 @@ impl Thanks {
             let more = names.split_off(NAMES).len();
             names.push(format!("+{more}"));
         }
-        fill(pick(&mut self.rng, &self.lines.also)?, &[("names", names.join(", "))])
+        let names = [("names", Some(names.join(", ")))];
+        Some(self.book.about(phrasebook::Event::Also, &names, persona, Some(language))?.text)
     }
-}
-
-fn pick<'a>(rng: &mut Rng, lines: &'a [String]) -> Option<&'a String> {
-    lines.get(rng.range(0, lines.len() as u64) as usize)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::phrasebook::tests::cast;
+    use pulse_wire::persona::Mood;
 
     fn user(name: &str) -> User {
         User { user_id: name.into(), login: name.to_lowercase(), display: name.into() }
@@ -282,17 +155,20 @@ mod tests {
     }
 
     /// One line for each event, so that a test can spell out what is said.
-    fn plain() -> Lines {
-        toml::from_str(
-            "sub = ['Hi {name}.']\nresub = ['{name}: {months} months.']\ngift = ['{name} to {to}.']\n\
-             gifts = ['{name} gave {count}.']\nraid = ['{name} with {count}.']\nfollow = ['Hello {name}.']\n\
-             follows = ['{count} at once.']\nalso = ['Also {names}.']",
-        )
-        .unwrap()
+    const PLAIN: &str = "line = [{ event = 'sub', text = 'Hi {name}.' }, { event = 'resub', text = '{name}: {months} months.' },\n\
+        { event = 'gift', text = '{name} to {to}.' }, { event = 'gifts', text = '{name} gave {count}.' },\n\
+        { event = 'raid', text = '{name} with {count}.' }, { event = 'follow', text = 'Hello {name}.' },\n\
+        { event = 'follows', text = '{count} at once.' }, { event = 'also', text = 'Also {names}.' }]";
+
+    /// Kaz is the main one, and speaks only English.
+    fn with(lines: &str, deny: &[&str], seed: u64) -> Thanks {
+        let cast = cast(&[("kaz", &[]), ("ene", &["Spanish", "English"])]);
+        let book = Phrasebook::parse(lines, &cast, seed).unwrap();
+        Thanks::new(book, &deny.iter().map(|d| d.to_string()).collect::<Vec<_>>())
     }
 
     fn thanks(deny: &[&str]) -> Thanks {
-        Thanks::new(plain(), &deny.iter().map(|d| d.to_string()).collect::<Vec<_>>(), 1)
+        with(PLAIN, deny, 1)
     }
 
     fn hear(thanks: &mut Thanks, what: Happening, now: u64) {
@@ -399,9 +275,8 @@ mod tests {
     }
 
     #[test]
-    fn her_own_lines_are_sayable_and_vary_with_the_seed() {
-        Lines::default().check().unwrap();
-        let line = |seed| said(&mut Thanks::new(Lines::default(), &[], seed), vec![sub("Ana")]).unwrap().0;
+    fn the_built_in_lines_vary_with_the_seed() {
+        let line = |seed| said(&mut with("", &[], seed), vec![sub("Ana")]).unwrap().0;
         assert_eq!(line(3), line(3));
         let all: std::collections::HashSet<String> = (0..30).map(line).collect();
         assert_eq!(all.len(), 3);
@@ -409,13 +284,17 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_list_is_silence_and_a_wrong_line_is_refused() {
-        let mut quiet = Thanks::new(Lines { sub: vec![], ..plain() }, &[], 1);
-        assert_eq!(said(&mut quiet, vec![sub("Ana")]), None);
-        let long = "a".repeat(180) + "{name}";
-        for (line, why) in [("Hi {nmae}", "may only use {name}"), ("Hi {name", "may only use"), (&long, "too long")] {
-            let lines = Lines { sub: vec![line.into()], ..plain() };
-            assert!(lines.check().unwrap_err().contains(why), "{line}");
+    fn a_line_and_what_is_added_to_it_are_in_one_language() {
+        let lines = "line = [{ event = 'sub', text = 'Hi {name}.', language = 'English' },\n\
+            { event = 'sub', text = 'Hola {name}.', language = 'Spanish' },\n\
+            { event = 'also', text = 'Also {names}.', language = 'English' },\n\
+            { event = 'also', text = 'Y {names}.', language = 'Spanish' }]";
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..30 {
+            let mut thanks = with(lines, &[], seed);
+            thanks.who = vec!["ene".to_string()].into();
+            seen.insert(said(&mut thanks, vec![sub("Ana"), sub("Bo")]).unwrap().0);
         }
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Hi Ana. Also Bo.", "Hola Ana. Y Bo."]);
     }
 }

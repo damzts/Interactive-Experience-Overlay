@@ -5,7 +5,7 @@ use super::{Setup, claude, phrasebook, twitch_login};
 use pulse_agents::check_skills;
 use pulse_core::config::RunsOn;
 use pulse_hub::gate;
-use pulse_persona::{phrasebook::Phrasebook, program};
+use pulse_persona::program;
 use pulse_twitch::login;
 use std::{net::TcpListener, path::Path};
 
@@ -47,7 +47,8 @@ pub fn check(setup: &Setup) -> Vec<Found> {
         }
     }
     // `Config` refuses a cast that cannot work.
-    if let Ok(Some(cast)) = config.cast() {
+    let cast = config.cast().ok().flatten();
+    if let Some(cast) = &cast {
         let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
         if let Some(media) = &cast.media {
             let is = if dir.is_dir() {
@@ -84,15 +85,28 @@ pub fn check(setup: &Setup) -> Vec<Found> {
             add("[mic] server".into(), program::find(server, home));
         }
     }
-    if let Some(idle) = &config.idle {
-        let lines = phrasebook(setup, &idle.phrasebook, |text| Phrasebook::parse(text, 0)).and_then(|book| {
-            if book.is_empty() { Err("it has no lines. Add a [[line]] with a `text`".into()) } else { Ok(()) }
-        });
-        add(format!("[idle] {:?}", idle.phrasebook), lines);
+    let book = |file: &str| cast.as_ref().map(|cast| phrasebook(setup, file, cast, 0));
+    for (table, file) in [
+        ("idle", config.idle.as_ref().map(|t| &t.phrasebook)),
+        ("events", config.events.as_ref().map(|t| &t.phrasebook)),
+    ] {
+        let Some((file, book)) = file.and_then(|file| Some((file, book(file)?))) else { continue };
+        let absent: Vec<_> = book.iter().flat_map(|book| book.absent()).collect();
+        let absent = match absent.as_slice() {
+            [] => String::new(),
+            ids => format!(", which also has lines for somebody who is not on stream: {}", ids.join(", ")),
+        };
+        add(format!("[{table}] {file:?}{absent}"), book.map(drop));
     }
-    if let Some(events) = &config.events {
-        let lines = phrasebook(setup, &events.phrasebook, phrasebook::events).map(drop);
-        add(format!("[events] {:?}", events.phrasebook), lines);
+    if let (Some(idle), Some(cast)) = (&config.idle, &cast)
+        && let Some(Ok(book)) = book(&idle.phrasebook)
+    {
+        for persona in cast.doing(&idle.who) {
+            let why = "has no line that it may say. Add a [[line]] without `event`, in one of its `languages`, \
+                       and with nobody or with this id in `who`";
+            let is = book.is_for(persona).then_some(()).ok_or(format!("{:?} {why}", idle.phrasebook));
+            add(format!("[idle] lines for {}", persona.id), is);
+        }
     }
     // The error may quote the key, so it is not passed on.
     let key = || claude(setup).map(drop).map_err(|_| "`api_key` under [claude] is not a key. Paste it again".into());
