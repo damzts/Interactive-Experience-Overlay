@@ -1,7 +1,7 @@
 # They put their heads together
 
 When something real has happened on stream, `[huddle]` lets your personas talk it over aloud, in two to four lines. It ends in
-something for you: an idea that you could try, or a question that only you can answer. It **costs money**: each huddle is one
+something for you: an idea that you could try, a question that only you can answer, or a [bet](#bets) on what happens next. It **costs money**: each huddle is one
 request to Claude.
 
 For example, chat asked for slower text and an hour later a session made the captions larger:
@@ -21,6 +21,15 @@ session. If the idea is work on the stream's program, they offer it themselves: 
 An idea can come from chat. So she says the idea again, the hub's window prints it with a code, and nothing starts until you confirm
 the code. That also holds with `confirm = false`, for words of an idea that you say yourself, and for a task. An idea that says "do
 issue 127" does not make Pulse read that issue.
+
+## Bets
+
+Two of them may bet on what happens next: "I bet chat writes at least 40 more messages in 20 minutes. Shintaro bets against it."
+Pulse counts, and no model says who won. When it is over, the winner tells the loser, and it stays in the memory.
+
+They can bet on a raid, on new followers, on messages in chat, and on whether the session or task under way ends well. The first
+three need `[twitch]`, and followers also need [your login](events.md#set-up-new-followers). One bet is open at a time, and two in a row are never about
+the same. A restart or `!forget` drops it. If nobody knows how a job ended, nobody wins.
 
 ## What runs it
 

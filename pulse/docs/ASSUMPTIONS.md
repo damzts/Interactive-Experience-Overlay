@@ -209,6 +209,11 @@ One line each: question, choice, why.
   The host's own words may look like that by chance. Then a code is asked for, which costs a moment, and the other way costs money.
 - Ideas, does "yes" after "Shall I hand that over?" start it? No, "yes" is talk. "Do that one" is not said by accident.
 - Ideas, is an idea kept off the stream with `on_stream = false`? No, viewers heard it in the huddle. The card and the result are.
+- Bets, what can they be about? Five things that Pulse sees as numbers or as the end of a job. A bet on the game or on a boss would
+  need a model to say who won.
+- Bets, who writes the line? Pulse, from the numbers, so nobody can hear one bet while another one is checked.
+- Bets, can viewers decide one by writing a lot? Yes, and that is half the fun. Nothing is won but a word.
+- Bets, does one survive a restart? No. Nobody counted meanwhile.
 - Fading, how long? 1.5 seconds. A line is at least 2, so a picture is gone before the one after the next comes.
 - Deny, is a letter that only looks like another one the same? No. Only what nobody can see is ignored. A list of lookalikes
   would never be complete, and the host can add a spelling.

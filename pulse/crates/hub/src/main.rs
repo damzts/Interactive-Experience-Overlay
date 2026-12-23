@@ -247,7 +247,9 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let agents: Vec<_> = config.session.iter().flat_map(|session| session.agents.keys().cloned()).collect();
             host(hub(), move || {
                 let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
-                Ok(node.watched(watched).knowing(known.clone()).handing_to(agents.clone()))
+                let node = node.watched(watched).knowing(known.clone()).handing_to(agents.clone());
+                let login = config.twitch.as_ref().is_some_and(|twitch| twitch.client_id().is_some());
+                Ok(node.counting(config.twitch.is_some(), login && twitch_login(setup).exists()))
             })
             .await?;
         }

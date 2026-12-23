@@ -57,7 +57,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `chat-digest` | Agent | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | no summaries | (built) |
 | `chat-asker` | Mind | `persona.offer.thought`, `persona.offer.attention` | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | the host doesn't hear chat's questions | (built) |
 | `responder` | Agent | `persona.offer.reply`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | persona doesn't answer chat | (built) |
-| `huddle` | Agent | `persona.offer.huddle`, `claude.done` | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | they don't put their heads together | (built) |
+| `huddle` | Agent | `persona.offer.huddle`, `claude.done` | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.event`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek), `twitch.chat` (peek) | they don't put their heads together | (built) |
 | `chat-reader` | Mind | `persona.offer.read` | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | persona doesn't read chat | (built) |
 | `idle` | Mind | `persona.offer.thought` | `persona.speak`, `persona.done` | silent when quiet | (built) |
 | `thanks` | Mind | `persona.offer.attention` | `twitch.event`, `persona.done` | silent about subs, raids and follows | (built) |
@@ -82,8 +82,8 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper (metadata) | (built) |
-| `twitch.event` | twitch | thanks, chat-digest, herald | (built) |
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper and huddle (metadata) | (built) |
+| `twitch.event` | twitch | thanks, chat-digest, herald, huddle | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
 | `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, huddle, now, theme, vote, session-runner, task-runner | (built) |
@@ -427,6 +427,9 @@ Of both:
 - What came of `!confirm` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
   at once. `!cancel` stops what it names, and both if it names neither.
 - Claude never asks. It decides, and says in the pull request what it chose. So only what it opened needs the host.
+- A huddle may end in a bet, and only on what Pulse can count at that moment: a raid, new followers, messages in chat, or how the job
+  under way ends. `bet.rs` writes what is said of it, so what they bet is what is checked, and no model says who won. One bet is open
+  at a time, and a restart forgets it. The winner tells the loser, and `[bet]` in the memory is a fact like any other.
 - An idea of the personas may come from chat. So a job made from one always says its words and waits for its code, also with
   `confirm = false`, and Pulse reads no issue for it. Words count as an idea if they repeat one that is remembered, or if they came
   by the mic and a persona has just said them. `Goal` knows whose words it has and keeps that whoever answers for a name. Only
