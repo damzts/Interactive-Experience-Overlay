@@ -1344,6 +1344,35 @@
       ],
       "title": "Outcome",
       "type": "object"
+    },
+    "vote.soon": {
+      "$defs": {
+        "Subject": {
+          "description": "What chat can be asked about.",
+          "enum": [
+            "weather",
+            "theme"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "about": {
+          "$ref": "#/$defs/Subject"
+        },
+        "in_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "about",
+        "in_ms"
+      ],
+      "title": "Soon",
+      "type": "object"
     }
   }
 }

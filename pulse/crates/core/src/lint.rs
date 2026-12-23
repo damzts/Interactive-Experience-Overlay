@@ -4,7 +4,7 @@ use crate::pass::Pass;
 use pulse_wire::topic;
 
 /// Topics whose meaning depends on who said them, so only one node may say each.
-pub const RESERVED: [&str; 11] = [
+pub const RESERVED: [&str; 12] = [
     "twitch.chat",
     "twitch.event",
     "twitch.removed",
@@ -16,6 +16,7 @@ pub const RESERVED: [&str; 11] = [
     "persona.done",
     "cue.audio",
     "vote.result",
+    "vote.soon",
 ];
 
 pub fn lint(passes: &[Pass]) -> Result<(), String> {

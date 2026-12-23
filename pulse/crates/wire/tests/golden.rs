@@ -31,6 +31,7 @@ fn vote_results_round_trip() {
         {"about":"weather","pick":"glitch","votes":5,"voters":8},
         {"about":"theme","pick":"signal-ghost","votes":2,"voters":3},
     ]));
+    round_trips::<vote::Soon>(&serde_json::json!([{"about":"weather","in_ms":120_000}]));
 }
 
 #[test]

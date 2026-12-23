@@ -66,6 +66,9 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
   -webkit-line-clamp: 2; overflow: hidden; }
 #board > .card[data-id="usage"] { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
 .card[data-id="usage"] p { margin: 0; }
+/* A hint is last on the board, so it moves nothing. It gives way to a vote and an errand, which need the room. */
+.card[data-id="hint"] b { text-transform: none; }
+#board:has(> :is([data-id="vote"], [data-id="errand"])) > [data-id="hint"] { display: none; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the

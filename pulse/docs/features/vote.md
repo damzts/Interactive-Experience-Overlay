@@ -14,7 +14,8 @@ than three voters nothing changes, and a tie is drawn by lot.
 `vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the card, offers her the lines that announce
 the vote and the result, and tells `ambiance` or `theme` what won.
 
-It asks by itself when at least `min_voters` people wrote in the last five minutes.
+It asks by itself when at least `min_voters` people wrote in the last five minutes. With [`[hints]`](hints.md), a card says so one
+to two minutes before.
 
 ## What it needs
 

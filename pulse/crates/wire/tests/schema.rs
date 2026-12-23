@@ -30,6 +30,7 @@ fn current() -> Value {
             "cue.audio": schema_for!(cue::Audio),
             "cue.stop": schema_for!(cue::Stop),
             "vote.result": schema_for!(vote::Outcome),
+            "vote.soon": schema_for!(vote::Soon),
         },
         "props": {
             "text": schema_for!(stage::TextProps),

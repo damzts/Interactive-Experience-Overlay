@@ -5,6 +5,7 @@ use pulse_agents::{BanterNode, DigestNode, ErrandNode, Known, Past, ResponderNod
 use pulse_core::{
     cast::Member,
     config::{Config, Mic, Voice},
+    viewers,
 };
 use pulse_hub::{
     Hub, Passes, gate,
@@ -22,7 +23,7 @@ use pulse_persona::{
     voice::{self, Synth},
 };
 use pulse_wire::{persona::LEAD, vote::Subject};
-use pulse_world::{AmbianceNode, LensNode, ThemeNode, VoteNode};
+use pulse_world::{AmbianceNode, HintsNode, Language, LensNode, ThemeNode, VoteNode};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -119,6 +120,10 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     if config.lens.is_some() {
         host(hub(), || Ok(LensNode::default())).await?;
+    }
+    if let Some(hints) = &config.hints {
+        let language = Language::first_of(config.persona.as_ref().map_or(&[], |lead| &lead.languages));
+        host(hub(), move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language))).await?;
     }
     if let Some(vote) = &config.vote {
         let mut vote = vote.clone();

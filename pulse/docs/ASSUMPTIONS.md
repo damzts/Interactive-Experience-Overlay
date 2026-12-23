@@ -172,6 +172,11 @@ One line each: question, choice, why.
 - Desk, what does it show with Haiku? Mostly "thinking", because an answer takes about a second. The window stays while she speaks.
 - Desk, does the cursor wait for the message? 0.3 seconds, because the wall draws every 0.2. After that it goes without it.
 - Desk, from when does the cooldown count? From the end of a window, also if a moderator or a failed answer ended it.
+- Hints, when is chat active? When two people wrote in the last five minutes. A vote needs its `min_voters`, but one viewer is
+  enough to use a hint. Two, because the host or a bot alone is not a chat.
+- Hints, does she say them? No. They would hold the mouth, and a voice may cost something.
+- Hints, do they mention subs? No. `[events]` reacts to them, but asking for money is the host's to decide.
+- Hints, how long does one stay? 20 seconds, which is time to read it twice.
 - Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
   The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
 - Settings, why none for `[lens]`, `[ambiance]`, `[events]` and `[backstage]`? Their look is the theme's, and the lines for

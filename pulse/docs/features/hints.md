@@ -1,0 +1,34 @@
+# Hints for viewers
+
+`[hints]` shows a card at the top right now and then, with one thing that viewers can do. It uses no model, so it costs nothing.
+
+| Hint | Shown when |
+|---|---|
+| Call a character by name | [`[responder]`](responder.md) is on. Each character has its own hint |
+| Write something, which may be read aloud | [`[reader]`](reader.md) and [`[voice]`](voice.md) are on, and `every` is not `0` |
+| Leave a question for you | [`[digest]`](digest.md) is on with `ask`, and `every_minutes` is not `0` |
+| Light a pulse with a message | [`[lens]`](ambiance.md) is on |
+| A vote opens in one or two minutes | [`[vote]`](vote.md) is about to ask by itself. This one does not wait for its turn |
+
+Your own commands are never shown.
+
+## What runs it
+
+`hints` shows the hints in turn, for 20 seconds each, while chat is active: at least two people wrote in the last five minutes.
+`vote` tells it when a vote is coming, and only if enough people are there for the vote to open.
+
+While a vote or an errand is on screen, hints are hidden. An errand can take long, and there are no hints until its card leaves.
+If an answer or a recap fails, for example because its `max_usd` is reached, its hint rests for 15 minutes.
+
+The text is in Spanish or English. The first of the two in `languages` of [`[persona]`](persona.md) decides, and without one it is
+English.
+
+## What it needs
+
+[`[twitch]`](twitch.md), and at least one of the features in the table.
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `every_minutes` | `10` | The time from one hint to the next, 1 or more |
