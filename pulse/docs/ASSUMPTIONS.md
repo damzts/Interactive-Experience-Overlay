@@ -214,6 +214,8 @@ One line each: question, choice, why.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
 - Memory, may chat tell them who somebody is? No. A note from chat about a real name, an address or a phone number is neither
   kept nor used, and they are told not to repeat such things as a rumour either. What the host wrote by hand is up to the host.
+- Memory, may they add how something ended, or why? Only if a note says so. A note says how things were when it was written.
+  In a paid run, all three answers about a broken mic added that it was fixed. Jokes about what is there stay.
 - Memory, what if nobody told them about the host's plans or schedule? They say that they do not know. One made up the days
   of the streams, three times out of three, so the rules say it with every answer.
 - Memory, when does Pulse look something up by itself? When the question names a day in the past, or says something like
