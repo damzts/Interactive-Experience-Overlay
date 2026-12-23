@@ -17,6 +17,7 @@ use pulse_hub::{
     host::{host, keep_program, keep_up},
     unheard,
 };
+use pulse_link::program::keep;
 use pulse_persona::{
     ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
     ViewerGate, VoiceNode,
@@ -24,7 +25,6 @@ use pulse_persona::{
     host_mic::HostMic,
     phrasebook::Phrasebook,
     presenter::Pictures,
-    program::keep,
     voice::{self, Synth},
 };
 use pulse_twitch::follows;

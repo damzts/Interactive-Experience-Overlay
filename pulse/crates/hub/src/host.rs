@@ -8,8 +8,7 @@
 use crate::{hub::Hub, session::serve};
 use futures_util::FutureExt;
 use pulse_core::{Limits, Pass, Trust};
-use pulse_link::{Backoff, Error, Join, Link, Node, node::run};
-use pulse_persona::program::Running;
+use pulse_link::{Backoff, Error, Join, Link, Node, node::run, program::Running};
 use pulse_wire::{Down, part, stage};
 use serde_json::json;
 use std::{

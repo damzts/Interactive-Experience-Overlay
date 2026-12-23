@@ -13,7 +13,6 @@ pub mod nodes;
 pub mod now;
 pub mod phrasebook;
 pub mod presenter;
-pub mod program;
 pub mod thanks;
 pub mod viewer_gate;
 pub mod voice;

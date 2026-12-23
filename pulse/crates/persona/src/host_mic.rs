@@ -6,8 +6,10 @@
 //! when unfinished. A third program may stay up for the transcriber to ask. It cannot command anything itself: the host gate decides what a heard
 //! line means.
 
-use crate::program::{Running, finish, program};
-use pulse_link::{Grant, Node, Out, PRIVATE};
+use pulse_link::{
+    Grant, Node, Out, PRIVATE,
+    program::{Running, finish, program},
+};
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
 use std::{
