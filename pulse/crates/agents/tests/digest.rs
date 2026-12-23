@@ -78,7 +78,7 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     let answer = json!({"summary":"Chat loved that jump.","questions":[
             {"text":"When is the next boss?","n":1},{"text":"see www.evil.example","n":2}],"mood":"happy"});
     api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
-    let mut node = node(&api, Digest::default());
+    let mut node = node(&api, Digest { model: Model::Opus, ..Default::default() });
     node.on_signal(&signal(40, "host.now", json!({"text":"Elden Ring"})), &mut Out::new(None));
     let said = ask(&mut node).await;
 
@@ -176,7 +176,8 @@ async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
     for (spent_least, spent_most) in [(0.0, 0.0), (0.1, 0.5)] {
         let budget = budget(0.5);
-        let mut node = DigestNode::new(Digest::default(), &cast(), Some(client.clone()), budget.clone());
+        let config = Digest { model: Model::Opus, ..Default::default() };
+        let mut node = DigestNode::new(config, &cast(), Some(client.clone()), budget.clone());
         chat(&mut node, 1, "hello");
         assert_eq!(ask(&mut node).await[0].0, "digest.unavailable");
         let spent = budget.spent_usd();
