@@ -8,7 +8,7 @@ use crate::{
     phrasebook::Phrasebook,
     presenter::{self, Pictures},
     thanks::Thanks,
-    voice::Synth,
+    voice::{Answers, Synth},
 };
 use pulse_core::{
     cast::{Cast, Who},
@@ -24,7 +24,10 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
-    sync::mpsc::{Receiver, TryRecvError, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, TryRecvError, channel},
+    },
     time::Duration,
 };
 
@@ -476,6 +479,10 @@ struct Making {
     line_id: String,
     /// The `n` of its `speak`.
     speak: u64,
+    said_at: u64,
+    /// How the line ended. It may do so before its clip is there.
+    ended: Option<Outcome>,
+    answers: Arc<Answers>,
     ready: Receiver<Result<(String, u64), String>>,
 }
 
@@ -501,12 +508,17 @@ impl Node for VoiceNode {
                 && let Some(synth) = self.voices.get(&speak.persona).or(self.voices.get(&self.main)).cloned()
             {
                 let (send, ready) = channel();
+                let answers = synth.answers.clone();
                 std::thread::spawn(move || send.send(synth.clip(&speak.text)));
-                self.making.push(Making { line_id: speak.line_id, speak: sig.n, ready });
+                let (line_id, speak, said_at) = (speak.line_id, sig.n, steady_ms());
+                self.making.push(Making { line_id, speak, said_at, ended: None, answers, ready });
             }
         } else if let Some(done) = body::<Done>(sig) {
-            // A clip that is still being made is too late, and would play over the next line.
-            self.making.retain(|m| m.line_id != done.line_id);
+            // A line is over long before its program gives up on a server that hangs. So what comes of the
+            // clip still counts, but it is too late to play.
+            for made in self.making.iter_mut().filter(|made| made.line_id == done.line_id) {
+                made.ended = Some(done.outcome);
+            }
             if done.outcome == Outcome::Dropped {
                 out.say(cue::STOP, json!(cue::Stop { line_id: done.line_id }));
             }
@@ -515,18 +527,23 @@ impl Node for VoiceNode {
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
         let was = self.down.clone();
-        self.making.retain(|Making { line_id, speak, ready }| match ready.try_recv() {
+        self.making.retain(|Making { line_id, speak, said_at, ended, answers, ready }| match ready.try_recv() {
             Err(TryRecvError::Empty) => true,
             Err(TryRecvError::Disconnected) => false,
+            Ok(Err(_)) if *ended == Some(Outcome::Dropped) => false,
             Ok(Err(why)) => {
+                answers.no_clip(*said_at);
                 tracing::warn!(%why, "a line was not voiced");
                 self.down = Some(why);
                 false
             }
             Ok(Ok((file, duration_ms))) => {
+                answers.clip();
                 self.down = None;
-                let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };
-                out.answer(*speak, cue::AUDIO, json!(audio));
+                if ended.is_none() {
+                    let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };
+                    out.answer(*speak, cue::AUDIO, json!(audio));
+                }
                 false
             }
         });

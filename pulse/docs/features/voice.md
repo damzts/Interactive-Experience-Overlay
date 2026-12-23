@@ -48,7 +48,7 @@ write it in your channel's description.
 | Setting | Default | Does |
 |---|---|---|
 | `command` | none, you must set it | The program that speaks a line, and its arguments. `{out}` becomes the file to write |
-| `server` | none | A program that stays running for `command` to ask. The hub starts it again if it stops |
+| `server` | none | A program that stays running for `command` to ask. The hub starts it again if it stops, or if three lines in a row get no clip |
 
 **To change how a persona sounds**, edit these, or add them at the end of the list if they are not there, and restart the hub:
 

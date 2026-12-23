@@ -228,7 +228,12 @@ One line each: question, choice, why.
   would never be complete, and the host can add a spelling.
 - Programs, does a server start again with the recorder? No. Without a mic the recorder is tried every 30 seconds for as long
   as it takes, and loading a model each time would take the processor from the game.
-- Programs, is a server that hangs replaced? Not yet. Only one that ends. Each line or recording gives up on it in time.
+- Programs, is a server that hangs replaced? That of a voice, after three lines in a row without a clip. One slow line is no hang.
+  That of `[mic]` only if it ends. Each line or recording gives up on it in time.
+- Programs, does a clip from the cache count as an answer? Yes, any clip does. So lines that were said before put the restart off.
+- Programs, what if a voice is only loading? Lines from its first 30 seconds do not count. On 2026-12-23 the natural voice was
+  ready in 1.5 to 1.7 s, three times on one PC, and `command` asks again for 8 s meanwhile. A bigger model may take longer, so
+  the 30 seconds double up to 5 minutes until there is a clip.
 - Replies, how long may one take? 5 seconds with Haiku. On 2026-12-22, 90 replies took 1.0 s (median) and 1.3 s (longest),
   streamed or not, on one PC within a minute. A busy hour may be slower, so the limit is about four times the longest.
   Sonnet and Opus keep 20 seconds, which is reasoned and not measured. `cargo run -p pulse-agents --example reply_times`

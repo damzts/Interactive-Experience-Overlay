@@ -213,6 +213,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let synth = |voice: &Voice| Synth {
                 command: voice.command.clone(),
                 server: voice.server.clone(),
+                answers: Arc::default(),
                 home: home.clone(),
                 cache: cache.clone(),
             };
@@ -220,7 +221,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
             let voices: HashMap<String, Synth> = voices.collect();
             for voice in voices.values().filter(|v| !v.server.is_empty()) {
                 let (server, home) = (voice.server.clone(), voice.home.clone());
-                keep_program(hub(), "voice server", move || keep(&server, &home))?;
+                keep_program(hub(), "voice server", voice.answers.clone(), move || keep(&server, &home))?;
             }
             host(hub(), move || Ok(VoiceNode::new(&cast.main().id, voices.clone()))).await?;
             unheard::watch(hub());
@@ -322,7 +323,7 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
                 host(hub(), || Ok(HostCaption::new(deny))).await?;
             }
             if !mic.server.is_empty() {
-                keep_program(hub(), "mic server", || keep(&mic.server, &setup.home))?;
+                keep_program(hub(), "mic server", Arc::default(), || keep(&mic.server, &setup.home))?;
             }
             host(hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
         }
