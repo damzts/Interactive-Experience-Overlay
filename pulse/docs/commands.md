@@ -31,7 +31,6 @@ does nothing.
 | `!errand <goal>` | "errand ..." | "encargo ..." | Picks an agent, prepares the job and prints a code. With `confirm = false` it starts at once | [`[errand]`](features/errand.md) |
 | `!errand <agent> <goal>` | "job for the coder, ...", "errand coder, ..." | "encargo para el coder, ...", "tarea para el coder, ..." | The same, with the agent you name | `[errand]` |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts it | `[errand]` |
-| `!answer <text>` | "tell the agent ..." | "dile al agente ..." | Answers its question | `[errand]` |
 | `!cancel` | "cancel the job", "cancel errand" | "cancela el encargo", "cancela la tarea" | Stops it | `[errand]` |
 
 `!shush`, `!clear` and the others without a text work only if the phrase is all that you say. "Shush, that was loud" is talk, and

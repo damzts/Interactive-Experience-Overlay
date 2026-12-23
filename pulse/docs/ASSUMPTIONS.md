@@ -59,7 +59,7 @@ One line each: question, choice, why.
 - Which Whisper setup? CPU build, so it does not compete with a game for the graphics card, the
   multilingual `base` model, and a voice detector. Without the detector it wrote words for noise.
 - M9, where do errands run? Anthropic's cloud (owner's choice), with their API key and a cap of 5 USD each.
-- M9, is a separate doorman needed? No. With one errand at a time there is nothing to queue.
+- M9, is a separate doorman needed? No. An agent never asks, so nothing waits for the host's attention.
 - M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may an errand table have an empty token? Yes. `!errand` then says what is missing, and the hub runs.

@@ -202,7 +202,7 @@ pub struct Errand {
     /// The most all errands may spend in any 24 hours.
     #[serde(default = "default_errand_day_usd")]
     pub max_usd_per_day: f64,
-    /// Whether viewers see and hear the goal, the questions and the result.
+    /// Whether viewers see and hear the goal and the result.
     #[serde(default = "yes")]
     pub on_stream: bool,
     /// Whether viewers see the agent's whole report, and she knows it. Secrets are left out.

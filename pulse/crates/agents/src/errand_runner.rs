@@ -1,7 +1,7 @@
 //! Hands a job to one of the host's cloud agents, and is their go-between: a persona says when it
-//! starts, asks what the agent asks, and tells the result, while a card shows where it stands.
+//! starts and tells the result, while a card shows where it stands. An agent never asks anything.
 //! No errand starts until the host repeats a code that is printed only in this program's log.
-//! One errand at a time, so there is never a queue of requests for the host's attention.
+//! One errand at a time.
 
 use crate::{
     account::{Account, Accounts},
@@ -27,7 +27,6 @@ use pulse_wire::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
     hash::{BuildHasher, RandomState},
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, TryRecvError, channel},
@@ -73,14 +72,6 @@ struct Job {
     runs_on: RunsOn,
     /// When it was started, in unix milliseconds.
     began: u64,
-    /// The calls waiting for the host's answer.
-    #[serde(skip)]
-    open: Vec<String>,
-    #[serde(skip)]
-    answered: HashSet<String>,
-    /// What the host answered and with which command, until it is sent.
-    #[serde(skip)]
-    answer: Option<(String, u64)>,
     /// The command that cancelled it.
     #[serde(skip)]
     stopping: Option<u64>,
@@ -132,7 +123,6 @@ enum Reply {
     Started(Made, Result<String, Unstarted>),
     /// Where it stands, and what it has used if that was read.
     Seen(Result<Progress, String>, Option<Usage>),
-    Answered(Vec<String>, Result<(), String>),
     Stopped(Result<(), String>, Option<Usage>),
 }
 
@@ -383,7 +373,6 @@ impl ErrandNode {
                 self.ask(cmd.args.trim(), re, now, out);
             }
             "confirm" => self.confirm(&digits(&cmd.args), re, now, out),
-            "answer" => self.answer(cmd.args.trim(), re, out),
             "cancel" => self.cancel(re, out),
             // One that is under way ends later, and viewers hear of it then.
             "forget" if !matches!(self.state, State::Busy(_)) => self.known.set(None),
@@ -533,15 +522,6 @@ impl ErrandNode {
         });
     }
 
-    fn answer(&mut self, text: &str, re: u64, out: &mut Out) {
-        let State::Busy(job) = &mut self.state else { return };
-        if job.open.is_empty() || text.is_empty() || job.answer.is_some() {
-            return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
-        }
-        // Sent on a later tick, once no call is in flight.
-        job.answer = Some((text.into(), re));
-    }
-
     fn cancel(&mut self, re: u64, out: &mut Out) {
         match &mut self.state {
             State::Free => return,
@@ -659,25 +639,8 @@ impl ErrandNode {
                 }
             }
             Reply::Seen(Ok(Progress::Working(step)), _) => {
-                job.open.clear();
                 self.set_card(CardTone::Working, "", &self.working(step));
                 self.tell(step.words(), None);
-                self.show_card(CARD_MS, out);
-            }
-            Reply::Seen(Ok(Progress::Asks { calls, question, on_stream }), _) => {
-                if job.open != calls {
-                    tracing::info!(target: PRIVATE, "errand {id} asks: {question}  (reply with !answer ...)");
-                    job.open = calls;
-                    out.say(topic::NEED, json!(Body { id }));
-                    let line = match self.public(&on_stream) {
-                        Some(asks) => format!("The {} asks: {asks}", who.to_lowercase()),
-                        None => format!("The {} needs you. Check the console.", who.to_lowercase()),
-                    };
-                    self.announce(&line, Mood::Excited, re, out);
-                }
-                self.set_card(CardTone::Asks, &on_stream, "waiting for an answer");
-                let asks = self.public(&on_stream).map(|asks| format!(": {asks}")).unwrap_or_default();
-                self.tell(&format!("waiting for the host to answer a question{asks}"), None);
                 self.show_card(CARD_MS, out);
             }
             Reply::Seen(Ok(Progress::Finished { report, on_stream }), _) => {
@@ -714,18 +677,6 @@ impl ErrandNode {
                     self.announce(line, Mood::Sad, re, out);
                 }
                 self.show_card(CARD_MS, out);
-            }
-            Reply::Answered(calls, Ok(())) => {
-                job.answered.extend(calls);
-                job.open.clear();
-                self.set_card(CardTone::Working, "", &self.working(Step::Other));
-                self.tell(Step::Other.words(), None);
-                self.show_card(CARD_MS, out);
-                self.announce("I passed that on.", Mood::Happy, re, out);
-            }
-            Reply::Answered(_, Err(why)) => {
-                tracing::warn!(%why, "errand {id}");
-                self.announce("That did not go through.", Mood::Sad, re, out);
             }
             Reply::Stopped(sent, _) => {
                 // If it could not be stopped it may spend all it was allowed.
@@ -798,21 +749,11 @@ impl Node for ErrandNode {
                 let sent = account.stop(&session).await;
                 Reply::Stopped(sent, account.spent(&session).await)
             });
-        } else if let Some((text, re)) = job.answer.take() {
-            let calls = job.open.clone();
-            if calls.is_empty() {
-                return self.announce("I can't send that yet.", Mood::Neutral, Some(re), out);
-            }
-            self.spawn(Some(re), async move {
-                let sent = account.answer(&session, &calls, &text).await;
-                Reply::Answered(calls, sent)
-            });
         } else if now >= self.next_poll {
             self.next_poll = now + POLL_MS;
-            let answered = job.answered.clone();
             let (id, began) = (job.id.clone(), job.began);
             self.spawn(None, async move {
-                let seen = account.progress(&id, &session, began, &answered).await;
+                let seen = account.progress(&id, &session, began).await;
                 let read = seen.is_ok();
                 Reply::Seen(seen, if read { account.spent(&session).await } else { None })
             });

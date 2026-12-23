@@ -175,7 +175,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # effort = "medium"         # low, medium, high, xhigh or max. More costs more
 # max_usd = 5.0             # the most for one errand
 # max_usd_per_day = 10.0    # the most for all of them in 24 hours
-# on_stream = true          # viewers see and hear the job, the questions and the result
+# on_stream = true          # viewers see and hear the job and the result
 # full_report = true        # and the agent's whole report, without what looks like a secret
 # show_seconds = 60         # how long the result stays on screen. A long report stays longer
 

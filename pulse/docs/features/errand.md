@@ -1,8 +1,8 @@
 # Errands
 
 `[errand]` hands a job on your GitHub repository to one of your own Claude agents, which works in Anthropic's cloud. You say what
-you want done. A persona tells you who takes it, asks you what the agent asks, and says the result. A card at the top right
-shows where it stands. With a key it **costs money**.
+you want done. A persona tells you who takes it and says the result. A card at the top right shows where it stands. The agent
+never asks you anything: it decides, and says in the pull request what it chose. With a key it **costs money**.
 
 ## What runs it
 
@@ -77,7 +77,6 @@ If `errand-routine.md` changes, paste it into the routine again.
 **What is different on a subscription**
 
 - It uses your plan's limits. `max_usd`, `max_usd_per_day`, `model` and `effort` do nothing.
-- An agent does not ask you things. If it is stuck, it says so in the pull request or issue that it opens.
 - `!cancel` only stops following it. Stop it on its page. The hub's window prints the link.
 - Skills are read from the repository, so a folder that is only on your PC does nothing.
 - Without a key, say which agent you want, as in "errand coder, ...". With one, a small call on the key can choose.
@@ -99,7 +98,7 @@ Under `[errand]`:
 | `effort` | the model's own | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. More costs more. Only for a key |
 | `max_usd` | `5.0` | The most for one errand. Only for a key |
 | `max_usd_per_day` | `10.0` | The most for all of them in any 24 hours. Only for a key |
-| `on_stream` | `true` | `false` keeps the job, the questions and the result in the hub's window |
+| `on_stream` | `true` | `false` keeps the job and the result in the hub's window |
 | `full_report` | `true` | `false` keeps the agent's report in the hub's window |
 | `show_seconds` | `60` | The least time that the result stays on screen. A long report stays until it has been read |
 
@@ -127,7 +126,7 @@ With an open mic, anybody whom it hears can start one, so think of a guest or a 
 end a little over, by one request. The hub's window prints what each one cost. A cheaper `model`, a lower `effort`
 and a lower `max_usd` can be set for each agent.
 
-**What viewers get.** The job, one sentence for each question, one for the result, and the agent's whole report, which
+**What viewers get.** The job, one sentence for the result, and the agent's whole report, which
 scrolls by on the card. Pulse hides what looks like a key, a password, an email or network address, a phone number or a
 user's folder. It leaves out links and every line with a phrase from `deny`. It goes by how things look, so it can miss
 one, and it cannot know that an ordinary word is a secret. Add such words to `deny`. Set `full_report = false` to keep the

@@ -7,7 +7,7 @@ use crate::{
 };
 use anthropic::Client;
 use pulse_core::config::{Errand, RunsOn};
-use std::{collections::HashSet, path::Path};
+use std::path::Path;
 
 /// What the owner has set up. With neither, nothing is ever sent.
 pub struct Accounts {
@@ -48,15 +48,9 @@ impl Account {
     }
 
     /// Where the errand `id` stands. `began` is when it was confirmed, in unix milliseconds.
-    pub async fn progress(
-        &self,
-        id: &str,
-        session: &str,
-        began: u64,
-        answered: &HashSet<String>,
-    ) -> Result<Progress, String> {
+    pub async fn progress(&self, id: &str, session: &str, began: u64) -> Result<Progress, String> {
         match self {
-            Self::Key(client) => cloud::progress(client, session, answered).await,
+            Self::Key(client) => cloud::progress(client, session).await,
             Self::Subscription(routine) => routine.progress(id, began).await,
         }
     }
@@ -66,13 +60,6 @@ impl Account {
         match self {
             Self::Key(client) => cloud::spent(client, session).await,
             Self::Subscription(_) => None,
-        }
-    }
-
-    pub async fn answer(&self, session: &str, calls: &[String], text: &str) -> Result<(), String> {
-        match self {
-            Self::Key(client) => cloud::answer(client, session, calls, text).await,
-            Self::Subscription(_) => Err("a session on a subscription is answered on its own page".into()),
         }
     }
 

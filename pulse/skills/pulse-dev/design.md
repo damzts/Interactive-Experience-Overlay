@@ -50,7 +50,6 @@ Every node is optional. Saying something that nobody hears is valid.
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `errand-runner` | Agent | `persona.offer.attention`, `errand.*`, `stage.put`, `claude.done` | `host.cmd` | no errands | (built) |
-| `doorman` | Mind | `attention.*`, `persona.offer.attention` | `errand.need`, `host.cmd` | one errand at a time | (later) |
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `desk` | Mind | `stage.put`, `stage.remove` | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | a viewer's question has no window | (built) |
@@ -66,7 +65,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `twitch.event` | twitch | thanks | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
-| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner, doorman | (built) |
+| `host.cmd` | host-gate | mouth, chat-wall, chat-digest, chat-reader, chat-asker, responder, now, theme, vote, errand-runner | (built) |
 | `host.now` | now | responder, chat-digest | (built) |
 | `host.heard` | host-mic | host-gate, host-caption, chat-asker (metadata) | (built) |
 | `host.hearing` | host-mic | host-caption, chat-asker (metadata) | (built) |
@@ -78,8 +77,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
 | `vote.result` | vote | ambiance, theme | (built) |
 | `vote.soon` | vote | hints | (built) |
-| `errand.start/need/done/failed` | errand-runner | anyone | (built) |
-| `attention.request/resolve` | doorman | anyone | (later) |
+| `errand.start/done/failed` | errand-runner | anyone | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | the hub, for `/healthz` | (built) |
 | `hub.join/leave` | hub | anyone | (later) |
 
@@ -325,10 +323,10 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   whole limit counts. Only an error from the API, or a connection that was never made, counts as nothing.
 - It starts only after the host repeats a code that is printed in the hub's window. With `confirm = false` the owner gives
   that up, and `!errand` starts it. The spend limits hold either way. One runs at a time.
-- What came of `!confirm`, `!answer` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
+- What came of `!confirm` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
   at once.
-- Viewers get the goal, the sentences that the agent wrote for them, and its whole report, which scrolls on the card. The full
-  questions stay in the hub's window. With `full_report = false`, so does the report, and with `on_stream = false` all of it.
+- Viewers get the goal, the sentence that the agent wrote for them, and its whole report, which scrolls on the card. With
+  `full_report = false` the report stays in the hub's window, and with `on_stream = false` all of it.
 - Whatever an agent or the host wrote about an errand reaches viewers and personas only through `private.rs`. It hides secrets
   and personal details by pattern, and leaves out links and what `deny` forbids.
 - If viewers may follow Claude, the card also shows the kind of step the agent is on and how much of the errand's limit is
@@ -340,12 +338,13 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - How an errand ended is kept in her long memory, so she can tell of it and say what she thinks. It holds only the goal and the
   line that viewers got, and nothing of an errand whose goal they may not see. It needs `remember` under `[digest]`.
 - The agent cannot read issues, because strangers write them.
+- An agent never asks. It decides, and says in the pull request what it chose. So only what it opened needs the host.
 - An errand runs on the API key or on the owner's Claude subscription, by a routine that they made with the prompt in
   `errand-routine.md`. `runs_on` of the agent decides, then that of `[errand]`, then whether there is a routine. The host
   sees which before the code is repeated, and it never moves to the other by itself. `account.rs` is the only file that knows how the two differ.
 - On a subscription nothing says how a session goes. The errand is done when a pull request or issue with its id is on
   GitHub, and failed after two hours without one. Only the agent knows the id before that, so the oldest one counts, and
-  its title is the sentence for viewers. The agent asks nothing, and `!cancel` only stops following it.
+  its title is the sentence for viewers. `!cancel` only stops following it.
 - A look at an errand that fails says nothing about the errand, so it never ends one. After six in a row she says that she
   cannot follow it, and the card says so too.
 - A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. With usage credits

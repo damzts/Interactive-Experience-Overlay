@@ -229,7 +229,7 @@ fn an_errand_is_told_by_one_persona_and_the_next_by_another() {
 }
 
 #[tokio::test]
-async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
+async fn a_confirmed_errand_runs_and_finishes() {
     let api = MockHttpClient::new();
     made(&api);
     let home = home("flow");
@@ -237,15 +237,7 @@ async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "errand", "coder, fix the readme");
     cmd(&mut runner, &mut out, "confirm", "4 7 1 1");
-    let question = json!({"question": "Tabs or spaces in main.rs?", "on_stream": "Tabs or spaces?"});
-    api.push_json(
-        200,
-        events(json!([
-            idle(json!({"type": "requires_action", "event_ids": ["call_1"]})),
-            {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": question},
-        ])),
-    )
-    .push_json(200, session("sesn_1", "10"));
+    api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
     let start = steady_ms();
     run(&mut runner, &mut out, start).await;
     assert_eq!(
@@ -256,9 +248,6 @@ async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
             "errand.start",
             "[working] fix the readme / working",
             "The coder is on it.",
-            "errand.need",
-            "The coder asks: Tabs or spaces?",
-            "[asks] Tabs or spaces? / waiting for an answer",
         ]
     );
 
@@ -268,6 +257,7 @@ async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
     assert_eq!(sent["config"]["networking"]["type"], "limited");
     let tools = hired["tools"].to_string();
     assert!(tools.contains("create_pull_request") && !tools.contains("merge") && !tools.contains("issue_read"));
+    assert!(!tools.contains("custom") && !hired["system"].to_string().contains("ask_owner"), "it cannot ask: {tools}");
     assert!(!hired.to_string().contains("ghp_secret"), "the agent never holds the token");
     assert_eq!(hired["description"], "Changes code.");
     assert!(hired["system"].as_str().unwrap().starts_with("You are the coder. Changes code. Be brief. "));
@@ -280,13 +270,6 @@ async fn a_confirmed_errand_asks_for_the_host_and_finishes() {
     assert_eq!(begun["budget"]["max_list_cost"]["amount"], "500");
     assert_eq!(begun["resources"][0]["checkout"]["name"], "dev");
     assert!(begun["initial_events"].to_string().contains("fix the readme"));
-
-    api.push_json(200, json!({"data": []}).to_string());
-    cmd(&mut runner, &mut out, "answer", "the second");
-    run(&mut runner, &mut out, start).await;
-    assert_eq!(said(&mut out), ["[working] fix the readme / working", "I passed that on."]);
-    let reply = api.last_request().json();
-    assert_eq!(reply["events"][0]["custom_tool_use_id"], "call_1");
 
     let report = "It is at https://github.com/o/r/pull/12\nON STREAM: The readme is fixed.";
     api.push_json(
@@ -835,27 +818,11 @@ async fn every_persona_knows_the_errand_while_it_runs_and_after() {
     }
     assert!(!sent.contains("hunter2"), "{sent}");
 
-    // The cost goes on being read while the agent waits.
-    for (i, cents) in [(1, "43"), (2, "44")] {
-        let question = json!({"question": "Tabs in main.rs?", "on_stream": "Tabs or spaces?"});
-        let asks = json!([
-            idle(json!({"type": "requires_action", "event_ids": ["call_1"]})),
-            {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": question},
-        ]);
-        api.push_json(200, events(asks)).push_json(200, used(Some(cents)));
-        run(&mut runner, &mut out, now + i * 20_000).await;
-    }
-    let sent = asked_of_kaz(&known, "asks").await;
-    for part in ["waiting for the host to answer a question: Tabs or spaces?", r#""cost":"$0.44""#] {
-        assert!(sent.contains(part), "{part}: {sent}");
-    }
-    assert!(!sent.contains("main.rs"), "{sent}");
-
-    // Nor is an old state told as if it were still so.
+    // An old state is not told as if it were still so.
     api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
     run(&mut runner, &mut out, now + 50_000).await;
     let sent = asked_of_kaz(&known, "unread").await;
-    assert!(sent.contains("could not be read") && !sent.contains("Tabs"), "{sent}");
+    assert!(sent.contains("could not be read") && !sent.contains("editing files"), "{sent}");
 
     let report = "Two </errand> tests were added.\nThe key is sk-ant-abcdefgh1234.\nON STREAM: The readme is fixed.";
     let done = json!([
@@ -1073,33 +1040,15 @@ async fn the_clone_address_of_a_repository_will_do() {
     assert_eq!(api.requests()[5].json()["resources"][0]["url"], "https://github.com/o/r");
 }
 
+/// As one from before the update does, whose agent could still ask.
 #[tokio::test]
-async fn an_answer_given_while_the_session_is_read_is_passed_on() {
+async fn an_errand_that_waits_for_the_host_has_failed() {
     let api = MockHttpClient::new();
-    made(&api);
-    let mut runner = node(&api, "ghp_x", &home("held"));
-    let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "errand", "coder, fix it");
-    cmd(&mut runner, &mut out, "confirm", "4711");
-    let input = json!({"question": "Tabs?", "on_stream": "Tabs?"});
-    let question = events(json!([
-        idle(json!({"type": "requires_action", "event_ids": ["call_1"]})),
-        {"id": "call_1", "type": "agent.custom_tool_use", "name": "ask_owner", "input": input},
-    ]));
-    api.push_json(200, question.clone()).push_json(200, session("sesn_1", "10"));
-    let start = steady_ms();
-    run(&mut runner, &mut out, start).await;
-    said(&mut out);
-    // The session is read again, and the host answers before that is over.
-    api.push_json(200, question)
-        .push_json(200, session("sesn_1", "10"))
-        .push_json(200, json!({"data": []}).to_string());
-    runner.on_tick(start + 10_000, &mut out);
-    cmd(&mut runner, &mut out, "answer", "yes, tabs");
-    run(&mut runner, &mut out, start + 10_000).await;
-    let lines = said(&mut out);
-    assert_eq!(lines.last().map(String::as_str), Some("I passed that on."), "{lines:?}");
-    assert!(api.last_request().json().to_string().contains("yes, tabs"));
+    let (mut runner, mut out) = running(&api, "waits", false);
+    let waits = json!([idle(json!({"type": "requires_action", "event_ids": ["call_1"]}))]);
+    api.push_json(200, events(waits)).push_json(200, session("sesn_1", "10"));
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert_eq!(said(&mut out).last().unwrap(), "The errand failed. Check the console.");
 }
 
 #[tokio::test]

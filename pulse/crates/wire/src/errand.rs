@@ -5,7 +5,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const START: &str = "errand.start";
-pub const NEED: &str = "errand.need";
 pub const DONE: &str = "errand.done";
 pub const FAILED: &str = "errand.failed";
 

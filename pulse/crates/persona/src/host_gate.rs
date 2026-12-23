@@ -113,7 +113,6 @@ const PHRASES: &[(&str, Rest, &[&str])] = &[
         "encargo", "en cargo", "recado", "tarea para el", "tarea para la",
     ]),
     ("confirm", Told(code), &["confirm", "confirma", "confirmo"]),
-    ("answer", Told(any), &["tell the agent", "dile al agente"]),
     ("cancel", Fixed(""), &[
         "cancel errand", "cancel the errand", "cancel the job", "cancel the task",
         "cancela encargo", "cancela el encargo", "cancel el encargo", "cancela en cargo", "cancela el en cargo",
@@ -249,7 +248,7 @@ mod tests {
         assert_eq!(heard("Errand, fix the README."), is("errand", "fix the README."));
         assert_eq!(heard("Confirm 1 2 3 4."), is("confirm", "1 2 3 4."));
         assert_eq!(heard("confirm the order"), is("talk", "confirm the order"));
-        assert_eq!(heard("Tell the agent, use tabs"), is("answer", "use tabs"));
+        assert_eq!(heard("Tell the agent, use tabs"), is("talk", "Tell the agent, use tabs"));
         assert_eq!(heard("Cancel the errand."), is("cancel", ""));
         assert_eq!(heard("Theme amber terminal."), is("theme", "amber terminal."));
         assert_eq!(heard("theme songs are great"), is("talk", "theme songs are great"));
@@ -290,7 +289,6 @@ mod tests {
             ("Di hola a todos", "say", "hola a todos"),
             ("Encargo, arregla el README.", "errand", "arregla el README."),
             ("Confirma 1 2 3 4.", "confirm", "1 2 3 4."),
-            ("Dile al agente que use tabs", "answer", "que use tabs"),
             ("Cancela el encargo.", "cancel", ""),
         ] {
             let got = spoken(text).unwrap();

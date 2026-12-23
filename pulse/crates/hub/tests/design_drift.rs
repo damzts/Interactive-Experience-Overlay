@@ -183,7 +183,7 @@ fn design_matches_the_code() {
 fn a_wrong_tag_is_caught() {
     let wrong = design().replace("| nothing visible | (built) |", "| nothing visible | (done) |");
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
-    let early = design().replace("one errand at a time | (later) |", "one errand at a time | (built) |");
+    let early = design().replace("| `idle` | Mind |", "| `doorman` | Mind |");
     assert!(problems(&early).iter().any(|p| p.contains("doorman is tagged built")));
     let more = design()
         .replace("| `host-mic` | Sense | `host.heard`, `host.hearing` |", "| `host-mic` | Sense | `host.cmd` |");

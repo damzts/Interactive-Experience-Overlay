@@ -438,9 +438,7 @@
     at(5600, () => { unhang(paper, 300); send(138, 183, 1100); });
     at(6700, () => { tag("coder", "reading the code", 8); why("claude.*", "while it is away, only this tag stays"); });
     at(8300, () => { tag("coder", "writing", 31); why("claude.*", "a new kind of step swings the tag"); });
-    at(9900, () => { tag("coder", "asks the host", 38, "asks"); glow("asks"); why("errand.need", "the lamp turns amber"); });
-    at(11100, () => hostSays("Answer: follow the system, and add a switch.", 2300));
-    at(13300, () => { tag("coder", "running tests", 64); glow(null); });
+    at(11600, () => tag("coder", "running tests", 64));
     at(15000, () => { unfold($("tag"), false); send(183, 138, 1100, true); why("errand.done", "the parcel comes back down the line"); });
     let news;
     at(16100, () => {
