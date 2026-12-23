@@ -7,8 +7,9 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, OnceLock, Weak},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
+use tokio::time::Instant;
 
 pub fn now() -> Now {
     static BOOT: LazyLock<Instant> = LazyLock::new(Instant::now);
