@@ -6,7 +6,6 @@ use crate::{
     effects::{self, Effect},
     jobs::{GitHub, SessionTable, TaskTable},
     lint::lint,
-    moved::moved,
     pass::{Pass, Passes},
     secret::{Secret, explain},
     viewers,
@@ -26,7 +25,7 @@ pub struct Config {
     /// Extra browser origins that may open a socket, needed only for LAN access.
     #[serde(default)]
     pub origins: Vec<String>,
-    /// How the overlay looks. `!theme` changes it until the hub restarts.
+    /// `!theme` changes it until the hub restarts.
     #[serde(default)]
     pub theme: Theme,
     #[serde(default)]
@@ -36,9 +35,7 @@ pub struct Config {
 
     pub twitch: Option<Twitch>,
     pub chat: Option<Chat>,
-    /// What all personas share.
     cast: Option<Shared>,
-    /// Everybody on stream, by a short name of the owner's choice.
     #[serde(default, deserialize_with = "by_id")]
     persona: Vec<Persona>,
     pub reader: Option<Reader>,
@@ -51,13 +48,11 @@ pub struct Config {
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
     pub huddle: Option<Huddle>,
-    /// The repository of `session` and `task`.
     pub github: Option<GitHub>,
     pub session: Option<SessionTable>,
     pub task: Option<TaskTable>,
     /// Viewers see what the model features think about and use.
     pub backstage: Option<Plain>,
-    /// A viewer's question has a window while she works on it.
     pub desk: Option<Desk>,
 
     /// Programs outside the hub that may join it, each with a key.
@@ -122,13 +117,11 @@ impl World {
     }
 }
 
-/// Recent chat on screen.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Chat {
     /// Messages on screen at once. A newer one takes the oldest down.
     pub lines: usize,
-    /// How long a message stays, if no newer one takes its place.
     pub seconds: u64,
 }
 
@@ -238,7 +231,6 @@ impl Default for Mic {
     }
 }
 
-/// The account the model features use.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Claude {
@@ -253,9 +245,7 @@ pub struct Responder {
     pub model: Model,
     /// The least time between two calls.
     pub gap_seconds: u64,
-    /// The same viewer is not answered again within this.
     pub viewer_gap_seconds: u64,
-    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -272,7 +262,6 @@ pub struct Huddle {
     pub model: Model,
     /// The least time between two. The host may ask for one sooner.
     pub gap_minutes: u64,
-    /// The most to spend in any 24 hours.
     pub max_usd: f64,
 }
 
@@ -292,7 +281,6 @@ pub struct Host {
     pub user_id: Option<String>,
 }
 
-/// The channel whose chat is read.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Twitch {
@@ -310,7 +298,6 @@ impl Twitch {
     }
 }
 
-/// Chat decides on the weather or the theme together.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Vote {
@@ -320,11 +307,9 @@ pub struct Vote {
     pub about: Vec<Subject>,
     /// Asks by itself this long after the last vote, if chat is active. Zero is only on `!vote`.
     pub every_minutes: u64,
-    /// How long a vote is open.
     pub seconds: u64,
     /// Fewer voters than this change nothing. As many people must be writing before it asks.
     pub min_voters: usize,
-    /// How long the result stays on screen.
     pub show_seconds: u64,
 }
 
@@ -414,7 +399,6 @@ impl Default for Idle {
     }
 }
 
-/// They react to subs, gifts, raids and follows.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Events {
@@ -445,7 +429,6 @@ struct Reaction {
     on: bool,
     /// Instead of the one for every kind.
     who: Option<Who>,
-    /// Anything smaller is passed over.
     least: Option<u32>,
 }
 
@@ -463,7 +446,6 @@ pub enum Alert {
     Sub,
     Resub,
     Gift,
-    /// Several gifts at once.
     Gifts,
     Raid,
 }
@@ -500,7 +482,6 @@ impl Events {
         set.on && set.least.is_none_or(|least| size >= least)
     }
 
-    /// Who says the line for it.
     pub fn who(&mut self, kind: Alert) -> &mut Who {
         let (set, others) = self.set(kind);
         set.who.as_mut().unwrap_or(others)
@@ -529,12 +510,11 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        let config: Self = toml::from_str(text).map_err(|e| moved(text).unwrap_or_else(|| explain(text, &e)))?;
+        let config: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
         config.check()?;
         Ok(config)
     }
 
-    /// Everybody on stream, if anybody is.
     pub fn cast(&self) -> Result<Option<Cast>, String> {
         let shared = self.cast.clone().unwrap_or_default();
         if self.persona.is_empty() { Ok(None) } else { Cast::new(shared, self.persona.clone()).map(Some) }
@@ -705,6 +685,8 @@ mod tests {
         let broken = [
             ("a missing quote", "[claude]\napi_key = \"FAKE-KEY\n", "line 2"),
             ("no quotes", "[claude]\napi_key = FAKE-KEY\n", "line 2"),
+            ("an unknown table", "[chat]\n[errand]\nrepo = \"FAKE-KEY\"\n", "line 2: unknown field `errand`"),
+            ("a persona without an id", "[persona]\nname = \"FAKE-KEY\"\n", "line 2: expected"),
             ("a misspelled field", "[claude]\napi_kye = \"FAKE-KEY\"\n", "api_kye"),
             ("the wrong field", "[responder]\nmax_usd = \"FAKE-KEY\"\n", "line 2: expected"),
             ("a closed list", "[responder]\nmodel = \"FAKE-KEY\"\n", "opus"),
@@ -871,30 +853,6 @@ mod tests {
         assert!(config(&one).weathers().is_empty(), "one answer is no vote");
         one += "[vote]\nabout = ['weather']";
         assert!(Config::parse(&one).unwrap_err().contains("two effects or more"));
-    }
-
-    #[test]
-    fn a_table_for_the_recorder_is_refused_with_what_to_do() {
-        for table in ["[recorder]\n", "[chat]\n[recorder]\n"] {
-            let why = Config::parse(table).unwrap_err();
-            assert!(why.contains("[recorder]") && why.contains("delete the table"), "{why}");
-        }
-    }
-
-    #[test]
-    fn an_older_file_stops_the_hub_and_is_told_what_to_change() {
-        for (old, says) in [
-            ("[persona]\nname = 'Ene'\ncharacter = 'x'\n[chat]", "line 1: [persona] becomes [persona.<id>]"),
-            ("[persona]\n[chat]", "line 1: [persona] becomes [persona.<id>]"),
-            (&format!("{ENE}[voice]\ncommand = ['v']"), "line 4: [voice] becomes [persona.<id>.voice]"),
-            (&format!("{ENE}[cast.kaz]\nname = 'Kaz'"), "line 4: [cast.kaz] becomes [persona.kaz]"),
-            (&format!("{ENE}[mic]\nrecord = []\ntranscribe = []\nnames = ['eny']"), "line 7: move `names`"),
-            (&format!("{ENE}[responder]\nname = 'ene'"), "line 5: delete `name`"),
-            ("[chat]\n[ambiance]\n[lens]", "line 2: [ambiance] becomes [world]"),
-        ] {
-            let why = Config::parse(old).unwrap_err();
-            assert!(why.contains(says), "{old:?}: {why}");
-        }
     }
 
     #[test]

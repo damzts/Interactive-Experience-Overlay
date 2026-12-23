@@ -1,6 +1,5 @@
 use pulse_wire::Code;
 
-/// Why the hub would not do something.
 #[derive(Debug)]
 pub struct Refusal {
     pub code: Code,

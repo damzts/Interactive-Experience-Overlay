@@ -11,7 +11,6 @@ const MINUTES: std::ops::RangeInclusive<u64> = 5..=60;
 /// Where the note of a bet that is over is said to be from.
 pub(crate) const BET: &str = "bet";
 
-/// What a bet can be about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum About {
@@ -201,7 +200,6 @@ pub(crate) struct Open {
     until: Option<u64>,
 }
 
-/// A bet that is over.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Over {
     /// The id of the winner, who says it.

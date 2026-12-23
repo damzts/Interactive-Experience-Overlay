@@ -25,7 +25,6 @@ pub mod session_runner;
 pub mod summarize;
 pub mod task_runner;
 mod tidy;
-mod upgrade;
 pub mod watch;
 pub mod window;
 
@@ -39,4 +38,3 @@ pub use past::Past;
 pub use responder::ResponderNode;
 pub use session_runner::SessionRunner;
 pub use task_runner::TaskRunner;
-pub use upgrade::split_errand;

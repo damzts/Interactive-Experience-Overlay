@@ -37,11 +37,10 @@ use std::{
 };
 
 /// Under the folder of `pulse.toml`.
-pub(crate) const KEPT: &str = "cache/task.json";
+const KEPT: &str = "cache/task.json";
 /// Nothing says that a task failed, so after this long it counts as failed.
 const GIVE_UP_MS: u64 = 2 * 60 * 60_000;
 
-/// A job that was started.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Running {
@@ -69,7 +68,6 @@ impl Running {
     }
 }
 
-/// What the host asked for.
 #[derive(Clone)]
 struct Asked {
     goal: Goal,

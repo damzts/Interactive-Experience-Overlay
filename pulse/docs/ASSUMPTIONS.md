@@ -109,8 +109,6 @@ One line each: question, choice, why.
 - Sessions and tasks, what does `!cancel` alone stop? Both. Something that goes on by mistake is worse than one more start.
 - Sessions and tasks, what if both wait for a code? Each takes only its own. They share the list of codes, so that a code for
   one is no wrong try for the other.
-- Sessions, what of an errand from before the update? What was spent today still counts, and one under way is followed. The hub
-  splits `cache/errand.json` at its first start and deletes it.
 - Tasks, why a routine? `claude --cloud` starts sessions only from a terminal with a person at it, and
   running Claude on the host's PC would let a task see it.
 - Tasks, how long may one take? Two hours, because nothing says that it failed.
@@ -171,8 +169,8 @@ One line each: question, choice, why.
   stream. That covers two 60-second model calls, one waiting for the other, and takes 2 MB.
 - Does any node outside the hub hear signals? Only the `tail` example today. So `node::remote` does no more than join again
   and resume, and it keeps no position on disk: a program that is started again begins from now.
-- Persona, does an older `pulse.toml` keep working? No. The hub stops and names each line to change and into what. Two shapes
-  for one thing would both need tests and docs for ever, and the change is made once.
+- Persona, does an older `pulse.toml` keep working? No. The hub stops and names a line that it cannot read. Two shapes for one
+  thing would both need tests and docs for ever.
 - Persona, how does the owner's text join the prompt? It finishes "You are <name>, ...", so the defaults give the same
   words as before. The recap now has her character too.
 - Persona, may a built-in rule ask for a tone? No. The recap asked for "friendly" sentences, against a character who is not.

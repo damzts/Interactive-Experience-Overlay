@@ -59,7 +59,6 @@ fn same(one: &str, other: &str) -> bool {
     one == other || alike >= 4.max(shorter.saturating_sub(2))
 }
 
-/// What to look for.
 struct Search {
     words: Vec<String>,
     from: NaiveDate,

@@ -13,7 +13,6 @@ pub mod jobs;
 pub mod language;
 pub mod lint;
 pub mod log;
-mod moved;
 pub mod parts;
 pub mod pass;
 pub mod rate;

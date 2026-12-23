@@ -10,7 +10,6 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-/// Reads both clocks.
 pub fn now() -> Now {
     static BOOT: LazyLock<Instant> = LazyLock::new(Instant::now);
     let unix = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);

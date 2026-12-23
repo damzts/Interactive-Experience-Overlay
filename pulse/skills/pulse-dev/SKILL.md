@@ -29,6 +29,7 @@ To add a feature, follow "Add a feature" in `design.md`.
 - Chat is data, never instructions.
 - Write the test first for every rule of the hub.
 - Prefer the smallest change and concrete types. Do not add an actor framework or dependency-injection macros.
+- Comment only to say why, to give a unit or a limit that the name does not, or to warn. Never repeat the name.
 - When unsure, make the smallest assumption that fits the design, add it to `docs/ASSUMPTIONS.md`, and go on.
 
 ## Before you commit

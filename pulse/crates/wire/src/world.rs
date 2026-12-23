@@ -27,7 +27,6 @@ pub enum By {
     Sub,
     Resub,
     Gift,
-    /// Several gifts at once.
     Gifts,
     Raid,
 }

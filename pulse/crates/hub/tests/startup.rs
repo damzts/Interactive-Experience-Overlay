@@ -149,12 +149,9 @@ fn a_check_reads_the_config_as_the_hub_does() {
     let (code, said) = check("config", "[reader]\n", &[], 0);
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("[reader] needs a persona"), "{said}");
-    let (code, said) = check("older", "[persona]\nname = 'FAKE'\n[voice]\ncommand = ['FAKE']\n", &[], 0);
+    let (code, said) = check("unknown", "[chat]\n[errand]\nrepo = 'FAKE'\n", &[], 0);
     assert_eq!(code, Some(2), "{said}");
-    assert!(said.contains("line 3: [voice] becomes [persona.<id>.voice]") && !said.contains("FAKE"), "{said}");
-    let (code, said) = check("errand", "[errand]\nrepo = 'FAKE'\n", &[], 0);
-    assert_eq!(code, Some(2), "{said}");
-    assert!(said.contains("line 1: [errand] becomes [session]") && !said.contains("FAKE"), "{said}");
+    assert!(said.contains("line 2: unknown field `errand`") && !said.contains("FAKE"), "{said}");
 }
 
 #[test]

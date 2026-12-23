@@ -12,7 +12,6 @@ pub struct Part {
     pub who: String,
     /// What is wrong with it. Nothing when it works.
     pub down: Option<String>,
-    /// How often it stopped working.
     pub stops: u64,
     /// Signals of its that the hub refused.
     pub refused: u64,

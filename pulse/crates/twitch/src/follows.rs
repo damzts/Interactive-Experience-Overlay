@@ -30,12 +30,10 @@ const LONGEST: Duration = Duration::from_secs(60);
 pub struct Config {
     /// The app that the owner registered on dev.twitch.tv. It is public.
     pub client_id: String,
-    /// Where the login is kept.
     pub login: PathBuf,
     pub urls: Urls,
 }
 
-/// Where Twitch is.
 pub struct Urls {
     pub id: String,
     pub api: String,

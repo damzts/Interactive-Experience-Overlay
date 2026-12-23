@@ -64,7 +64,6 @@ pub struct Asker {
     turn: Turn,
     last_asked: Option<u64>,
     host_spoke: Option<u64>,
-    /// The line she is saying.
     saying: Option<String>,
     she_spoke: Option<u64>,
     made: u64,

@@ -103,7 +103,6 @@
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What the persona is saying.",
       "properties": {
         "text": {
           "type": "string"
@@ -278,7 +277,6 @@
           "type": "string"
         },
         "on": {
-          "description": "The place, by name.",
           "type": "string"
         },
         "scroll_seconds": {
@@ -351,7 +349,6 @@
           "type": "integer"
         },
         "count": {
-          "description": "How many chose it.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -422,7 +419,6 @@
           "type": "string"
         },
         "on": {
-          "description": "The place, by name.",
           "type": "string"
         },
         "scroll_seconds": {
@@ -1241,7 +1237,6 @@
           ]
         },
         "display": {
-          "description": "Sender display name.",
           "type": "string"
         },
         "emotes": {
@@ -1697,6 +1692,7 @@
                 "sub",
                 "resub",
                 "gift",
+                "gifts",
                 "raid"
               ],
               "type": "string"
@@ -1709,11 +1705,6 @@
             {
               "const": "persona",
               "description": "Somebody on stream, with a line that the owner wrote.",
-              "type": "string"
-            },
-            {
-              "const": "gifts",
-              "description": "Several gifts at once.",
               "type": "string"
             }
           ]

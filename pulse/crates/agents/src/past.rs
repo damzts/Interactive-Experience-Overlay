@@ -104,7 +104,6 @@ pub(crate) enum Kept {
     Unwritten,
 }
 
-/// What `!forget` is about.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Forget {
     Everything,
@@ -143,7 +142,6 @@ pub struct Past {
 
 /// What a request gets of the memory, a note in each line.
 pub(crate) struct Parts {
-    /// The day and the time.
     pub now: String,
     /// What the host wants kept.
     pub asked: Vec<String>,
@@ -248,7 +246,6 @@ impl Past {
         self.dir.join("always.md")
     }
 
-    /// Somebody asked about a note of an earlier day.
     pub(crate) fn was_recalled(&self, note: &str) {
         let mut recalled = self.asked_about();
         recalled.retain(|other| other != note);
@@ -441,7 +438,6 @@ impl Past {
         texts.flat_map(of).collect()
     }
 
-    /// The newest note of today from there.
     pub(crate) fn newest_today(&self, from: &str) -> Option<String> {
         let text = read(&self.file(self.today()));
         let note = text.lines().filter_map(Note::read).rfind(|note| note.from == from)?;
