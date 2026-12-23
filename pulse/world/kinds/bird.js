@@ -1,6 +1,6 @@
 // A message of chat. It lands on the place in `on`, and on the line if that is full or gone. It hops when it stands for a newer
-// message, and flies off at its end.
-import { air, animate, place } from "../kit.js";
+// message, turns to whoever talks, and flies off at its end.
+import { air, animate, place, voice } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 1500;
@@ -29,6 +29,7 @@ function hatch(el, on, message) {
   const [sitting, flying] = /** @type {any} */ (body.children);
   const wing = flying.lastElementChild;
   const size = 0.92 + Math.random() * 0.16;
+  const late = Math.random() * 600;
   let x = -10, y = 10 + Math.random() * 12, dir = 1, along = 0, leaving = false;
   /** @type {import("../kit.js").Place | null} */
   let perch = null;
@@ -89,6 +90,8 @@ function hatch(el, on, message) {
         }
       }
     }
+    // One after the other they turn to whoever talks.
+    if (!flight && voice.from !== null && now - voice.at > late) dir = voice.from > x ? 1 : -1;
     // It ducks in the rain, and leans into the wind.
     const [tall, lean] = flight ? [size, 0] : [size * (1 - 0.1 * air.rain), -14 * air.wind];
     body.setAttribute("transform", `translate(${x.toFixed(2)} ${(y - 0.15).toFixed(2)}) scale(${(dir * size).toFixed(3)} ${tall.toFixed(3)}) rotate(${lean.toFixed(1)})`);

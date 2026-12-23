@@ -125,6 +125,45 @@ async fn shush_clears_the_screen_and_a_viewer_cannot_speak() {
     assert_eq!(gone, ["caption", "avatar-ene"]);
 }
 
+/// What an avatar does after some signals: `talks`, `looks in`, or `gone`.
+fn avatars(signals: &[Signal]) -> Vec<String> {
+    let about = signals.iter().filter(|s| s.body["id"].as_str().is_some_and(|id| id.starts_with("avatar-")));
+    about
+        .map(|s| {
+            let does = match (s.topic.as_str(), &s.body["props"]["thinking"]) {
+                (stage::REMOVE, _) => "gone",
+                (_, Value::Bool(true)) => "looks in",
+                _ => "talks",
+            };
+            format!("{} {does}", s.body["id"].as_str().unwrap())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn somebody_looks_in_until_the_answer_is_said_or_given_up() {
+    let (hub, mut bus) = start().await;
+    let thinks = |line: &str, persona: &str| {
+        let n = hub.say("twitch", "twitch.chat", json!({"id": line}), None).unwrap().n;
+        hub.say("responder", "responder.thinking", json!({"line_id": line, "persona": persona}), Some(n)).unwrap();
+        n
+    };
+    thinks("a", "ene");
+    let lost = thinks("b", "kaz");
+    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-ene looks in", "avatar-kaz looks in"]);
+    hub.say("responder", "responder.unavailable", json!({"why": "x"}), Some(lost)).unwrap();
+    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-kaz gone"]);
+
+    let offer = json!({"line_id": "a", "text": "a long answer that stays up", "persona": "ene"});
+    hub.say("responder", persona::OFFER_REPLY, offer, None).unwrap();
+    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-ene talks"]);
+    // She works on the next one while she talks, and is not taken off the line for it.
+    thinks("c", "ene");
+    assert!(avatars(&heard(&mut bus).await).is_empty());
+    chat(&hub, "7", "!shush");
+    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-ene gone", "avatar-ene looks in"]);
+}
+
 #[tokio::test]
 async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     let (hub, mut bus) = start().await;

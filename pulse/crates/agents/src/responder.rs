@@ -309,6 +309,8 @@ impl ResponderNode {
         if !self.budget.reserve(worst) {
             return Self::unavailable("the spend cap is reached".into(), to.re, out);
         }
+        let (persona, thinks) = (me.id.clone(), line_id(to.re));
+        out.answer(to.re, responder::THINKING, json!(responder::Thinking { line_id: thinks, persona }));
         if let Some(Viewer { from, display }) =
             to.viewer.as_ref().filter(|v| self.desk && !denied(&v.display, &self.cast.deny))
         {
@@ -378,6 +380,7 @@ impl Node for ResponderNode {
     const MAY: Grant = Grant {
         say: &[
             persona::OFFER_REPLY,
+            responder::THINKING,
             responder::ASKED,
             responder::UNAVAILABLE,
             claude::START,
@@ -409,8 +412,8 @@ impl Node for ResponderNode {
                     &mut self.viewers.calling
                     && removed.covers(&viewer.from)
                 {
-                    // The desk may have heard of the removal before it heard of the question.
-                    if self.desk && !*gone {
+                    // Whoever shows that she works on it may have heard of the removal before that.
+                    if !*gone {
                         out.answer(*re, responder::UNAVAILABLE, json!(Unavailable { why: "it was removed".into() }));
                     }
                     *gone = true;

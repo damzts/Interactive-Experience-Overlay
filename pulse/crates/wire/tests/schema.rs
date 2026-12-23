@@ -26,6 +26,7 @@ fn current() -> Value {
             "claude.done": schema_for!(claude::Done),
             "digest.ready": schema_for!(digest::Ready),
             "digest.unavailable": schema_for!(digest::Unavailable),
+            "responder.thinking": schema_for!(responder::Thinking),
             "responder.asked": schema_for!(responder::Asked),
             "cue.audio": schema_for!(cue::Audio),
             "cue.stop": schema_for!(cue::Stop),

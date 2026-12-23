@@ -26,6 +26,11 @@
         },
         "talking": {
           "type": "boolean"
+        },
+        "thinking": {
+          "default": false,
+          "description": "Works on an answer, and only looks in from the edge.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1171,6 +1176,25 @@
         "about"
       ],
       "title": "Asked",
+      "type": "object"
+    },
+    "responder.thinking": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Somebody works on an answer, to the host or to a viewer. The line with that `line_id` ends it, or a\n`responder.unavailable` with the same cause.",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "persona": {
+          "description": "The id of whoever will say it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "persona"
+      ],
+      "title": "Thinking",
       "type": "object"
     },
     "twitch.chat": {
