@@ -489,25 +489,67 @@ async fn a_headline_that_chat_made_is_not_used() {
     assert!(file(&home, "2026-12-15").starts_with("# 2026-12-15\n"), "{}", file(&home, "2026-12-15"));
 }
 
+const HOUR: u64 = 60 * 60_000;
+
 #[tokio::test]
-async fn a_day_stays_as_it_is_when_tidying_fails_or_somebody_edits_it_meanwhile() {
-    let edited = format!("{DAY}21:10 [host] New.\n");
-    for (name, answer, edit) in [
-        ("broken", reply("claude-sonnet-5-6", "end_turn", "no json"), false),
-        ("empty", tidied(line("", &[]), &[], &[]), false),
-        ("edit", tidied(line("Celeste.", &[1]), &[line("Celeste.", &[1])], &[]), true),
-    ] {
-        let home = written(&format!("tidy-{name}"), &[("2026-12-15", DAY)]);
+async fn a_day_that_was_paid_for_in_vain_is_not_paid_for_again_and_the_next_one_gets_its_turn() {
+    let cut_off = reply("claude-sonnet-5-6", "max_tokens", "{");
+    for (name, answer) in [("empty", tidied(line("", &[]), &[], &[])), ("cut-off", cut_off)] {
+        let home = written(&format!("vain-{name}"), &[("2026-12-15", DAY), ("2026-12-16", DAY)]);
         let api = MockHttpClient::new();
-        api.push_json(200, answer);
+        api.push_json(200, answer).push_json(200, tidied(line("Celeste.", &[4]), &[line("Done.", &[4])], &[]));
         let mut node = remembering(&api, &past(&home), true);
+        look(&mut node, 0).await;
+        let named = file(&home, "2026-12-15");
+        assert!(named.starts_with("# On stream: Celeste ") && named.ends_with(DAY), "{name}: {named}");
+        look(&mut node, 60_000).await;
+        assert!(file(&home, "2026-12-16").starts_with("# Celeste.\n"), "{name}");
+        look(&mut node, 3 * HOUR).await;
+        look(&mut remembering(&api, &past(&home), true), 0).await;
+        assert_eq!((api.requests().len(), file(&home, "2026-12-15")), (2, named), "{name}: also after a restart");
+    }
+}
+
+#[tokio::test]
+async fn a_full_day_that_was_paid_for_in_vain_waits_for_its_end() {
+    let full: String = (1..=40).map(|i| format!("20:05 [host] Note {i}.\n")).collect();
+    let home = written("vain-full", &[("2026-12-22", &full)]);
+    let (api, memory) = (MockHttpClient::new(), past(&home));
+    api.push_json(200, tidied(line("", &[]), &[], &[]));
+    let mut node = remembering(&api, &memory, true);
+    for hour in 0..4 {
+        look(&mut node, hour * HOUR).await;
+    }
+    assert_eq!((api.requests().len(), file(&home, "2026-12-22")), (1, full));
+}
+
+#[tokio::test]
+async fn a_day_is_tried_again_later_if_it_cost_nothing_or_somebody_edited_it_meanwhile() {
+    let good = || tidied(line("Celeste.", &[4]), &[line("Done.", &[4])], &[]);
+    let edited = format!("{DAY}21:10 [host] New.\n");
+    for edit in [false, true] {
+        let home = written(&format!("again-{edit}"), &[("2026-12-15", DAY)]);
+        let api = MockHttpClient::new();
+        if edit {
+            api.push_json(200, good())
+        } else {
+            api.push_json(
+                529,
+                json!({"type": "error", "error": {"type": "overloaded_error", "message": "busy"}}).to_string(),
+            )
+        };
+        api.push_json(200, good());
+        let mut node = remembering(&api, &past(&home), true);
+        // `remembering` has had its first tick, and with it the call began.
         if edit {
             std::fs::write(home.join("cache/memory/2026-12-15.md"), &edited).unwrap();
         }
         look(&mut node, 0).await;
-        look(&mut node, 120_000).await;
-        assert_eq!(file(&home, "2026-12-15"), if edit { &edited } else { DAY }, "{name}");
-        assert_eq!(api.requests().len(), 1, "{name}: it waits an hour before the next one");
+        look(&mut node, HOUR - 1).await;
+        assert_eq!((api.requests().len(), file(&home, "2026-12-15").as_str()), (1, if edit { &edited } else { DAY }));
+        look(&mut node, HOUR).await;
+        assert_eq!(api.requests().len(), 2);
+        assert!(file(&home, "2026-12-15").starts_with("# Celeste.\n"));
     }
 }
 

@@ -69,8 +69,9 @@ what was about a moment only, and puts a headline above it that starts with `#`.
 `always.md`, and what is done leaves it. This is one call for each day with streams, and one or two cents with Sonnet (calculated). A day with
 fewer than four notes needs no call. A day with 40 notes is tidied before it is over.
 
-Your own lines are never changed by it. When it fails, the day stays as it is and Pulse tries again an hour later. To have a day
-tidied once more, delete its headline.
+Your own lines are never changed by it. When Claude cannot be reached, Pulse tries again an hour later. A call that was paid for
+and brought nothing is not repeated: the notes stay as they are, and the headline is made of them. To have a day tidied once
+more, delete its headline.
 
 **To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
 word in brackets is your own words, and stays. `!forget` deletes all of it, for good.
