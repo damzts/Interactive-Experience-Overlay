@@ -40,7 +40,7 @@ impl Node for Herald {
     const MAY: Grant = Grant { say: &[world::ASK, world::FLOCK], hear: &[twitch::EVENT], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let Ok(event) = serde_json::from_value::<Event>(sig.body.clone()) else { return };
+        let Some(event) = sig.read::<Event>() else { return };
         if let Happening::Raid { viewers, .. } = event.what {
             out.say(world::FLOCK, json!(Flock { birds: viewers }));
         }

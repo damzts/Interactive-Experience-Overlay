@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 /// One message. The hub stamps `n`, `at`, `from`, `root` and `depth`; senders only
@@ -24,4 +24,11 @@ pub struct Signal {
     pub depth: u8,
     #[serde(default)]
     pub body: Value,
+}
+
+impl Signal {
+    /// The body as a `T`, or nothing if it is none. A program with a pass may send anything.
+    pub fn read<T: DeserializeOwned>(&self) -> Option<T> {
+        T::deserialize(&self.body).ok()
+    }
 }

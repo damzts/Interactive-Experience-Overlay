@@ -418,11 +418,11 @@ impl Node for DigestNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let named = || sig.body["to"].as_str().map(String::from);
         if sig.topic == twitch::CHAT {
-            if let Ok(chat) = serde_json::from_value::<Chat>(Value::clone(&sig.body)) {
+            if let Some(chat) = sig.read::<Chat>() {
                 self.window.hear(&chat, &self.cast.deny);
             }
         } else if sig.topic == twitch::REMOVED {
-            if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
+            if let Some(removed) = sig.read::<Removed>() {
                 self.window.forget(&removed);
                 self.talk.forget(&removed);
                 if let Some(past) = &self.past {
@@ -436,15 +436,14 @@ impl Node for DigestNode {
                 }
             }
         } else if sig.topic == host::NOW {
-            if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {
+            if let Some(now) = sig.read::<Now>() {
                 if !now.text.is_empty() {
                     self.happened("now", &format!("On stream: {}", now.text));
                 }
                 self.now = now.text;
             }
         } else if sig.topic == twitch::EVENT {
-            if let Ok(Event { what: Happening::Raid { viewers, .. }, .. }) =
-                serde_json::from_value(Value::clone(&sig.body))
+            if let Some(Event { what: Happening::Raid { viewers, .. }, .. }) = sig.read()
                 && viewers >= RAID
             {
                 self.happened("raid", &format!("{viewers} viewers came with a raid."));
@@ -457,13 +456,13 @@ impl Node for DigestNode {
         } else if sig.topic == persona::OFFER_REPLY {
             // A vote is announced in the same way, and is no talk.
             if sig.from == ResponderNode::WHO
-                && let Ok(offer) = serde_json::from_value::<Offer>(Value::clone(&sig.body))
+                && let Some(offer) = sig.read::<Offer>()
             {
                 let name = &self.cast.get(offer.persona.as_deref()).name;
                 self.talk.offered(offer, name);
             }
         } else if sig.topic == persona::SPEAK {
-            if let Ok(speak) = serde_json::from_value::<Speak>(Value::clone(&sig.body)) {
+            if let Some(speak) = sig.read::<Speak>() {
                 self.talk.spoken(&speak.line_id);
             }
         } else if sig.body["cmd"] == "talk" {

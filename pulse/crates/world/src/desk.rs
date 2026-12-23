@@ -145,27 +145,23 @@ impl Node for DeskNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let (desk, now) = (&mut self.desk, steady_ms());
-        let body = Value::clone(&sig.body);
         let said = match sig.topic.as_str() {
-            responder::ASKED => serde_json::from_value(body).ok().map(|asked| desk.asked(asked, sig.n, sig.re, now)),
+            responder::ASKED => sig.read().map(|asked| desk.asked(asked, sig.n, sig.re, now)),
             responder::UNAVAILABLE => sig.re.map(|re| desk.close(now, |open| open.re == Some(re))),
-            claude::THINKING => serde_json::from_value::<Thinking>(body)
-                .ok()
-                .filter(|t| t.work == Work::Reply)
-                .map(|t| desk.thought(&t.title, now)),
+            claude::THINKING => {
+                sig.read::<Thinking>().filter(|t| t.work == Work::Reply).map(|t| desk.thought(&t.title, now))
+            }
             claude::DONE => {
-                if serde_json::from_value::<claude::Done>(body).is_ok_and(|done| done.work == Work::Reply) {
+                if sig.read::<claude::Done>().is_some_and(|done| done.work == Work::Reply) {
                     desk.thought_out();
                 }
                 None
             }
-            persona::SPEAK => {
-                serde_json::from_value::<Speak>(body).ok().map(|speak| desk.speaking(&speak.line_id, now))
+            persona::SPEAK => sig.read::<Speak>().map(|speak| desk.speaking(&speak.line_id, now)),
+            persona::DONE => {
+                sig.read::<persona::Done>().map(|done| desk.close(now, |open| open.line_id == done.line_id))
             }
-            persona::DONE => serde_json::from_value::<persona::Done>(body)
-                .ok()
-                .map(|done| desk.close(now, |open| open.line_id == done.line_id)),
-            _ => serde_json::from_value(body).ok().map(|removed| desk.forget(&removed, now)),
+            _ => sig.read().map(|removed| desk.forget(&removed, now)),
         };
         for (topic, body) in said.into_iter().flatten() {
             out.say(topic, body);

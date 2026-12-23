@@ -7,7 +7,7 @@ use pulse_wire::{
     stage::{self, Theme, ThemeProps},
     vote::{self, Choice, Outcome},
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::time::Duration;
 
 pub struct ThemeNode {
@@ -35,12 +35,12 @@ impl Node for ThemeNode {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == vote::RESULT {
-            if let Ok(Outcome { won: Choice::Theme(theme), .. }) = serde_json::from_value(Value::clone(&sig.body)) {
+            if let Some(Outcome { won: Choice::Theme(theme), .. }) = sig.read() {
                 wear(theme, out);
             }
             return;
         }
-        let Ok(cmd) = serde_json::from_value::<host::Cmd>(Value::clone(&sig.body)) else { return };
+        let Some(cmd) = sig.read::<host::Cmd>() else { return };
         if cmd.cmd != "theme" {
             return;
         }
@@ -63,6 +63,7 @@ impl Node for ThemeNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn worn(out: &mut Out) -> Vec<Value> {
         out.drain().into_iter().map(|(_, body, _)| body["props"]["name"].clone()).collect()
