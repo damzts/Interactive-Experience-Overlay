@@ -797,6 +797,14 @@ async fn one_day_can_be_forgotten_and_an_unclear_one_takes_nothing() {
 }
 
 #[tokio::test]
+async fn the_first_thing_that_the_host_asks_to_keep_needs_no_memory_before_it() {
+    let home = home("remember-first");
+    let mut node = remembering(&MockHttpClient::new(), &past(&home), true);
+    assert_eq!(cmd(&mut node, "remember", "My cat is Tofu."), "Got it. I will remember that.");
+    assert_eq!(file(&home, "always"), "My cat is Tofu.\n");
+}
+
+#[tokio::test]
 async fn what_the_host_asks_for_is_kept_above_the_part_of_pulse() {
     let is = "# About me\nMy cat is Tofu.\n\n# Learned\n[chat] The bench is the office.\n";
     let home = written("remember", &[("always", is)]);

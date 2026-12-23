@@ -190,6 +190,9 @@ pub(crate) fn read(file: &Path) -> String {
 /// Written aside and renamed, so a hub that is killed leaves the old file and not half a new one.
 pub(crate) fn write(file: &Path, text: &str) -> std::io::Result<()> {
     let part = file.with_extension("part");
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
     std::fs::write(&part, text)?;
     std::fs::rename(part, file)
 }
