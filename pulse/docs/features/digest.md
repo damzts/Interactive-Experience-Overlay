@@ -62,7 +62,8 @@ What you told them becomes a note only while `captions` under [`[mic]`](mic.md) 
 `always.md` in the same folder is for what matters every day. What you write above the line "# Learned" stays as it is, and they
 take it as your word. The rest is Pulse's.
 
-With each answer go `always.md`, the notes of today, and a line for each of the last seven days that have notes.
+With each answer go `always.md`, the notes of today, a line for each of the last seven days that have notes, and since which day
+there are notes.
 
 **Asking about earlier.** "What did we do on November 10?", "what did we play last week?" and "¿te acuerdas de ...?" are looked up in
 all the files, also those from months ago, before Claude is asked. For other questions, a persona can look once by itself. That takes
