@@ -7,7 +7,7 @@
      Everything runs on one clock of its own, so `?play=rain&at=9000&theme=signal-ghost` is one still.
      play: rest, chat, question, ene, shintaro, konoha, errand, rain, wind, static, raid, bar, place. game: day, cave, snow, none. -->
 <style>
-  /* The plain look, as in face.css. The other three are the real files in face/themes/. */
+  /* The plain look, as in world.css. The other three are the real files in world/themes/. */
   :root {
     --font: system-ui; --text: #fff; --shade: 0 0.2em 0.6em #000, 0 0 0.15em #000; --host: #ffe08a;
     --accent: #7fd8ff; --haze: #3bb8ff; --spark: #ff5fd2; --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
@@ -713,7 +713,7 @@
   const THEMES = ["plain", "signal-ghost", "amber-terminal", "frutiger-aero"];
   function wear(name) {
     document.documentElement.dataset.look = name;
-    if (name === "plain") $("theme").removeAttribute("href"); else $("theme").href = `../../face/themes/${name}.css`;
+    if (name === "plain") $("theme").removeAttribute("href"); else $("theme").href = `../../world/themes/${name}.css`;
   }
   const PLAYS = {
     rest: () => 0, chat: () => (chatter(), 2500), question, ene: say("ene"), shintaro: say("shintaro"), konoha: say("konoha"), errand,

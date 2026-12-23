@@ -15,7 +15,7 @@ work contradicts it, change the design in the same commit and say so.
 - `crates/wire` holds topics and message bodies. `crates/core` holds the hub's rules and `pulse.toml`.
 - `crates/hub` holds the sockets, the start-up code, and two small nodes, `chat-wall` and `backstage`.
 - `crates/persona`, `crates/world` and `crates/agents` hold the other features. Each is a `Node` with a `Grant`.
-- `face/` is the overlay page.
+- `world/` is the overlay page, which shows the world. It was called `face` before.
 - `README.md` explains Pulse to the streamer. `docs/features/` has a page for each feature, and `docs/overlay.md`,
   `docs/commands.md` and `docs/claude.md` cover what several features share.
 - `docs/ASSUMPTIONS.md` says why small choices were made.
@@ -39,7 +39,7 @@ Run all of these from `pulse/`. All must pass. CI cannot be relied on while the 
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
-node --test face/*.test.mjs
+node --test world/*.test.mjs
 ```
 
 `cargo` may need `~/.cargo/bin` on `PATH`. Use Node 24. If a tool is missing and cannot be installed, say which checks did

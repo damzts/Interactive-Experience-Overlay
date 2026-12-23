@@ -1,4 +1,4 @@
-// A window at her desk: a title, a text and a note. face.css has the motion, and nothing waits for it.
+// A window at her desk: a title, a text and a note. world.css has the motion, and nothing waits for it.
 
 /** Longer than the wall takes to draw the message that the window is about. */
 const LOOK_MS = 300;

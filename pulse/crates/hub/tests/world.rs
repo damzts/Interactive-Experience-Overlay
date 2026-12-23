@@ -1,4 +1,4 @@
-//! The hub serves the face and hands it a key that can only read the stage.
+//! The hub serves the page and hands it a key that can only read the stage.
 
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{Hub, gate};
@@ -33,7 +33,7 @@ async fn get(addr: &str, path: &str, host: &str) -> String {
 }
 
 async fn pass(addr: &str) -> (String, String) {
-    let response = get(addr, "/face/pass", addr).await;
+    let response = get(addr, "/world/pass", addr).await;
     let body = response.split("\r\n\r\n").nth(1).unwrap();
     let pass: serde_json::Value = serde_json::from_str(body).unwrap();
     (pass["who"].as_str().unwrap().into(), pass["key"].as_str().unwrap().into())
@@ -56,11 +56,11 @@ async fn join(addr: &str, (who, key): &(String, String)) -> (Link, Down) {
 async fn the_page_and_its_modules_are_served_with_a_strict_policy() {
     let addr = serve(Limits::default()).await;
     let page = get(&addr, "/", &addr).await;
-    assert!(page.contains("200 OK") && page.contains("/face.js"));
+    assert!(page.contains("200 OK") && page.contains("/world.js"));
     assert!(page.contains("content-security-policy: default-src 'self'; connect-src 'self' ws:"));
     let module = get(&addr, "/kinds/text.js", &addr).await;
     assert!(module.contains("200 OK") && module.contains("content-type: text/javascript"));
-    for hidden in ["/face.test.mjs", "/../Cargo.toml", "/kinds/../../pulse.example.toml", "/nope.js"] {
+    for hidden in ["/world.test.mjs", "/../Cargo.toml", "/kinds/../../pulse.example.toml", "/nope.js"] {
         assert!(get(&addr, hidden, &addr).await.contains("404"), "{hidden}");
     }
 }
@@ -73,7 +73,7 @@ async fn every_theme_but_plain_has_a_stylesheet_and_no_stylesheet_lacks_a_theme(
         let sheet = get(&addr, &format!("/themes/{}.css", theme.name()), &addr).await;
         assert!(sheet.contains("200 OK") && sheet.contains("content-type: text/css"), "{theme:?}");
     }
-    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../face/themes")).unwrap();
+    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../world/themes")).unwrap();
     assert_eq!(files.count(), Theme::ALL.len() - 1);
 }
 
@@ -94,13 +94,13 @@ async fn every_kind_has_a_painter_and_every_area_a_place() {
 async fn a_fetched_pass_reads_the_stage_once_and_can_say_nothing() {
     let addr = serve(Limits::default()).await;
     let first = pass(&addr).await;
-    let (mut face, ready) = join(&addr, &first).await;
+    let (mut world, ready) = join(&addr, &first).await;
     let Down::Ready { hear, .. } = ready else { panic!("{ready:?}") };
     assert_eq!(hear, ["stage.**"]);
-    assert!(matches!(face.recv().await.unwrap(), Some(Down::Stage { .. })));
-    face.say("stage.clear", serde_json::json!({})).await.unwrap();
-    assert!(matches!(face.recv().await.unwrap(), Some(Down::Nope { code: Code::Denied, .. })));
-    let (_reuse, refused) = join(&addr, &("face#again".into(), first.1.clone())).await;
+    assert!(matches!(world.recv().await.unwrap(), Some(Down::Stage { .. })));
+    world.say("stage.clear", serde_json::json!({})).await.unwrap();
+    assert!(matches!(world.recv().await.unwrap(), Some(Down::Nope { code: Code::Denied, .. })));
+    let (_reuse, refused) = join(&addr, &("world#again".into(), first.1.clone())).await;
     assert!(matches!(refused, Down::Nope { code: Code::Denied, .. }), "{refused:?}");
     // A second browser source gets its own.
     let (_second, ready) = join(&addr, &pass(&addr).await).await;
@@ -109,7 +109,7 @@ async fn a_fetched_pass_reads_the_stage_once_and_can_say_nothing() {
 
 #[tokio::test]
 async fn a_pass_expires() {
-    let addr = serve(Limits { face_key_ms: 30, ..Limits::default() }).await;
+    let addr = serve(Limits { world_key_ms: 30, ..Limits::default() }).await;
     let late = pass(&addr).await;
     tokio::time::sleep(Duration::from_millis(80)).await;
     let (_link, refused) = join(&addr, &late).await;
@@ -119,18 +119,18 @@ async fn a_pass_expires() {
 #[tokio::test]
 async fn a_foreign_host_name_gets_nothing() {
     let addr = serve(Limits::default()).await;
-    assert!(get(&addr, "/face/pass", "evil.example").await.contains("403"));
+    assert!(get(&addr, "/world/pass", "evil.example").await.contains("403"));
     assert!(get(&addr, "/", "evil.example").await.contains("403"));
 }
 
 #[tokio::test]
-async fn a_pass_names_the_face_build_so_a_stale_page_can_reload() {
+async fn a_pass_names_the_world_build_so_a_stale_page_can_reload() {
     let addr = serve(Limits::default()).await;
     let build = |response: String| {
         let body = response.split("\r\n\r\n").nth(1).unwrap().to_string();
-        serde_json::from_str::<serde_json::Value>(&body).unwrap()["face"].as_str().unwrap().to_string()
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()["world"].as_str().unwrap().to_string()
     };
-    let first = build(get(&addr, "/face/pass", &addr).await);
+    let first = build(get(&addr, "/world/pass", &addr).await);
     assert_eq!(first.len(), 16);
-    assert_eq!(first, build(get(&addr, "/face/pass", &addr).await), "the same files, the same build");
+    assert_eq!(first, build(get(&addr, "/world/pass", &addr).await), "the same files, the same build");
 }

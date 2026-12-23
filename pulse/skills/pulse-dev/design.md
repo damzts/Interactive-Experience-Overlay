@@ -23,7 +23,7 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 
 - A **signal** is an immutable event `{n, at, topic, from, re?, root, depth, body}`. The hub stamps `n` and `from`. `re` is its cause.
 - A **node** joins the hub, hears topics, and says topics. It names topics, never other nodes.
-- A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **face** only shows.
+- A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **world** only shows.
 
 ## Nodes
 
@@ -54,7 +54,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `desk` | Mind | `stage.put`, `stage.remove` | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | a viewer's question has no window | (built) |
-| `overlay` | Face | none | `stage.**`, `cue.**` | nothing visible | (built) |
+| `overlay` | World | none | `stage.**`, `cue.**` | nothing visible | (built) |
 | `host-mic` | Sense | `host.heard`, `host.hearing` | none | host types instead | (built) |
 | `host-caption` | Mind | `stage.put` | `host.heard`, `host.hearing` | viewers only hear the host | (built) |
 
@@ -107,8 +107,8 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Who has a job | `who` in the table of the feature, or of one kind of event. Without it, `main` | yes, but not whose turn it is |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Who says a line | the offer, in `persona`. Nobody named means `main` | no |
-| Where things are on screen | `face/face.css` | yes |
-| What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
+| Where things are on screen | `world/world.css` | yes |
+| What a look is | `world/themes/`, and `world/world.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
 | Lines for when it is quiet, and those for subs, raids and follows that replace built-in ones: in which language, and who may say each | `phrasebook.toml` | yes |
@@ -131,7 +131,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
    joins again.
 5. Replay never contains `cue.*`. A snapshot replaces the replay of `stage.*` only.
 6. A pass may `peek`. The node learns that a signal happened, and `body` is `null`.
-7. Each connection has its own bounded queue, filtered before it fills. A face that falls behind gets a fresh snapshot. Any
+7. Each connection has its own bounded queue, filtered before it fills. A page that falls behind gets a fresh snapshot. Any
    other node gets `nope lagged` and is closed.
 8. A built-in node that lags, panics or fails is replaced by a new one, once its name, its programs and its props are
    gone. The wait before that is 1 second and doubles to 30, and a node that ran for 30 seconds starts at 1 again. It is
@@ -168,7 +168,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - A window is open because of something in the loop, and for as long as that lasts. Nothing opens one by chance, by a timer
   or to fill silence. The only cause today is a viewer's question that `responder` has taken.
 - `desk` alone opens and closes them. A window is an ordinary prop: no focus, no order, no minimising, and no state in the page.
-- The face reports nothing back, and no node waits for a movement. A page that is closed, slow or opened later changes
+- The page reports nothing back, and no node waits for a movement. A page that is closed, slow or opened later changes
   nothing for the others.
 - Every window has an end that does not depend on another part: the hub takes it down after 60 seconds of waiting, or 45 of
   speaking, if its real end was missed.
@@ -176,18 +176,18 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - There is one kind of window, a frame with text. It is not an app: no content of its own, no code for a type, and no
   look apart from the theme. Before a second cause is added, it must fit in this frame.
 - The answer is in the caption and not in the window. With `[desk]`, a viewer's question has no card on the board either.
-- Her cursor is decoration that the face makes up from where things are on the page. It clicks nothing. If the message is not
+- Her cursor is decoration that the page makes up from where things are on the page. It clicks nothing. If the message is not
   on screen, it goes straight to the window.
 - What a moderator removes is blanked before the window closes, so that nobody reads it during the movement. `desk` may
   hear of a removal before it hears of the question, so `responder` ends the question too, in the right order.
 - After a window closes, no other opens for `cooldown_seconds`, which is 0 unless the owner sets it. A question in that time
-  is answered without one. The place of the window is in `face.css`, or in OBS with `?area=desk`.
+  is answered without one. The place of the window is in `world.css`, or in OBS with `?area=desk`.
 
 ## Security
 
 - Closed by default. `--dev-open` needs a loopback address.
 - `/ws` refuses an `Origin` that is not the hub's own. Every page and file, `/healthz` too, refuses a foreign `Host`.
-- The face fetches a single-use pass that can say nothing. No key is in the OBS address.
+- The page fetches a single-use pass that can say nothing. No key is in the OBS address.
 - At most one node may say each topic in `lint::RESERVED`. Otherwise the hub refuses to start.
 - Keys and the login on Twitch are of type `Secret`, which prints as `***`. An error in `pulse.toml` gives the line number, not the text.
 - The host is known by Twitch `user_id` or broadcaster badge, never by login.
@@ -279,7 +279,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - What said that it is unavailable, for example because its cap is reached, is not hinted at for 15 minutes.
 - When the next vote comes, only `vote` knows. `hints` hears of it in `vote.soon`, and shows it at once.
 - A hint is last on the board, and hidden while a vote or an errand is there, because not every theme has room for both.
-  `face.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
+  `world.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
 - The texts are in `hints.rs`, in the languages of `main`, as `Language` below says.
 
 ## Models
@@ -356,14 +356,14 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 
 ## Overlay
 
-- The face publishes nothing, so any number may run. `reduce(state, frame)` is pure.
+- The page publishes nothing, so any number may run. `reduce(state, frame)` is pure.
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
 - What goes wrong in the page is an error in the browser, once for each thing, because OBS writes nothing less to its log.
   If a persona has a voice, the hub warns when no page that plays sound has been connected for 30 seconds.
 - Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
-- A theme is one file in `face/themes/` that sets the properties under `:root` in `face.css`, and nothing else. Its text
+- A theme is one file in `world/themes/` that sets the properties under `:root` in `world.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
-- A picture is there only while its persona talks. The hub takes the prop away, and the face fades it out for 1.5 seconds.
+- A picture is there only while its persona talks. The hub takes the prop away, and the page fades it out for 1.5 seconds.
 - Sizes are in `--u`, one hundredth of the canvas height, so every canvas shows the same picture.
 
 ## Add a feature
@@ -377,10 +377,10 @@ The project before Pulse had a desktop of windows, and it is the part that went 
    or a key, add that to `check.rs`, which is `pulse --check`.
 5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
    headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`.
-6. For a new prop kind, add one file in `face/kinds/`.
+6. For a new prop kind, add one file in `world/kinds/`.
 7. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
    `Who::turn` in the offer.
-8. For a new look, add one file in `face/themes/` and its name in `stage::Theme`.
+8. For a new look, add one file in `world/themes/` and its name in `stage::Theme`.
 
 ## Decided
 
@@ -394,5 +394,5 @@ Do not reopen these without the owner.
 5. `pulse.toml` is read once. Live reload would make a second copy of the settings, which was the old project's most
    repeated bug.
 6. Keys stay in `pulse.toml`. The owner wants one place to paste them.
-7. Positions stay in `face.css` and in OBS, not in `pulse.toml`.
+7. Positions stay in `world.css` and in OBS, not in `pulse.toml`.
 8. No parity with the project at the tag `legacy-final`. Read it for lessons and do not port it.

@@ -59,7 +59,7 @@ With its own source, a part always fills that source. So its size is **Width** a
 
 You can also drag the corners of the source in OBS. That stretches the finished picture, so larger text gets blurry.
 
-On the whole canvas, the places and sizes are in `face/face.css`, under "The areas". Change the percentages there, and start the
+On the whole canvas, the places and sizes are in `world/world.css`, under "The areas". Change the percentages there, and start the
 hub again with `cargo run --release -p pulse-hub`, which builds the page into the program. Do not use **Custom CSS** in OBS: the
 page accepts only its own styles.
 

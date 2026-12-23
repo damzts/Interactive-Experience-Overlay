@@ -54,12 +54,12 @@ test("with no hub, props still leave when their time is up", () => {
   assert.deepEqual(ids(expire(state, 9000)), ["front"]);
 });
 
-test("frames the face has no use for change nothing", () => {
+test("frames the page has no use for change nothing", () => {
   const before = play([ready, stage]);
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the face stays within 1,000 lines", () => {
+test("the page stays within 1,000 lines", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const lines = readdirSync(root, { recursive: true })
     .map(String)
@@ -77,7 +77,7 @@ test("the persona's caption and avatar layer above the wall", () => {
 test("a theme sets every property of the look and nothing else", () => {
   const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
   const names = (css) => [...css.matchAll(/(--[a-z]+)\s*:/g)].map((m) => m[1]);
-  const look = names(read("./face.css").match(/:root \{[^}]*\}/)[0]);
+  const look = names(read("./world.css").match(/:root \{[^}]*\}/)[0]);
   for (const file of readdirSync(new URL("./themes/", import.meta.url))) {
     const css = read(`./themes/${file}`);
     assert.match(css, /^\s*:root \{[^{}]*\}\s*$/, file);

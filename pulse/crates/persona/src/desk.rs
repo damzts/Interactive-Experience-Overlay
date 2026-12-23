@@ -1,5 +1,5 @@
 //! Her desk: one window, with the viewer's question that she is working on. It opens because she took
-//! the question and closes when her answer ends. The face only draws it and never reports back.
+//! the question and closes when her answer ends. The page only draws it and never reports back.
 
 use crate::nodes::body;
 use pulse_link::{Grant, Node, Out, steady_ms};

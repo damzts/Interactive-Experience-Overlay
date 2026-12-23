@@ -59,7 +59,7 @@ async fn start_with(topics: &str, needs_name: bool) -> (Arc<Hub>, Link) {
     let pictures = |file: &str| HashMap::from([(persona::Mood::Neutral, file.to_string())]);
     let pictures = HashMap::from([("ene".to_string(), pictures("ene.png"))]);
     host(hub.clone(), move || Ok(Presenter::new(pictures.clone()))).await.unwrap();
-    // A second look at the bus from inside, with the face's eyes plus the persona's.
+    // A second look at the bus from inside, with the page's eyes plus the persona's.
     let hear: Vec<String> = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
     hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
     let join = Join { who: "tester".into(), hear, ..Default::default() };

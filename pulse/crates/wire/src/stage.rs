@@ -1,6 +1,6 @@
 //! The stage is what viewers see: a set of props keyed by id. These are the
 //! bodies of the reserved `stage.*` topics, the only topics the hub interprets.
-//! A prop says which area it belongs to, and the face decides where that area is.
+//! A prop says which area it belongs to, and the page decides where that area is.
 
 use crate::persona::{Kind, Mood};
 use schemars::JsonSchema;
@@ -11,7 +11,7 @@ pub const PUT: &str = "stage.put";
 pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
-/// Prop kinds a face knows how to draw. Others are stored and shown by nobody.
+/// Prop kinds a page knows how to draw. Others are stored and shown by nobody.
 pub const KINDS: [&str; 8] = ["text", "caption", "image", "avatar", "mote", "card", "window", "theme"];
 
 /// The parts of the picture, back to front.
@@ -61,7 +61,7 @@ pub struct TextProps {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CaptionProps {
     pub text: String,
-    /// The kind of line, so a face can style a thought apart from a reply.
+    /// The kind of line, so a page can style a thought apart from a reply.
     pub tone: Kind,
 }
 
@@ -77,7 +77,7 @@ pub struct ImageProps {
 pub struct AvatarProps {
     pub mood: Mood,
     pub talking: bool,
-    /// A picture under `/media/`. Without one the face draws its own.
+    /// A picture under `/media/`. Without one the page draws its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
 }
@@ -134,7 +134,7 @@ pub struct MoteProps {
     pub place: Place,
 }
 
-/// How the whole overlay looks: a stylesheet in `face/themes/`, or `plain` for none. A closed
+/// How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed
 /// list, because the name becomes part of an address.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -218,7 +218,7 @@ pub struct Prop {
     pub props: Map<String, Value>,
     pub z: i32,
     pub owner: String,
-    /// Unix millis, so a face can animate the exit.
+    /// Unix millis, so a page can animate the exit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<u64>,
 }

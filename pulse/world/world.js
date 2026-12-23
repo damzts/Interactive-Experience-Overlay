@@ -1,5 +1,5 @@
 // @ts-check
-// A face is a read-only node: it hears the stage and says nothing. Load it in OBS as a
+// A page is a read-only node: it hears the stage and says nothing. Load it in OBS as a
 // transparent browser source. `?area=chat` shows that area alone, so OBS can place it.
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
@@ -31,7 +31,7 @@ if (only) {
 const shown = new Map();
 /** @type {Map<string, ((el: HTMLElement, props: any) => void) | null>} */
 const kinds = new Map();
-/** What does not go at once, and the timer that ends it. The times are also in face.css.
+/** What does not go at once, and the timer that ends it. The times are also in world.css.
  * @type {Map<string, ReturnType<typeof setTimeout>>} */
 const fading = new Map();
 /** @type {Record<string, number>} */
@@ -39,11 +39,11 @@ const LEAVE_MS = { avatar: 1500, window: 700 };
 let state = empty();
 let online = false;
 let retry = 500;
-/** Only one face may be heard: the one in OBS that shows her, or one opened with `?audio`. */
+/** Only one page may be heard: the one in OBS that shows her, or one opened with `?audio`. */
 const audible = ("obsstudio" in window && areas.has("persona")) || query.has("audio");
 /** @type {{ line: string, audio: HTMLAudioElement } | null} */
 let playing = null;
-/** The hub's face code when this page first asked. */
+/** The hub's world code when this page first asked. */
 let build = "";
 
 /** One file per kind in `kinds/`, loaded the first time it is needed. @param {string} kind */
@@ -133,17 +133,17 @@ function stay(id, el) {
 
 async function credentials() {
   const key = query.get("key");
-  if (key) return { who: query.get("who") ?? "face", key };
-  return (await fetch("/face/pass", { cache: "no-store" })).json();
+  if (key) return { who: query.get("who") ?? "world", key };
+  return (await fetch("/world/pass", { cache: "no-store" })).json();
 }
 
 async function connect() {
   let pass;
   try {
-    const { face, ...rest } = await credentials();
+    const { world, ...rest } = await credentials();
     // A different hub build: this page's modules are stale, so start over.
-    if (build && face && face !== build) return location.reload();
-    build ||= face ?? "";
+    if (build && world && world !== build) return location.reload();
+    build ||= world ?? "";
     pass = rest;
   } catch {
     return later();
