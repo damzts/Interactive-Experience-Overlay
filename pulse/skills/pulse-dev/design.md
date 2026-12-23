@@ -24,6 +24,26 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 - A **signal** is an immutable event `{n, at, topic, from, re?, root, depth, body}`. The hub stamps `n` and `from`. `re` is its cause.
 - A **node** joins the hub, hears topics, and says topics. It names topics, never other nodes.
 - A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **world** only shows.
+- **The world** is the page, in the folder `world/`. What is seen in it has these names:
+
+| Word | Is | Example | Where it lives |
+|---|---|---|---|
+| **Feature** | Something that the owner turns on. One table in `pulse.toml`, one page in `docs/features/` | `[world]`, `[vote]` | `config.rs`, one page |
+| **Prop** | One thing on screen for as long as something is true. A node owns it | the line, a bird, a window, a card | the hub's stage |
+| **Kind** | How a prop is drawn | `line`, `bird`, `card` | one file in `world/kinds/` |
+| **Effect** | Something with a name that anybody allowed can trigger, and that ends by itself | `rain`, `wind`, `static` | one entry in `world/effects.toml`, one file in `world/effects/` |
+| **Place** | A named spot that props can sit on or hang from | `line`, `pole` | the kind that draws it |
+| **Area** | A part of the picture | `board`, `chat`, `sky` | `world/world.css` |
+| **Theme** | Colours and fonts | `signal-ghost` | `world/themes/` |
+
+"World node", "world feature", "widget" and "scene" are not used for any of these. A scene is what `banter` plays.
+
+**Where does a new idea go?** Ask in this order:
+
+1. Does the owner turn it on or set it up? It is a feature.
+2. Does it decide something? It is a node of that feature.
+3. Is it there while something is true? It is a prop.
+4. Does it happen, and pass? It is an effect.
 
 ## Nodes
 
@@ -174,6 +194,17 @@ happened, and the world shows it.
 - Whatever moves has a signal as its cause, and an end. Chance decides where a bird sits, never whether something happens. When
   nothing moves, the page draws no frame. Large parts change less than three times a second, because faster flashes can harm viewers.
 - `world-keeper` learns that a message came, and nothing about it. There are 12 birds at most, and one moves at most every 200 ms.
+
+These are the rules for effects, which come with step 2 of issue #129:
+
+- `world/effects.toml` is the one list of them: name, words in English and Spanish, how long it lasts, the least time before it comes
+  again, and who may trigger it. So a new effect is one entry there and one file in `world/effects/`. It needs no new node, table,
+  command or line of Rust. A test checks that each name has its file, and each file its name.
+- A trigger names an effect, an effect names no trigger, and an effect file imports no other. All triggers say the same signal,
+  `world.ask`. Only `world-keeper` decides whether it happens.
+- One long effect at a time. A short one may pass over it. What does not fit is dropped and never waits, so an effect always comes
+  right after its cause.
+- `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 
 ## Windows
 
@@ -391,7 +422,9 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
    or a key, add that to `check.rs`, which is `pulse --check`.
 5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
-   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`.
+   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`. Two features
+   on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
+   nothing on.
 6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
 7. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
    `Who::turn` in the offer.
