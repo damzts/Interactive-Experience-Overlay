@@ -8,7 +8,7 @@ use crate::{
     phrasebook::Phrasebook,
     presenter::{self, Pictures},
     thanks::Thanks,
-    voice::{Answers, Synth},
+    voice::{Answers, Clip, Synth},
 };
 use pulse_core::{
     cast::{Cast, Who},
@@ -483,7 +483,7 @@ struct Making {
     /// How the line ended. It may do so before its clip is there.
     ended: Option<Outcome>,
     answers: Arc<Answers>,
-    ready: Receiver<Result<(String, u64), String>>,
+    ready: Receiver<Result<Clip, String>>,
 }
 
 impl VoiceNode {
@@ -537,8 +537,10 @@ impl Node for VoiceNode {
                 self.down = Some(why);
                 false
             }
-            Ok(Ok((file, duration_ms))) => {
-                answers.clip();
+            Ok(Ok(Clip { file, ms: duration_ms, made })) => {
+                if made {
+                    answers.clip();
+                }
                 self.down = None;
                 if ended.is_none() {
                     let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };

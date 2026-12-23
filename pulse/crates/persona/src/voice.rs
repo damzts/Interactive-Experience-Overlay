@@ -106,6 +106,7 @@ impl Answers {
         *self.heard() = Heard { from: steady_ms() + loading.as_millis() as u64, ..Heard::default() };
     }
 
+    /// A clip was made now. One from the cache proves nothing about the server.
     pub(crate) fn clip(&self) {
         let mut heard = self.heard();
         (heard.missed, heard.clip) = (0, true);
@@ -117,7 +118,7 @@ impl Answers {
         heard.missed += u32::from(at >= heard.from);
     }
 
-    /// Whether there was a clip since the server started.
+    /// Whether a clip was made since the server started.
     pub fn any(&self) -> bool {
         self.heard().clip
     }
@@ -126,6 +127,14 @@ impl Answers {
     pub fn hung(&self) -> Option<String> {
         (self.heard().missed >= MISSES).then(|| format!("it runs, but {MISSES} lines in a row got no clip"))
     }
+}
+
+pub struct Clip {
+    /// Its name in the cache.
+    pub file: String,
+    pub ms: u64,
+    /// Whether the program made it now, and it is not from the cache.
+    pub made: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -160,12 +169,13 @@ impl Synth {
         }
     }
 
-    /// The clip's file name and length, making it if the cache does not have it.
+    /// The clip, made if the cache does not have it.
     /// Blocks, so call it off the async runtime.
-    pub fn clip(&self, text: &str) -> Result<(String, u64), String> {
+    pub fn clip(&self, text: &str) -> Result<Clip, String> {
         let name = clip_name(&self.command, &self.server, text);
         let file = self.cache.join(&name);
-        if !file.exists() {
+        let made = !file.exists();
+        if made {
             std::fs::create_dir_all(&self.cache).map_err(|e| e.to_string())?;
             // Written aside and renamed, so a killed program leaves no half clip.
             let part = self.cache.join(format!("part-{name}"));
@@ -173,7 +183,7 @@ impl Synth {
             std::fs::rename(&part, &file).map_err(|e| format!("the voice wrote no file: {e}"))?;
         }
         let ms = wav_ms(&std::fs::read(&file).map_err(|e| e.to_string())?).ok_or("the voice wrote no WAV")?;
-        Ok((name, ms))
+        Ok(Clip { file: name, ms, made })
     }
 }
 

@@ -433,6 +433,11 @@ impl Voiced {
     /// Says a line that ends before its program does, because the mouth does not wait for it.
     fn say(&mut self, outcome: &str) -> String {
         self.lines += 1;
+        self.say_again(self.lines, outcome)
+    }
+
+    /// Says the text of a line `n`, which has a clip in the cache if it was heard before.
+    fn say_again(&mut self, n: u32, outcome: &str) -> String {
         // Without a server it fails with the number of the line, so that each failure can be told from the last.
         let (script, text) = if cfg!(windows) {
             (
@@ -452,9 +457,10 @@ impl Voiced {
             )
         };
         fs::write(self.home.join(script), text).unwrap();
-        let id = format!("line-{}", self.lines);
+        let id = format!("line-{}", self.hub.bus().health().n);
+        let text = format!("text {n}");
         let speak =
-            json!({"persona": "ene", "line_id": id, "text": id, "kind": "reply", "mood": "neutral", "est_ms": 1});
+            json!({"persona": "ene", "line_id": id, "text": text, "kind": "reply", "mood": "neutral", "est_ms": 1});
         tell(&self.hub, persona::SPEAK, speak);
         if !outcome.is_empty() {
             tell(&self.hub, persona::DONE, json!({"persona": "ene", "line_id": id, "outcome": outcome}));
@@ -472,6 +478,10 @@ impl Voiced {
     /// Says a line and waits for its clip.
     async fn heard(&mut self) {
         let id = self.say("");
+        self.cued(id).await;
+    }
+
+    async fn cued(&self, id: String) {
         until("a clip", || self.hub.bus().recent().any(|s| s.topic == cue::AUDIO && s.body["line_id"] == id)).await;
     }
 }
@@ -492,6 +502,22 @@ async fn a_voice_server_that_runs_but_gives_no_clip_is_replaced_after_the_third_
     ene.heard().await;
     until("the host can see that it works", || part(&ene.hub, "voice server") == (None, 1)).await;
     assert_eq!(part(&ene.hub, "voice").0, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clip_from_the_cache_says_nothing_about_the_server() {
+    let mut ene = Voiced::start("voice-cached", true, quick()).await;
+    ene.heard().await;
+    let cached = ene.lines;
+    tokio::time::sleep(LOOKED).await;
+    ene.hang();
+    ene.silent().await;
+    ene.silent().await;
+    let id = ene.say_again(cached, "");
+    ene.cued(id).await;
+    assert_eq!(ene.starts(), 1);
+    ene.silent().await;
+    until("another server", || ene.starts() == 2).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
