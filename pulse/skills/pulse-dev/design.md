@@ -340,8 +340,9 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   its title is the sentence for viewers. The agent asks nothing, and `!cancel` only stops following it.
 - A look at an errand that fails says nothing about the errand, so it never ends one. After six in a row she says that she
   cannot follow it, and the card says so too.
-- A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. What the agent
-  may open, that it must not merge, and that it must not read issues are only instructions there.
+- A subscription has no limit in dollars, so such an errand counts as nothing and says no `claude.done`. With usage credits
+  turned on, Claude can charge for it all the same, and Pulse cannot see it. What the agent may open, that it must not merge,
+  and that it must not read issues are only instructions there.
 - An errand is not followed after a restart without what it runs on. One on a key then counts its whole limit.
 - Branch protection on GitHub is what keeps it off the main branches. Its instructions alone do not.
 

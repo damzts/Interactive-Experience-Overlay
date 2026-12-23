@@ -39,17 +39,20 @@ both, and the agent you name decides:
 | both | the subscription, except agents with `runs_on = "key"` |
 
 `runs_on` under `[errand]` changes the default for all agents. The hub's window says which one it is before you confirm. If
-your plan's limit is reached the errand does not start, and it never moves to the key by itself. Recaps, answers and banter
-always need the key.
+your plan's limit is reached the errand does not start, and it never moves to the key by itself. But if you turned on **usage
+credits** for your plan, it goes on with those and **costs money**, and no limit in `pulse.toml` stops it. Recaps, answers and
+banter always need the key.
 
 ### Set up the subscription
 
-You do this once. It makes a routine on claude.ai, which Pulse fires for each errand.
+You do this once. It makes a routine on claude.ai, which Pulse fires for each errand. Claude now calls a routine a
+**scheduled task**, also when it has no schedule.
 
 1. Do steps 1 to 3 of [the setup](#set-it-up) first. Pulse looks on GitHub for the result, so it still needs `github_token`.
 2. Connect GitHub to Claude at [claude.ai/connect-github](https://claude.ai/connect-github).
 3. Copy the routine's prompt. In PowerShell, from the `pulse` folder: `Get-Content -Raw errand-routine.md | Set-Clipboard`
-4. At [claude.ai/code/routines](https://claude.ai/code/routines), make a routine:
+4. At [claude.ai/code/routines](https://claude.ai/code/routines), click **New task** and fill it in. What you do not see is
+   under **Advanced settings**:
    - **Prompt:** paste it, all of it.
    - **Repository:** the one in `repo`.
    - **Model:** the one that all these errands will use.
