@@ -6,7 +6,8 @@ use anthropic::{
     types::beta::messages::{
         BetaContentBlock, BetaContentBlockDelta, BetaEffortLevel, BetaFallbacksParam, BetaJsonOutputFormat,
         BetaMessage, BetaMessageParam, BetaMessageStreamEvent, BetaOutputConfig, BetaStopReason,
-        BetaThinkingConfigAdaptive, BetaThinkingDisplayMode, MessageCreateParams,
+        BetaThinkingConfigAdaptive, BetaThinkingDisplayMode, BetaTool, BetaToolChoiceAuto, BetaToolChoiceNone,
+        BetaToolInputSchema, MessageCreateParams,
     },
 };
 use pulse_core::{cast::Persona, config::Model};
@@ -14,7 +15,7 @@ use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
-use tokio::time::timeout;
+use tokio::time::timeout_at;
 
 pub(crate) struct Ask<'a> {
     pub model: Model,
@@ -25,6 +26,21 @@ pub(crate) struct Ask<'a> {
     pub max_tokens: u64,
     /// How long it may take. A call that is given up on counts at its worst case.
     pub limit: Duration,
+    /// Something that the model may look up once before it replies, which makes a second call, and how
+    /// long both may take together.
+    pub tool: Option<(&'a Tool, Duration)>,
+}
+
+/// A look at something that is here. It changes nothing.
+pub(crate) struct Tool {
+    pub name: &'static str,
+    pub description: String,
+    /// The JSON schema of what it takes.
+    pub input: Value,
+    /// Whatever the model wrote goes in, and text comes out.
+    pub run: Box<dyn Fn(&Value) -> String + Send + Sync>,
+    /// The most bytes that come out.
+    pub most: usize,
 }
 
 /// The limit of a call that nobody waits for.
@@ -32,7 +48,12 @@ pub(crate) const UNHURRIED: Duration = Duration::from_secs(60);
 
 impl Ask<'_> {
     pub fn worst_case(&self) -> u64 {
-        budget::worst_case(self.model, (self.system.len() + self.data.len()) as u64, self.max_tokens)
+        let prompt = (self.system.len() + self.data.len()) as u64;
+        let call = |prompt| budget::worst_case(self.model, prompt, self.max_tokens);
+        let Some((tool, _)) = self.tool else { return call(prompt) };
+        let first = prompt + (tool.name.len() + tool.description.len() + tool.input.to_string().len()) as u64;
+        // The second call reads all of the first one again, and what was found.
+        call(first) + call(first + self.max_tokens + tool.most as u64)
     }
 }
 
@@ -93,6 +114,100 @@ async fn follow(client: &Client, params: MessageCreateParams, teller: &Teller) -
     stream.final_message().await.map_err(|e| (e.to_string(), true))
 }
 
+/// One request and its whole reply. The error says whether it may have been billed.
+async fn send(client: &Client, params: MessageCreateParams, teller: &Teller) -> Result<BetaMessage, (String, bool)> {
+    if teller.wants_titles() {
+        follow(client, params, teller).await
+    } else {
+        client.beta().messages().create(params).await.map_err(|e| (e.to_string(), billed(&e)))
+    }
+}
+
+/// What was used by all the calls behind one reply.
+#[derive(Default)]
+struct Used {
+    model: String,
+    tokens: [u64; 3],
+    cost: u64,
+}
+
+impl Used {
+    fn add(&mut self, message: &BetaMessage) {
+        let (input, output, cost) = used(message);
+        let thought = message.usage.output_tokens_details.as_ref().map_or(0, |d| d.thinking_tokens.max(0) as u64);
+        self.model = message.model.as_str().into();
+        for (sum, more) in self.tokens.iter_mut().zip([input, output, thought]) {
+            *sum += more;
+        }
+        self.cost += cost;
+    }
+}
+
+/// The turn as the API takes it back. It rejects empty text, and what a model thought or called before it
+/// declined and another one took over.
+fn to_send_back(mut turn: BetaMessage) -> BetaMessage {
+    let took_over = turn.content.iter().rposition(|block| block.kind() == "fallback").unwrap_or(0);
+    let mut at = 0;
+    turn.content.retain(|block| {
+        at += 1;
+        match block {
+            BetaContentBlock::Text(text) => !text.text.is_empty(),
+            _ if at > took_over => true,
+            _ => !["thinking", "redacted_thinking", "connector_text", "tool_use"].contains(&block.kind()),
+        }
+    });
+    turn
+}
+
+/// The last reply. If the model wants to look something up first, it gets that and is asked again.
+async fn converse(
+    client: &Client,
+    params: MessageCreateParams,
+    limit: Duration,
+    tool: Option<(&Tool, Duration)>,
+    teller: &Teller,
+    used: &mut Used,
+) -> Result<BetaMessage, (String, bool)> {
+    let began = tokio::time::Instant::now();
+    let send = async |params, limit| {
+        let sent = timeout_at(began + limit, send(client, params, teller)).await;
+        sent.unwrap_or_else(|_| Err(("it took too long".into(), true)))
+    };
+    let Some((tool, with_tool)) = tool else {
+        let reply = send(params, limit).await?;
+        used.add(&reply);
+        return Ok(reply);
+    };
+    let takes = BetaTool::new(tool.name, BetaToolInputSchema::from_raw(tool.input.clone()));
+    let params = params.add_tool(takes.description(tool.description.as_str()));
+    let first = params.clone().tool_choice(BetaToolChoiceAuto::new().disable_parallel_tool_use(true));
+    let reply = send(first, limit).await?;
+    used.add(&reply);
+    // After any other end, a call to the tool may be cut off.
+    if reply.stop_reason != Some(BetaStopReason::ToolUse) {
+        return Ok(reply);
+    }
+    let found: Vec<_> = reply
+        .tool_uses()
+        .map(|call| {
+            if call.name == tool.name {
+                call.result((tool.run)(&call.input))
+            } else {
+                call.error_result("no such tool")
+            }
+        })
+        .collect();
+    tracing::info!(work = ?teller.work, tool = tool.name, "the model looked something up");
+    // What was sent before stays as it is, because the model's thoughts belong to it.
+    let second = params
+        .add_message(to_send_back(reply))
+        .add_message(BetaMessageParam::user(found))
+        .tool_choice(BetaToolChoiceNone::new());
+    let reply = send(second, with_tool).await?;
+    used.add(&reply);
+    Ok(reply)
+}
+
 /// The reply and what it cost. A failed call may still have been billed.
 pub(crate) async fn ask<T: DeserializeOwned>(
     client: &Client,
@@ -111,26 +226,19 @@ pub(crate) async fn ask<T: DeserializeOwned>(
         _ => params.add_beta("server-side-fallback-2026-07-01").fallbacks(BetaFallbacksParam::Default),
     };
     let began = Instant::now();
-    let call = async {
-        if teller.wants_titles() {
-            follow(client, params, teller).await
-        } else {
-            client.beta().messages().create(params).await.map_err(|e| (e.to_string(), billed(&e)))
-        }
-    };
-    let sent = timeout(ask.limit, call).await.unwrap_or_else(|_| Err(("it took too long".into(), true)));
+    let mut used = Used::default();
+    let sent = converse(client, params, ask.limit, ask.tool, teller, &mut used).await;
     tracing::info!(work = ?teller.work, ok = sent.is_ok(), took_ms = began.elapsed().as_millis() as u64, "model call");
+    let cost = match &sent {
+        Err((_, true)) => worst,
+        // What came before the one that failed was paid.
+        _ => used.cost,
+    };
+    teller.used(&used.model, used.tokens, cost);
     let message = match sent {
         Ok(message) => message,
-        Err((why, billed)) => {
-            let cost = if billed { worst } else { 0 };
-            teller.used("", [0; 3], cost);
-            return (Err(format!("the model call failed: {why}")), cost);
-        }
+        Err((why, _)) => return (Err(format!("the model call failed: {why}")), cost),
     };
-    let (input, output, cost) = used(&message);
-    let thought = message.usage.output_tokens_details.as_ref().map_or(0, |d| d.thinking_tokens.max(0) as u64);
-    teller.used(message.model.as_str(), [input, output, thought], cost);
     let reply = match message.stop_reason {
         Some(BetaStopReason::EndTurn) => {
             let text: String = message

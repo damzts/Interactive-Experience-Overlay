@@ -321,6 +321,7 @@ impl SessionRunner {
                 schema,
                 max_tokens: PICK_TOKENS,
                 limit: UNHURRIED,
+                tool: None,
             };
             let (pick, cost) = ask(&client, request, &teller).await;
             Reply::Picked(pick, cost as f64 / 1e9 - worst)

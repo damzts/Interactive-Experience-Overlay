@@ -13,6 +13,7 @@ pub mod known;
 mod memory;
 pub mod past;
 mod private;
+mod recall;
 pub mod responder;
 mod routine;
 pub mod session_runner;
@@ -21,6 +22,7 @@ pub mod task_runner;
 mod tidy;
 mod upgrade;
 pub mod watch;
+mod when;
 pub mod window;
 
 pub use banter::BanterNode;

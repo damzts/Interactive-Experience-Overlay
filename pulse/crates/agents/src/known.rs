@@ -4,6 +4,7 @@
 use crate::{
     claude::quoted,
     past::{self, Past},
+    recall::Recalled,
 };
 use pulse_link::unix_ms;
 use serde_json::{Value, json};
@@ -84,6 +85,11 @@ impl Known {
         let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
         let jobs: Vec<_> = jobs.iter().map(|(kind, told)| told.data(kind, now)).collect();
         if jobs.is_empty() { String::new() } else { format!("<jobs>{}</jobs>", quoted(jobs)) }
+    }
+
+    /// What there is about something from before, and a tool to look for it.
+    pub(crate) fn recall(&self, question: &str) -> Recalled {
+        self.past.as_ref().map(|past| past.recall(question)).unwrap_or_default()
     }
 
     /// What goes with a request, and the rules for it. Both are empty when there is nothing to know.

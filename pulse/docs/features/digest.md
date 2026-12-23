@@ -64,6 +64,11 @@ take it as your word. The rest is Pulse's.
 
 With each answer go `always.md`, the notes of today, and a line for each of the last seven days that have notes.
 
+**Asking about earlier.** "What did we do on November 10?", "what did we play last week?" and "¿te acuerdas de ...?" are looked up in
+all the files, also those from months ago, before Claude is asked. For other questions, a persona can look once by itself. That takes
+a second call to Claude, and the answer takes about twice as long. The search is by words and dates, so a file with many plain words
+is found best. If nothing is there, they say that they do not remember.
+
 **Tidying up.** At 5 in the morning, or when you next start the hub, Claude goes over the day before. It joins what repeats, drops
 what was about a moment only, and puts a headline above it that starts with `#`. What came up on several days moves to
 `always.md`, and what is done leaves it. This is one call for each day with streams, and one or two cents with Sonnet (calculated). A day with

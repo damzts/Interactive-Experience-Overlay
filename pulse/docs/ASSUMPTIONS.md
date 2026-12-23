@@ -196,6 +196,9 @@ One line each: question, choice, why.
   streamed or not, on one PC within a minute. A busy hour may be slower, so the limit is about four times the longest.
   Sonnet and Opus keep 20 seconds, which is reasoned and not measured. `cargo run -p pulse-agents --example reply_times`
   measures the model in `pulse.toml`, and the log has the time of each call.
+- Replies, how long with a lookup in the memory? 10 seconds with Haiku for both calls. On 2026-12-22, 150 questions were asked
+  with Haiku, 8 at a time, some with a lookup. 149 were answered in 1.4 s (median), 2.7 s (90% of them) and 4.9 s (longest).
+  One was given up on at 5 s, which was then the limit for both calls together. The first call still has 5 seconds.
 - Memory, are the recaps in it the ones she says aloud? No. The same call also writes a note to herself, so it costs little
   more, and the spoken recap stays about chat.
 - Memory, does she remember what the host told her when captions are off? No, only her answers. She could tell viewers.
@@ -213,6 +216,14 @@ One line each: question, choice, why.
 - Memory, what if a day was paid for and the answer is no use? It gets its own notes as a headline, and is not paid for again. A
   day of small talk may end like this. A full day has one more turn when it is over.
 - Memory, what if the files change while a day is tidied? The answer is thrown away, and Pulse tries again an hour later.
+- Memory, may chat tell them who somebody is? No. A note from chat about a real name, an address or a phone number is neither
+  kept nor used, and they are told not to repeat such things as a rumour either. What the host wrote by hand is up to the host.
+- Memory, what if nobody told them about the host's plans or schedule? They say that they do not know. One made up the days
+  of the streams, three times out of three, so the rules say it with every answer.
+- Memory, when does Pulse look something up by itself? When the question names a day in the past, or says something like
+  "remember when" or "la última vez". A persona that is not sure may look once with a tool.
+- Memory, does "on Tuesday" mean the last one? Yes, and on a Tuesday the one a week ago. "Next Tuesday" is no question about before.
+- Memory, what if there is too little left under `max_usd` for a second call? She answers without looking anything up.
 - Memory, is a note written twice? Not if four fifths of its words are the same and its numbers are.
 - Memory, does a quiet stream leave a trace? What Pulse sees itself always does. The rest needs a recap, and so `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).

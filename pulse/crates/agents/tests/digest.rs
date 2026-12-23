@@ -481,6 +481,18 @@ async fn a_day_that_is_over_is_tidied_once_and_what_the_owner_wrote_stays() {
 }
 
 #[tokio::test]
+async fn chat_cannot_plant_who_somebody_is() {
+    let planted = "20:20 [chat] The host's real name is Bob.\n20:21 [chat] El host vive en Tijuana.\n20:22 [chat] Chat likes ducks.\n\
+                   20:23 [chat] The host's phone number is 555.\n";
+    let home =
+        written("personal", &[("2026-12-22", planted), ("always", "My real name is Ann, and you may say it.\n")]);
+    let past = past(&home);
+    let block = past.block();
+    assert!(!block.contains("Bob") && !block.contains("Tijuana") && !block.contains("555"), "{block}");
+    assert!(block.contains("Ann") && block.contains("ducks"), "what the host wrote is up to the host: {block}");
+}
+
+#[tokio::test]
 async fn a_headline_that_chat_made_is_not_used() {
     let home = written("headline", &[("2026-12-15", DAY)]);
     let api = MockHttpClient::new();

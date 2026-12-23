@@ -136,6 +136,11 @@ impl Budget {
         self.book.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether so much more may be spent now.
+    pub fn has_room(&self, worst: u64) -> bool {
+        self.book().all().today(unix_ms()) + dollars(worst) <= self.cap
+    }
+
     /// Sets the worst case of a call aside, if it fits under the cap. It stays spent until
     /// [`Self::settle`], so a call that nobody hears back from counts in full.
     #[must_use]
