@@ -2,7 +2,10 @@
 //! talking, and once the host has answered she says whose it was. No model is called.
 
 use crate::{chat_reader::clean, host_gate::is_host, nodes::body};
-use pulse_core::cast::Who;
+use pulse_core::{
+    Language,
+    cast::{Cast, Who},
+};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
@@ -48,14 +51,13 @@ enum Turn {
     Listening { viewer: String, about: Option<Origin>, until: u64, answered: Option<u64> },
 }
 
-#[derive(Default)]
 pub struct Asker {
+    cast: Cast,
     who: Who,
     /// Who asked the question of the moment, and so credits its viewer.
     by: Option<String>,
     /// Between two questions.
     gap_ms: u64,
-    deny: Vec<String>,
     waiting: VecDeque<Waiting>,
     /// Never asked again.
     asked: VecDeque<String>,
@@ -69,8 +71,26 @@ pub struct Asker {
 }
 
 impl Asker {
-    pub fn new(gap_ms: u64, deny: &[String]) -> Self {
-        Self { gap_ms, deny: deny.to_vec(), ..Default::default() }
+    pub fn new(gap_ms: u64, cast: &Cast) -> Self {
+        Self {
+            cast: cast.clone(),
+            who: Who::default(),
+            by: None,
+            gap_ms,
+            waiting: VecDeque::new(),
+            asked: VecDeque::new(),
+            turn: Turn::Free,
+            last_asked: None,
+            host_spoke: None,
+            saying: None,
+            she_spoke: None,
+            made: 0,
+        }
+    }
+
+    /// Of whoever asks the question of the moment.
+    fn language(&self) -> Language {
+        self.cast.get(self.by.as_deref()).language()
     }
 
     pub fn recap(&mut self, questions: Vec<Question>, now: u64) {
@@ -160,7 +180,11 @@ impl Asker {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
         match std::mem::take(&mut self.turn) {
             Turn::Listening { viewer, about, answered: Some(at), .. } if waited(Some(at), PAUSE_MS) => {
-                let text = clean(&format!("That one was for {viewer}."), &self.deny, CREDIT_CHARS)?;
+                let credit = match self.language() {
+                    Language::English => format!("That one was for {viewer}."),
+                    Language::Spanish => format!("Esa respuesta era para {viewer}."),
+                };
+                let text = clean(&credit, &self.cast.deny, CREDIT_CHARS)?;
                 return Some((persona::OFFER_ATTENTION, self.line(text, about)));
             }
             Turn::Listening { until, answered: None, .. } if now >= until => {}
@@ -178,7 +202,11 @@ impl Asker {
             && waited(self.last_asked, self.gap_ms);
         let what = if quiet { self.waiting.pop_front()? } else { return None };
         self.by = self.who.turn();
-        let line = self.line(format!("Chat wants to know: {}", what.question.text), what.question.about.clone());
+        let text = match self.language() {
+            Language::English => format!("Chat wants to know: {}", what.question.text),
+            Language::Spanish => format!("El chat pregunta: {}", what.question.text),
+        };
+        let line = self.line(text, what.question.about.clone());
         self.turn = Turn::Offered { line_id: line.line_id.clone(), what, at: now };
         Some((persona::OFFER_THOUGHT, line))
     }
@@ -196,8 +224,8 @@ pub struct ChatAskerNode {
 }
 
 impl ChatAskerNode {
-    pub fn new(gap_ms: u64, deny: &[String], host_id: Option<String>) -> Self {
-        Self { asker: Asker::new(gap_ms, deny), host_id }
+    pub fn new(gap_ms: u64, cast: &Cast, host_id: Option<String>) -> Self {
+        Self { asker: Asker::new(gap_ms, cast), host_id }
     }
 
     pub fn by(mut self, who: Who) -> Self {
@@ -267,8 +295,14 @@ impl Node for ChatAskerNode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::phrasebook::tests::cast;
 
     const GAP_MS: u64 = 4 * 60_000;
+
+    /// Kaz speaks English and is the main one. Ene speaks Spanish.
+    fn asker(gap_ms: u64) -> Asker {
+        Asker::new(gap_ms, &cast(&[("kaz", &[]), ("ene", &["Spanish"])]))
+    }
 
     fn question(text: &str, viewer: Option<&str>) -> Question {
         Question {
@@ -287,7 +321,7 @@ mod tests {
     }
 
     fn asked_at_zero(viewer: Option<&str>) -> Asker {
-        let mut asker = Asker::new(GAP_MS, &[]);
+        let mut asker = asker(GAP_MS);
         asker.recap(vec![question("When is the boss?", viewer)], 0);
         assert_eq!(says(&mut asker, 0).as_deref(), Some("Chat wants to know: When is the boss?"));
         asker
@@ -295,7 +329,7 @@ mod tests {
 
     #[test]
     fn a_question_waits_until_nobody_is_talking() {
-        let mut asker = Asker::new(GAP_MS, &[]);
+        let mut asker = asker(GAP_MS);
         asker.speaking("recap", 0);
         asker.recap(vec![question("Why?", None)], 0);
         assert!(asker.due(20_000).is_none(), "she is talking");
@@ -321,7 +355,7 @@ mod tests {
 
     #[test]
     fn a_question_that_the_mouth_dropped_is_tried_again() {
-        let mut asker = Asker::new(GAP_MS, &[]);
+        let mut asker = asker(GAP_MS);
         asker.recap(vec![question("Why?", None)], 0);
         let (_, line) = asker.due(0).unwrap();
         asker.finished(&line.line_id, Outcome::Dropped, 100);
@@ -346,7 +380,7 @@ mod tests {
 
     #[test]
     fn whoever_asked_a_question_also_credits_its_viewer() {
-        let mut asker = Asker::new(0, &[]);
+        let mut asker = asker(0);
         asker.who = vec!["ene".to_string(), "kaz".into()].into();
         for (now, who) in [(0, "ene"), (100_000, "kaz"), (200_000, "ene")] {
             asker.recap(vec![question(&format!("Why {now}?"), Some("Vee"))], now);
@@ -356,18 +390,23 @@ mod tests {
             asker.host_spoke(now + 5_000);
             let (_, credits) = asker.due(now + 9_000).unwrap();
             assert_eq!([asks.persona.as_deref(), credits.persona.as_deref()], [Some(who); 2]);
+            let said = match who {
+                "ene" => [format!("El chat pregunta: Why {now}?"), "Esa respuesta era para Vee.".into()],
+                _ => [format!("Chat wants to know: Why {now}?"), "That one was for Vee.".into()],
+            };
+            assert_eq!([asks.text, credits.text], said, "each in its own language");
         }
     }
 
     #[test]
     fn a_question_of_a_banned_viewer_is_neither_asked_nor_credited() {
         let ban = Removed::Viewer { user_id: "Vee".into() };
-        let mut waiting = Asker::new(GAP_MS, &[]);
+        let mut waiting = asker(GAP_MS);
         waiting.recap(vec![question("Slur?", Some("Vee")), question("Why?", Some("Bo"))], 0);
         waiting.forget(&ban);
         assert_eq!(says(&mut waiting, 0).as_deref(), Some("Chat wants to know: Why?"));
 
-        let mut offered = Asker::new(GAP_MS, &[]);
+        let mut offered = asker(GAP_MS);
         offered.recap(vec![question("Slur?", Some("Vee"))], 0);
         let (_, line) = offered.due(0).unwrap();
         assert!(ban.covers(line.about.as_ref().unwrap()), "so the mouth drops it");
@@ -400,7 +439,7 @@ mod tests {
         assert!(unknown.due(9_000).is_none());
 
         let mut denied = asked_at_zero(Some("BadName"));
-        denied.deny = vec!["badname".into()];
+        denied.cast.deny = vec!["badname".into()];
         denied.host_spoke(5_000);
         assert!(denied.due(9_000).is_none());
     }

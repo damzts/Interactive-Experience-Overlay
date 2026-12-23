@@ -258,8 +258,8 @@ pub struct ChatReaderNode {
 }
 
 impl ChatReaderNode {
-    pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, deny: &[String], host_id: Option<String>) -> Self {
-        Self { reader: ChatReader::new(every, gap_ms, viewer_gap_ms, deny), host_id }
+    pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, cast: &Cast, host_id: Option<String>) -> Self {
+        Self { reader: ChatReader::new(every, gap_ms, viewer_gap_ms, cast), host_id }
     }
 
     pub fn by(mut self, who: Who) -> Self {
