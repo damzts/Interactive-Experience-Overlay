@@ -1,7 +1,10 @@
-// A window at her desk: a title, a text and a note. world.css has the motion, and nothing waits for it.
+// A window at her desk: a title, a text and a note. It opens on the line, and goes up when it is over. world.css has the
+// motion of her cursor, and nothing waits for it.
+import { beside, hang } from "../hang.js";
 
-/** As long as the cursor and the window take to leave, in world.css. */
-export const LEAVE_MS = 700;
+/** As long as the window takes to leave, after the cursor has clicked. */
+export const LEAVE_MS = 850;
+const CLICKS_MS = 450, OPENS_MS = 1200, WIDE = 48;
 /** Longer than the wall takes to draw the message that the window is about. */
 const LOOK_MS = 300;
 
@@ -9,8 +12,15 @@ const LOOK_MS = 300;
 export default function pane(el, props) {
   if (!el.firstChild) {
     el.innerHTML = '<div><header><b></b><i>✕</i></header><p></p><small></small></div>'
-      + '<svg viewBox="0 0 24 24"><path d="M3 2 L3 19 L7.6 15 L10.6 21.6 L13.6 20.2 L10.7 13.8 L17 13.4 Z"/></svg>';
+      + '<svg class="hand" viewBox="0 0 24 24"><path d="M3 2 L3 19 L7.6 15 L10.6 21.6 L13.6 20.2 L10.7 13.8 L17 13.4 Z"/></svg>';
     setTimeout(() => open(el, props.about), LOOK_MS);
+    hang(el, {
+      on: "line", cord: 3.4, sway: 0.3, weight: () => 320, opens: OPENS_MS, waits: CLICKS_MS,
+      spot(from, to) {
+        const w = Math.min(WIDE, to - from);
+        return { x: beside(from, to, w) - w / 2, w };
+      },
+    }, "live" in el.dataset);
   }
   const shown = { b: props.title, p: props.text, small: props.note };
   for (const [tag, text] of Object.entries(shown)) {

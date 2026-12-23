@@ -30,6 +30,9 @@ You can change them at any time. There is nothing about size in `pulse.toml`.
 | `persona` | the character who talks, and the voices | 75% | 42% | 24% | 58% | 461 x 626 |
 | `caption` | what a character says, and your words | 8% | 76% | 66% | 18% | 1267 x 194 |
 
+On the whole canvas with `[world]`, what is in `board` and `desk` hangs from the line, at the left of the pole and as wide as there is
+room. On a canvas that is higher than wide, a card shows only its title and its note during a vote.
+
 ## One source for each part
 
 To place the parts yourself, add one Browser Source for each, with `?area=` and the name of the part at the end of the URL. Then

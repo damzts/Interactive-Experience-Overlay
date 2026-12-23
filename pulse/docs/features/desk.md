@@ -20,4 +20,5 @@ opens and closes the window, and nothing else does. If a moderator removes the m
 |---|---|---|
 | `cooldown_seconds` | `0` | The least time from the end of one window to the next. Questions still get an answer in between |
 
-To place the window in OBS, use [`?area=desk`](../overlay.md#one-source-for-each-part).
+With [`[world]`](world.md) the window hangs from the line. To place it in OBS, use
+[`?area=desk`](../overlay.md#one-source-for-each-part).

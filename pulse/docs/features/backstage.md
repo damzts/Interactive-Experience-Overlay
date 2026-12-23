@@ -17,4 +17,5 @@ nothing. A [task](task.md) on your subscription does not count, because nobody t
 
 While a session and a task are both on screen, what Claude is thinking about is not shown, so that both cards fit.
 
-There is nothing to set. The cards are at the top right, or in [`?area=board`](../overlay.md#one-source-for-each-part).
+There is nothing to set. The cards are at the top right, where they hang from the line of [`[world]`](world.md) if you have it, or in
+[`?area=board`](../overlay.md#one-source-for-each-part).

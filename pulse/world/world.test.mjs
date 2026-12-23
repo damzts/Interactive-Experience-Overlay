@@ -121,9 +121,11 @@ test("the line swings when it is touched, comes to rest, and then draws no frame
 
 test("what hangs from the line never covers what hung there before, and rises when that goes", async (t) => {
   const { el, run } = browser(t);
+  // Two lines of chat, in pixels: one where the second thing hangs, and one below it.
+  const chat = [320, 700].map((top) => ({ under: false, getBoundingClientRect: () => ({ left: 700, right: 1200, top }), toggleAttribute(_, on) { this.under = on; } }));
   Object.assign(globalThis, {
     ResizeObserver: class { observe() {} },
-    document: { createElementNS: () => ({ setAttribute() {}, children: [el(), el()].map((cord) => Object.assign(cord, { setAttribute() {} })) }) },
+    document: { querySelectorAll: () => chat, createElementNS: () => ({ setAttribute() {}, children: [el(), el()].map((cord) => Object.assign(cord, { setAttribute() {} })) }) },
   });
   t.after(() => { delete globalThis.ResizeObserver; delete globalThis.document; });
   const [{ default: line }, { wake }, { hang }] = await Promise.all([import("./kinds/line.js"), import("./kit.js"), import("./hang.js")]);
@@ -131,7 +133,7 @@ test("what hangs from the line never covers what hung there before, and rises wh
   line(wire);
   const box = () => {
     const known = new Set();
-    return Object.assign(el(), { offsetHeight: 108, append() {}, setAttribute: (name) => known.add(name), hasAttribute: (name) => known.has(name), removeAttribute: (name) => known.delete(name) });
+    return Object.assign(el(), { offsetHeight: 108, append() {}, toggleAttribute() {}, setAttribute: (name) => known.add(name), hasAttribute: (name) => known.has(name), removeAttribute: (name) => known.delete(name) });
   };
   const way = { on: "line", cord: 3, weight: () => 300, spot: () => ({ x: 100, w: 40 }) };
   const [first, second, beside] = [box(), box(), box()];
@@ -139,9 +141,13 @@ test("what hangs from the line never covers what hung there before, and rises wh
   assert.ok(run() < Infinity, "they come to rest");
   assert.ok(b.at(0)[1] >= a.at(0)[1] + 10 + 3 - 0.1, "the second hangs below the first");
   assert.ok(c.at(0)[1] < a.at(0)[1] + 10, "and the third beside them");
+  await null;
+  assert.deepEqual(chat.map((one) => one.under), [true, false], "chat gives way only where something hangs");
   first.dataset.leaving = "";
   wake();
   run();
+  await null;
+  assert.ok(!chat[0].under, "and comes back");
   assert.ok(Math.abs(b.at(0)[1] - c.at(0)[1]) < 3, "it has the place to itself");
   wire.isConnected = false;
   wake();

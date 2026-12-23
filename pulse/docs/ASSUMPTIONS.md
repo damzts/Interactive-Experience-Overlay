@@ -36,6 +36,7 @@ One line each: question, choice, why.
 - Votes, does the bird of an old vote move when its viewer votes again? No. Each message has a bird of its own, and the number is right.
 - Votes, why does the same vote again not send a bird? A sign full of birds with a count of 1 would mislead.
 - World, why does `host.cmd` also carry an effect? The persona's nodes learn from it that the host spoke to the hub, and not to them.
+- World, why is a chat line hidden under a card, and not moved? Moved lines would jump each time that a card comes or goes.
 - World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
