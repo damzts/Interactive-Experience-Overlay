@@ -170,6 +170,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # runs_on = "subscription"  # or "key". An agent can set its own. Default: the subscription if there is a routine
 # repo = "https://github.com/you/your_repo"
 # base = "main"             # the branch they start from and open pull requests into
+# confirm = true            # false: an errand starts as soon as you ask, without repeating a code
 # model = "opus"            # for agents that do not set their own. This and the next three are only for a key
 # effort = "medium"         # low, medium, high, xhigh or max. More costs more
 # max_usd = 5.0             # the most for one errand

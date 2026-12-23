@@ -16,7 +16,7 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 | Persona | Audience | One mouth: a caption, a picture, and a voice |
 | Host | Audience | Live captions of the mic, from `host-caption` |
 | Persona | Persona | Short scenes when it is quiet, from `banter`. Anybody else who speaks ends one |
-| Host | Background AI | `!digest`, `!talk`, `!banter`, and `!errand`, which needs a code before it starts |
+| Host | Background AI | `!digest`, `!talk`, `!banter`, and `!errand`, which needs a code before it starts unless `confirm = false` |
 | Background AI | Host and audience | An offer to the mouth. No agent speaks or draws a line by itself, except the errand card |
 
 ## Words
@@ -323,7 +323,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   of it was deleted, makes that again, and tries once more. The key of another workspace is the same case.
 - A start that got no answer may have worked, so Pulse looks for the session by its title. If it finds none, the errand's
   whole limit counts. Only an error from the API, or a connection that was never made, counts as nothing.
-- It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
+- It starts only after the host repeats a code that is printed in the hub's window. With `confirm = false` the owner gives
+  that up, and `!errand` starts it. The spend limits hold either way. One runs at a time.
 - What came of `!confirm`, `!answer` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
   at once.
 - Viewers get the goal, the sentences that the agent wrote for them, and its whole report, which scrolls on the card. The full

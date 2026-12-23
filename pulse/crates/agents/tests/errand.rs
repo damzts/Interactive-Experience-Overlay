@@ -178,6 +178,36 @@ async fn nothing_is_sent_until_the_code_is_repeated() {
     assert!(api.requests().is_empty());
 }
 
+#[tokio::test]
+async fn without_confirm_it_starts_at_once_and_the_limits_stay() {
+    let api = MockHttpClient::new();
+    let quick = |day: f64, name: &str| {
+        let mut config = config("ghp_x");
+        (config.confirm, config.max_usd_per_day) = (false, day);
+        ErrandNode::new(config, &[], Some(api.client()), &home(name)).unwrap()
+    };
+    let mut out = Out::new(None);
+    let mut poor = quick(0.01, "poor");
+    cmd(&mut poor, &mut out, "errand", "coder, fix the readme");
+    run(&mut poor, &mut out, steady_ms()).await;
+    assert_eq!(said(&mut out), ["The errand budget for today is used up."]);
+    assert!(api.requests().is_empty());
+
+    made(&api);
+    let mut named = quick(6.0, "named");
+    cmd(&mut named, &mut out, "errand", "coder, fix the readme");
+    run(&mut named, &mut out, steady_ms()).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"The coder is on it.".into()) && !lines.iter().any(|l| l.contains("code is")), "{lines:?}");
+
+    api.push_json(200, picks("coder"));
+    made(&api);
+    let mut chosen = quick(6.0, "chosen");
+    cmd(&mut chosen, &mut out, "errand", "fix the readme");
+    run(&mut chosen, &mut out, steady_ms()).await;
+    assert!(said(&mut out).contains(&"The coder is on it.".into()), "also when a model chose the agent");
+}
+
 #[test]
 fn an_errand_is_told_by_one_persona_and_the_next_by_another() {
     let mut config = config("t");

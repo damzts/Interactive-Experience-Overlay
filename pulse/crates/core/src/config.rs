@@ -193,6 +193,9 @@ pub struct Errand {
     pub model: Model,
     #[serde(default)]
     pub effort: Option<Effort>,
+    /// Whether one starts only after the host repeats a code.
+    #[serde(default = "yes")]
+    pub confirm: bool,
     /// The most one errand may spend.
     #[serde(default = "default_errand_usd")]
     pub max_usd: f64,
