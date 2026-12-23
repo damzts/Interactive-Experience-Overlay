@@ -133,7 +133,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # api_key = ""
 
 # [digest]              # recaps chat
-# model = "opus"        # or "sonnet" or "haiku" (cheapest)
+# model = "haiku"       # or "sonnet" or "opus", which costs 40 times as much
 # every_minutes = 10    # 0 is only on !digest
 # remember = true       # she remembers earlier streams and how errands ended, in cache/memory.json
 # min_messages = 8
@@ -142,7 +142,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # max_usd = 0.5         # in any 24 hours
 
 # [responder]           # answers you, and viewers who say the name of a persona
-# model = "opus"
+# model = "haiku"       # or "sonnet" or "opus"
 # gap_seconds = 30
 # viewer_gap_seconds = 120
 # max_usd = 0.5         # in any 24 hours

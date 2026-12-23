@@ -24,7 +24,7 @@ Claude gets the text of the message without the viewer's name. Links, mentions a
 
 | Setting | Default | Does |
 |---|---|---|
-| `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"`, see [models](../claude.md#models) |
+| `model` | `"haiku"` | `"haiku"`, `"sonnet"` or `"opus"`, see [models](../claude.md#models) |
 | `gap_seconds` | `30` | The least time between two answers to viewers |
 | `viewer_gap_seconds` | `120` | The least time before the same viewer is answered again |
 | `max_usd` | `0.5` | The most to spend in any 24 hours |

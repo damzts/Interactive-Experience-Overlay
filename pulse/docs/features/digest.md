@@ -24,7 +24,7 @@
 | Setting | Default | Does |
 |---|---|---|
 | `who` | `main` | Who says the recaps and asks chat's questions, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
-| `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"`, see [models](../claude.md#models) |
+| `model` | `"haiku"` | `"haiku"`, `"sonnet"` or `"opus"`, see [models](../claude.md#models) |
 | `every_minutes` | `10` | The time between two recaps. `0` is only on `!digest` |
 | `min_messages` | `8` | Fewer new messages than this get no recap by themselves |
 | `ask` | `true` | `false` turns chat's questions off |

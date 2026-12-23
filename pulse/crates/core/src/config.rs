@@ -102,7 +102,7 @@ pub struct Desk {
     pub cooldown_seconds: u64,
 }
 
-/// The models the digest may use. A closed list, because the spend cap needs a price.
+/// The models that a feature may use. A closed list, because the spend cap needs a price.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Model {
@@ -136,7 +136,8 @@ impl Default for Digest {
     fn default() -> Self {
         Self {
             who: Who::default(),
-            model: Model::default(),
+            // Somebody waits for it, or it is simple.
+            model: Model::Haiku,
             every_minutes: 10,
             min_messages: 8,
             ask: true,
@@ -389,7 +390,7 @@ pub struct Responder {
 
 impl Default for Responder {
     fn default() -> Self {
-        Self { model: Model::default(), gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
+        Self { model: Model::Haiku, gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
     }
 }
 
@@ -832,6 +833,17 @@ mod tests {
         let idle = c.idle.unwrap();
         assert_eq!((idle.phrasebook.as_str(), idle.seconds), ("phrasebook.toml", 5));
         assert!(c.events.is_none() && c.chat.is_none());
+    }
+
+    #[test]
+    fn what_somebody_waits_for_is_made_by_haiku_unless_the_file_says_otherwise() {
+        let models = |set: &str| {
+            let c =
+                Config::parse(&format!("{ENE}[claude]\napi_key = 'k'\n[responder]\n{set}\n[digest]\n{set}")).unwrap();
+            (c.responder.unwrap().model, c.digest.unwrap().model)
+        };
+        assert_eq!(models(""), (Model::Haiku, Model::Haiku));
+        assert_eq!(models("model = 'opus'"), (Model::Opus, Model::Opus));
     }
 
     #[test]
