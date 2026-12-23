@@ -1,0 +1,54 @@
+// Something that happens in the world. It finds the file in effects/ by its name, and tells it from frame to frame how
+// strong it is and what has just happened. That file has `SKY`, a background, and a default function that gets the
+// element to draw in and returns `draw(Now)`.
+import { animate, happened, report, width } from "../kit.js";
+
+/** How long world.js leaves it on the page after its end. */
+export const LEAVE_MS = 900;
+/** It comes over the pole, crosses the whole picture once, and draws back to the top fifth. */
+const COMES_MS = 900, CROSSES_MS = 1700, HIGH_MS = 6000, SINKS_MS = 2500;
+
+/** @typedef {object} Now
+ * @property {number} strength From 0 to 1. At 0, `draw` must leave everything outside its element as if it had never been.
+ * @property {number} low How far down it reaches: 1 is the top two fifths of the picture.
+ * @property {number | null} front Where it crosses the picture now, from the right to the left.
+ * @property {number} burst 1 when something happens on the stage, and then less and less.
+ * @property {number} dt Seconds since the last frame.
+ * @property {number} now Milliseconds.
+ * @typedef {(now: Now) => boolean} Draw True while it goes on by itself. If not, it is called at the next change. */
+
+const ease = (/** @type {number} */ k) => Math.min(1, Math.max(0, k)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, k)));
+
+/** @param {HTMLElement} el @param {Record<string, any>} props */
+export default function effect(el, props) {
+  const name = String(props.effect);
+  if (el.dataset.effect === name) return;
+  el.dataset.effect = name;
+  el.replaceChildren(document.createElement("i"));
+  const file = /^[a-z]+$/.test(name) ? import(`../effects/${name}.js`) : Promise.reject(new Error("bad name"));
+  file.then((made) => run(el, made.SKY, made.default(el))).catch((e) => report(`no effect ${name}: ${e}`));
+}
+
+/** @param {HTMLElement} el @param {string} background @param {Draw} draw */
+function run(el, background, draw) {
+  const sky = /** @type {HTMLElement} */ (el.querySelector("i"));
+  sky.style.background = background;
+  // A page that was opened later shows it as it is by then.
+  const start = "live" in el.dataset ? performance.now() : -Infinity;
+  let ends = 0, burst = 0, seen = -1;
+  animate(el, (dt, now) => {
+    const age = now - start;
+    ends = "leaving" in el.dataset ? ends || now : 0;
+    // It is over a little before the element goes.
+    const strength = ease(age / COMES_MS) * (ends ? 1 - ease((now - ends) / (LEAVE_MS - 150)) : 1);
+    const low = 1 - 0.5 * ease((age - HIGH_MS) / SINKS_MS);
+    const front = age < CROSSES_MS ? width() + 17 - (age / CROSSES_MS) * (width() + 62) : null;
+    burst = happened() !== seen ? 1 : burst * Math.exp(-1.7 * dt);
+    if (burst < 0.02) burst = 0;
+    seen = happened();
+    sky.style.opacity = String(strength);
+    sky.style.transform = `scaleY(${low})`;
+    const goes = draw({ strength, low, front, burst, dt, now });
+    return goes || age < HIGH_MS + SINKS_MS || (ends > 0 && strength > 0);
+  }, () => draw({ strength: 0, low: 0.5, front: null, burst: 0, dt: 0, now: performance.now() }));
+}
