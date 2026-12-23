@@ -137,7 +137,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 # [digest]              # recaps chat
 # model = "haiku"       # or "sonnet" or "opus", which costs 40 times as much
 # every_minutes = 10    # 0 is only on !digest
-# remember = true       # she remembers earlier streams and how sessions and tasks ended, in cache/memory.json
+# remember = true       # she remembers earlier streams and how sessions and tasks ended, in cache/memory
 # min_messages = 8
 # ask = true            # she passes chat's open questions on to you when it is quiet
 # ask_every_minutes = 4 # the least time between two of them

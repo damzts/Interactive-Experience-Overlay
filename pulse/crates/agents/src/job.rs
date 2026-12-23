@@ -450,7 +450,7 @@ impl News {
         out.say(topic, json!(Job { id: of.id.clone() }));
         // Only what viewers got, because it may be repeated. What came of it goes first, as a long text is cut.
         if let Some(goal) = self.public(&of.goal) {
-            self.known.remember(&format!("{line} The {} was: {goal}", of.called));
+            self.known.remember(self.kind.name, &format!("{line} The {} was: {goal}", of.called));
         }
         self.say(&line, mood, re, out);
         self.unseen = 0;

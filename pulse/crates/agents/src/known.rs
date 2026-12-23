@@ -64,10 +64,11 @@ impl Known {
         self.past.is_some()
     }
 
-    /// Keeps how a job ended for later streams.
-    pub(crate) fn remember(&self, text: &str) {
+    /// Keeps something for later streams, such as how a job ended. `from` is one word that says
+    /// what it is, like `session` or `task`.
+    pub(crate) fn remember(&self, from: &str, text: &str) {
         if let Some(past) = &self.past {
-            past.add(text);
+            past.add(from, text);
         }
     }
 

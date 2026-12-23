@@ -174,7 +174,7 @@ pub struct Digest {
     pub ask: bool,
     /// The least time between two of those questions.
     pub ask_every_minutes: u64,
-    /// Whether she remembers earlier streams, in `cache/memory.json`.
+    /// Whether she remembers earlier streams, in `cache/memory`.
     pub remember: bool,
     /// The most to spend in any 24 hours.
     pub max_usd: f64,

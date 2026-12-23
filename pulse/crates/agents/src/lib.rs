@@ -6,6 +6,7 @@ pub mod budget;
 pub mod chat_digest;
 mod claude;
 mod cloud;
+mod day;
 mod github;
 mod job;
 pub mod known;

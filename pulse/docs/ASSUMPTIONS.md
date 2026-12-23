@@ -195,15 +195,18 @@ One line each: question, choice, why.
 - Memory, are the recaps in it the ones she says aloud? No. The same call also writes a note to herself, so it costs little
   more, and the spoken recap stays about chat.
 - Memory, does she remember what the host told her when captions are off? No, only her answers. She could tell viewers.
-- Memory, what if a moderator removes a message after its recap was made? It stays. A recap does not say who it came from.
-- Memory, whose days are the dates? UTC, so an evening stream may be dated the next day.
+- Memory, what if a moderator removes a message after its recap was made? The notes made from it go, for as long as the hub runs.
+  The files do not say who was behind a note, because no viewer is remembered.
+- Memory, whose days are the dates? The PC's, and a day begins at 5 in the morning, so that a stream after midnight is in one file.
 - Memory, how is it measured? `cargo run -p pulse-agents --example memory_eval` asks 45 questions about a made-up memory, three
   times each, and says how many answers are right. With `--trial` it calls no model. A paid run costs about $0.03 with Haiku
   (calculated), and stops before $0.12.
-- Memory, does a quiet stream leave a trace? Only if there was a recap, which needs `min_messages` new messages.
+- Memory, why is a note dropped that mixes the host's words with one viewer's? Nobody can tell which half is the viewer's.
+- Memory, which raids are kept? From 5 viewers on. Nobody asks later about a smaller one.
+- Memory, is a note written twice? Not if four fifths of its words are the same and its numbers are.
+- Memory, does a quiet stream leave a trace? What Pulse sees itself always does. The rest needs a recap, and so `min_messages` new messages.
 - Memory, do all personas and the banter use it? Yes, all personas share one (owner's choice).
-- Memory, what of a session or a task is in it? The goal and the line she said at its end, as one more recap. The report is not, because
-  a recap has 300 characters. A recap later folds it into the lasting text.
+- Memory, what of a session or a task is in it? The goal and the line she said at its end, as one note. The report is not.
 - Memory, do they know of a session or a task that is still running? Yes (owner's choice), without a setting, and also without `[digest]`.
 - Memory, does she reflect on it unasked? No, only when somebody asks her. A line of her own would be a paid call that nobody
   asked for.

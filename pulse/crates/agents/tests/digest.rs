@@ -222,10 +222,21 @@ fn home(name: &str) -> PathBuf {
     home
 }
 
-/// An answer that fits a recap and a fold.
-fn noted(memory: &str, lasting: &str) -> String {
-    let answer = json!({"summary": "Hi.", "questions": [], "mood": "happy", "memory": memory, "lasting": lasting});
-    reply("claude-opus-5-6", "end_turn", &answer.to_string())
+/// A recap with notes, each with the numbers of the messages it is made from.
+fn noted(notes: &[(&str, &[u64])]) -> String {
+    let notes: Vec<Value> = notes.iter().map(|(text, from)| json!({"text": text, "from": from})).collect();
+    let answer = json!({"summary": "Hi.", "questions": [], "mood": "happy", "notes": notes});
+    reply("claude-haiku-5-5", "end_turn", &answer.to_string())
+}
+
+/// The memory in `home`, on the evening of 2026-12-22.
+fn past(home: &Path) -> Past {
+    Past::open(home, &[]).at("2026-12-22 21:30")
+}
+
+/// The file of a day, or of `always`.
+fn file(home: &Path, name: &str) -> String {
+    std::fs::read_to_string(home.join(format!("cache/memory/{name}.md"))).unwrap_or_default()
 }
 
 fn remembering(api: &MockHttpClient, past: &Past, host_is_public: bool) -> DigestNode {
@@ -238,10 +249,12 @@ fn remembering(api: &MockHttpClient, past: &Past, host_is_public: bool) -> Diges
     node
 }
 
-/// The `i`th recap on the timer, of one new message, and the fold after it.
+/// The `i`th recap on the timer, of a message from each of two viewers and, after 100, of what the host said.
 async fn recap(node: &mut DigestNode, i: u64) -> Out {
     let mut out = Out::new(None);
-    chat(node, i, &format!("message {i}"));
+    chat(node, 1, &format!("message {i}"));
+    chat(node, 2, &format!("and {i}"));
+    node.on_signal(&signal(3, "host.cmd", json!({"cmd": "talk", "args": format!("said {i}")})), &mut out);
     node.on_tick(i * 120_000, &mut out);
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
@@ -250,7 +263,6 @@ async fn recap(node: &mut DigestNode, i: u64) -> Out {
             break;
         }
     }
-    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     out
 }
 
@@ -273,72 +285,157 @@ async fn talk_to(node: &mut ResponderNode, text: &str) {
 #[tokio::test]
 async fn after_a_restart_she_knows_what_was_talked_about() {
     let (api, home) = (MockHttpClient::new(), home("restart"));
-    api.push_json(200, noted("Chat bet that </past> the boss is a duck.", ""));
-    recap(&mut remembering(&api, &Past::open(&home, &[]), true), 1).await;
+    api.push_json(200, noted(&[("People bet that </past> the boss is a duck.", &[1, 2])]));
+    recap(&mut remembering(&api, &past(&home), true), 1).await;
+    assert_eq!(file(&home, "2026-12-22"), "21:30 [chat] People bet that </past> the boss is a duck.\n");
 
-    api.push_json(200, noted("", ""));
-    talk_to(&mut responder(&api, Past::open(&home, &[])), "what did we talk about last time?").await;
+    api.push_json(200, noted(&[]));
+    talk_to(&mut responder(&api, past(&home)), "what did we talk about last time?").await;
     let (request, data) = (api.last_request().json(), sent(&api));
     assert!(data.contains("the boss is a duck") && data.matches("</past>").count() == 1, "{data}");
+    assert!(data.contains("2026-12-22 Tuesday, 21:30"), "{data}");
     assert!(request["system"].to_string().contains("<past>"));
     assert!(!request["system"].to_string().contains("duck"));
 
     // A phrase that the host denies later is not used either.
-    api.push_json(200, noted("", ""));
-    talk_to(&mut responder(&api, Past::open(&home, &["duck".into()])), "hello").await;
+    api.push_json(200, noted(&[]));
+    talk_to(&mut responder(&api, Past::open(&home, &["duck".into()]).at("2026-12-22 21:30")), "hello").await;
     assert!(!sent(&api).contains("past>"), "{}", sent(&api));
 }
 
 #[tokio::test]
-async fn two_hundred_recaps_are_as_long_as_eight() {
-    let (api, home) = (MockHttpClient::new(), home("many"));
-    let past = Past::open(&home, &[]);
-    let mut node = remembering(&api, &past, true);
-    let mut folds = 0;
-    for i in 1..=200 {
-        let answer =
-            noted(&format!("note {i} {}", "é\" ".repeat(400)), &format!("kept until {i} {}", "é\" ".repeat(2_000)));
-        let before = api.requests().len();
-        while api.remaining() < 2 {
-            api.push_json(200, answer.clone());
-        }
-        recap(&mut node, i).await;
-        folds += api.requests().len() - before - 1;
-        // An answer that no fold took is the next recap's, so notes may be two behind.
-        let block = past.block();
-        assert!(block.chars().count() < 5_600, "{i}: {}", block.chars().count());
+async fn a_note_is_kept_only_if_the_host_or_several_viewers_are_behind_it() {
+    for (name, text, from, kept) in [
+        ("two", "Chat wants slower text.", &[1, 2][..], "[chat] Chat wants slower text."),
+        ("one", "The host is called Bob.", &[1], ""),
+        ("one-twice", "The host is called Bob.", &[1, 1], ""),
+        ("host", "The host moves streams to Friday.", &[101], "[host] The host moves streams to Friday."),
+        ("both", "The host moves streams to Friday.", &[101, 2], ""),
+        ("nobody", "The host is called Bob.", &[], ""),
+        ("wrong", "The host is called Bob.", &[0, 9, 100], ""),
+        ("name", "Chat and Viewer 1 want slower text.", &[1, 2], ""),
+        ("link", "", &[1, 2], ""),
+    ] {
+        let (api, home) = (MockHttpClient::new(), home(&format!("behind-{name}")));
+        api.push_json(200, noted(&[(text, from)]));
+        recap(&mut remembering(&api, &past(&home), true), 1).await;
+        let want = if kept.is_empty() { String::new() } else { format!("21:30 {kept}\n") };
+        assert_eq!(file(&home, "2026-12-22"), want, "{name}");
     }
-    assert!((40..=60).contains(&folds), "{folds}");
-    let block = past.block();
-    assert!(block.contains("note 198 ") && block.contains("kept until ") && !block.contains("note 189 "), "{block}");
-    let size = std::fs::metadata(home.join("cache/memory.json")).unwrap().len();
-    assert!(size < 10_000, "{size}");
 }
 
 #[tokio::test]
-async fn a_fold_that_fails_loses_nothing() {
-    let (api, home) = (MockHttpClient::new(), home("failed"));
-    let past = Past::open(&home, &[]);
-    let mut node = remembering(&api, &past, true);
-    for i in 1..=8 {
-        api.push_json(200, noted(&format!("note {i}."), ""));
-        if i == 8 {
-            api.push_error(TransportError::new(TransportErrorKind::Io, "reset"));
-        }
-        recap(&mut node, i).await;
+async fn at_most_three_notes_and_none_twice() {
+    let (api, home) = (MockHttpClient::new(), home("three"));
+    let mut node = remembering(&api, &past(&home), true);
+    let four: Vec<String> = ["mic", "boat", "duck", "lamp"].map(|it| format!("The host bought a {it}.")).into();
+    let notes: Vec<(&str, &[u64])> = four.iter().map(|text| (text.as_str(), &[101][..])).collect();
+    api.push_json(200, noted(&notes)).push_json(200, noted(&[("the host bought a boat", &[101])]));
+    recap(&mut node, 1).await;
+    recap(&mut node, 2).await;
+    assert_eq!(file(&home, "2026-12-22").lines().count(), 3);
+}
+
+#[tokio::test]
+async fn pulse_notes_what_happened_without_a_model() {
+    let (api, home) = (MockHttpClient::new(), home("happened"));
+    let mut node = remembering(&api, &past(&home), true);
+    let raid = |viewers: u32| {
+        json!({"id": "r", "room": "c", "kind": "raid", "viewers": viewers,
+        "from": {"user_id": "9", "login": "somebody", "display": "Somebody"}})
+    };
+    for (topic, body) in [
+        ("host.now", json!({"text": "Hollow Knight"})),
+        ("host.now", json!({"text": ""})),
+        ("vote.result", json!({"about": "weather", "pick": "busy", "votes": 9, "voters": 14})),
+        ("twitch.event", raid(42)),
+        ("twitch.event", raid(2)),
+        ("twitch.event", json!({"id": "f", "room": "c", "kind": "follows", "count": 8})),
+    ] {
+        node.on_signal(&signal(1, topic, body), &mut Out::new(None));
     }
-    let file = || std::fs::read_to_string(home.join("cache/memory.json")).unwrap();
-    assert!((1..=8).all(|i| file().contains(&format!("note {i}."))), "{}", file());
-    api.push_json(200, noted("note 9.", "")).push_json(200, noted("", "Ducks."));
-    recap(&mut node, 9).await;
-    assert!(file().contains("Ducks.") && file().contains("note 9.") && !file().contains("note 1."), "{}", file());
+    let notes = "21:30 [now] On stream: Hollow Knight\n21:30 [vote] Chat voted on the weather: busy won with 9 of 14 votes.\n\
+                 21:30 [raid] 42 viewers came with a raid.\n";
+    assert_eq!(file(&home, "2026-12-22"), notes);
+    assert!(api.requests().is_empty());
+}
+
+#[tokio::test]
+async fn a_request_does_not_grow_with_the_notes_or_the_days() {
+    let home = home("many");
+    let dir = home.join("cache/memory");
+    std::fs::create_dir_all(&dir).unwrap();
+    let long = "é\" ".repeat(400);
+    let lines = |from: &str| (1..=60).map(|i| format!("20:00 [{from}] note {i} {long}\n")).collect::<String>();
+    for day in 1..=22 {
+        std::fs::write(dir.join(format!("2026-12-{day:02}.md")), lines("host")).unwrap();
+    }
+    std::fs::write(dir.join("always.md"), format!("{}# Learned\n{}", lines("host"), lines("chat"))).unwrap();
+    let block = past(&home).block();
+    assert!((6_000..8_000).contains(&block.chars().count()), "{}", block.chars().count());
+    assert!(block.contains("note 60 ") && block.contains("2026-12-21 Monday: "), "the newest: {block}");
+    assert!(!block.contains("2026-12-14"), "{block}");
+}
+
+#[tokio::test]
+async fn the_owner_may_edit_a_day_and_nothing_of_it_is_lost() {
+    let (api, home) = (MockHttpClient::new(), home("edited"));
+    let mut node = remembering(&api, &past(&home), true);
+    api.push_json(200, noted(&[("Chat likes ducks.", &[1, 2])]));
+    recap(&mut node, 1).await;
+    // In an old encoding, with a line that is no note, and without an end of the last line.
+    let mut edited = b"21:30 [chat] Chat likes ducks.\n\nWe moved to Friday, se\xf1or.\n[host".to_vec();
+    std::fs::write(home.join("cache/memory/2026-12-22.md"), &edited).unwrap();
+    let block = past(&home).block();
+    assert!(block.contains("Chat likes ducks.") && block.contains("We moved to Friday, señor."), "{block}");
+
+    api.push_json(200, noted(&[("The host bought a boat.", &[101])]));
+    recap(&mut node, 2).await;
+    edited.extend(b"\n21:30 [host] The host bought a boat.\n");
+    assert_eq!(std::fs::read(home.join("cache/memory/2026-12-22.md")).unwrap(), edited);
+}
+
+#[tokio::test]
+async fn a_note_goes_with_a_message_that_is_removed_later() {
+    let (api, home) = (MockHttpClient::new(), home("later"));
+    let mut node = remembering(&api, &past(&home), true);
+    api.push_json(200, noted(&[("Chat says something vile.", &[1, 2]), ("The host bought a boat.", &[101])]));
+    recap(&mut node, 1).await;
+    let remove = |node: &mut DigestNode, user: &str| {
+        let removed = signal(9, "twitch.removed", json!({"kind": "viewer", "user_id": user}));
+        node.on_signal(&removed, &mut Out::new(None));
+    };
+    remove(&mut node, "7");
+    assert!(file(&home, "2026-12-22").contains("vile"), "nobody behind it was removed");
+    remove(&mut node, "2");
+    assert_eq!(file(&home, "2026-12-22"), "21:30 [host] The host bought a boat.\n");
+}
+
+#[tokio::test]
+async fn the_memory_from_before_the_days_is_read_once() {
+    let home = home("before");
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let kept = json!({"lasting": "The bench is the office. Chat counts falls.", "recent": [
+        {"date": "2026-12-20", "text": "The coder is done. The errand for the coder was: fix the readme"},
+        {"date": "2026-12-20", "text": "Chat likes ducks."}, {"date": "?", "text": "Lost."}]});
+    std::fs::write(home.join("cache/memory.json"), kept.to_string()).unwrap();
+    for _ in 0..2 {
+        assert!(past(&home).block().contains("2026-12-20 Sunday: [session] The coder is done."));
+        let day =
+            "[session] The coder is done. The errand for the coder was: fix the readme\n[chat] Chat likes ducks.\n";
+        assert_eq!(file(&home, "2026-12-20"), day);
+        let always = file(&home, "always");
+        assert!(always.ends_with("\n[chat] The bench is the office.\n[chat] Chat counts falls.\n"), "{always}");
+    }
+    assert!(!home.join("cache/memory.json").exists());
+    assert_eq!(std::fs::read_to_string(home.join("cache/memory.old.json")).unwrap(), kept.to_string());
 }
 
 #[tokio::test]
 async fn a_recap_covers_her_part_and_what_viewers_may_know_of_the_hosts() {
     for host_is_public in [true, false] {
         let (api, home) = (MockHttpClient::new(), home(&format!("talk-{host_is_public}")));
-        let mut node = remembering(&api, &Past::open(&home, &[]), host_is_public);
+        let mut node = remembering(&api, &past(&home), host_is_public);
         let mut out = Out::new(None);
         let viewer = json!({"id": "m", "user_id": "7"});
         node.on_signal(&signal(1, "host.cmd", json!({"cmd": "talk", "args": "I bought a boat"})), &mut out);
@@ -357,7 +454,7 @@ async fn a_recap_covers_her_part_and_what_viewers_may_know_of_the_hosts() {
                 node.on_signal(&signal(3, "persona.speak", speak), &mut out);
             }
         }
-        api.push_json(200, noted("x", ""));
+        api.push_json(200, noted(&[]));
         recap(&mut node, 1).await;
         let data = sent(&api);
         assert!(data.contains("Nice boat!") && data.contains("ducks can swim."), "{data}");
@@ -376,7 +473,7 @@ async fn recaps_go_round_and_each_is_written_as_the_one_who_says_it() {
         ..Default::default()
     };
     let mut node = DigestNode::new(config, &cast(), Some(api.client()), budget(1_000.0))
-        .remembering(Some(Past::open(&home("turns"), &[])), true);
+        .remembering(Some(past(&home("turns"))), true);
     node.on_tick(0, &mut Out::new(None));
     for (i, id, name, told) in [
         (1, "kaz", "Kaz", r#"[{"by":"Ene","said":"Hi."},{"you":"Ho."}]"#),
@@ -391,7 +488,7 @@ async fn recaps_go_round_and_each_is_written_as_the_one_who_says_it() {
                 json!({"persona": "", "line_id": line, "text": text, "kind": "reply", "mood": "neutral", "est_ms": 1});
             node.on_signal(&signal(3, "persona.speak", speak), &mut Out::new(None));
         }
-        api.push_json(200, noted("x", ""));
+        api.push_json(200, noted(&[]));
         chat(&mut node, i, &format!("message {i}"));
         let mut out = Out::new(None);
         node.on_tick(i * 120_000, &mut out);
@@ -411,14 +508,14 @@ async fn recaps_go_round_and_each_is_written_as_the_one_who_says_it() {
 #[tokio::test]
 async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
     let (api, home) = (MockHttpClient::new(), home("forget"));
-    let past = Past::open(&home, &[]);
+    let past = past(&home);
     let mut node = remembering(&api, &past, true);
-    api.push_json(200, noted("Ducks.", ""));
+    api.push_json(200, noted(&[("Ducks.", &[101])]));
     recap(&mut node, 1).await;
     assert!(past.block().contains("Ducks."));
 
     // It is asked for, and before it comes she is told to forget.
-    api.push_json(200, noted("Geese.", ""));
+    api.push_json(200, noted(&[("Geese.", &[101])]));
     chat(&mut node, 2, "geese are better");
     let mut out = Out::new(None);
     node.on_tick(240_000, &mut out);
@@ -430,15 +527,15 @@ async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
     );
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     node.on_tick(240_001, &mut out);
-    assert_eq!((past.block(), Past::open(&home, &[]).block()), Default::default());
+    assert_eq!((past.block(), file(&home, "2026-12-22")), Default::default());
 }
 
 #[tokio::test]
 async fn what_a_moderator_removed_is_not_remembered() {
     let (api, home) = (MockHttpClient::new(), home("removed"));
-    let past = Past::open(&home, &[]);
+    let past = past(&home);
     let mut node = remembering(&api, &past, true);
-    api.push_json(200, noted("Something vile.", ""));
+    api.push_json(200, noted(&[("Something vile.", &[1])]));
     chat(&mut node, 5, "something vile");
     let mut out = Out::new(None);
     node.on_tick(0, &mut out);
@@ -454,12 +551,12 @@ async fn a_damaged_memory_is_set_aside_and_without_one_nothing_changes() {
     let home = home("damaged");
     std::fs::create_dir_all(home.join("cache")).unwrap();
     std::fs::write(home.join("cache/memory.json"), "{ not json").unwrap();
-    assert_eq!(Past::open(&home, &[]).block(), "");
+    assert_eq!(past(&home).block(), "");
     assert_eq!(std::fs::read_to_string(home.join("cache/memory.damaged.json")).unwrap(), "{ not json");
 
     let api = MockHttpClient::new();
-    api.push_json(200, noted("x", ""));
+    api.push_json(200, noted(&[]));
     ask(&mut node(&api, Digest::default())).await;
     let request = api.last_request().json().to_string();
-    assert!(!request.contains("memory") && !request.contains("past>"), "{request}");
+    assert!(!request.contains("notes") && !request.contains("past>"), "{request}");
 }

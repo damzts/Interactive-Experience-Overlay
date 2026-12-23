@@ -515,7 +515,7 @@ async fn she_remembers_how_a_session_ended_as_viewers_heard_it() {
             "fix the readme",
             true,
             &failed,
-            "The session failed. Check the console. The session for the coder was: fix the readme",
+            "[session] The session failed. Check the console. The session for the coder was: fix the readme",
         ),
         ("denied", "fix the forbidden readme", true, &done, ""),
         ("private", "fix the readme", false, &done, ""),

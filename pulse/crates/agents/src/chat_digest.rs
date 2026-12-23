@@ -2,31 +2,39 @@ use crate::ResponderNode;
 use crate::{
     budget::Budget,
     claude::on_now,
+    day::CHAT,
     past::Past,
-    summarize::{Reply, request, summarize, system},
+    summarize::{Noted, Reply, request, summarize, system},
     watch::Watch,
-    window::{Talk, Window},
+    window::{MAX_MESSAGES, Talk, Window},
 };
 use anthropic::Client;
 use pulse_core::{cast::Cast, config::Digest};
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_persona::chat_reader::denied;
 use pulse_wire::{
     Signal,
     claude::{self, Work},
     digest::{self, Question, Ready, Unavailable},
     host::{self, Now},
     persona::{self, Offer, Speak},
-    twitch::{self, Chat, Origin, Removed},
+    twitch::{self, Chat, Event, Happening, Origin, Removed},
+    vote,
 };
 use serde_json::{Value, json};
 use std::{
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::Duration,
 };
-use tokio::task::JoinHandle;
 
 /// `!digest` is answered no more often than this.
 const MIN_GAP_MS: u64 = 60_000;
+
+/// The most notes of one recap.
+const MAX_NOTES: usize = 3;
+
+/// Nobody asks later about a raid that was smaller.
+const RAID: u32 = 5;
 
 struct Calling {
     reply: Receiver<Reply>,
@@ -63,9 +71,19 @@ pub struct DigestNode {
     talk: Talk,
     /// Whether viewers can read what the host says. If not, it goes in no recap.
     host_is_public: bool,
-    folding: Option<JoinHandle<()>>,
-    /// Of the folds. Viewers see nothing of them but what they used.
-    fold_watch: Watch,
+}
+
+/// Where a note is from and whose messages are behind it, or nothing if it may not be kept. The model
+/// says only which messages. Whoever wrote them decides the rest.
+fn source(note: &Noted, viewers: &[(Origin, String)]) -> Option<(&'static str, Vec<Origin>)> {
+    let numbers = || note.from.iter().filter_map(|n| usize::try_from(n.as_u64()?).ok());
+    let of_chat: Vec<&(Origin, String)> = numbers().filter_map(|n| viewers.get(n.checked_sub(1)?)).collect();
+    let Some((first, _)) = of_chat.first() else {
+        return numbers().any(|n| n > MAX_MESSAGES).then_some(("host", vec![]));
+    };
+    // What one viewer says is about that viewer, or a lie that nobody else believes.
+    let several = of_chat.iter().any(|(from, _)| from.user_id != first.user_id);
+    several.then(|| (CHAT, of_chat.iter().map(|(from, _)| from.clone()).collect()))
 }
 
 impl DigestNode {
@@ -85,19 +103,16 @@ impl DigestNode {
             past: None,
             talk: Talk::default(),
             host_is_public: false,
-            folding: None,
-            fold_watch: Watch::new(Work::Digest, &cast.deny, false),
         }
     }
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
         self.watch.on = on;
-        self.fold_watch.on = on;
         self
     }
 
-    /// Keeps recaps for later streams. They cover what the host says to her only if viewers can
+    /// Keeps notes for later streams. They cover what the host says to her only if viewers can
     /// read that anyway, because she may repeat what she remembers.
     pub fn remembering(mut self, past: Option<Past>, host_is_public: bool) -> Self {
         self.past = past;
@@ -121,16 +136,24 @@ impl DigestNode {
         out.answer(re, persona::OFFER_DIGEST, json!(line));
     }
 
-    /// Keeps what a recap found worth it, and folds the oldest away.
-    fn remember(&mut self, text: &str, out: &mut Out) {
-        let (Some(past), Some(client)) = (&self.past, &self.client) else { return };
-        past.add(text);
-        if self.folding.as_ref().is_some_and(|fold| !fold.is_finished()) || !past.is_full() {
-            return;
+    /// Keeps what a recap found worth it.
+    fn remember(&self, notes: &[Noted], viewers: &[(Origin, String)]) {
+        let Some(past) = &self.past else { return };
+        // A shorter name is also a word that anybody may use.
+        let names: Vec<String> =
+            viewers.iter().map(|(_, name)| name.clone()).filter(|name| name.chars().count() > 2).collect();
+        for note in notes.iter().take(MAX_NOTES).filter(|note| !denied(&note.text, &names)) {
+            if let Some((from, who)) = source(note, viewers) {
+                past.add_from(from, &note.text, who);
+            }
         }
-        let (past, client, budget, model) = (past.clone(), client.clone(), self.budget.clone(), self.config.model);
-        let teller = self.fold_watch.start(out);
-        self.folding = Some(tokio::spawn(async move { past.fold(&client, model, &budget, &teller).await }));
+    }
+
+    /// Keeps what happened, without asking a model.
+    fn happened(&self, from: &str, text: &str) {
+        if let Some(past) = &self.past {
+            past.add(from, text);
+        }
     }
 
     fn unavailable(why: impl Into<String>, re: Option<u64>, out: &mut Out) {
@@ -203,7 +226,7 @@ impl DigestNode {
         let any_gone = viewers.iter().any(|(from, _)| gone(from));
         // Nobody can tell what in it came from the message that was removed.
         if !any_gone && !forget && !answered.iter().any(gone) {
-            self.remember(&summary.memory, out);
+            self.remember(&summary.notes, &viewers);
         }
         let questions = summary.questions.into_iter().filter_map(|q| {
             let (about, viewer) = asked_by(&q.n).unzip();
@@ -247,7 +270,16 @@ impl Node for DigestNode {
             claude::THINKING,
             claude::DONE,
         ],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW, persona::OFFER_REPLY, persona::SPEAK],
+        hear: &[
+            twitch::CHAT,
+            twitch::EVENT,
+            twitch::REMOVED,
+            vote::RESULT,
+            host::CMD,
+            host::NOW,
+            persona::OFFER_REPLY,
+            persona::SPEAK,
+        ],
         ..Grant::NONE
     };
 
@@ -265,6 +297,9 @@ impl Node for DigestNode {
             if let Ok(removed) = serde_json::from_value::<Removed>(Value::clone(&sig.body)) {
                 self.window.forget(&removed);
                 self.talk.forget(&removed);
+                if let Some(past) = &self.past {
+                    past.removed(&removed);
+                }
                 if let Some(calling) = &mut self.calling {
                     if calling.viewers.iter().any(|(from, _)| removed.covers(from)) {
                         self.watch.hush(out);
@@ -274,8 +309,23 @@ impl Node for DigestNode {
             }
         } else if sig.topic == host::NOW {
             if let Ok(now) = serde_json::from_value::<Now>(Value::clone(&sig.body)) {
+                if !now.text.is_empty() {
+                    self.happened("now", &format!("On stream: {}", now.text));
+                }
                 self.now = now.text;
             }
+        } else if sig.topic == twitch::EVENT {
+            if let Ok(Event { what: Happening::Raid { viewers, .. }, .. }) =
+                serde_json::from_value(Value::clone(&sig.body))
+                && viewers >= RAID
+            {
+                self.happened("raid", &format!("{viewers} viewers came with a raid."));
+            }
+        } else if sig.topic == vote::RESULT {
+            // By the words in the signal, so that a new subject needs no change here.
+            let word = |key: &str| sig.body[key].as_str().unwrap_or_default().replace('_', " ");
+            let (about, pick, votes, voters) = (word("about"), word("pick"), &sig.body["votes"], &sig.body["voters"]);
+            self.happened("vote", &format!("Chat voted on the {about}: {pick} won with {votes} of {voters} votes."));
         } else if sig.topic == persona::OFFER_REPLY {
             // A vote is announced in the same way, and is no talk.
             if sig.from == ResponderNode::WHO
@@ -305,7 +355,6 @@ impl Node for DigestNode {
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         self.watch.pass_on(out);
-        self.fold_watch.pass_on(out);
         self.finish(out);
         let every = self.config.every_minutes.saturating_mul(60_000);
         let started = *self.started.get_or_insert(now);
