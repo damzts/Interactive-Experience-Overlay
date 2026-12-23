@@ -8,7 +8,7 @@
     { "t": "ready", "who": "world#a1", "n": 2, "epoch": "e1", "oldest": 1, "hear": ["stage.**"], "denied": [] },
     { "t": "reset", "n": 2 },
     { "t": "stage", "n": 2, "props": [
-      { "id": "back", "kind": "text", "area": "world", "props": { "text": "under", "x": 1 }, "z": 0, "owner": "chat-wall", "expires_at": 9000 },
+      { "id": "back", "kind": "text", "area": "sky", "props": { "text": "under", "x": 1 }, "z": 0, "owner": "chat-wall", "expires_at": 9000 },
       { "id": "front", "kind": "caption", "area": "caption", "props": { "text": "over" }, "z": 5, "owner": "presenter" }
     ] },
     { "t": "signal", "n": 3, "at": 1000, "topic": "stage.put", "from": "chat-wall", "root": 3, "depth": 0,

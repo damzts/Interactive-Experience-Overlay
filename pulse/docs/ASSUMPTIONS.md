@@ -19,11 +19,13 @@ One line each: question, choice, why.
 - Which page is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? Yes. When the hub starts and `cache/voice` holds more than 200 MB, the oldest go, some hundreds of
   lines are kept, and a deleted line is made again in half a second. There is no setting. Files with other names stay.
-- Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
-- Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
-- Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
 - Which model answers and writes the digest? `claude-haiku-5-5` by default (owner's choice), because somebody waits for it or it
   is simple. `model` under `[digest]` or `[responder]` picks another one.
+- World, is it on by default? Yes in the example, because it is meant to be seen.
+- World, what does a message do when 12 birds sit on the line? The one that has sat longest hops and stays. If it left for a new
+  one, a busy chat would be nothing but birds that come and go.
+- World, does each message of a raid move a bird? No, one in 200 ms, because more than that is only flicker.
+- World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
 - What if a file with spending is damaged? Its whole limit counts as used for 24 hours, because nobody knows what was
@@ -64,7 +66,7 @@ One line each: question, choice, why.
 - M9, may the agent read issues? No. The repository is public, so issues are strangers' text.
 - Refactor, are keys split into their own file? No. The owner pastes them in `pulse.toml`.
 - Refactor, may [github] have an empty token? Yes. `!session` and `!task` then say what is missing, and the hub runs.
-- Refactor, where does a prop without an area go? `world`, so a node that names none still shows.
+- Refactor, where does a prop without an area go? `sky`, so a node that names none still shows.
 - Refactor, is `look.css` built? No. `?area=` moves things, and themes change the colours.
 - Themes, does `!theme` last after a restart? No. `pulse.toml` says how a stream starts, and nothing writes to it.
 - Themes, do chat lines take the theme's colour? Only from viewers who picked none on Twitch.
@@ -210,4 +212,4 @@ One line each: question, choice, why.
 - Hints, how long does one stay? 20 seconds, which is time to read it twice.
 - Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
   The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
-- Settings, why none for `[lens]`, `[ambiance]` and `[backstage]`? Their look is the theme's.
+- Settings, why none for `[backstage]`? Its look is the theme's.

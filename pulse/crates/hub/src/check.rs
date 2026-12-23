@@ -35,8 +35,7 @@ pub fn check(setup: &Setup) -> Vec<Found> {
     }
     for (name, on) in [
         ("chat", config.chat.is_some()),
-        ("ambiance", config.ambiance.is_some()),
-        ("lens", config.lens.is_some()),
+        ("world", config.world.is_some()),
         ("hints", config.hints.is_some()),
         ("reader", config.reader.is_some()),
         ("desk", config.desk.is_some()),

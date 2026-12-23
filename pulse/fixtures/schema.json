@@ -35,6 +35,28 @@
       "title": "AvatarProps",
       "type": "object"
     },
+    "bird": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A message of chat, as a bird. It says nothing of who wrote it.",
+      "properties": {
+        "message": {
+          "description": "Which message it stands for, counted from the start. With another one it hops.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on": {
+          "description": "The place it sits on, by name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "on",
+        "message"
+      ],
+      "title": "BirdProps",
+      "type": "object"
+    },
     "caption": {
       "$defs": {
         "Kind": {
@@ -141,7 +163,7 @@
     },
     "image": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Where a prop sits and how big it is, in percent of the `world` area.",
+      "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
       "properties": {
         "h": {
           "format": "double",
@@ -182,61 +204,9 @@
       "title": "ImageProps",
       "type": "object"
     },
-    "mote": {
-      "$defs": {
-        "MoteStyle": {
-          "enum": [
-            "drift",
-            "flicker",
-            "pulse"
-          ],
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A speck of ambient world. `w` is its size.",
-      "properties": {
-        "h": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "style": {
-          "$ref": "#/$defs/MoteStyle"
-        },
-        "w": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "x": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "y": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "style"
-      ],
-      "title": "MoteProps",
-      "type": "object"
-    },
     "text": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Where a prop sits and how big it is, in percent of the `world` area.",
+      "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
       "properties": {
         "about": {
           "description": "The chat message it shows, so that a window about it can point there.",

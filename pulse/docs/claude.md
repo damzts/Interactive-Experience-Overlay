@@ -36,7 +36,7 @@ To show viewers what Claude uses, add [`[backstage]`](features/backstage.md).
 | Feature | Default |
 |---|---|
 | [Answers](features/responder.md) and [recaps](features/digest.md) | `"haiku"` |
-| [Banter](features/banter.md) and [errands](features/errand.md) | `"opus"` |
+| [Banter](features/banter.md) and [sessions](features/session.md) | `"opus"` |
 
 For each word that it reads or writes, Haiku costs a fortieth of what Opus costs, and a twentieth of Sonnet. So `max_usd` lasts for
 far more answers. An answer took about a second with Haiku. One that takes longer than 5 seconds, or 20 with the others, is given

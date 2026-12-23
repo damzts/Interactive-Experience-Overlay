@@ -48,13 +48,12 @@ fn hint(language: Language, can: &Can) -> CardProps {
             "Pregúntale al streamer".into(),
             "Deja tu pregunta en el chat. Si nadie la contesta, puede que se la repitan.".into(),
         ),
-        (Language::English, Can::Pulse) => {
-            ("Light it up".into(), "Your chat messages light a pulse at the right edge of the screen.".into())
+        (Language::English, Can::Bird) => {
+            ("Send a bird".into(), "Write in chat, and a bird lands on the line at the top.".into())
         }
-        (Language::Spanish, Can::Pulse) => (
-            "Enciende la pantalla".into(),
-            "Tus mensajes encienden un pulso en el borde derecho de la pantalla.".into(),
-        ),
+        (Language::Spanish, Can::Bird) => {
+            ("Manda un pájaro".into(), "Escribe en el chat y un pájaro se posa en el cable de arriba.".into())
+        }
     };
     card(title, text, CardTone::Working)
 }
@@ -202,29 +201,29 @@ mod tests {
 
     #[test]
     fn hints_take_turns_at_the_pace_of_the_owner() {
-        let mut hints = hints(&[Can::Call("Ene".into()), Can::Pulse], 2);
+        let mut hints = hints(&[Can::Call("Ene".into()), Can::Bird], 2);
         assert_eq!(title(&mut hints, 10 * MINUTE - 1), None);
         assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Talk to Ene"));
         assert_eq!(title(&mut hints, 20 * MINUTE - 1), None);
-        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Light it up"));
+        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Send a bird"));
         assert_eq!(title(&mut hints, 30 * MINUTE).as_deref(), Some("Talk to Ene"));
     }
 
     #[test]
     fn a_chat_of_one_or_a_quiet_one_gets_no_hint_until_it_wakes_up() {
-        let mut alone = hints(&[Can::Pulse], 1);
+        let mut alone = hints(&[Can::Bird], 1);
         assert_eq!(alone.due(10 * MINUTE), None);
-        let mut quiet = hints(&[Can::Pulse], 9);
+        let mut quiet = hints(&[Can::Bird], 9);
         assert_eq!(quiet.due(15 * MINUTE), None, "they left");
         assert!(title(&mut quiet, 22 * MINUTE).is_some());
     }
 
     #[test]
     fn what_just_failed_is_not_advertised_for_a_while() {
-        let mut hints = hints(&[Can::Call("Ene".into()), Can::Pulse], 2);
+        let mut hints = hints(&[Can::Call("Ene".into()), Can::Bird], 2);
         hints.failed(|can| matches!(can, Can::Call(_)), 9 * MINUTE);
-        assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Light it up"));
-        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Light it up"));
+        assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Send a bird"));
+        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Send a bird"));
         assert_eq!(title(&mut hints, 30 * MINUTE).as_deref(), Some("Talk to Ene"), "it may work again");
         hints.failed(|_| true, 31 * MINUTE);
         assert_eq!(title(&mut hints, 40 * MINUTE), None, "nothing to say is no card");
@@ -232,7 +231,7 @@ mod tests {
 
     #[test]
     fn a_vote_is_announced_at_once_and_a_hint_waits_for_its_card() {
-        let mut hints = hints(&[Can::Pulse], 2);
+        let mut hints = hints(&[Can::Bird], 2);
         let soon = Soon { about: Subject::Theme, in_ms: 2 * MINUTE };
         assert_eq!(hints.vote_soon(soon, 10 * MINUTE).title, "Vote in 2 minutes");
         assert_eq!(title(&mut hints, 10 * MINUTE + SHOW_MS - 1), None);

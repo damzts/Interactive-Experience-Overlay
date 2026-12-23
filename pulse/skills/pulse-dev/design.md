@@ -24,6 +24,26 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 - A **signal** is an immutable event `{n, at, topic, from, re?, root, depth, body}`. The hub stamps `n` and `from`. `re` is its cause.
 - A **node** joins the hub, hears topics, and says topics. It names topics, never other nodes.
 - A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **world** only shows.
+- **The world** is the page, in the folder `world/`. What is seen in it has these names:
+
+| Word | Is | Example | Where it lives |
+|---|---|---|---|
+| **Feature** | Something that the owner turns on. One table in `pulse.toml`, one page in `docs/features/` | `[world]`, `[vote]` | `config.rs`, one page |
+| **Prop** | One thing on screen for as long as something is true. A node owns it | the line, a bird, a window, a card | the hub's stage |
+| **Kind** | How a prop is drawn | `line`, `bird`, `card` | one file in `world/kinds/` |
+| **Effect** | Something with a name that anybody allowed can trigger, and that ends by itself | `rain`, `wind`, `static` | one entry in `world/effects.toml`, one file in `world/effects/` |
+| **Place** | A named spot that props can sit on or hang from | `line`, `pole` | the kind that draws it |
+| **Area** | A part of the picture | `board`, `chat`, `sky` | `world/world.css` |
+| **Theme** | Colours and fonts | `signal-ghost` | `world/themes/` |
+
+"World node", "world feature", "widget" and "scene" are not used for any of these. A scene is what `banter` plays.
+
+**Where does a new idea go?** Ask in this order:
+
+1. Does the owner turn it on or set it up? It is a feature.
+2. Does it decide something? It is a node of that feature.
+3. Is it there while something is true? It is a prop.
+4. Does it happen, and pass? It is an effect.
 
 ## Nodes
 
@@ -44,8 +64,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `ambiance` | Mind | `stage.put` | `persona.speak`, `persona.done`, `vote.result`, `twitch.chat` (peek) | still world | (built) |
-| `lens` | Mind | `stage.put` | `twitch.chat` (peek) | static world | (built) |
+| `world-keeper` | Mind | `stage.put` | `twitch.chat` (peek) | no line and no birds | (built) |
 | `vote` | Mind | `vote.soon`, `vote.result`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
@@ -62,7 +81,7 @@ Every node is optional. Saying something that nobody hears is valid.
 
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
-| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, ambiance and lens (metadata) | (built) |
+| `twitch.chat` | twitch | host-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper (metadata) | (built) |
 | `twitch.event` | twitch | thanks | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
@@ -74,9 +93,9 @@ Every node is optional. Saying something that nobody hears is valid.
 | `responder.asked/unavailable` | responder | desk, hints | (built) |
 | `claude.start/thinking/done` | agents | backstage, desk | (built) |
 | `persona.offer.attention/digest/reply/read/thought/banter` | sources | mouth, chat-digest (replies) | (built) |
-| `persona.speak/done` | mouth only | presenter, voice, ambiance, responder, chat-digest, chat-asker, desk, sources | (built) |
+| `persona.speak/done` | mouth only | presenter, voice, responder, chat-digest, chat-asker, desk, sources | (built) |
 | `cue.audio/stop` | voice | overlay, mouth, presenter | (built) |
-| `vote.result` | vote | ambiance, theme | (built) |
+| `vote.result` | vote | theme | (built) |
 | `vote.soon` | vote | hints | (built) |
 | `session.start/done/failed` | session-runner | anyone | (built) |
 | `task.start/done/failed` | task-runner | anyone | (built) |
@@ -155,13 +174,39 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 
 - Only the owner of a prop may change or remove it. `stage.clear` removes the sender's props.
 - `put` merges, and `null` unsets a key. `ttl_ms` makes the hub remove the prop. An absent `ttl_ms` keeps the deadline.
-- A prop names an area: `world`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `world` props choose their place.
+- A prop names an area: `sky`, `chat`, `persona`, `caption`, `board`, or `desk`. Only `sky` props choose their place.
 - `chat-wall` draws on a timer, at most 3 new lines every 200 ms, so it stays under its rate in a raid. The newest `lines`
   messages wait their turn and older ones are never drawn. `!clear` drops those that wait too.
 - Pictures load from `/media/` and `/cue/` on the hub, never from elsewhere.
 - A `theme` prop is the look of the whole page, whatever its area, so the snapshot carries it to a page opened later. The
   hub accepts only the names in `stage::Theme`, because the name becomes part of an address.
-- Prop kinds are a closed list, in `stage::KINDS`. Add one only when a stream needs it.
+- A prop kind is a file in `world/kinds/`, and no list has to know it. Add one only when a stream needs it.
+
+## The world
+
+The world is one feature with one node, `world-keeper`. Votes, sessions and questions stay features of their own. They say what
+happened, and the world shows it.
+
+- **Everything goes by its name.** A node says `kind: "bird"`, `on: "line"` or `effect: "rain"`. It never knows a file, a size or a
+  position. The page finds the file by the name, and loads it when it is first used.
+- A file in `world/kinds/` uses `kit.js` and no file of another prop. It asks for a place by name. If the place is not there, it
+  draws in its own area, so nothing disappears.
+- The page decides nothing. How a line swings is drawing, and no node waits for it. Without `[world]` everything else looks as it
+  does with it.
+- Whatever moves has a signal as its cause, and an end. Chance decides where a bird sits, never whether something happens. When
+  nothing moves, the page draws no frame. Large parts change less than three times a second, because faster flashes can harm viewers.
+- `world-keeper` learns that a message came, and nothing about it. There are 12 birds at most, and one moves at most every 200 ms.
+
+These are the rules for effects, which come with step 2 of issue #129:
+
+- `world/effects.toml` is the one list of them: name, words in English and Spanish, how long it lasts, the least time before it comes
+  again, and who may trigger it. So a new effect is one entry there and one file in `world/effects/`. It needs no new node, table,
+  command or line of Rust. A test checks that each name has its file, and each file its name.
+- A trigger names an effect, an effect names no trigger, and an effect file imports no other. All triggers say the same signal,
+  `world.ask`. Only `world-keeper` decides whether it happens.
+- One long effect at a time. A short one may pass over it. What does not fit is dropped and never waits, so an effect always comes
+  right after its cause.
+- `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
 
 ## Windows
 
@@ -268,7 +313,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - A vote counts only a message that is nothing but `!` and the number of an answer, sent while the vote is open.
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
 - No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
-- The winning weather lasts three minutes. The winning theme stays until the next vote or `!theme`.
+- There is no weather to vote on until the world has effects. The winning theme stays until the next vote or `!theme`.
 - The card is in the language of `main`, and a line in that of whoever says it.
 - `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
   by then. So what viewers are told comes true. A vote that the host starts has no notice.
@@ -374,7 +419,8 @@ Of a task:
 - Only a page in OBS that shows `persona`, or one opened with `?audio`, plays sound. Two such pages both play.
 - What goes wrong in the page is an error in the browser, once for each thing, because OBS writes nothing less to its log.
   If a persona has a voice, the hub warns when no page that plays sound has been connected for 30 seconds.
-- Plain ES modules, with no bundler and no framework, at most 1,000 lines. A test checks the limit.
+- Plain ES modules, with no bundler and no framework. The core has at most 1,000 lines, and each file in `kinds/` and `effects/` 150.
+  A test checks both limits.
 - A theme is one file in `world/themes/` that sets the properties under `:root` in `world.css`, and nothing else. Its text
   needs a dark outline, because any game may be behind it. It loads nothing, and its fonts come with Windows.
 - A picture is there only while its persona talks. The hub takes the prop away, and the page fades it out for 1.5 seconds.
@@ -390,8 +436,10 @@ Of a task:
 4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
    or a key, add that to `check.rs`, which is `pulse --check`.
 5. Add its row to the node table, and its table to `pulse.example.toml`. Write its page in `docs/features/`, with the same
-   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`.
-6. For a new prop kind, add one file in `world/kinds/`.
+   headings as the others, and link the page from the table in `README.md`. A new command goes in `docs/commands.md`. Two features
+   on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
+   nothing on.
+6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
 7. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
    `Who::turn` in the offer.
 8. For a new look, add one file in `world/themes/` and its name in `stage::Theme`.

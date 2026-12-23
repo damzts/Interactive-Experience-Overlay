@@ -159,6 +159,10 @@ pub fn moved(text: &str) -> Option<String> {
                 "add `needs_name = false` to [mic], if an open mic is to act on every line as before".into()
             }
             ("responder", "name") => "delete `name`. Each persona has its own".into(),
+            // Both became one table, and the file may have only one of it.
+            ("ambiance", "") if !has("world", "") => "[ambiance] becomes [world]".into(),
+            ("lens", "") if !has("world", "") && !has("ambiance", "") => "[lens] becomes [world]".into(),
+            ("ambiance" | "lens", "") => format!("delete the table [{table}], because [world] is both"),
             ("recorder", "") => "delete the table [recorder], because Pulse does not record chat".into(),
             _ => continue,
         };
@@ -319,6 +323,15 @@ mod tests {
     fn an_older_file_with_little_in_it_is_told_what_has_no_default_now() {
         let said = moved("[persona]\n[mic]\nrecord = []").unwrap();
         assert!(said.contains("needs a `name` and a `character`") && said.contains("`needs_name = false`"), "{said}");
-        assert_eq!(moved("[cast]\ndeny = []\n[persona.ene]\nname = 'Ene'\n[mic]\nrecord = []"), None);
+        for (old, says) in [
+            ("[ambiance]", "line 1: [ambiance] becomes [world]"),
+            ("[lens]", "line 1: [lens] becomes [world]"),
+            ("[ambiance]\n[lens]", "line 1: [ambiance] becomes [world]\n  line 2: delete the table [lens]"),
+            ("[world]\n[ambiance]", "line 2: delete the table [ambiance]"),
+        ] {
+            let said = moved(old).unwrap();
+            assert!(said.contains(says), "{old:?}: {said}");
+        }
+        assert_eq!(moved("[world]\n[cast]\ndeny = []\n[persona.ene]\nname = 'Ene'\n[mic]\nrecord = []"), None);
     }
 }
