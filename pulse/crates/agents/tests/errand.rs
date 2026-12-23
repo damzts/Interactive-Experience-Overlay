@@ -8,6 +8,7 @@ use pulse_core::{
     config::{Errand, Responder},
 };
 use pulse_link::{Node, Out, steady_ms};
+use pulse_persona::MouthNode;
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
@@ -39,11 +40,24 @@ fn node(api: &MockHttpClient, token: &str, home: &Path) -> ErrandNode {
     ErrandNode::new(config(token), &["forbidden".into()], Some(client), home).unwrap().coded(|| "4711".into())
 }
 
-fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
+/// What the host asks for, as the gate passes it on.
+fn asks(cmd: &str, args: &str) -> Signal {
     let body = json!({"cmd": cmd, "args": args});
-    let sig =
-        Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body };
-    node.on_signal(&sig, out);
+    Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body }
+}
+
+fn cmd(node: &mut ErrandNode, out: &mut Out, cmd: &str, args: &str) {
+    node.on_signal(&asks(cmd, args), out);
+}
+
+/// The lines in `out` that the mouth refuses, and why.
+fn unsaid(mouth: &mut MouthNode, out: &mut Out) -> Vec<Value> {
+    let mut heard = Out::new(None);
+    for (topic, body, re) in out.drain() {
+        let sig = Signal { n: 2, at: 0, topic, from: "errand-runner".into(), re, root: 1, depth: 1, body };
+        mouth.on_signal(&sig, &mut heard);
+    }
+    heard.drain().into_iter().filter(|(topic, ..)| topic == "persona.done").map(|(_, body, _)| body).collect()
 }
 
 /// Lets calls finish. `now` decides whether another poll is due.
@@ -1009,6 +1023,28 @@ async fn an_errand_on_the_subscription_ends_when_nothing_comes_or_it_is_cancelle
         until(&mut runner, &mut out, steady_ms(), says).await;
         let sent = asked_of_kaz(&known, name).await;
         assert_eq!(sent.contains(r#""running":"nobody knows""#), name == "cancelled", "{sent}");
+    }
+}
+
+#[tokio::test]
+async fn she_always_says_what_came_of_a_command() {
+    // One that does not start, and one that is cancelled. The mouth takes little from one source in a second.
+    for (name, answer) in [("refused", (401, "{}".into())), ("cancelled", fired())] {
+        let (url, _) = served(vec![answer]);
+        let home = home(name);
+        let mut runner = on_a_plan(&home, &url);
+        let (mut mouth, mut out) = (MouthNode::new("main", &[]), Out::new(None));
+        mouth.on_signal(&asks("confirm", "4711"), &mut out);
+        cmd(&mut runner, &mut out, "errand", "coder, fix it");
+        cmd(&mut runner, &mut out, "confirm", "4711");
+        while kept(&home)["job"].is_object() && kept(&home)["job"]["session"].is_null() {
+            run(&mut runner, &mut out, steady_ms()).await;
+        }
+        cmd(&mut runner, &mut out, "cancel", "");
+        while kept(&home)["job"].is_object() {
+            run(&mut runner, &mut out, steady_ms()).await;
+        }
+        assert_eq!(unsaid(&mut mouth, &mut out), Vec::<Value>::new(), "{name}");
     }
 }
 

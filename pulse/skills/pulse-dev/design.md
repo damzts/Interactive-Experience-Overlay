@@ -317,6 +317,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - A start that got no answer may have worked, so Pulse looks for the session by its title. If it finds none, the errand's
   whole limit counts. Only an error from the API, or a connection that was never made, counts as nothing.
 - It starts only after the host repeats a code that is printed in the hub's window. One runs at a time.
+- What came of `!confirm`, `!answer` and `!cancel` is said in answer to that command, so the mouth never drops it as too much
+  at once.
 - Viewers get the goal, the sentences that the agent wrote for them, and its whole report, which scrolls on the card. The full
   questions stay in the hub's window. With `full_report = false`, so does the report, and with `on_stream = false` all of it.
 - Whatever an agent or the host wrote about an errand reaches viewers and personas only through `private.rs`. It hides secrets
