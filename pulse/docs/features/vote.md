@@ -1,0 +1,36 @@
+# Votes
+
+`[vote]` lets chat decide on the weather of the motes or on the theme. She announces the vote, and a card at the top right shows
+the answers and the count.
+
+To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer counts once, and the last vote stands. With fewer
+than three voters nothing changes, and a tie is drawn by lot.
+
+- **Weather** is how the motes behave: calm, busy or glitch. The winner lasts three minutes.
+- **Theme** is [how the overlay looks](../overlay.md#change-the-look). The winner stays until the next vote or your `!theme`.
+
+## What runs it
+
+`vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the card, offers her the lines that announce
+the vote and the result, and tells `ambiance` or `theme` what won.
+
+It asks by itself when at least `min_voters` people wrote in the last five minutes.
+
+## What it needs
+
+[`[twitch]`](twitch.md). For the weather, [`[ambiance]`](ambiance.md). For `!vote` and her announcements,
+[`[persona]`](persona.md).
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `about` | `["weather", "theme"]` | What to ask about, in turn. If chat must not change your look, set `["weather"]` |
+| `every_minutes` | `15` | The time from one vote to the next. `0` is only on `!vote` |
+| `seconds` | `60` | How long a vote is open, 10 or more |
+| `min_voters` | `3` | Fewer voters change nothing |
+| `show_seconds` | `12` | How long the result stays on screen |
+
+## If it does not work
+
+`no vote started` in the hub's window means that one is open already, or that you asked for something that is not in `about`.

@@ -1,0 +1,101 @@
+# The overlay
+
+The overlay is one web page, `http://127.0.0.1:7777`, that the hub serves on your PC. OBS shows it as a Browser Source. It is
+transparent, and it only shows things: nothing can be clicked in it.
+
+## Add it to OBS
+
+1. In OBS add a **Browser** source.
+2. Set **URL** to `http://127.0.0.1:7777`.
+3. Set **Width** and **Height** to the size of your canvas, such as 1920 and 1080.
+
+## How big the canvas is
+
+The page has no size of its own. It fills the Browser Source, so **Width** and **Height** in OBS are the size of the canvas.
+You can change them at any time. There is nothing about size in `pulse.toml`.
+
+- Every part has a place and a size in percent of the canvas, so it moves and grows with it.
+- Text and other small things follow only the height. Chat's text is 28 pixels at 1920 x 1080, 19 at 1280 x 720, and 37 at
+  2560 x 1440.
+- On a canvas that is higher than wide the text is large for its part. Use one source for each part there.
+
+## The parts
+
+| Part | Shows | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |
+|---|---|---|---|---|---|---|
+| `world` | motes and pulses, behind the rest | 0% | 0% | 100% | 100% | 1920 x 1080 |
+| `chat` | chat | 4% | 8% | 56% | 66% | 1075 x 713 |
+| `board` | votes, errands, what Claude thinks about, and what it used | 66% | 4% | 32% | 36% | 614 x 389 |
+| `desk` | the window with a viewer's question | 31% | 4% | 33% | 26% | 634 x 281 |
+| `persona` | the character who talks, and the voices | 75% | 42% | 24% | 58% | 461 x 626 |
+| `caption` | what a character says, and your words | 8% | 76% | 66% | 18% | 1267 x 194 |
+
+## One source for each part
+
+To place the parts yourself, add one Browser Source for each, with `?area=` and the name of the part at the end of the URL. Then
+drag them in OBS. For chat it is `http://127.0.0.1:7777/?area=chat`, 1075 wide and 713 high.
+
+What the page shows depends on what follows `area`:
+
+| URL ends in | Shows |
+|---|---|
+| nothing | the whole canvas |
+| `/?area=chat` | only chat, over the whole Browser Source |
+| `/?area` or `/?area=` | the whole canvas, as without it |
+| `/?area=` and a name that is not in the table above | nothing. The log of the Browser Source says which names there are |
+
+Use either the whole canvas or the separate parts. With both, everything is there twice, and you hear the voices twice. The
+voices come from the whole canvas or from `?area=persona`.
+
+## Change the size of one part
+
+With its own source, a part always fills that source. So its size is **Width** and **Height** of the source in OBS:
+
+| To get | Do |
+|---|---|
+| the size it has on the whole canvas | Use the pixels in [the table](#the-parts). On another canvas, take the percentages of its width and height |
+| larger text, and everything else in the part | Make **Height** larger. The text grows with it: 1.5 times the height is 1.5 times the text. Make **Width** larger by as much to keep the shape |
+| more room for each line, with the same text | Make only **Width** larger |
+
+You can also drag the corners of the source in OBS. That stretches the finished picture, so larger text gets blurry.
+
+On the whole canvas, the places and sizes are in `face/face.css`, under "The areas". Change the percentages there, and start the
+hub again with `cargo run --release -p pulse-hub`, which builds the page into the program. Do not use **Custom CSS** in OBS: the
+page accepts only its own styles.
+
+## Change the look
+
+Put this line at the top of `pulse.toml`, above the first `[table]`, and restart the hub:
+
+`theme = "signal-ghost"`
+
+| Theme | Looks like |
+|---|---|
+| `plain` | white text and dark cards, the default |
+| `signal-ghost` | neon on near-black, like Serial Experiments Lain |
+| `amber-terminal` | an old amber monitor |
+| `frutiger-aero` | glass, sky and water |
+
+`!theme amber-terminal` changes it while you are live, until the hub restarts. It changes every Browser Source at once. Chat keeps
+the colours that viewers chose for themselves. To let chat choose the theme, turn on [votes](features/vote.md).
+
+The node `theme` does this, and it is always on. It hears your command and the result of a vote.
+
+## Settings
+
+These go at the top of `pulse.toml`, above the first `[table]`:
+
+| Setting | Default | Does |
+|---|---|---|
+| `theme` | `"plain"` | How the overlay looks |
+| `bind` | `"127.0.0.1:7777"` | The address of the hub. Change the number after `:` if another program uses it, and also in OBS |
+| `origins` | `[]` | Other addresses that the page may be opened at, like `["http://192.168.1.50:7777"]`. Only needed if OBS runs on another PC, and then `bind` must be that address too |
+
+## If it does not work
+
+| What you see | What to do |
+|---|---|
+| Nothing in OBS | Check that the hub runs, and open the URL in a browser on the same PC. An empty page is normal while nobody writes or talks |
+| `cannot bind` when the hub starts | Another program uses the port, or a second hub runs. Close it, or change `bind` |
+| `unknown host` in place of the page | You opened it at an address that is not in `origins` |
+| One part is missing | Its feature is off, or the name after `?area=` is wrong |

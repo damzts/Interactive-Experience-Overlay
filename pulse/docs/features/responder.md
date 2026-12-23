@@ -1,0 +1,40 @@
+# She answers
+
+`[responder]` lets your characters answer you, and viewers who say their name. The answer is a caption, and it is spoken with
+[`[voice]`](voice.md). It **costs money**.
+
+- **You** talk with [your mic](mic.md) or with `!talk <text>`. You are always answered.
+- **Viewers** write a name in chat: "Ene, what game is this?". They wait for each other, and your answer never waits for theirs.
+
+She remembers the last few things said to her, for ten minutes or until the hub stops. With [`[digest]`](digest.md) she also
+knows about earlier streams, and with [`[errand]`](errand.md) about the job under way.
+
+## What runs it
+
+`responder` hears chat, what a moderator removes, your commands, what you set with `!now`, and the lines that are said. It asks
+Claude for an answer and offers it to be said. If somebody gets no answer, the hub's log has the reason.
+
+Claude gets the text of the message without the viewer's name. Links, mentions and what `deny` forbids are left out of the answer.
+
+## What it needs
+
+[`[persona]`](persona.md) and [an API key](../claude.md). For viewers, [`[twitch]`](twitch.md).
+
+## Settings
+
+| Setting | Default | Does |
+|---|---|---|
+| `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"`, see [models](../claude.md#models) |
+| `gap_seconds` | `30` | The least time between two answers to viewers |
+| `viewer_gap_seconds` | `120` | The least time before the same viewer is answered again |
+| `max_usd` | `0.5` | The most to spend in any 24 hours |
+
+## If it does not work
+
+Look in `cache/pulse.log`:
+
+| What you see | What to do |
+|---|---|
+| `a viewer got no answer` | The reason is on the same line, such as one of the two gaps above |
+| `no reply` | The call failed or reached `max_usd`. The reason is on the same line |
+| Nothing at all | The message did not have her name, or the hub did not get it. See [`[twitch]`](twitch.md) |

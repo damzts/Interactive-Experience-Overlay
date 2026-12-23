@@ -1,6 +1,8 @@
-//! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists.
+//! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists, when a table of
+//! `pulse.toml` has no page, or when a page points at nothing.
 
 use pulse_agents::{BanterNode, DigestNode, ErrandNode, ResponderNode};
+use pulse_core::config::Config;
 use pulse_hub::minds::{backstage::Backstage, chat_wall::ChatWall};
 use pulse_link::{Grant, Node};
 use pulse_persona::{
@@ -187,4 +189,90 @@ fn a_wrong_tag_is_caught() {
     assert!(problems(&more).iter().any(|p| p.contains("host-mic publishes `host.heard`")));
     let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
     assert!(problems(&gone).iter().any(|p| p.contains("omits")));
+}
+
+/// Every name that may stand at the top level of `pulse.toml`, as its own error lists them.
+fn settings() -> Vec<String> {
+    let why = Config::parse("nope = 1").unwrap_err();
+    let (_, names) = why.split_once("expected one of").expect("the error lists the names");
+    names.split('`').skip(1).step_by(2).map(str::to_string).collect()
+}
+
+/// The part of a link that is a file, and the heading in it.
+fn links(doc: &str) -> impl Iterator<Item = (&str, &str)> {
+    let targets = doc.split("](").skip(1).filter_map(|rest| Some(rest.split_once(')')?.0));
+    targets.filter(|to| !to.contains("://")).map(|to| to.split_once('#').unwrap_or((to, "")))
+}
+
+/// Headings as GitHub names them in an address.
+fn anchors(doc: &str) -> Vec<String> {
+    let kept = |c: &char| c.is_alphanumeric() || [' ', '-', '_'].contains(c);
+    let slug = |heading: &str| heading.trim().to_lowercase().chars().filter(kept).collect::<String>().replace(' ', "-");
+    doc.lines().filter(|l| l.starts_with('#')).map(|l| slug(l.trim_start_matches('#'))).collect()
+}
+
+/// Links of `doc`, a page in `dir`, that lead nowhere.
+fn broken_links(doc: &str, dir: &Path) -> Vec<String> {
+    let leads = |(file, heading): &(&str, &str)| {
+        let page = if file.is_empty() { Ok(doc.to_string()) } else { fs::read_to_string(dir.join(file)) };
+        page.is_ok_and(|page| heading.is_empty() || anchors(&page).iter().any(|a| a == heading))
+    };
+    links(doc).filter(|link| !leads(link)).map(|(file, heading)| format!("{file}#{heading}")).collect()
+}
+
+#[test]
+fn every_table_has_a_page() {
+    let readme = fs::read_to_string(root().join("README.md")).unwrap();
+    let names = settings();
+    assert!(names.iter().any(|name| name == "twitch"), "{names:?}");
+    let features = table(&readme, "Feature").into_iter().map(|row| (row[1], row[0]));
+    let rows: Vec<_> = features.chain(table(&readme, "Setting").into_iter().map(|row| (row[0], row[1]))).collect();
+    // One was removed, and the other is for programs outside the hub.
+    for name in names.iter().filter(|name| !["recorder", "pass"].contains(&name.as_str())) {
+        let forms = [format!("`{name}`"), format!("`[{name}]`"), format!("`[{name}.")];
+        let named = |text: &str| forms.iter().any(|form| text.contains(form));
+        let link = rows.iter().find(|(cell, _)| named(cell)).and_then(|(_, cell)| links(cell).next());
+        let (page, _) = link.unwrap_or_else(|| panic!("no table of README.md links to a page for {name}"));
+        let text = fs::read_to_string(root().join(page)).unwrap_or_default();
+        assert!(named(&text), "{page} says nothing about {name}");
+    }
+}
+
+#[test]
+fn no_page_points_at_nothing() {
+    let mut pages = vec![root().join("README.md")];
+    files(&root().join("docs"), "md", &mut pages);
+    files(&root().join("skills"), "md", &mut pages);
+    for page in &pages {
+        let doc = fs::read_to_string(page).unwrap();
+        assert_eq!(broken_links(&doc, page.parent().unwrap()), Vec::<String>::new(), "{}", page.display());
+    }
+    // Pages are also named in messages, comments and scripts.
+    let mut texts = pages;
+    for ext in ["rs", "toml"] {
+        files(&root().join("crates"), ext, &mut texts);
+    }
+    for entry in fs::read_dir(root()).unwrap().flatten() {
+        let ext = entry.path().extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+        // Not `pulse.toml`, which holds keys.
+        if entry.file_name() == "pulse.example.toml" || ext == "ps1" {
+            texts.push(entry.path());
+        }
+    }
+    for path in &texts {
+        let text = fs::read_to_string(path).unwrap();
+        let words = text.split(|c: char| !c.is_ascii_alphanumeric() && !['/', '-', '_', '.'].contains(&c));
+        let named = words.map(|w| w.trim_end_matches('.')).filter(|w| w.starts_with("docs/") && w.ends_with(".md"));
+        for page in named {
+            assert!(root().join(page).is_file(), "{} names {page}, which is not there", path.display());
+        }
+    }
+}
+
+#[test]
+fn a_link_that_leads_nowhere_is_caught() {
+    let docs = root().join("docs");
+    let doc =
+        "# Here\n[a](#here) [b](overlay.md#the-parts) [c](https://x.y/z) [d](gone.md) [e](overlay.md#gone) [f](#gone)";
+    assert_eq!(broken_links(doc, &docs), ["gone.md#", "overlay.md#gone", "#gone"]);
 }

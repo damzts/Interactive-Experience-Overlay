@@ -16,7 +16,9 @@ work contradicts it, change the design in the same commit and say so.
 - `crates/hub` holds the sockets, the start-up code, and two small nodes, `chat-wall` and `backstage`.
 - `crates/persona`, `crates/world` and `crates/agents` hold the other features. Each is a `Node` with a `Grant`.
 - `face/` is the overlay page.
-- `docs/ASSUMPTIONS.md` says why small choices were made. `docs/pulse-rust-review.md` says what is still weak.
+- `README.md` explains Pulse to the streamer. `docs/features/` has a page for each feature, and `docs/overlay.md`,
+  `docs/commands.md` and `docs/claude.md` cover what several features share.
+- `docs/ASSUMPTIONS.md` says why small choices were made.
 
 To add a feature, follow "Add a feature" in `design.md`.
 
@@ -45,6 +47,6 @@ not run. After changing a type in `crates/wire`, run `BLESS=1 cargo test -p puls
 
 ## Commits and reports
 
-- One behavior per commit, named `type(scope): what`. Tests and docs go in the same commit. Never force-push `develop`.
+- One behavior per commit, named `type(scope): what`. Tests and docs, the feature's page included, go in the same commit. Never force-push `develop`.
 - Say what changes for the streamer, how you tested it, and any design change. Do not claim a check that you did not run.
 - List what only OBS or a live stream can check, such as anything that changes the picture. Those checks are the owner's.

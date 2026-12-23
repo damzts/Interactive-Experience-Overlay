@@ -318,7 +318,9 @@ impl Errand {
     fn check_routine(&self) -> Result<(), String> {
         let Some(id) = self.routine_id() else { return Ok(()) };
         if self.routine_token.reveal().is_none() {
-            return Err("[errand] `routine` needs its `routine_token`. README.md says how to make one".into());
+            return Err(
+                "[errand] `routine` needs its `routine_token`. docs/features/errand.md says how to make one".into()
+            );
         }
         if !id.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
             return Err("[errand] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());
@@ -337,7 +339,7 @@ impl Errand {
         }
         if self.uses(RunsOn::Key) && !key {
             return Err("[errand] needs `api_key` under [claude], or `routine` and `routine_token` \
-                        to run on your Claude subscription. README.md says how to make them"
+                        to run on your Claude subscription. docs/features/errand.md says how to make them"
                 .into());
         }
         if self.uses(RunsOn::Subscription) && self.routine_id().is_none() {
