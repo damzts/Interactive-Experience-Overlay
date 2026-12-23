@@ -14,7 +14,7 @@ them.
 ```
  You      mic, !commands ──┐             ┌── caption, picture, voice ──┐
                            ├──▶  hub  ───┤                             ├──▶ web page ──▶ OBS
- Viewers  chat, votes ─────┘    │   ▲    └── chat, cards, motes ───────┘
+ Viewers  chat, votes ─────┘    │   ▲    └── chat, cards, birds ───────┘
                                 ▼   │
                                Claude
 ```
@@ -69,8 +69,8 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [Reading chat aloud](docs/features/reader.md) | `[reader]` | Reads messages aloud when nobody is talking | `[twitch]` |
 | [Talking when it is quiet](docs/features/idle.md) | `[idle]` | Says a line that you wrote | `phrasebook.toml` |
 | [Thanking people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs, raids and new followers | `[twitch]`, `phrasebook.toml` |
-| [Motes and pulses](docs/features/ambiance.md) | `[ambiance]`, `[lens]` | Motes on screen, and a pulse for each message | nothing |
-| [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the weather of the motes or the theme | `[twitch]` |
+| [The world](docs/features/world.md) | `[world]` | A telephone line over the picture, where each message lands as a bird | nothing |
+| [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the theme | `[twitch]` |
 | [Hints for viewers](docs/features/hints.md) | `[hints]` | Tells viewers what they can do, and when a vote is coming | `[twitch]`, and something that viewers can use |
 | [Answering](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |
 | [Recaps, chat's questions and memory](docs/features/digest.md) | `[digest]` | Sums up chat, asks you what chat wants to know, and remembers earlier streams | an API key, **costs money** |
@@ -79,7 +79,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [What Claude does, on screen](docs/features/backstage.md) | `[backstage]` | Shows what Claude is thinking about and what it used | one of the four above |
 | [A window for a viewer's question](docs/features/desk.md) | `[desk]` | Shows the question while a persona thinks and answers | `[responder]` |
 
-All of them except `[twitch]`, `[chat]`, `[ambiance]`, `[lens]`, `[vote]`, `[hints]` and `[backstage]` also need a persona.
+All of them except `[twitch]`, `[chat]`, `[world]`, `[vote]`, `[hints]` and `[backstage]` also need a persona.
 
 Three more parts of `pulse.toml` turn nothing on by themselves:
 

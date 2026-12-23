@@ -11,9 +11,6 @@ pub const PUT: &str = "stage.put";
 pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
-/// Prop kinds a page knows how to draw. Others are stored and shown by nobody.
-pub const KINDS: [&str; 8] = ["text", "caption", "image", "avatar", "mote", "card", "window", "theme"];
-
 /// The parts of the picture, back to front.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,20 +115,13 @@ pub struct WindowProps {
     pub about: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum MoteStyle {
-    Drift,
-    Flicker,
-    Pulse,
-}
-
-/// A speck of ambient world. `w` is its size.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct MoteProps {
-    pub style: MoteStyle,
-    #[serde(flatten)]
-    pub place: Place,
+/// A message of chat, as a bird. It says nothing of who wrote it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BirdProps {
+    /// The place it sits on, by name.
+    pub on: String,
+    /// Which message it stands for, counted from the start. With another one it hops.
+    pub message: u64,
 }
 
 /// How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed

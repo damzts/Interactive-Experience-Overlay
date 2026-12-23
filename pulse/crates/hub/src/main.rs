@@ -25,7 +25,7 @@ use pulse_persona::{
 };
 use pulse_twitch::follows;
 use pulse_wire::vote::Subject;
-use pulse_world::{AmbianceNode, HintsNode, LensNode, ThemeNode, VoteNode};
+use pulse_world::{HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
@@ -129,12 +129,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
         host(hub(), || Ok(ChatWall::new(chat))).await?;
     }
     host(hub(), || Ok(ThemeNode::new(config.theme))).await?;
-    if config.ambiance.is_some() {
-        tracing::info!(seed = now, "the ambient world is seeded");
-        host(hub(), move || Ok(AmbianceNode::new(now))).await?;
-    }
-    if config.lens.is_some() {
-        host(hub(), || Ok(LensNode::default())).await?;
+    if config.world.is_some() {
+        host(hub(), || Ok(WorldKeeper::default())).await?;
     }
     if let Some(hints) = &config.hints {
         let language = cast.map_or(Language::default(), |cast| cast.main().language());
@@ -142,8 +138,8 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     if let Some(vote) = &config.vote {
         let mut vote = vote.clone();
-        // Without `[ambiance]` there is no weather to change.
-        vote.about.retain(|subject| *subject != Subject::Weather || config.ambiance.is_some());
+        // There is no weather to change yet.
+        vote.about.retain(|subject| *subject != Subject::Weather);
         tracing::info!(seed = now, "ties in a vote are seeded");
         host(hub(), move || Ok(VoteNode::new(vote.clone(), cast.cloned(), now))).await?;
     }

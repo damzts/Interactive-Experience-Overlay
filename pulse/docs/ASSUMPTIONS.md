@@ -19,9 +19,11 @@ One line each: question, choice, why.
 - Which page is heard? The one inside OBS, or one opened with `?audio`, so no second pass role or URL change is needed.
 - Are old clips deleted? Yes. When the hub starts and `cache/voice` holds more than 200 MB, the oldest go, some hundreds of
   lines are kept, and a deleted line is made again in half a second. There is no setting. Files with other names stay.
-- Does `ambiance` offer lines as the long-range design says? No, `idle` already does, so `ambiance` only draws.
-- Does the lens show nodes joining and leaving? Not yet, because the hub does not publish `hub.join` or `hub.leave`.
-- Are the world nodes on by default? Yes in the example, because the plan's next feature is meant to be seen.
+- World, is it on by default? Yes in the example, because it is meant to be seen.
+- World, what does a message do when 12 birds sit on the line? The one that has sat longest hops and stays. If it left for a new
+  one, a busy chat would be nothing but birds that come and go.
+- World, does each message of a raid move a bird? No, one in 200 ms, because more than that is only flicker.
+- World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Which model writes the digest? `claude-opus-5-6` by default; `model` under `[digest]` or `[responder]` picks a cheaper one.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
@@ -202,4 +204,4 @@ One line each: question, choice, why.
 - Hints, how long does one stay? 20 seconds, which is time to read it twice.
 - Settings, why at most 8 chat lines? More do not fit in the area when they are long. Why 10 seconds or more between reads?
   The mouth takes one read in 10 seconds, so a shorter gap would only lose lines.
-- Settings, why none for `[lens]`, `[ambiance]` and `[backstage]`? Their look is the theme's.
+- Settings, why none for `[backstage]`? Its look is the theme's.

@@ -1,18 +1,18 @@
 # Votes
 
-`[vote]` lets chat decide on the weather of the motes or on the theme. A persona announces the vote, and a card at the top right
-shows the answers and the count.
+`[vote]` lets chat decide on the theme. A persona announces the vote, and a card at the top right shows the answers and the count.
 
 To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer counts once, and the last vote stands. With fewer
 than three voters nothing changes, and a tie is drawn by lot.
 
-- **Weather** is how the motes behave: calm, busy or glitch. The winner lasts three minutes.
-- **Theme** is [how the overlay looks](../overlay.md#change-the-look). The winner stays until the next vote or your `!theme`.
+**Theme** is [how the overlay looks](../overlay.md#change-the-look). The winner stays until the next vote or your `!theme`.
+
+**Weather** may stay in `about`, and is passed over until [the world](world.md) has weather.
 
 ## What runs it
 
 `vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the card, offers the lines that announce the
-vote and the result, and tells `ambiance` or `theme` what won.
+vote and the result, and tells `theme` what won.
 
 The card is in Spanish or English, the first of the two in `languages` of the [`main` persona](persona.md). What is said about
 the vote is in the language of whoever says it, found in the same way. Without either language, it is English. Themes keep
@@ -23,7 +23,7 @@ to two minutes before.
 
 ## What it needs
 
-[`[twitch]`](twitch.md). For the weather, [`[ambiance]`](ambiance.md). For `!vote` and the announcements,
+[`[twitch]`](twitch.md). For `!vote` and the announcements,
 [a persona](persona.md).
 
 ## Settings
@@ -31,7 +31,7 @@ to two minutes before.
 | Setting | Default | Does |
 |---|---|---|
 | `who` | `main` | Who announces the vote and its result, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
-| `about` | `["weather", "theme"]` | What to ask about, in turn. If chat must not change your look, set `["weather"]` |
+| `about` | `["weather", "theme"]` | What to ask about, in turn. It needs `"theme"` for now |
 | `every_minutes` | `15` | The time from one vote to the next. `0` is only on `!vote` |
 | `seconds` | `60` | How long a vote is open, 10 or more |
 | `min_voters` | `3` | Fewer voters change nothing |

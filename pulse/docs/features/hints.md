@@ -7,7 +7,7 @@
 | Call a persona by name | [`[responder]`](responder.md) is on. Each persona has its own hint |
 | Write something, which may be read aloud | [`[reader]`](reader.md) is on, somebody in its `who` has [a voice](voice.md), and `every` is not `0` |
 | Leave a question for you | [`[digest]`](digest.md) is on with `ask`, and `every_minutes` is not `0` |
-| Light a pulse with a message | [`[lens]`](ambiance.md) is on |
+| Send a bird to the line with a message | [`[world]`](world.md) is on |
 | A vote opens in one or two minutes | [`[vote]`](vote.md) is about to ask by itself. This one does not wait for its turn |
 
 Your own commands are never shown.

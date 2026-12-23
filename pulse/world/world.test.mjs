@@ -59,13 +59,59 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the page stays within 1,000 lines", () => {
+test("the core of the page stays within 1,000 lines, and each kind within 150", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
-  const lines = readdirSync(root, { recursive: true })
-    .map(String)
-    .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile())
-    .reduce((sum, name) => sum + readFileSync(root + name, "utf8").split("\n").length, 0);
-  assert.ok(lines <= 1000, `${lines} lines`);
+  const files = readdirSync(root, { recursive: true })
+    .map((name) => String(name).replaceAll("\\", "/"))
+    .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
+  const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
+  const [own, core] = [files.filter((name) => name.startsWith("kinds/")), files.filter((name) => !name.startsWith("kinds/"))];
+  const all = core.reduce((sum, name) => sum + lines(name), 0);
+  assert.ok(own.length && all <= 1000, `${all} lines`);
+  for (const name of own) assert.ok(lines(name) <= 150, `${name} has ${lines(name)} lines`);
+});
+
+/** The browser's frames, called by hand, and an element that keeps what is drawn on it. */
+function browser(t) {
+  const frames = [];
+  const [before, now] = [globalThis.requestAnimationFrame, { ms: performance.now() }];
+  Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, requestAnimationFrame: (f) => frames.push(f) });
+  t.after(() => { globalThis.requestAnimationFrame = before; });
+  const drawn = () => ({ setAttribute(name, value) { this[name] = value; } });
+  const el = () => {
+    const paths = Array.from({ length: 4 }, drawn);
+    return { isConnected: true, dataset: {}, style: {}, firstChild: null, innerHTML: "", paths, querySelectorAll: () => paths };
+  };
+  const run = () => { for (let i = 0; i < 2000; i++) { const f = frames.shift(); if (!f) return i; f((now.ms += 16)); } return Infinity; };
+  return { el, run };
+}
+
+test("the line swings when it is touched, comes to rest, and then draws no frame", async (t) => {
+  const { el, run } = browser(t);
+  const [{ default: line }, { place, wake }] = await Promise.all([import("./kinds/line.js"), import("./kit.js")]);
+  const [wire, sitter] = [el(), el()];
+  line(wire);
+  assert.ok(run() <= 2, "nothing touched it");
+  const { at, seat, hold, touch } = place("line");
+  const [x, still] = at(seat(sitter));
+  hold(sitter, x, 48);
+  touch(x, 26);
+  wake();
+  const frames = run();
+  assert.ok(frames > 30 && frames < 600, `${frames} frames`);
+  assert.ok(at(x)[1] > still + 0.05, "it bears the weight");
+  assert.doesNotMatch(wire.paths[2].d, /NaN|undefined/);
+  sitter.isConnected = false;
+  wake();
+  run();
+  assert.ok(Math.abs(at(x)[1] - still) < 0.1, "and springs back");
+  wire.isConnected = false;
+  assert.equal(place("line"), undefined, "a place is gone with its prop");
+});
+
+test("a prop is live only if it came while the page was open", () => {
+  const state = play([ready, stage, put, merge]);
+  assert.deepEqual(["back", "new"].map((id) => prop(state, id).live), [undefined, true]);
 });
 
 test("the persona's caption and avatar layer above the wall", () => {

@@ -5,7 +5,7 @@ use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
 use pulse_wire::{
     Code, Down,
-    stage::{Area, KINDS, Theme},
+    stage::{Area, Theme},
 };
 use std::time::Duration;
 use tokio::{
@@ -77,10 +77,31 @@ async fn every_theme_but_plain_has_a_stylesheet_and_no_stylesheet_lacks_a_theme(
     assert_eq!(files.count(), Theme::ALL.len() - 1);
 }
 
+/// Every `"kind": "name"` in the code of the nodes below `dir`.
+fn kinds_named_in(dir: &std::path::Path) -> Vec<String> {
+    let mut kinds = vec![];
+    for path in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        if path.is_dir() {
+            kinds.extend(kinds_named_in(&path));
+        } else {
+            let code = std::fs::read_to_string(&path).unwrap();
+            let named = code.split("\"kind\": \"").skip(1).filter_map(|rest| rest.split('"').next());
+            kinds.extend(named.map(String::from));
+        }
+    }
+    kinds
+}
+
 #[tokio::test]
-async fn every_kind_has_a_painter_and_every_area_a_place() {
+async fn every_kind_that_a_node_names_has_a_painter_and_every_area_a_place() {
     let addr = serve(Limits::default()).await;
-    for kind in KINDS {
+    // `presenter` gives these two from a list.
+    let mut kinds = vec!["caption".to_string(), "avatar".into()];
+    for part in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap().flatten() {
+        kinds.extend(kinds_named_in(&part.path().join("src")));
+    }
+    assert!(["line", "card", "window"].iter().all(|kind| kinds.iter().any(|k| k == kind)), "{kinds:?}");
+    for kind in kinds {
         assert!(get(&addr, &format!("/kinds/{kind}.js"), &addr).await.contains("200 OK"), "{kind}");
     }
     let page = get(&addr, "/", &addr).await;

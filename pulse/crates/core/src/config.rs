@@ -42,8 +42,8 @@ pub struct Config {
     pub reader: Option<Reader>,
     pub idle: Option<Idle>,
     pub events: Option<Events>,
-    pub ambiance: Option<Plain>,
-    pub lens: Option<Plain>,
+    /// The line over the picture, with a bird for each message.
+    pub world: Option<Plain>,
     pub vote: Option<Vote>,
     pub hints: Option<Hints>,
     pub mic: Option<Mic>,
@@ -694,8 +694,7 @@ impl Config {
             ("reader", self.reader.is_some(), she, true),
             ("idle", self.idle.is_some(), she, true),
             ("events", self.events.is_some(), she, true),
-            ("ambiance", self.ambiance.is_some(), true, true),
-            ("lens", self.lens.is_some(), true, true),
+            ("world", self.world.is_some(), true, true),
             ("vote", self.vote.is_some(), true, true),
             ("hints", self.hints.is_some(), true, true),
             ("mic", self.mic.is_some(), she, true),
@@ -745,8 +744,8 @@ impl Config {
         }
         if let Some(vote) = &self.vote {
             vote.check()?;
-            if self.ambiance.is_none() && !vote.about.contains(&Subject::Theme) {
-                return Err("[vote] about the weather needs [ambiance]".into());
+            if !vote.about.contains(&Subject::Theme) {
+                return Err("[vote] there is no weather to vote on yet, so add \"theme\" to `about`".into());
             }
         }
         if let Some(hints) = &self.hints {
@@ -756,7 +755,7 @@ impl Config {
             let votes = self.vote.as_ref().is_some_and(|vote| vote.every_minutes > 0);
             if !votes && viewers::can(self).is_empty() {
                 return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with a voice, \
-                            [digest], [vote] or [lens]"
+                            [digest], [vote] or [world]"
                     .into());
             }
         }
@@ -952,6 +951,7 @@ mod tests {
             (&format!("{ENE}[cast.kaz]\nname = 'Kaz'"), "line 4: [cast.kaz] becomes [persona.kaz]"),
             (&format!("{ENE}[mic]\nrecord = []\ntranscribe = []\nnames = ['eny']"), "line 7: move `names`"),
             (&format!("{ENE}[responder]\nname = 'ene'"), "line 5: delete `name`"),
+            ("[chat]\n[ambiance]\n[lens]", "line 2: [ambiance] becomes [world]"),
         ] {
             let why = Config::parse(old).unwrap_err();
             assert!(why.contains(says), "{old:?}: {why}");
@@ -973,13 +973,13 @@ mod tests {
             ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs a persona"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[twitch]\nchannel = 'c'\nclient_id = 'https://dev.twitch.tv/x'", "only the Client ID"),
-            ("[vote]\nabout = ['weather']", "needs [ambiance]"),
+            ("[vote]\nabout = ['weather']", "no weather to vote on yet"),
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
             ("[vote]\nabout = []", "`about` needs"),
             ("[vote]\nmin_voters = 0", "at least 1"),
             ("[hints]", "nothing to tell"),
             ("[vote]\nabout = ['theme']\nevery_minutes = 0\n[hints]", "nothing to tell"),
-            ("[lens]\n[hints]\nevery_minutes = 0", "at least 1"),
+            ("[world]\n[hints]\nevery_minutes = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
@@ -1082,9 +1082,9 @@ mod tests {
         assert!(
             passes.admit(brings("other", "twitch.chat")).unwrap_err().contains("only one pass may say twitch.chat")
         );
-        passes.admit(brings("lens", "stage.put")).unwrap();
-        assert!(passes.named("lens").is_some());
-        assert!(passes.check("lens", None).is_none(), "nobody can join as it from outside");
+        passes.admit(brings("desk", "stage.put")).unwrap();
+        assert!(passes.named("desk").is_some());
+        assert!(passes.check("desk", None).is_none(), "nobody can join as it from outside");
     }
 
     #[test]
