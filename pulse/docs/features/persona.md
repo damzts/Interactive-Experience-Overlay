@@ -73,6 +73,7 @@ who = ["shintaro"]
 ```
 
 - Without `who`, `main` does it.
+- `[events]` can also have a `who` for [each kind of event](events.md#each-kind-by-itself), such as raids.
 - If you say a command to somebody, that one does it: "Ene, read chat".
 - Whoever starts something also ends it. The persona who announces a vote says who won, and an errand stays with one persona.
 
@@ -86,7 +87,7 @@ Under `[persona.<id>]`, for each persona:
 |---|---|---|
 | `name` | none, you must set it | What the persona calls itself, and what viewers and you call it |
 | `character` | none, you must set it | The personality: how the replies, the recap and the scenes sound. It finishes "You are Ene, ...", and more sentences may follow |
-| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language the persona is spoken to in |
+| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language the persona is spoken to in. What it says without a model is in [English or Spanish](#the-languages) |
 | `names` | `[]` | Other spellings of the name that your mic's recognizer writes |
 | `avatar` | `{}` | A picture in `media` for each mood: `neutral`, `happy`, `sad` and `excited`. A mood without one uses `neutral`'s |
 | `voice` | the voice of `main` | A table `[persona.<id>.voice]`, see [voices](voice.md) |
@@ -113,8 +114,18 @@ You answer dryly and in few words. You hate Mondays, and you never use exclamati
 ```
 
 Claude also picks the mood for each reply and recap, which picks the picture from `avatar`. The rules on links, insults
-and personal details are built in, so nothing you write in `character` removes them. Lines from `phrasebook.toml` are said
-as you wrote them, so change those there.
+and personal details are built in, so nothing you write in `character` removes them. Lines from [`phrasebook.toml`](idle.md#settings) are
+said as you wrote them, so change those there.
+
+### The languages
+
+Answers, recaps and scenes can be in any language. These have texts in English and Spanish, without a model:
+
+- The lines for [quiet moments](idle.md) and [events](events.md) can be in each of the two that the persona has in `languages`.
+- What is said about a [vote](vote.md) is in the first of the two. The cards for votes and [hints](hints.md) follow `main`.
+
+A persona with neither uses English. Some short lines are always in English: "Ana says: ..." before a message, the question from chat,
+the answer to `!now`, and news of errands.
 
 ### A new name
 

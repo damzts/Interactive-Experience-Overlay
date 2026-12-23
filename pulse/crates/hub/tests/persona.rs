@@ -172,7 +172,7 @@ async fn a_line_the_host_asked_for_is_not_held_to_the_limits_of_chat() {
 #[tokio::test]
 async fn a_quiet_persona_says_a_phrase() {
     let (hub, mut bus) = start().await;
-    let book = Phrasebook::parse(include_str!("../../../phrasebook.toml"), 1).unwrap();
+    let book = Phrasebook::parse(include_str!("../../../phrasebook.toml"), &cast(), 1).unwrap();
     let who = Who::from(vec!["kaz".to_string()]);
     host(hub.clone(), move || Ok(IdleNode::new(1_000, book.clone()).by(who.clone()))).await.unwrap();
     tokio::time::sleep(Duration::from_millis(1_300)).await;

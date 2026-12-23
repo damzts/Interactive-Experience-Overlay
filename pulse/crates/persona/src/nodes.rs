@@ -7,10 +7,13 @@ use crate::{
     mouth::{Act, Line, Mouth},
     phrasebook::Phrasebook,
     presenter::{self, Pictures},
-    thanks::{Lines, Thanks},
+    thanks::Thanks,
     voice::Synth,
 };
-use pulse_core::cast::{Cast, Who};
+use pulse_core::{
+    cast::{Cast, Who},
+    config::Events,
+};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue, host, part,
@@ -293,7 +296,7 @@ impl Node for ChatReaderNode {
     }
 }
 
-/// Offers a phrase when the persona has been quiet for a while.
+/// Offers a line of the phrasebook when it has been quiet for a while.
 pub struct IdleNode {
     idle: Idle,
     book: Phrasebook,
@@ -330,11 +333,11 @@ impl Node for IdleNode {
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         if self.idle.due(now)
-            && let Some(phrase) = self.book.pick(now)
+            && let Some((persona, said)) = self.who.turn_with(|id| self.book.quiet(id, now))
         {
             self.said += 1;
             let line_id = format!("idle-{}", self.said);
-            let offer = Offer { line_id, text: phrase.text, persona: self.who.turn(), mood: phrase.mood, about: None };
+            let offer = Offer { line_id, text: said.text, persona, mood: said.mood, about: None };
             out.say(persona::OFFER_THOUGHT, json!(offer));
         }
     }
@@ -347,13 +350,8 @@ pub struct ThanksNode {
 }
 
 impl ThanksNode {
-    pub fn new(lines: Lines, deny: &[String], seed: u64) -> Self {
-        Self { thanks: Thanks::new(lines, deny, seed) }
-    }
-
-    pub fn by(mut self, who: Who) -> Self {
-        self.thanks.who = who;
-        self
+    pub fn new(events: Events, book: Phrasebook, deny: &[String]) -> Self {
+        Self { thanks: Thanks::new(events, book, deny) }
     }
 }
 

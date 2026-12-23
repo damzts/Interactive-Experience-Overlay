@@ -21,7 +21,7 @@ While a vote or an errand is on screen, hints are hidden. An errand can take lon
 If an answer or a recap fails, for example because its `max_usd` is reached, its hint rests for 15 minutes.
 
 The text is in Spanish or English. The first of the two in `languages` of the [`main` persona](persona.md) decides, and without one
-it is English.
+it is English. The card of a [vote](vote.md) follows the same rule.
 
 ## What it needs
 

@@ -8,6 +8,7 @@ pub mod cast;
 pub mod causal;
 pub mod clock;
 pub mod config;
+pub mod language;
 pub mod lint;
 pub mod log;
 mod moved;
@@ -22,6 +23,7 @@ pub mod viewers;
 
 pub use bus::{Bus, Frame, Limits, Next, SessionId, Trust, Wake};
 pub use clock::Now;
+pub use language::Language;
 pub use log::Log;
 pub use pass::{Pass, Passes, Role};
 pub use refusal::Refusal;

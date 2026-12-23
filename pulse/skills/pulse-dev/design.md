@@ -104,14 +104,14 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | Who was already told as a new follower | `twitch`, in memory, the last 10,000 | no |
 | A persona's name, other spellings of it, character, languages, pictures and voice | `[persona.<id>]` in `pulse.toml` | yes |
 | Who is `main`, and what all personas share: `deny` and `media` | `[cast]` in `pulse.toml` | yes |
-| Who has a job | `who` in the table of the feature. Without it, `main` | yes, but not whose turn it is |
+| Who has a job | `who` in the table of the feature, or of one kind of event. Without it, `main` | yes, but not whose turn it is |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Who says a line | the offer, in `persona`. Nobody named means `main` | no |
 | Where things are on screen | `face/face.css` | yes |
 | What a look is | `face/themes/`, and `face/face.css` for the plain one | yes |
 | The open vote and who voted for what | `vote`, only until it closes | no |
 | Which look is on | `theme`, which starts from `theme` in `pulse.toml` | the start, not a later change |
-| Idle lines, and lines for subs, raids and follows that differ from the built-in ones | `phrasebook.toml` | yes |
+| Lines for when it is quiet, and those for subs, raids and follows that replace built-in ones: in which language, and who may say each | `phrasebook.toml` | yes |
 | What went wrong in this run and the one before | `cache/pulse.log` and `cache/pulse.old.log`, without anybody's words | yes |
 | What Claude used since the hub started, as shown to viewers | `backstage`, in memory | no |
 | Which question has the window | `desk`, in memory | no |
@@ -198,7 +198,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - The mouth says one line at a time, highest kind first: `attention`, `digest`, `reply`, `read`, `thought`, `banter`. The last two never wait in line. It drops a line
   and never rewrites it. `!shush` is the only thing that cuts one.
 - `thanks` offers `attention`, the only kind without a gap that it would share with chat. In exchange it has one line
-  waiting or playing at a time, and joins whatever happens meanwhile into the next.
+  waiting or playing at a time, and joins whatever happens meanwhile into the next. The biggest news decides who says it.
+- What is off or too small in `[events.<kind>]` is forgotten when it comes in, so it is in no line at all.
 - Names of Twitch emotes are shown on the wall, and never read, answered or sent to a model.
 - `denied` in `chat_reader.rs` is the only code that compares with `deny`. Letter case, spaces and invisible characters make
   no difference to it. It matches whole words, and a `*` at an end of an
@@ -225,6 +226,11 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   chat's questions, read-outs, idle lines, thanks, votes and news of errands have one. If the host names somebody, that one does
   it. What belongs together stays with one persona: a question and its credit, a vote and its result, a whole errand.
 - What is written as a persona is written as the one who says it. A recap tells that one's own words from the others'.
+- Hints, votes and the lines for events have texts in English and Spanish. The first of a persona's `languages` that is one of the two decides, and
+  without one it is English. `Language` in `core` is the only code that reads those names.
+- `phrasebook.toml` has one kind of entry. Without an `event` it is for when it is quiet. A persona says only lines in one of
+  its `languages` that are for it, and never another's. In `[idle]` the turn goes on to somebody who has a line that has rested.
+- Built-in lines fill what the file leaves open for an event, by language and by persona. So whoever speaks always has one.
 - One line gets one answer, from whoever is named first. A name at the start of what the host says goes before one at the
   end. `host-gate` alone decides who the host meant, so the responder does not look for names in it again.
 - A persona is told who else is there and what they answered lately. No persona hears another one speak and answers by
@@ -261,6 +267,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - It counts each `user_id` once, with the last answer. Below `min_voters` nobody wins and no `vote.result` is said.
 - No text of a viewer reaches the card, the result or the persona. The card changes at most twice a second.
 - The winning weather lasts three minutes. The winning theme stays until the next vote or `!theme`.
+- The card is in the language of `main`, and a line in that of whoever says it.
 - `vote.soon` comes one to two minutes before a vote opens by itself, and only if enough people will still count as there
   by then. So what viewers are told comes true. A vote that the host starts has no notice.
 
@@ -273,7 +280,7 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - When the next vote comes, only `vote` knows. `hints` hears of it in `vote.soon`, and shows it at once.
 - A hint is last on the board, and hidden while a vote or an errand is there, because not every theme has room for both.
   `face.css` does that, so `hints` does not know of it. A hint that nobody saw comes again in its turn.
-- The texts are in `hints.rs`, in English and Spanish. The first of the `languages` of `main` that is one of the two decides.
+- The texts are in `hints.rs`, in the languages of `main`, as `Language` below says.
 
 ## Models
 

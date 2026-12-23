@@ -14,6 +14,10 @@ than three voters nothing changes, and a tie is drawn by lot.
 `vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the card, offers the lines that announce the
 vote and the result, and tells `ambiance` or `theme` what won.
 
+The card is in Spanish or English, the first of the two in `languages` of the [`main` persona](persona.md). What is said about
+the vote is in the language of whoever says it, found in the same way. Without either language, it is English. Themes keep
+their names, because `!theme` takes those.
+
 It asks by itself when at least `min_voters` people wrote in the last five minutes. With [`[hints]`](hints.md), a card says so one
 to two minutes before.
 

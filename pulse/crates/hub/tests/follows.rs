@@ -49,19 +49,24 @@ async fn caption(ears: &mut Link) -> String {
 }
 
 #[tokio::test]
-async fn a_follow_becomes_a_caption_and_no_token_is_ever_shown() {
+async fn follows_and_raids_become_captions_and_no_token_is_ever_shown() {
     let fake = Fake::start().await;
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join("hub-follows");
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(&home).unwrap();
     let config = format!(
-        "[twitch]\nchannel = '{CHANNEL}'\nclient_id = '{CLIENT_ID}'\n[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[events]\n\
+        "[twitch]\nchannel = '{CHANNEL}'\nclient_id = '{CLIENT_ID}'\n[cast]\nmain = 'ene'\n\
+         [persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n\
+         [persona.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\nlanguages = ['Spanish']\n\
+         [events]\n[events.raid]\nwho = ['kaz']\nleast = 5\n\
          [[pass]]\nwho = 'ears'\nkey = 'e'\nhear = ['stage.**']\n"
     );
     std::fs::write(home.join("pulse.toml"), config).unwrap();
     std::fs::write(
         home.join("phrasebook.toml"),
-        "[events]\nfollow = ['Hi {name}.']\nfollows = ['Hi, all {count}.']\nalso = ['Also {names}.']",
+        "line = [{ event = 'follow', text = 'Hi {name}.' }, { event = 'follows', text = 'Hi, all {count}.' },\n\
+         { event = 'raid', text = 'Ene: {name}, {count}.', who = ['ene'] },\n\
+         { event = 'raid', text = 'Hola, {name} y {count}.', language = 'Spanish' }]",
     )
     .unwrap();
     let bind = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
@@ -101,6 +106,9 @@ async fn a_follow_becomes_a_caption_and_no_token_is_ever_shown() {
     until("renews the login", || fake.asked() == (1, 1) && fake.told() == 1).await;
     fake.follow("2", "Bo");
     assert_eq!(caption(&mut ears).await, "Hi Bo.");
+    fake.raid("r1", "Few", 4);
+    fake.raid("r2", "Many", 5);
+    assert_eq!(caption(&mut ears).await, "Hola, Many y 5.", "by the one who does raids, without the small one");
     drop(hub);
     checked("ok ");
 

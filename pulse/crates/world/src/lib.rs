@@ -9,7 +9,7 @@ pub mod nodes;
 pub mod theme;
 pub mod vote;
 
-pub use hints::{HintsNode, Language};
+pub use hints::HintsNode;
 pub use nodes::{AmbianceNode, LensNode};
 pub use theme::ThemeNode;
 pub use vote::VoteNode;

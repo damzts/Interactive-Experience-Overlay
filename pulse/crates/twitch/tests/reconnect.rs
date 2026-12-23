@@ -1,10 +1,13 @@
 //! Kill either side and chat resumes without restarting the node. Events reach her mouth.
 
 use futures_util::{SinkExt, StreamExt};
-use pulse_core::config::Config as HubConfig;
+use pulse_core::{
+    cast::{Cast, Persona, Shared},
+    config::{Config as HubConfig, Events},
+};
 use pulse_hub::{Hub, Pass, gate, host};
 use pulse_link::{Join, Link};
-use pulse_persona::{MouthNode, ThanksNode, phrasebook};
+use pulse_persona::{MouthNode, ThanksNode, phrasebook::Phrasebook};
 use pulse_twitch::{Config, Timing, run};
 use pulse_wire::Down;
 use std::time::Duration;
@@ -200,9 +203,11 @@ async fn a_connection_that_stops_answering_is_replaced_and_a_quiet_one_is_kept()
 #[tokio::test]
 async fn a_gift_bomb_ends_in_one_line_from_her() {
     let hub = Hub::new(HubConfig::parse(PASSES).unwrap().passes());
-    let lines = phrasebook::events("[events]\ngifts = ['{name} gave {count}!']\nalso = ['Hi {names}!']").unwrap();
+    let cast = Cast::new(Shared::default(), vec![Persona::new("main", "Ene", "a tease")]).unwrap();
+    let lines = "line = [{ event = 'gifts', text = '{name} gave {count}!' }, { event = 'also', text = 'Hi {names}!' }]";
+    let book = Phrasebook::parse(lines, &cast, 1).unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
-    host(hub.clone(), move || Ok(ThanksNode::new(lines.clone(), &[], 1))).await.unwrap();
+    host(hub.clone(), move || Ok(ThanksNode::new(Events::default(), book.clone(), &[]))).await.unwrap();
     let hear = vec!["twitch.event".to_string(), "persona.speak".into()];
     let pass = Pass { who: "ears".into(), key: Some("e".to_string().into()), hear: hear.clone(), ..Default::default() };
     hub.bus().admit(pass).unwrap();
