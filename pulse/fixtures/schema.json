@@ -1,76 +1,5 @@
 {
   "props": {
-    "avatar": {
-      "$defs": {
-        "Mood": {
-          "enum": [
-            "neutral",
-            "happy",
-            "sad",
-            "excited"
-          ],
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "mood": {
-          "$ref": "#/$defs/Mood"
-        },
-        "src": {
-          "description": "A picture under `/media/`. Without one the page draws its own.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "talking": {
-          "type": "boolean"
-        },
-        "thinking": {
-          "default": false,
-          "description": "Works on an answer, and only looks in from the edge.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "mood",
-        "talking"
-      ],
-      "title": "AvatarProps",
-      "type": "object"
-    },
-    "bird": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A message of chat, or somebody of a raid, as a bird. It says nothing of who that is.",
-      "properties": {
-        "message": {
-          "description": "Which message it stands for, counted from the start. With another one it hops.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "on": {
-          "description": "The place it sits on, by name.",
-          "type": "string"
-        },
-        "turn": {
-          "description": "Its turn in a flock, from 0, because they land one after the other.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "on",
-        "message"
-      ],
-      "title": "BirdProps",
-      "type": "object"
-    },
     "caption": {
       "$defs": {
         "Kind": {
@@ -103,75 +32,68 @@
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "text": {
-          "type": "string"
-        },
-        "tone": {
-          "$ref": "#/$defs/Kind",
-          "description": "The kind of line, so a page can style a thought apart from a reply."
-        }
-      },
-      "required": [
-        "text",
-        "tone"
-      ],
-      "title": "CaptionProps",
-      "type": "object"
-    },
-    "card": {
-      "$defs": {
-        "CardTone": {
-          "oneOf": [
-            {
-              "enum": [
-                "working",
-                "done",
-                "failed"
-              ],
+      "description": "What somebody says.",
+      "oneOf": [
+        {
+          "properties": {
+            "by": {
+              "const": "persona",
               "type": "string"
             },
-            {
-              "const": "asks",
-              "description": "Somebody is needed: the host, or chat in a vote.",
+            "text": {
+              "type": "string"
+            },
+            "tone": {
+              "$ref": "#/$defs/Kind",
+              "description": "The kind of line, so that a thought can look apart from a reply."
+            }
+          },
+          "required": [
+            "by",
+            "text",
+            "tone"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "host",
+              "type": "string"
+            },
+            "past": {
+              "description": "The host says something newer.",
+              "type": "boolean"
+            },
+            "text": {
               "type": "string"
             }
-          ]
+          },
+          "required": [
+            "by",
+            "text",
+            "past"
+          ],
+          "type": "object"
         }
-      },
+      ],
+      "title": "CaptionProps"
+    },
+    "crowd": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A piece of news: who, what, and where it stands.",
+      "description": "That chat is alive. It never says who wrote or what.",
       "properties": {
-        "note": {
-          "type": "string"
-        },
-        "scroll_seconds": {
-          "default": null,
-          "description": "For a text too long to show at once: how long it takes to scroll by.",
+        "messages": {
+          "description": "How many came so far.",
           "format": "uint64",
           "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "text": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "tone": {
-          "$ref": "#/$defs/CardTone"
+          "type": "integer"
         }
       },
       "required": [
-        "title",
-        "text",
-        "note",
-        "tone"
+        "messages"
       ],
-      "title": "CardProps",
+      "title": "CrowdProps",
       "type": "object"
     },
     "effect": {
@@ -189,66 +111,9 @@
       "title": "EffectProps",
       "type": "object"
     },
-    "image": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
-      "properties": {
-        "h": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "src": {
-          "description": "A path under `/media/` or `/cue/` on the hub.",
-          "type": "string"
-        },
-        "w": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "x": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "y": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "src"
-      ],
-      "title": "ImageProps",
-      "type": "object"
-    },
-    "lamp": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The light at the place `on`. It is lit for as long as it is there.",
-      "properties": {
-        "on": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "on"
-      ],
-      "title": "LampProps",
-      "type": "object"
-    },
-    "meter": {
+    "job": {
       "$defs": {
-        "CardTone": {
+        "JobState": {
           "oneOf": [
             {
               "enum": [
@@ -259,29 +124,22 @@
               "type": "string"
             },
             {
-              "const": "asks",
-              "description": "Somebody is needed: the host, or chat in a vote.",
+              "const": "starting",
+              "description": "Nobody works on it yet.",
               "type": "string"
             }
           ]
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What was used so far, as a dial at the place `on`. Where that place is not, it is the card.",
+      "description": "A session or a task.",
       "properties": {
-        "cost": {
-          "description": "The same in a few letters, or nothing if it cost nothing.",
-          "type": "string"
-        },
         "note": {
+          "description": "The step it is on.",
           "type": "string"
         },
-        "on": {
-          "type": "string"
-        },
-        "scroll_seconds": {
-          "default": null,
-          "description": "For a text too long to show at once: how long it takes to scroll by.",
+        "read_seconds": {
+          "description": "How long it takes to read `what`, if that is too long to show at once.",
           "format": "uint64",
           "minimum": 0,
           "type": [
@@ -289,230 +147,169 @@
             "null"
           ]
         },
-        "text": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "tokens": {
-          "type": "string"
-        },
-        "tone": {
-          "$ref": "#/$defs/CardTone"
-        },
-        "usd": {
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "required": [
-        "on",
-        "usd",
-        "cost",
-        "tokens",
-        "title",
-        "text",
-        "note",
-        "tone"
-      ],
-      "title": "MeterProps",
-      "type": "object"
-    },
-    "sign": {
-      "$defs": {
-        "CardTone": {
-          "oneOf": [
-            {
-              "enum": [
-                "working",
-                "done",
-                "failed"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "asks",
-              "description": "Somebody is needed: the host, or chat in a vote.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "One of the signs of a question to chat: the question itself, or one of its answers. An answer is also a\nplace, with the id of its prop as its name.",
-      "properties": {
-        "at": {
-          "description": "Which answer it is, from 1. 0 is the question.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "count": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "note": {
-          "type": "string"
-        },
-        "of": {
-          "description": "How many answers there are.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "on": {
-          "description": "The place it hangs from, by name.",
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "title": {
-          "description": "What to type for an answer.",
-          "type": "string"
-        },
-        "tone": {
-          "$ref": "#/$defs/CardTone"
-        }
-      },
-      "required": [
-        "on",
-        "title",
-        "text",
-        "note",
-        "tone",
-        "at",
-        "of"
-      ],
-      "title": "SignProps",
-      "type": "object"
-    },
-    "tag": {
-      "$defs": {
-        "CardTone": {
-          "oneOf": [
-            {
-              "enum": [
-                "working",
-                "done",
-                "failed"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "asks",
-              "description": "Somebody is needed: the host, or chat in a vote.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A job that is away, as a tag on the place that it left by. Where that place is not, it is the card.",
-      "properties": {
-        "note": {
-          "type": "string"
-        },
-        "on": {
-          "type": "string"
-        },
-        "scroll_seconds": {
-          "default": null,
-          "description": "For a text too long to show at once: how long it takes to scroll by.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "text": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "tone": {
-          "$ref": "#/$defs/CardTone"
+        "state": {
+          "$ref": "#/$defs/JobState"
         },
         "used": {
-          "default": null,
           "description": "How much of its limit is used, from 0 to 1, if that is known.",
           "format": "double",
           "type": [
             "number",
             "null"
           ]
+        },
+        "what": {
+          "description": "What was asked, and then what came of it.",
+          "type": "string"
+        },
+        "who": {
+          "type": "string"
         }
       },
       "required": [
-        "on",
-        "title",
-        "text",
+        "who",
+        "what",
         "note",
-        "tone"
+        "state"
       ],
-      "title": "TagProps",
+      "title": "JobProps",
       "type": "object"
     },
-    "text": {
+    "message": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Where a prop sits and how big it is, in percent of the `sky` area.",
+      "description": "A message of chat.",
       "properties": {
         "about": {
-          "description": "The chat message it shows, so that a window about it can point there.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "Its id, so that a question can point to it.",
+          "type": "string"
         },
         "color": {
+          "description": "Of the name on Twitch. Without one it is up to the theme.",
           "type": [
             "string",
             "null"
           ]
         },
-        "h": {
-          "format": "double",
+        "name": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "text",
+        "about"
+      ],
+      "title": "MessageProps",
+      "type": "object"
+    },
+    "notice": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A hint for viewers.",
+      "properties": {
+        "soon": {
+          "description": "It is about something that will not wait.",
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "text",
+        "soon"
+      ],
+      "title": "NoticeProps",
+      "type": "object"
+    },
+    "question": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The viewer's question that is being answered.",
+      "properties": {
+        "about": {
+          "description": "The `about` of its message.",
           "type": [
-            "number",
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "What is being thought about it now.",
+          "type": [
+            "string",
             "null"
           ]
         },
         "text": {
           "type": "string"
         },
-        "w": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "x": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "y": {
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
+        "title": {
+          "type": "string"
         }
       },
       "required": [
+        "title",
         "text"
       ],
-      "title": "TextProps",
+      "title": "QuestionProps",
+      "type": "object"
+    },
+    "raid": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "People who came together from another channel.",
+      "properties": {
+        "viewers": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "viewers"
+      ],
+      "title": "RaidProps",
+      "type": "object"
+    },
+    "speaker": {
+      "$defs": {
+        "Mood": {
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A persona who talks, or works on an answer.",
+      "properties": {
+        "mood": {
+          "$ref": "#/$defs/Mood"
+        },
+        "src": {
+          "description": "A picture under `/media/`. Without one the page draws its own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "talking": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "mood",
+        "talking"
+      ],
+      "title": "SpeakerProps",
       "type": "object"
     },
     "theme": {
@@ -529,7 +326,7 @@
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The look of every page, whichever area it shows.",
+      "description": "The look of every page, whichever part it shows.",
       "properties": {
         "name": {
           "$ref": "#/$defs/Theme"
@@ -541,36 +338,179 @@
       "title": "ThemeProps",
       "type": "object"
     },
-    "window": {
+    "usage": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Something she has open, for as long as she works on it. It holds text and nothing else.",
+      "description": "What was used since the hub started.",
       "properties": {
-        "about": {
-          "description": "The chat message it is about. If a line with it is on screen, her cursor picks that first.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "note": {
-          "description": "What she is doing with it now.",
-          "type": [
-            "string",
-            "null"
-          ]
+        "cost": {
+          "description": "The same in a few letters, or nothing if it cost nothing.",
+          "type": "string"
         },
         "text": {
+          "description": "All of it in one sentence.",
           "type": "string"
         },
         "title": {
           "type": "string"
+        },
+        "tokens": {
+          "type": "string"
+        },
+        "usd": {
+          "format": "double",
+          "type": "number"
         }
       },
       "required": [
+        "usd",
+        "cost",
+        "tokens",
         "title",
         "text"
       ],
-      "title": "WindowProps",
+      "title": "UsageProps",
+      "type": "object"
+    },
+    "vote": {
+      "$defs": {
+        "Answer": {
+          "properties": {
+            "call": {
+              "description": "What to type for it.",
+              "type": "string"
+            },
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "text": {
+              "type": "string"
+            },
+            "won": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "call",
+            "text",
+            "count",
+            "won"
+          ],
+          "type": "object"
+        },
+        "VoteState": {
+          "oneOf": [
+            {
+              "enum": [
+                "open"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "done",
+              "description": "One answer won.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Too few voted.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A question to chat, and then its result.",
+      "properties": {
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/Answer"
+          },
+          "type": "array"
+        },
+        "note": {
+          "description": "The time left, in words.",
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "seconds_left": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/VoteState"
+        },
+        "text": {
+          "description": "How to answer, and then what came out.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "text",
+        "note",
+        "seconds_left",
+        "state",
+        "answers"
+      ],
+      "title": "VoteProps",
+      "type": "object"
+    },
+    "work": {
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "oneOf": [
+            {
+              "enum": [
+                "digest",
+                "huddle",
+                "session"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "reply",
+              "description": "An answer to a viewer.",
+              "type": "string"
+            },
+            {
+              "const": "answer",
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "Claude works on something.",
+      "properties": {
+        "note": {
+          "type": "string"
+        },
+        "text": {
+          "description": "What it thinks about.",
+          "type": "string"
+        },
+        "title": {
+          "description": "These three are empty when viewers learn only that it works.",
+          "type": "string"
+        },
+        "work": {
+          "$ref": "#/$defs/Work"
+        }
+      },
+      "required": [
+        "work",
+        "title",
+        "text",
+        "note"
+      ],
+      "title": "WorkProps",
       "type": "object"
     }
   },
@@ -1816,36 +1756,6 @@
         "by"
       ],
       "title": "Ask",
-      "type": "object"
-    },
-    "world.flock": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "birds": {
-          "description": "How many come. `world-keeper` lets no more in than there is room for.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "birds"
-      ],
-      "title": "Flock",
-      "type": "object"
-    },
-    "world.perch": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "on": {
-          "description": "The place, by name.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "on"
-      ],
-      "title": "Perch",
       "type": "object"
     }
   }

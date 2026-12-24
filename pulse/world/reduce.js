@@ -3,25 +3,18 @@
 // tested against the golden frames with `node --test`.
 
 /**
- * @typedef {{ id: string, kind: string, area: string, props: Record<string, unknown>, z: number,
- *             seq: number, expires_at?: number, live?: boolean }} Prop
- * @typedef {{ props: Map<string, Prop>, next: number }} State
+ * @typedef {{ id: string, kind: string, props: Record<string, unknown>, expires_at?: number, live?: boolean }} Fact
+ * @typedef {{ props: Map<string, Fact> }} State In the order in which each first appeared.
  */
 
 /** @returns {State} */
-export const empty = () => ({ props: new Map(), next: 0 });
-
-/** Props bottom to top: by z, then by when each first appeared. @param {State} state */
-export const layers = (state) => [...state.props.values()].sort((a, b) => a.z - b.z || a.seq - b.seq);
+export const empty = () => ({ props: new Map() });
 
 /** @param {State} state @param {any} frame @param {number} now @returns {State} */
 export function reduce(state, frame, now) {
   if (frame.t === "stage") {
-    const props = new Map();
-    frame.props.forEach((/** @type {any} */ p, /** @type {number} */ seq) => {
-      props.set(p.id, { id: p.id, kind: p.kind, area: p.area, props: p.props, z: p.z, seq, expires_at: p.expires_at });
-    });
-    return { props, next: props.size };
+    const facts = frame.props.map((/** @type {any} */ { id, kind, props, expires_at }) => [id, { id, kind, props, expires_at }]);
+    return { props: new Map(facts) };
   }
   if (frame.t !== "signal") return state;
   const { topic, body } = frame;
@@ -40,22 +33,19 @@ function put(state, body, now) {
   const next = {
     id: body.id,
     kind: body.kind,
-    area: body.area ?? old?.area ?? "sky",
     props: merged,
-    z: body.z ?? old?.z ?? 0,
-    seq: old?.seq ?? state.next,
     // It came while this page was open, and was not found in a snapshot.
     live: old ? old.live : true,
     expires_at: ttl === undefined ? old?.expires_at : ttl === null ? undefined : now + ttl,
   };
-  return { props: new Map(state.props).set(body.id, next), next: old ? state.next : state.next + 1 };
+  return { props: new Map(state.props).set(body.id, next) };
 }
 
 /** @param {State} state @param {string[]} ids @returns {State} */
 function without(state, ids) {
   const props = new Map(state.props);
   for (const id of ids) props.delete(id);
-  return { ...state, props };
+  return { props };
 }
 
 /** Drops what is overdue. Only needed while the hub, which owns expiry, is unreachable.

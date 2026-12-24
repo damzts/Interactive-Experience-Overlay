@@ -74,7 +74,7 @@ async fn the_window_is_open_from_the_question_to_the_end_of_the_line() {
     let seen = until_closed(&mut link).await;
     let at = |topic: &str| seen.iter().position(|(t, _)| t == topic).unwrap_or_else(|| panic!("no {topic}: {seen:?}"));
     let (_, put) = &seen[at("stage.put")];
-    assert_eq!((&put["kind"], &put["area"]), (&json!("window"), &json!("desk")));
+    assert_eq!(put["kind"], "question");
     assert_eq!((&put["props"]["title"], &put["props"]["about"]), (&json!("Vee asked"), &json!("m")));
     assert_eq!(put["props"]["text"], "ene do ducks dream?");
     assert!(at("stage.put") < at("persona.speak") && at("persona.speak") < at("persona.done"), "{seen:?}");

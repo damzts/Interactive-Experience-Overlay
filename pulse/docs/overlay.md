@@ -124,8 +124,9 @@ These go at the top of `pulse.toml`, above the first `[table]`:
 ## Why
 
 - **One picture on every canvas.** Sizes are in `--u`, a hundredth of the canvas height.
-- **Any page can come late.** The hub's stage gives it the whole picture, the theme included. The page itself decides nothing.
-- **Plain ES modules**, without a bundler or a framework. A test keeps the core within 1,000 lines, and each kind and effect within 150.
+- **Any page can come late.** The hub's stage gives it all that is true, the theme included. The page decides only how that looks.
+- **Plain ES modules**, without a bundler or a framework. A test keeps the core within 1,000 lines, and `wires.js`,
+  each kind and each effect within 150.
 - **A theme** is one file that sets the properties under `:root` of `world.css` and nothing else. Its text needs a dark outline, because any
   game may be behind it. It loads nothing, and its fonts come with Windows. Chat's lines take its colour only from viewers who chose none.
 - **`!theme` ends with the hub**, because `pulse.toml` says how a stream starts and nothing writes to it.

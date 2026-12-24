@@ -149,7 +149,7 @@ async fn twitch_chat_becomes_a_prop_and_the_hub_expires_props() {
     assert_eq!(put.topic, "stage.put");
     assert_eq!(put.from, "chat-wall");
     assert_eq!(put.re, None, "the wall draws on a timer, which starts a new cause");
-    assert_eq!(put.body["props"]["text"], "U: hi");
+    assert_eq!((&put.body["props"]["name"], &put.body["props"]["text"]), (&json!("U"), &json!("hi")));
     let id: Value = put.body["id"].clone();
 
     // ttl is 8s in ChatWall; shorten the wait by putting our own short-lived prop.

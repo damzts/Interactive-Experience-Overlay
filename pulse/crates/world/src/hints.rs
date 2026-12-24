@@ -5,7 +5,7 @@ use pulse_core::{Language, viewers::Can};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, digest, responder,
-    stage::{self, Area, CardProps, CardTone},
+    stage::{self, NoticeProps},
     twitch,
     vote::{self, Soon},
 };
@@ -17,12 +17,6 @@ const MIN_THERE: usize = 2;
 const SHOW_MS: u64 = 20_000;
 /// What just failed, for example because its spend cap is reached, is not advertised for this long.
 const REST_MS: u64 = 15 * 60_000;
-/// After everything else on the board, so that a hint moves nothing when it comes and goes.
-const Z: i32 = 3;
-
-fn card(title: String, text: String, tone: CardTone) -> CardProps {
-    CardProps { title, text, tone, ..CardProps::default() }
-}
 
 /// What to type for the first of these effects. More would not fit on the card.
 fn typed(names: &[String], or: &str) -> String {
@@ -33,7 +27,7 @@ fn typed(names: &[String], or: &str) -> String {
     }
 }
 
-fn hint(language: Language, can: &Can) -> CardProps {
+fn hint(language: Language, can: &Can) -> NoticeProps {
     let (title, text): (String, String) = match (language, can) {
         (Language::English, Can::Call(name)) => (
             format!("Talk to {name}"),
@@ -57,11 +51,9 @@ fn hint(language: Language, can: &Can) -> CardProps {
             "Pregúntale al streamer".into(),
             "Deja tu pregunta en el chat. Si nadie la contesta, puede que se la repitan.".into(),
         ),
-        (Language::English, Can::Bird) => {
-            ("Send a bird".into(), "Write in chat, and a bird lands on the line at the top.".into())
-        }
-        (Language::Spanish, Can::Bird) => {
-            ("Manda un pájaro".into(), "Escribe en el chat y un pájaro se posa en el cable de arriba.".into())
+        (Language::English, Can::Stir) => ("Join in".into(), "Write in chat, and the world on screen moves.".into()),
+        (Language::Spanish, Can::Stir) => {
+            ("Participa".into(), "Escribe en el chat y el mundo de la pantalla se mueve.".into())
         }
         (Language::English, Can::Effect(names)) => {
             ("Change the world".into(), format!("Type {} in chat. It works once in a while.", typed(names, "or")))
@@ -70,10 +62,10 @@ fn hint(language: Language, can: &Can) -> CardProps {
             ("Cambia el mundo".into(), format!("Escribe {} en el chat. Funciona de vez en cuando.", typed(names, "o")))
         }
     };
-    card(title, text, CardTone::Working)
+    NoticeProps { title, text, soon: false }
 }
 
-fn coming(language: Language, soon: Soon) -> CardProps {
+fn coming(language: Language, soon: Soon) -> NoticeProps {
     let what = about(language, soon.about);
     let minutes = (soon.in_ms + 30_000) / 60_000;
     let (title, text) = match language {
@@ -92,7 +84,7 @@ fn coming(language: Language, soon: Soon) -> CardProps {
             )
         }
     };
-    card(title, text, CardTone::Asks)
+    NoticeProps { title, text, soon: true }
 }
 
 /// Which hint to show, and when.
@@ -117,7 +109,7 @@ impl Hints {
     }
 
     /// The hint to show now, if it is time, chat is active, and there is one that works.
-    pub fn due(&mut self, now: u64) -> Option<CardProps> {
+    pub fn due(&mut self, now: u64) -> Option<NoticeProps> {
         let next = *self.next_at.get_or_insert(now.saturating_add(self.every_ms));
         if now < next.max(self.until) || self.crowd.there(now) < MIN_THERE {
             return None;
@@ -131,7 +123,7 @@ impl Hints {
     }
 
     /// The vote will not wait, so its card takes the place of a hint and leaves the turn alone.
-    pub fn vote_soon(&mut self, soon: Soon, now: u64) -> CardProps {
+    pub fn vote_soon(&mut self, soon: Soon, now: u64) -> NoticeProps {
         self.until = now + SHOW_MS;
         coming(self.language, soon)
     }
@@ -149,11 +141,8 @@ impl HintsNode {
     }
 }
 
-fn show(card: &CardProps, out: &mut Out) {
-    out.say(
-        stage::PUT,
-        json!({"id": "hint", "kind": "card", "area": Area::Board, "props": card, "z": Z, "ttl_ms": SHOW_MS}),
-    );
+fn show(notice: &NoticeProps, out: &mut Out) {
+    out.say(stage::PUT, json!({"id": "hint", "kind": "notice", "props": notice, "ttl_ms": SHOW_MS}));
 }
 
 impl Node for HintsNode {
@@ -216,29 +205,29 @@ mod tests {
 
     #[test]
     fn hints_take_turns_at_the_pace_of_the_owner() {
-        let mut hints = hints(&[Can::Call("Ene".into()), Can::Bird], 2);
+        let mut hints = hints(&[Can::Call("Ene".into()), Can::Stir], 2);
         assert_eq!(title(&mut hints, 10 * MINUTE - 1), None);
         assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Talk to Ene"));
         assert_eq!(title(&mut hints, 20 * MINUTE - 1), None);
-        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Send a bird"));
+        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Join in"));
         assert_eq!(title(&mut hints, 30 * MINUTE).as_deref(), Some("Talk to Ene"));
     }
 
     #[test]
     fn a_chat_of_one_or_a_quiet_one_gets_no_hint_until_it_wakes_up() {
-        let mut alone = hints(&[Can::Bird], 1);
+        let mut alone = hints(&[Can::Stir], 1);
         assert_eq!(alone.due(10 * MINUTE), None);
-        let mut quiet = hints(&[Can::Bird], 9);
+        let mut quiet = hints(&[Can::Stir], 9);
         assert_eq!(quiet.due(15 * MINUTE), None, "they left");
         assert!(title(&mut quiet, 22 * MINUTE).is_some());
     }
 
     #[test]
     fn what_just_failed_is_not_advertised_for_a_while() {
-        let mut hints = hints(&[Can::Call("Ene".into()), Can::Bird], 2);
+        let mut hints = hints(&[Can::Call("Ene".into()), Can::Stir], 2);
         hints.failed(|can| matches!(can, Can::Call(_)), 9 * MINUTE);
-        assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Send a bird"));
-        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Send a bird"));
+        assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Join in"));
+        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Join in"));
         assert_eq!(title(&mut hints, 30 * MINUTE).as_deref(), Some("Talk to Ene"), "it may work again");
         hints.failed(|_| true, 31 * MINUTE);
         assert_eq!(title(&mut hints, 40 * MINUTE), None, "nothing to say is no card");
@@ -246,7 +235,7 @@ mod tests {
 
     #[test]
     fn a_vote_is_announced_at_once_and_a_hint_waits_for_its_card() {
-        let mut hints = hints(&[Can::Bird], 2);
+        let mut hints = hints(&[Can::Stir], 2);
         let soon = Soon { about: Subject::Theme, in_ms: 2 * MINUTE };
         assert_eq!(hints.vote_soon(soon, 10 * MINUTE).title, "Vote in 2 minutes");
         assert_eq!(title(&mut hints, 10 * MINUTE + SHOW_MS - 1), None);

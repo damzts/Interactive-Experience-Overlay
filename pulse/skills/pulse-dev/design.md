@@ -24,10 +24,11 @@ Each fact has one home:
 | Word | Is | Where it lives |
 |---|---|---|
 | **Feature** | Something that the owner turns on, such as `[vote]` | one file in `config/`, one page |
-| **Prop** | One thing on screen for as long as something is true. A node owns it | the hub's stage |
-| **Kind** | How a prop is drawn, such as `bird` | one file in `world/kinds/` |
+| **Prop** | A fact, for as long as it is true, such as an open vote. A node owns it | the hub's stage |
+| **Fact** | What a prop can be, such as `vote`, and what it holds | `wire/stage.rs` |
+| **Kind** | How a thing is drawn, such as `bird`. `world/wires.js` says which kinds show a fact | one file in `world/kinds/` |
 | **Effect** | Something with a name that ends by itself, such as `rain` | `world/effects.toml` and one file in `world/effects/` |
-| **Place** | A named spot that props sit on or hang from, such as `line` | the kind that draws it |
+| **Place** | A named spot that things sit on or hang from, such as `line` | the kind that draws it |
 | **Area** | A part of the picture, such as `board` | `world/world.css` |
 | **Theme** | Colours and fonts | `world/themes/` |
 
@@ -60,9 +61,9 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `world.perch`, `world.flock`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
-| `herald` | Mind | `world.ask`, `world.flock` | `twitch.event` | follows, subs and raids bring no effect | (built) |
-| `vote` | Mind | `vote.soon`, `vote.open`, `vote.result`, `world.ask`, `world.perch`, `persona.offer.reply`, `stage.put`, `stage.remove` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
+| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `herald` | Mind | `world.ask`, `stage.put` | `twitch.event` | follows, subs and raids bring no effect | (built) |
+| `vote` | Mind | `vote.soon`, `vote.open`, `vote.result`, `world.ask`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd`, `persona.speak`, `host.heard` (peek) | no jobs on the key | (built) |
@@ -100,8 +101,6 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case. The tabl
 | `vote.result` | vote | (built) |
 | `vote.soon` | vote | (built) |
 | `world.ask` | vote, host-gate, viewer-gate, idle, herald | (built) |
-| `world.perch` | vote | (built) |
-| `world.flock` | herald | (built) |
 | `session.start/done/failed` | session-runner | (built) |
 | `task.start/done/failed` | task-runner | (built) |
 | `part.status` | twitch, voice, and the hub for a part that it starts again | (built) |
@@ -114,7 +113,7 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 | Fact | Owner | Survives a restart |
 |---|---|---|
 | The log of signals, and which parts work | hub, in memory | no |
-| What is on screen, its order, and when it leaves | hub stage | no |
+| What is true on screen, and until when | hub stage | no |
 | What a node may say and hear | its `Grant`, or `[[pass]]` for a program outside the hub | yes |
 | What is being said, and what waits | `mouth` | no |
 | Features, settings, personas, keys, and who the host is | `pulse.toml` | yes |
@@ -123,7 +122,7 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 | Long memory | the files in `cache/memory`. `chat-digest`, `huddle` and both runners add to them | yes |
 | The newest session and the newest task | the runner of each, in `Known` | what is under way |
 | What was spent | `Budget` of each feature, in `cache` | yes |
-| Where things are, and how they look | `world/world.css` and `world/themes/` | yes |
+| Where things are, and how they look | the page: `world/wires.js`, `world/world.css` and `world/themes/` | yes |
 
 ## Hub
 
@@ -147,9 +146,12 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 
 - Only the owner of a prop changes or removes it. `put` merges, `null` unsets a key, and an absent `ttl_ms` keeps the deadline.
 - A prop that waits for another part also has a `ttl_ms`, so it goes when that part stops.
-- The page decides nothing, publishes nothing, and no node waits for it. Any number of pages may be open.
+- A node says what is true now, never what it looks like, where it is, or what lies over it. So the page can show something
+  totally different without a change in Rust. A test refuses the words of the picture.
+- A fact is the state and not what led to it: a vote has its counts. So a page that opens late has the whole of it.
+- The page decides how a fact looks, never whether something happens. It publishes nothing, and no node waits for it. Any
+  number of pages may be open.
 - Whatever moves has a signal as its cause, and an end. When nothing moves, the page draws no frame.
-- A node says a kind, a place or an effect by its name. It never knows a file, a size or a position.
 - Every trigger of an effect says `world.ask`, and only `world-keeper` decides whether it happens.
 - Pictures and sound load from the hub, never from elsewhere.
 
@@ -199,8 +201,9 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
    with a link in `README.md`. If viewers see it, bring it on in `demo_script.rs` and add it to `Config::demo`. If viewers can
    use it, add it to `viewers::can`.
 6. To speak, send an offer to the mouth. If it speaks as somebody, name its `who` in `Table::job`, and put `Who::turn` in the offer.
-7. A new prop kind or effect is one file, and an effect also an entry in `effects.toml`. A new theme is one file and its name in
-   `stage::Theme`. [The world](../../docs/features/world.md#why) and [the overlay](../../docs/overlay.md#why) have their rules.
+7. A new fact is its props in `wire/stage.rs` and its line in `world/wires.js`. A new kind or effect is one file, and an effect
+   also an entry in `effects.toml`. A new theme is one file and its name in `stage::Theme`.
+   [The world](../../docs/features/world.md#why) and [the overlay](../../docs/overlay.md#why) have their rules.
 
 ## Decided
 

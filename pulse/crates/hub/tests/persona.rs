@@ -100,7 +100,7 @@ async fn the_host_says_a_line_and_it_ends() {
     let first = heard(&mut bus).await;
     assert_eq!(of(&first, persona::SPEAK)[0]["text"], "hello");
     let ids: Vec<&Value> = of(&first, stage::PUT).iter().map(|b| &b["id"]).collect();
-    assert_eq!(ids, ["avatar-ene", "caption"]);
+    assert_eq!(ids, ["speaker-ene", "caption"]);
 
     tokio::time::sleep(Duration::from_millis(1_500)).await;
     let later = heard(&mut bus).await;
@@ -122,17 +122,17 @@ async fn shush_clears_the_screen_and_a_viewer_cannot_speak() {
     let after = heard(&mut bus).await;
     assert_eq!(of(&after, persona::DONE)[0]["why"], "shush");
     let gone: Vec<&Value> = of(&after, stage::REMOVE).iter().map(|b| &b["id"]).collect();
-    assert_eq!(gone, ["caption", "avatar-ene"]);
+    assert_eq!(gone, ["caption", "speaker-ene"]);
 }
 
 /// What an avatar does after some signals: `talks`, `looks in`, or `gone`.
 fn avatars(signals: &[Signal]) -> Vec<String> {
-    let about = signals.iter().filter(|s| s.body["id"].as_str().is_some_and(|id| id.starts_with("avatar-")));
+    let about = signals.iter().filter(|s| s.body["id"].as_str().is_some_and(|id| id.starts_with("speaker-")));
     about
         .map(|s| {
-            let does = match (s.topic.as_str(), &s.body["props"]["thinking"]) {
+            let does = match (s.topic.as_str(), &s.body["props"]["talking"]) {
                 (stage::REMOVE, _) => "gone",
-                (_, Value::Bool(true)) => "looks in",
+                (_, Value::Bool(false)) => "looks in",
                 _ => "talks",
             };
             format!("{} {does}", s.body["id"].as_str().unwrap())
@@ -150,18 +150,18 @@ async fn somebody_looks_in_until_the_answer_is_said_or_given_up() {
     };
     thinks("a", "ene");
     let lost = thinks("b", "kaz");
-    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-ene looks in", "avatar-kaz looks in"]);
+    assert_eq!(avatars(&heard(&mut bus).await), ["speaker-ene looks in", "speaker-kaz looks in"]);
     hub.say("responder", "responder.unavailable", json!({"why": "x"}), Some(lost)).unwrap();
-    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-kaz gone"]);
+    assert_eq!(avatars(&heard(&mut bus).await), ["speaker-kaz gone"]);
 
     let offer = json!({"line_id": "a", "text": "a long answer that stays up", "persona": "ene"});
     hub.say("responder", persona::OFFER_REPLY, offer, None).unwrap();
-    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-ene talks"]);
+    assert_eq!(avatars(&heard(&mut bus).await), ["speaker-ene talks"]);
     // She works on the next one while she talks, and is not taken off the line for it.
     thinks("c", "ene");
     assert!(avatars(&heard(&mut bus).await).is_empty());
     chat(&hub, "7", "!shush");
-    assert_eq!(avatars(&heard(&mut bus).await), ["avatar-ene gone", "avatar-ene looks in"]);
+    assert_eq!(avatars(&heard(&mut bus).await), ["speaker-ene gone", "speaker-ene looks in"]);
 }
 
 #[tokio::test]
@@ -325,11 +325,11 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     // A picture of its own, so that hers can fade behind it.
     assert_eq!(
         (&of(&first, stage::PUT)[0]["id"], &of(&second, stage::PUT)[0]["id"]),
-        (&json!("avatar-ene"), &json!("avatar-kaz"))
+        (&json!("speaker-ene"), &json!("speaker-kaz"))
     );
     assert_eq!(of(&second, stage::PUT)[0]["props"].get("src").filter(|src| !src.is_null()), None);
     let longer: Vec<_> = of(&second, stage::PUT)[2..].iter().map(|b| b["id"].clone()).collect();
-    assert_eq!(longer, ["avatar-kaz", "caption"], "both last as long as the clip");
+    assert_eq!(longer, ["speaker-kaz", "caption"], "both last as long as the clip");
     let cue = of(&second, cue::AUDIO)[0];
     assert_eq!((&cue["url"], &cue["volume"]), (&json!(format!("/cue/{clip}")), &json!(0.4)), "the clip is the same");
 
@@ -448,13 +448,13 @@ async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
 }
 
 #[tokio::test]
-async fn a_message_is_a_bird_without_ever_being_shown_a_message() {
+async fn the_world_counts_messages_without_ever_being_shown_one() {
     let (hub, mut bus) = start_hearing("'stage.**'").await;
     host(hub.clone(), || Ok(WorldKeeper::new(vec![]))).await.unwrap();
     chat(&hub, "8", "a secret nobody should draw");
     let seen = heard(&mut bus).await;
     let kinds: Vec<&Value> = of(&seen, stage::PUT).iter().map(|b| &b["kind"]).collect();
-    assert!(kinds.len() == 3 && kinds.iter().any(|k| *k == "bird"), "{kinds:?}");
+    assert!(!kinds.is_empty() && kinds.iter().all(|kind| *kind == "crowd"), "{kinds:?}");
     assert!(seen.iter().all(|s| !s.body.to_string().contains("secret")));
 }
 

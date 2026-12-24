@@ -111,7 +111,7 @@ async fn a_raid_reaches_every_listener_and_the_newest_message_ends_on_stage() {
     let (mut heard, mut drawn, mut most) = (vec![], 0, 0);
     let mut wall: BTreeMap<String, String> = BTreeMap::new();
     let mut said: BTreeMap<String, u64> = BTreeMap::new();
-    let newest = format!("V: {}", text(MESSAGES - 1));
+    let newest = text(MESSAGES - 1);
     let end = Instant::now() + Duration::from_millis(SECONDS * 1_000 + 1_000);
     while !(heard.len() as u64 == MESSAGES && wall.values().any(|t| *t == newest)) {
         let Ok(frame) = timeout(end.saturating_duration_since(Instant::now()), tail.recv()).await else { break };

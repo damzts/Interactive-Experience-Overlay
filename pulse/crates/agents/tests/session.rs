@@ -188,7 +188,7 @@ async fn a_confirmed_session_runs_and_finishes() {
         said(&mut out),
         [
             "Session ready for the coder: fix the readme. The code is on your screen.",
-            "[working] fix the readme / starting",
+            "[starting] fix the readme / starting",
             "[working] fix the readme / working",
             "session.start",
             "The coder is on it: fix the readme.",
@@ -282,7 +282,7 @@ async fn a_session_is_told_of_in_the_language_of_whoever_tells_it() {
         [
             "Sesión lista para coder: arregla el readme. El código está en tu pantalla.",
             "Ese no es el código de la sesión.",
-            "[working] arregla el readme / starting",
+            "[starting] arregla el readme / starting",
             "[working] arregla el readme / working",
             "session.start",
             "Coder ya está en eso: arregla el readme.",
@@ -614,20 +614,24 @@ async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() 
 }
 
 #[tokio::test]
-async fn a_session_is_a_tag_while_it_is_away_and_a_card_before_and_after() {
+async fn a_session_says_when_it_is_away_and_how_much_of_its_limit_it_used() {
     let api = MockHttpClient::new();
     let (mut runner, mut out) = running(&api, "away", true);
     let last = |all: Vec<(String, Value, Option<u64>)>| {
         let put = all.into_iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap().1;
-        (put["id"].clone(), put["kind"].clone(), put["props"]["on"].clone(), put["props"]["used"].clone())
+        ["id", "kind"]
+            .map(|key| put[key].clone())
+            .into_iter()
+            .chain(["state", "used"].map(|key| put["props"][key].clone()))
+            .collect::<Vec<_>>()
     };
     let now = steady_ms();
     api.push_json(200, events(json!([does("agent.tool_use", "bash")]))).push_json(200, used(Some("250")));
     run(&mut runner, &mut out, now).await;
-    assert_eq!(last(out.drain()), (json!("session"), json!("tag"), json!("pole"), json!(0.5)));
+    assert_eq!(last(out.drain()), [json!("session"), json!("job"), json!("working"), json!(0.5)]);
     api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))]))).push_json(200, used(Some("500")));
     run(&mut runner, &mut out, now + 20_000).await;
-    assert_eq!(last(out.drain()).1, "card", "it is back");
+    assert_ne!(last(out.drain())[2], "working", "it is back");
 }
 
 #[tokio::test]
@@ -1008,7 +1012,7 @@ async fn viewers_get_the_whole_report_unless_the_host_says_no() {
         run(&mut runner, &mut out, steady_ms()).await;
         let all = out.drain();
         let card = &all.iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap().1["props"];
-        assert_eq!((card["text"].as_str(), card["scroll_seconds"].is_u64()), (Some(text), text == whole), "{name}");
+        assert_eq!((card["what"].as_str(), card["read_seconds"].is_u64()), (Some(text), text == whole), "{name}");
         assert!(all.iter().all(|(_, body, _)| !body.to_string().contains("example.com")), "{name}: {all:?}");
         let sent = asked_of_kaz(&known, name).await;
         assert_eq!(sent.contains("Last line."), text == whole, "{name}: {sent}");
@@ -1028,9 +1032,9 @@ async fn a_long_report_stays_until_it_has_gone_by() {
     run(&mut runner, &mut out, steady_ms()).await;
     let all = out.drain();
     let card = &all.iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap().1;
-    let seconds = card["props"]["scroll_seconds"].as_u64().unwrap();
+    let seconds = card["props"]["read_seconds"].as_u64().unwrap();
     assert!(seconds > 100 && card["ttl_ms"] == json!(seconds * 1_000), "{seconds}: {}", card["ttl_ms"]);
-    assert!(card["props"]["text"].as_str().unwrap().chars().count() <= 3_000 + 160, "the report and a line above it");
+    assert!(card["props"]["what"].as_str().unwrap().chars().count() <= 3_000 + 160, "the report and a line above it");
 }
 
 #[tokio::test]

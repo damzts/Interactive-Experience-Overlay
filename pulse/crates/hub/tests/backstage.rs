@@ -60,8 +60,7 @@ async fn a_reply_puts_up_its_card_and_leaves_what_it_used() {
         .map(|(topic, body)| (topic.as_str(), body["id"].as_str().unwrap()))
         .collect();
     let (put, remove) = ("stage.put", "stage.remove");
-    let begins = [(put, "lamp-reply"), (put, "thinking-reply")];
-    assert_eq!(cards, [&begins[..], &[(remove, "lamp-reply"), (remove, "thinking-reply"), (put, "usage")]].concat());
+    assert_eq!(cards, [(put, "work-reply"), (remove, "work-reply"), (put, "usage")]);
     let usage = &seen.iter().find(|(_, body)| body["id"] == "usage").unwrap().1["props"]["text"];
     assert_eq!(usage, "1 call · 350 tokens (30 thinking) · under $0.01");
     assert!(seen.iter().any(|(_, body)| body["text"] == "Vee, Hi!"), "{seen:?}");
