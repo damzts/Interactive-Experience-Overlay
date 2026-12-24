@@ -76,7 +76,9 @@ impl Start<'_> {
             host(self.hub(), || Ok(ChatWall::new(chat))).await?;
         }
         host(self.hub(), || Ok(ThemeNode::new(config.world.theme))).await?;
-        for told in config.waiting().into_iter().chain(config.off_but_seen()) {
+        // In a demo every feature is made up, so none is missing.
+        let waiting = if self.setup.demo { vec![] } else { config.waiting() };
+        for told in waiting.into_iter().chain(config.off_but_seen()) {
             tracing::info!("{told}");
         }
         let keeper = || Ok(WorldKeeper::new(config.effects()).viewers_rest(config.world.viewers_rest_seconds));

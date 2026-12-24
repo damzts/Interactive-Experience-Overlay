@@ -21,7 +21,9 @@ sums up chat. A round takes two minutes and always has the same order, so you ca
 3. Press Ctrl+C in its window, and start Pulse as usual.
 
 It works without a `pulse.toml`. If there is one, your chat settings, and the names and pictures of your personas are used,
-and nothing else in it. Your `world.toml` counts, so you see your own components and theme. Effects are shorter than on a stream, so that all of them fit in a round.
+and nothing else in it. Your `world.toml` counts, so the source with everything has your own components and theme. In the demo
+`?area=` also shows a component that is off, so that you can try each one. The demo's window says which are off. Turn on the table of each
+that you want to keep, or its source is empty on a stream. Effects are shorter than on a stream, so that all of them fit in a round.
 
 It does not connect to Twitch, Claude or GitHub, costs nothing, keeps nothing, and starts no voice and no mic. So it does not show your
 own words, and nothing is heard.
@@ -67,7 +69,7 @@ What the page shows depends on what follows `area`:
 | `/?area=chat` | only chat, over the whole Browser Source |
 | `/?area=effects` | only the effects |
 | `/?area` or `/?area=` | everything, as without it |
-| `/?area=` and a name that is not on | nothing. The log of the Browser Source says which names there are |
+| `/?area=` and a name that is not on | nothing, but in the demo that component. The log of the Browser Source says which names there are |
 
 Use either the source with everything or the separate ones. With both, everything is there twice, and you hear the voices twice. The
 voices come from the source with everything or from `?area=persona`.

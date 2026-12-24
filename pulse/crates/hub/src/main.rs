@@ -6,7 +6,10 @@ mod design_drift;
 mod keep_log;
 mod start;
 
-use pulse_core::{cast::Cast, config::Config};
+use pulse_core::{
+    cast::Cast,
+    config::{Config, Shown},
+};
 use pulse_hub::{Hub, Passes, gate};
 use pulse_persona::phrasebook::Phrasebook;
 use std::{
@@ -89,6 +92,19 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     Ok(Setup { bind, passes, config, home, open, check, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
 }
 
+/// What the demo shows and a stream would not, so that nobody places an empty source.
+fn only_here(all: &[Shown]) -> Option<String> {
+    let off: Vec<_> = all.iter().filter(|one| !one.on).map(|one| one.name.as_str()).collect();
+    (!off.is_empty()).then(|| {
+        format!(
+            "Off in world.toml: {}.\n  Here you can still place each with ?area= and its name. On a stream it is empty until \
+             you turn on its table, such as [components.{}].",
+            off.join(", "),
+            off[0]
+        )
+    })
+}
+
 /// The owner's `world.toml`, if there is one beside the config.
 fn world_file(home: &Path) -> Result<Option<String>, String> {
     let path = home.join("world.toml");
@@ -161,10 +177,14 @@ async fn main() {
     }
     if setup.demo {
         eprintln!("\n  DEMO: the viewers, the job and Claude are made up. It connects to nothing and costs nothing.\n");
+        if let Some(off) = only_here(&setup.config.world.placeable()) {
+            eprintln!("  {off}\n");
+        }
     }
     let hub = Hub::new(std::mem::take(&mut setup.passes));
     hub.allow_origins(setup.config.origins.clone());
-    hub.show(setup.config.world.shown());
+    let world = &setup.config.world;
+    hub.show(if setup.demo { world.placeable() } else { world.shown() });
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)
