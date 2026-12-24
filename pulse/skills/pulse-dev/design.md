@@ -526,12 +526,9 @@ Of a task:
    safe or in step, like a time limit or a rate, is a constant in the code. The default is what most streams want.
 4. Name it twice: its table in `Config::features`, with what it needs, and its start in `start.rs`. The settings and their
    check go in a file in `config/`. If it needs a file or a program, look for that in `check.rs`, which is `pulse --check`.
-5. Add its row to the node table, and its table with every setting to `pulse.example.toml`. There, `#key = value` without a
-   space is a setting at its default, and `# text` is a comment. Tests check both. Write its page in `docs/features/`, with the same
-   headings as the others, and link the page from the table in `README.md`. A new command goes in `host::Command` and in the
-   table of `docs/commands.md`, and a test compares them. Two features
-   on one page mean that the split is wrong, and a test refuses it. `[cast]` is on the page of the personas, because it turns
-   nothing on. If viewers see it, bring it on in `demo_script.rs`, and add it to `Config::demo`.
+5. Run the tests. They name what is still missing: its row in the node table, a setting in `pulse.example.toml`, its page in
+   `docs/features/` with a link in `README.md`, a command in `docs/commands.md`. A page has the same headings as the others.
+   If viewers see the feature, bring it on in `demo_script.rs`, and add it to `Config::demo`.
 6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
 7. For a new effect, add one entry in `world/effects.toml` and one file in `world/effects/`.
 8. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, name it in `Table::job`, and put

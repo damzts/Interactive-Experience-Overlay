@@ -1,6 +1,8 @@
 mod check;
 #[cfg(test)]
 mod demo_tests;
+#[cfg(test)]
+mod design_drift;
 mod keep_log;
 mod start;
 
@@ -36,6 +38,8 @@ struct Setup {
     check: bool,
     /// The config is that of [`Config::demo`].
     demo: bool,
+    /// Connected to instead of Twitch, for tests.
+    fake_twitch: Option<SocketAddr>,
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
@@ -78,7 +82,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
         return Err("--dev-open only binds a loopback address".into());
     }
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
-    Ok(Setup { bind, passes, config, home, open, check, demo })
+    Ok(Setup { bind, passes, config, home, open, check, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
 }
 
 /// Reads the host's lines from `file`. A demo has only the built-in ones.
