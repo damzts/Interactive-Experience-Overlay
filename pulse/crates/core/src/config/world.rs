@@ -2,7 +2,7 @@ use super::{Config, Table};
 use crate::effects::{self, Effect};
 use pulse_wire::world::By;
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, ops::RangeInclusive};
 
 /// The line over the picture, a bird for each message, and what can happen there.
 #[derive(Debug, Deserialize)]
@@ -12,45 +12,63 @@ pub struct World {
     effects: BTreeMap<String, Allowed>,
     /// From the end of an effect that a viewer brought until the next one of any viewer.
     pub viewers_rest_seconds: u64,
-    /// Only [`World::demo`] sets it.
-    #[serde(skip)]
-    most_effect_seconds: Option<u64>,
 }
 
 impl Default for World {
     fn default() -> Self {
-        Self { effects: BTreeMap::new(), viewers_rest_seconds: 120, most_effect_seconds: None }
+        Self { effects: BTreeMap::new(), viewers_rest_seconds: 120 }
     }
 }
 
-/// What the owner set for one effect.
+/// What the owner set for one effect. The rest is as the list says.
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Allowed {
     on: bool,
-    /// Who may bring it, instead of what the list says.
+    /// Who may bring it.
     by: Option<Vec<By>>,
+    seconds: Option<u64>,
+    rest_seconds: Option<u64>,
 }
 
 impl Default for Allowed {
     fn default() -> Self {
-        Self { on: true, by: None }
+        Self { on: true, by: None, seconds: None, rest_seconds: None }
+    }
+}
+
+impl Allowed {
+    /// In less an effect does not get across the picture and off again. The host cannot end one, so there is a most.
+    const SECONDS: RangeInclusive<u64> = 3..=3_600;
+    const MOST_REST: u64 = 24 * 60 * 60;
+
+    fn check(&self) -> Result<(), String> {
+        if self.seconds.is_some_and(|seconds| !Self::SECONDS.contains(&seconds)) {
+            return Err(format!("`seconds` must be {} to {}", Self::SECONDS.start(), Self::SECONDS.end()));
+        }
+        if self.rest_seconds.is_some_and(|seconds| seconds > Self::MOST_REST) {
+            return Err(format!("`rest_seconds` must be at most {}, which is a day", Self::MOST_REST));
+        }
+        Ok(())
     }
 }
 
 impl World {
     /// Each effect as short as a long one can be, so that all of them fit in a round.
     pub(super) fn demo() -> Self {
-        Self { most_effect_seconds: Some(effects::LONG_SECONDS), ..Self::default() }
+        let long = effects::all().iter().filter(|effect| effect.is_long());
+        let short = || Allowed { seconds: Some(effects::LONG_SECONDS), ..Allowed::default() };
+        Self { effects: long.map(|effect| (effect.name.clone(), short())).collect(), ..Self::default() }
     }
 
-    /// Those that are on, each with who may bring it here.
+    /// Those that are on, each as the owner wants it.
     pub(super) fn effects(&self) -> Vec<Effect> {
         let mut effects = effects::all().to_vec();
         effects.retain_mut(|effect| {
-            effect.seconds = effect.seconds.min(self.most_effect_seconds.unwrap_or(u64::MAX));
             let Some(set) = self.effects.get(&effect.name) else { return true };
             effect.by = set.by.clone().unwrap_or(std::mem::take(&mut effect.by));
+            effect.seconds = set.seconds.unwrap_or(effect.seconds);
+            effect.rest_seconds = set.rest_seconds.unwrap_or(effect.rest_seconds);
             set.on
         });
         effects
@@ -59,11 +77,14 @@ impl World {
 
 impl Table for World {
     fn check(&self, _config: &Config) -> Result<(), String> {
-        let names: Vec<&str> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
-        match self.effects.keys().find(|name| !names.contains(&name.as_str())) {
-            Some(name) => Err(format!("[world.effects.{name}] is no effect. There are: {}", names.join(", "))),
-            None => Ok(()),
+        for (name, set) in &self.effects {
+            if !effects::all().iter().any(|effect| effect.name == *name) {
+                let names: Vec<&str> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
+                return Err(format!("[world.effects.{name}] is no effect. There are: {}", names.join(", ")));
+            }
+            set.check().map_err(|why| format!("[world.effects.{name}] {why}"))?;
         }
+        Ok(())
     }
 }
 
@@ -94,5 +115,32 @@ mod tests {
         assert!(config(&one).weathers().is_empty(), "one answer is no vote");
         one += "[vote]\nabout = ['weather']";
         assert!(Config::parse(&one).unwrap_err().contains("two effects or more"));
+    }
+
+    #[test]
+    fn the_owner_decides_how_long_an_effect_lasts_and_rests() {
+        let set = |more: &str| Config::parse(&format!("[world.effects.fireworks]\n{more}"));
+        let fireworks = |more: &str| {
+            let effect = set(more).unwrap().effects().into_iter().find(|effect| effect.name == "fireworks").unwrap();
+            (effect.seconds, effect.rest_seconds)
+        };
+        let listed = effects::all().iter().find(|effect| effect.name == "fireworks").unwrap();
+        assert_eq!(fireworks(""), (listed.seconds, listed.rest_seconds));
+        assert_eq!(fireworks("seconds = 25\nrest_seconds = 0"), (25, 0));
+        for (wrong, says) in [
+            ("seconds = 2", "[world.effects.fireworks] `seconds` must be 3 to 3600"),
+            ("seconds = 3601", "3 to 3600"),
+            ("rest_seconds = 86401", "`rest_seconds` must be at most 86400"),
+        ] {
+            let why = set(wrong).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_demo_has_every_effect_and_none_takes_long() {
+        let seconds = |all: &[Effect]| all.iter().map(|effect| effect.seconds).collect::<Vec<_>>();
+        let listed = seconds(effects::all()).into_iter().map(|seconds| seconds.min(effects::LONG_SECONDS));
+        assert_eq!(seconds(&World::demo().effects()), listed.collect::<Vec<_>>());
     }
 }

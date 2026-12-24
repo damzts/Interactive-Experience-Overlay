@@ -76,6 +76,8 @@ For one effect, add a table with its name, such as `[world.effects.static]`:
 |---|---|---|
 | `on` | `true` | `false` turns this effect off for everybody |
 | `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"viewer"`, `"persona"`, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
+| `seconds` | as in the list | How long it lasts, 3 to 3600. From 30 on it is a long one, and only one of those is on at a time |
+| `rest_seconds` | as in the list | The least time from its end until it may come again, 0 to 86400 |
 
 `by` replaces the whole list of that effect. So this makes it rain in a raid, also when you or a vote bring it, and leaves the
 fireworks to you:

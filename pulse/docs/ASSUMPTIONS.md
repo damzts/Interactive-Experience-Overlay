@@ -37,6 +37,8 @@ One line each: question, choice, why.
 - World, what if ten people follow at once? One spark. It rests for two seconds, and more would only flicker.
 - World, does the size of a raid matter? Only for its flock, up to 24 birds. The fireworks are the same for all, and the line that
   thanks for it has the name and the number.
+- World, how short or long may the owner make an effect? From 3 seconds, the time to cross the picture and leave, to an hour, because
+  the host cannot end one.
 - World, may a model choose an effect? Not yet, the owner decides. What it reads has words of chat in it, even when it answers the host.
 - World, how long do viewers wait? Two minutes for all of them together, after the effect ends. One rest for each viewer would need a
   memory of single viewers, and many accounts would pass it.

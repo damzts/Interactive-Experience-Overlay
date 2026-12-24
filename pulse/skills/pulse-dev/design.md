@@ -241,7 +241,8 @@ These are the rules for effects:
 - A persona brings an effect only with a line of `phrasebook.toml` that names it, at the moment when she says it. The owner wrote the
   line, so no text of chat can choose. No model chooses an effect.
 - When its strength is 0, an effect has undone all that it did outside its own element. A test checks it for every file.
-- `[world]` may turn an effect off or change who may trigger it. A name that does not exist stops the start.
+- `[world]` may turn an effect off, and change who may trigger it and how long it lasts and rests. A name that does not exist stops
+  the start.
 
 ## Windows
 
