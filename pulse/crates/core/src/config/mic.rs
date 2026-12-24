@@ -1,17 +1,20 @@
 use super::Table;
-use crate::engine::Hears;
+use crate::engine::{Device, Hears};
 use serde::Deserialize;
 
-/// What listens to the host. Each program comes with its arguments. Either `listen` does all of it, or
-/// `record` and `transcribe` do it together. `engine::fit_mic` fills in those that nobody wrote.
+/// What listens to the host. `engine::fit_mic` fills in the programs of an `engine`. Each comes with its
+/// arguments. Either `listen` does all of it, or `record` and `transcribe` do it together.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mic {
-    pub engine: Hears,
+    /// One that comes with Pulse, in place of the programs below.
+    pub engine: Option<Hears>,
+    /// Without it, the graphics card if the setup of the engine got the build for that.
+    pub device: Option<Device>,
     /// The keys of our own programs. An empty one is no key.
     pub hold_key: String,
     pub open_key: String,
-    /// What whisper listens for, like `es`. `auto` works it out each time.
+    /// What the engine listens for, like `es`. `auto` works it out each time.
     pub language: String,
     /// Prints what was said. With it, `record` and `transcribe` are not used.
     pub listen: Vec<String>,
@@ -30,7 +33,8 @@ pub struct Mic {
 impl Default for Mic {
     fn default() -> Self {
         Self {
-            engine: Hears::default(),
+            engine: None,
+            device: None,
             hold_key: "F9".into(),
             open_key: "F10".into(),
             language: "auto".into(),
@@ -60,7 +64,7 @@ mod tests {
 
     #[test]
     fn a_mic_shows_captions_and_needs_a_name_unless_told() {
-        let mic = |more: &str| Config::parse(&format!("{ENE}[mic]\n{more}")).unwrap().mic.unwrap();
+        let mic = |more: &str| Config::parse(&format!("{ENE}[mic]\nlisten = ['hear']\n{more}")).unwrap().mic.unwrap();
         assert!(mic("").needs_name && mic("").captions);
         assert!(!mic("needs_name = false").needs_name && !mic("captions = false").captions);
     }

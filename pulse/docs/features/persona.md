@@ -138,7 +138,7 @@ about come in English.
 
 ### A new name
 
-With `[mic]` on, also change `names` to spellings of the new name. `engine = "whisper"` learns the name by itself. If you wrote out
+With `[mic]` on, also change `names` to spellings of the new name. `engine = "whisper"` learns the name by itself, and `"nemo"` does not. If you wrote out
 the line of `whisper-server.ps1`, add `"-Prompt", "Hey Kaz, how are you?"` to it.
 
 ### Words they never say

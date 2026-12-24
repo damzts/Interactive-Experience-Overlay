@@ -117,28 +117,28 @@ fn a_check_names_each_thing_that_is_missing() {
 }
 
 #[test]
-fn a_bare_mic_runs_the_scripts_that_come_with_pulse() {
-    let bare = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[mic]\n";
-    let ours = [
-        ("listen.ps1", include_str!("../../../listen.ps1")),
-        ("transcribe.ps1", include_str!("../../../transcribe.ps1")),
-    ];
+fn an_engine_of_the_mic_runs_the_scripts_that_come_with_pulse() {
+    let config = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[mic]\nengine = 'nemo'\n";
+    let scripts = [("listen.ps1", ""), ("nemo-server.ps1", "")];
+    let ours = [scripts[0], scripts[1], ("nemo/model", "")];
     if cfg!(windows) {
-        let (code, said) = check("mic-alone", bare, &[], 0);
+        let (code, said) = check("mic-alone", config, &[], 0);
         assert_eq!(code, Some(1), "{said}");
-        assert!(ours.iter().all(|(script, _)| said.contains(script)), "{said}");
-        let (code, said) = check("mic", bare, &ours, 0);
+        assert!(scripts.iter().all(|(script, _)| said.contains(script)), "{said}");
+        let (code, said) = check("mic-not-set-up", config, &scripts, 0);
+        assert!(code == Some(1) && said.contains("Run setup-nemo.ps1 once"), "{said}");
+        let (code, said) = check("mic", config, &ours, 0);
         assert_eq!(code, Some(0), "{said}");
     }
 
     // Without programs to find, as on a system that has no `powershell`.
-    check("mic-elsewhere", bare, &ours, 0);
+    check("mic-elsewhere", config, &ours, 0);
     let config = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-mic-elsewhere/pulse.toml");
     let args = ["--check", "--config", config.to_str().unwrap(), "--bind", "127.0.0.1:0"];
     let out = command(&args).env("PATH", "").output().unwrap();
     let said = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(1), "{said}");
-    for what in ["record", "transcribe"] {
+    for what in ["listen", "server"] {
         let line = said.lines().find(|line| line.starts_with(&format!("BROKEN  [mic] {what}"))).unwrap_or_default();
         assert!(line.contains("no program powershell") && line.contains("need Windows"), "{said}");
     }

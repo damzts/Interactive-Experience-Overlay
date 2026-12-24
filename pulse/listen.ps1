@@ -12,8 +12,10 @@
 #   missed  and one of the first four: the recognizer gave no answer for that. Only with -Server
 # Keys are named as in F9, M, 5, Ctrl+Shift+M, Mouse4 or Mouse5. "" is no key.
 param(
-    # Where a recognizer takes a WAV file as whisper.cpp's server does, like http://127.0.0.1:7790/inference
+    # Where a recognizer takes a WAV file as the servers of whisper.cpp and NeMo do, like http://127.0.0.1:7790/inference
     [string]$Server,
+    # Told to it with each recording, if it wants that. Whisper's server knows it from its start.
+    [string]$Language,
     # How long it may take for one recording.
     [ValidateRange(1, 120)][int]$ServerSeconds = 10,
     # Hold to talk to her, without her name.
@@ -245,13 +247,15 @@ namespace Pulse {
         class Clip { public Take Take; public byte[] Sound; public bool Same; }
         const string Edge = "pulse-7f3a9c51";
         readonly Uri server;
+        readonly string language;
         readonly int limit;
         readonly Queue<Clip> waiting = new Queue<Clip>();
         readonly Thread worker;
         readonly StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         bool finished, failing;
 
-        public Words(string server, int seconds) {
+        public Words(string server, string language, int seconds) {
+            this.language = language;
             this.server = new Uri(server);
             limit = seconds * 1000;
             worker = new Thread(Work) { IsBackground = true };
@@ -301,6 +305,7 @@ namespace Pulse {
             try {
                 var form = new MemoryStream();
                 Field(form, "name=\"response_format\"", Encoding.ASCII.GetBytes("text"));
+                if (language != "") Field(form, "name=\"language\"", Encoding.ASCII.GetBytes(language));
                 Field(form, "name=\"file\"; filename=\"mic.wav\"\r\nContent-Type: audio/wav", Wav.Of(sound));
                 byte[] end = Encoding.ASCII.GetBytes("--" + Edge + "--\r\n");
                 form.Write(end, 0, end.Length);
@@ -479,7 +484,7 @@ namespace Pulse {
 }
 '@
 
-$clips = if ($Server) { New-Object Pulse.Words($Server, $ServerSeconds) } else { New-Object Pulse.Files((Join-Path $PSScriptRoot "cache\mic")) }
+$clips = if ($Server) { New-Object Pulse.Words($Server, $Language, $ServerSeconds) } else { New-Object Pulse.Files((Join-Path $PSScriptRoot "cache\mic")) }
 # Without -Server each look starts a program, so there is no early one.
 $cutter = New-Object Pulse.Cutter($MinLevel, $OverRoom, [bool]$Server, $clips)
 if ($File) {

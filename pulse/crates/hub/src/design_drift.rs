@@ -14,11 +14,10 @@ fn everything() -> String {
     let does_nothing = if cfg!(windows) { "['cmd', '/c', 'exit']" } else { "['true']" };
     let lines = example.map(|line| match line.split(" = ").next() {
         Some(program @ ("record" | "transcribe")) => format!("{program} = {does_nothing}"),
-        // This one starts a program at once, and only Windows has that.
-        Some("engine") if line.contains("\"natural\"") && !line.contains("or \"natural\"") => {
-            "engine = \"windows\"".into()
-        }
-        Some("voice") => String::new(),
+        // An engine starts a program at once, and only Windows has that.
+        Some("engine") if line.contains("= \"supertonic\"") => format!("command = {does_nothing}"),
+        Some("engine" | "device" | "voice") => String::new(),
+        Some("command") if line.contains("= []") => String::new(),
         // There is no such folder where the test runs.
         Some("skills") => "skills = []".into(),
         _ => line.into(),

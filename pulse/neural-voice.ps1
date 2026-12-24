@@ -1,4 +1,4 @@
-# A natural voice in Spanish and English, on the processor: Supertonic 3 through sherpa-onnx.
+# The voices of `engine = "supertonic"`, in Spanish and English, on the processor: Supertonic 3 through sherpa-onnx.
 # Run setup-voice.ps1 first. `server` of a persona's voice in pulse.toml starts this and it stays loaded.
 # `command` sends it a line as the body of a POST and gets a WAV file back, so another
 # program that answers the same way can take its place.
@@ -25,15 +25,14 @@ $lib = Join-Path $dir "sherpa-onnx-v1.13.8-win-x64-shared-MT-Release-lib\lib"
 $model = Join-Path $dir "sherpa-onnx-supertonic-3-tts-int8-2026-05-11"
 foreach ($path in $lib, $model) { if (-not (Test-Path $path)) { throw "$path is missing, run setup-voice.ps1" } }
 
-Add-Type -TypeDefinition @'
-using System;
-using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
+Add-Type -TypeDefinition ((Get-Content -Raw (Join-Path $PSScriptRoot "voice-sound.cs")) + @'
 
 namespace Pulse {
+    using System;
+    using System.IO;
+    using System.Runtime.InteropServices;
+    using System.Text;
+
     public class Speaker {
         // SherpaOnnxOfflineTtsConfig of sherpa-onnx 1.13.8, 64-bit. Only what Supertonic needs.
         [StructLayout(LayoutKind.Explicit, Size = 448)]
@@ -89,31 +88,6 @@ namespace Pulse {
             Voices = SherpaOnnxOfflineTtsNumSpeakers(tts);
         }
 
-        static readonly string[] Spanish = "el la los las de del que y un una es por para con se lo te mi tu hola gracias pero como muy esto eso ya si al su yo eres soy vamos bien".Split(' ');
-        static readonly string[] English = "the is are you i to of and it that this for with not what hello my your but how was we they do does be can good i'm it's don't let's".Split(' ');
-
-        // Which language a line is written in. A few English words in a Spanish line are normal.
-        public static string LanguageOf(string text, string otherwise) {
-            if (Regex.IsMatch(text, "[\u00bf\u00a1\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa]", RegexOptions.IgnoreCase)) return "es";
-            string[] words = Regex.Split(text.ToLowerInvariant(), "[^\\p{L}']+");
-            int es = words.Count(w => Spanish.Contains(w)), en = words.Count(w => English.Contains(w));
-            return es > en ? "es" : en > es ? "en" : otherwise;
-        }
-
-        // A short echo rings like metal, and a hum multiplied into the voice makes it buzz.
-        static void Machine(float[] sound, int rate, double amount) {
-            if (amount <= 0) return;
-            float before = sound.Max(s => Math.Abs(s)), after = 0;
-            int echo = rate * 7 / 1000;
-            for (int i = 0; i < sound.Length; i++) {
-                double hum = 1 - amount * 0.5 * (1 - Math.Sin(2 * Math.PI * 70 * i / rate));
-                sound[i] = (float)(sound[i] * hum + (i < echo ? 0 : sound[i - echo] * amount * 0.7));
-                after = Math.Max(after, Math.Abs(sound[i]));
-            }
-            // As loud as it was.
-            if (after > 0) for (int i = 0; i < sound.Length; i++) sound[i] *= before / after;
-        }
-
         public byte[] Say(string text, string language, int voice, double speed, int steps, double pitch, double robot) {
             // Said slower and played faster by as much: higher, and just as long.
             double higher = Math.Pow(2, pitch / 12);
@@ -126,7 +100,7 @@ namespace Pulse {
                 var samples = new float[audio.Count];
                 Marshal.Copy(audio.Samples, samples, 0, audio.Count);
                 audio.Rate = (int)(audio.Rate * higher);
-                Machine(samples, audio.Rate, robot);
+                Sound.Machine(samples, audio.Rate, robot);
                 var wav = new MemoryStream();
                 var w = new BinaryWriter(wav);
                 w.Write("RIFF".ToCharArray()); w.Write(36 + samples.Length * 2); w.Write("WAVEfmt ".ToCharArray());
@@ -141,7 +115,7 @@ namespace Pulse {
         }
     }
 }
-'@
+'@)
 
 $speaker = New-Object Pulse.Speaker($lib, $model, $Threads)
 if ($Voice -lt 0 -or $Voice -ge $speaker.Voices) { throw "there is no voice $Voice, use 0 to $($speaker.Voices - 1)" }
@@ -171,7 +145,7 @@ while (-not $closed.IsCompleted) {
         # A web page always says where it is from. None has business here.
         if ($request.Headers["Origin"] -or $request.HttpMethod -ne "POST" -or $request.ContentLength64 -gt 4096) { $response.StatusCode = 403; continue }
         $text = (New-Object IO.StreamReader($request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd().Trim()
-        $wav = $speaker.Say($text, [Pulse.Speaker]::LanguageOf($text, $Language), $Voice, $Speed, $Steps, $Pitch, $Robot)
+        $wav = $speaker.Say($text, [Pulse.Sound]::LanguageOf($text, $Language), $Voice, $Speed, $Steps, $Pitch, $Robot)
         $response.ContentType = "audio/wav"
         $response.OutputStream.Write($wav, 0, $wav.Length)
     } catch {
