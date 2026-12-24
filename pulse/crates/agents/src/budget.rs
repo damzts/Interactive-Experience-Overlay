@@ -275,6 +275,10 @@ impl Budget {
         self.day.books().get(&self.name).map_or(0.0, |book| book.today(unix_ms()))
     }
 
+    pub(crate) fn cap_usd(&self) -> f64 {
+        self.cap
+    }
+
     /// What all features spent, and the limit for all of them. Nothing without one.
     pub fn day_usd(&self) -> Option<(f64, f64)> {
         self.day.usd()

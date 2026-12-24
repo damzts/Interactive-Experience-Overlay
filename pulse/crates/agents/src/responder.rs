@@ -3,6 +3,7 @@
 
 use crate::{
     budget::Budget,
+    caller::Caller,
     claude::{Ask, Tool, ask, mood, moods, on_now, quoted, speaking_as},
     known::Known,
     memory::{Exchange, Memory},
@@ -27,11 +28,7 @@ use pulse_wire::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use std::{
-    collections::HashMap,
-    sync::mpsc::{Receiver, TryRecvError, channel},
-    time::Duration,
-};
+use std::{collections::HashMap, time::Duration};
 
 const MESSAGE_CHARS: usize = 150;
 const HOST_CHARS: usize = 300;
@@ -147,17 +144,13 @@ struct Said {
 }
 
 struct Calling {
-    reply: Receiver<Result<Answer, String>>,
     to: Said,
     /// The message was removed, so the answer is not said.
     removed: bool,
 }
 
 /// One answer at a time, and what viewers may follow of it.
-struct Lane {
-    calling: Option<Calling>,
-    watch: Watch,
-}
+type Lane = Caller<Result<Answer, String>, Calling>;
 
 pub struct ResponderNode {
     config: Responder,
@@ -187,15 +180,15 @@ impl ResponderNode {
             last: None,
             viewers: HashMap::new(),
         };
-        let lane = |work| Lane { calling: None, watch: Watch::new(work, &cast.deny, true) };
+        let lane = |work| Caller::new(Watch::new(work, &cast.deny, true), &budget);
         Self {
             config,
             cast: cast.clone(),
             client,
-            budget,
             rest,
             host: lane(Work::Answer),
             viewers: lane(Work::Reply),
+            budget,
             waiting: None,
             memory: Memory::default(),
             known: Known::default(),
@@ -239,7 +232,7 @@ impl ResponderNode {
         }
         let words = chat.words();
         let Some(to) = self.cast.named_in(&words).map(|persona| persona.id.clone()) else { return };
-        if self.viewers.calling.is_some() {
+        if self.viewers.is_busy() {
             return Self::ignored("she was thinking about another viewer's answer", re);
         }
         let text = match shortened(&words, &self.cast.deny, MESSAGE_CHARS) {
@@ -264,9 +257,10 @@ impl ResponderNode {
             return Self::unavailable("no API key under [claude]".into(), re, out);
         }
         let said = Said { to, text, re, viewer: None };
-        match self.host.calling {
-            Some(_) => self.waiting = Some(said),
-            None => self.call(said, out),
+        if self.host.is_busy() {
+            self.waiting = Some(said);
+        } else {
+            self.call(said, out);
         }
     }
 
@@ -292,9 +286,11 @@ impl ResponderNode {
                 tool = None;
             }
         }
-        if let Err(why) = self.budget.reserve(worst) {
-            return Self::unavailable(why.into(), to.re, out);
-        }
+        let lane = if to.viewer.is_some() { &mut self.viewers } else { &mut self.host };
+        let set_aside = match lane.reserve(worst) {
+            Ok(set_aside) => set_aside,
+            Err(why) => return Self::unavailable(why.into(), to.re, out),
+        };
         let (persona, thinks) = (me.id.clone(), line_id(to.re));
         out.answer(to.re, responder::THINKING, json!(responder::Thinking { line_id: thinks, persona }));
         if let Some(Viewer { from, display }) =
@@ -303,32 +299,17 @@ impl ResponderNode {
             let (viewer, text, about) = (display.clone(), to.text.clone(), from.clone());
             out.answer(to.re, responder::ASKED, json!(Asked { line_id: line_id(to.re), viewer, text, about }));
         }
-        let (send, reply) = channel();
-        let lane = if to.viewer.is_some() { &mut self.viewers } else { &mut self.host };
-        let (config, budget, teller) = (self.config.clone(), self.budget.clone(), lane.watch.start(out));
-        tokio::spawn(async move {
-            let (answer, cost) = ask(&client, request(&config, &system, &data, tool.as_ref()), &teller).await;
-            budget.settle(worst, cost);
-            // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(answer);
+        let config = self.config.clone();
+        lane.start(set_aside, Calling { to, removed: false }, out, |teller| async move {
+            ask(&client, request(&config, &system, &data, tool.as_ref()), &teller).await
         });
-        lane.calling = Some(Calling { reply, to, removed: false });
     }
 
     /// Takes in an answer that is ready.
     fn collect(&mut self, viewers: bool, out: &mut Out) {
         let lane = if viewers { &mut self.viewers } else { &mut self.host };
-        lane.watch.pass_on(out);
-        let answer = match lane.calling.as_ref().map(|calling| calling.reply.try_recv()) {
-            None | Some(Err(TryRecvError::Empty)) => return,
-            Some(Err(TryRecvError::Disconnected)) => Err("the call broke off".into()),
-            Some(Ok(reply)) => reply,
-        };
-        let Some(Calling { to, removed, .. }) = lane.calling.take() else { return };
-        let (day_usd, day_cap_usd) = self.budget.day_usd().unzip();
-        let (spent_usd, cap_usd) = (self.budget.spent_usd(), self.config.max_usd);
-        tracing::info!(spent_usd, cap_usd, day_usd, day_cap_usd, "reply spend");
-        match answer {
+        let Some((answer, Calling { to, removed })) = lane.came(out) else { return };
+        match answer.unwrap_or_else(|why| Err(why.into())) {
             _ if removed => Self::ignored("the message was removed", to.re),
             Ok(answer) => self.offer(&answer, to, out),
             Err(why) => {
@@ -397,8 +378,8 @@ impl Node for ResponderNode {
         } else if sig.topic == twitch::REMOVED {
             if let Some(removed) = sig.read::<Removed>() {
                 self.memory.forget(&removed);
-                if let Some(Calling { to: Said { viewer: Some(viewer), re, .. }, removed: gone, .. }) =
-                    &mut self.viewers.calling
+                if let Some(Calling { to: Said { viewer: Some(viewer), re, .. }, removed: gone }) =
+                    self.viewers.about_mut()
                     && removed.covers(&viewer.from)
                 {
                     // Whoever shows that she works on it may have heard of the removal before that.
@@ -425,7 +406,7 @@ impl Node for ResponderNode {
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
         self.collect(false, out);
         self.collect(true, out);
-        if self.host.calling.is_none()
+        if !self.host.is_busy()
             && let Some(said) = self.waiting.take()
         {
             self.call(said, out);

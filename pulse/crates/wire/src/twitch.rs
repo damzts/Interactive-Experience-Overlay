@@ -151,6 +151,31 @@ impl Happening {
             Self::Follows { .. } => None,
         }
     }
+
+    /// Which kind of news it is, and its size if that kind has one: months, subs or viewers. Whoever reacts to events
+    /// asks here, so that all of them mean the same. A first month is a sub, and a bomb of one is a gift.
+    pub fn alert(&self) -> (Alert, Option<u32>) {
+        match self {
+            Self::Follow { .. } | Self::Follows { .. } => (Alert::Follow, None),
+            Self::Resub { months, .. } if *months > 1 => (Alert::Resub, Some(*months)),
+            Self::Sub { .. } | Self::Resub { .. } => (Alert::Sub, None),
+            Self::Gift { .. } | Self::GiftBomb { count: 1, .. } => (Alert::Gift, None),
+            Self::GiftBomb { count, .. } => (Alert::Gifts, Some(*count)),
+            Self::Raid { viewers, .. } => (Alert::Raid, Some(*viewers)),
+        }
+    }
+}
+
+/// What the owner can set up by itself in `[events]`, the smallest news first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Alert {
+    /// One new follower, or a crowd.
+    Follow,
+    Sub,
+    Resub,
+    Gift,
+    Gifts,
+    Raid,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]

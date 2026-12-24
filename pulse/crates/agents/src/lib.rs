@@ -3,6 +3,7 @@
 
 pub mod bet;
 pub mod budget;
+mod caller;
 pub mod chat_digest;
 mod claude;
 mod cloud;

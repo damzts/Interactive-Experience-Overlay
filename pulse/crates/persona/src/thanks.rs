@@ -5,16 +5,12 @@ use crate::{
     mouth::MAX_CHARS,
     phrasebook::{self, NAME_CHARS, Phrasebook, Word},
 };
-use pulse_core::{
-    Language,
-    config::{Alert, Events},
-    text::clean,
-};
+use pulse_core::{Language, config::Events, text::clean};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Offer},
-    twitch::{self, Event, Happening, User},
+    twitch::{self, Alert, Event, Happening, User},
 };
 use serde_json::json;
 use std::{cmp::Reverse, time::Duration};
@@ -28,8 +24,9 @@ const GIVE_UP_MS: u64 = 120_000;
 const NAMES: usize = 3;
 
 struct News {
-    /// Which event leads the line: first by kind, then by size.
-    size: (Alert, u32),
+    kind: Alert,
+    /// Of two of a kind, the bigger one leads the line.
+    size: u32,
     about: phrasebook::Event,
     /// Nothing for an anonymous giver, and for a crowd.
     who: Option<String>,
@@ -59,37 +56,32 @@ impl Thanks {
     }
 
     pub fn hear(&mut self, event: &Event, now: u64) {
-        let news = self.told(&event.what, now);
-        self.news.extend(news.filter(|News { size: (kind, size), .. }| self.events.reacts(*kind, *size)));
+        let (kind, size) = event.what.alert();
+        if self.events.reacts(kind, size) {
+            self.news.extend(self.told(&event.what, now));
+        }
     }
 
     /// Nothing if the name is not fit to say.
     fn told(&self, what: &Happening, at: u64) -> Option<News> {
-        use phrasebook::Event;
-        let giver = |from: &Option<User>| match from {
-            Some(user) => self.name(user).map(Some),
-            None => Some(None),
+        let who = match what.by() {
+            Some(user) => Some(self.name(user)?),
+            None => None,
         };
-        let number = |place, n: &u32| vec![(place, Some(n.to_string()))];
-        let (size, about, who, more) = match what {
-            Happening::Follow { who } => ((Alert::Follow, 0), Event::Follow, Some(self.name(who)?), vec![]),
-            Happening::Follows { count } => ((Alert::Follow, *count), Event::Follows, None, number("count", count)),
-            Happening::Resub { who, months } if *months > 1 => {
-                ((Alert::Resub, *months), Event::Resub, Some(self.name(who)?), number("months", months))
+        let (kind, size) = what.alert();
+        let number = size.map(|n| n.to_string());
+        let (size, about, more) = match (kind, what) {
+            // A crowd has no names, but it is still bigger news than one of them.
+            (_, Happening::Follows { count }) => {
+                (*count, phrasebook::Event::Follows, vec![("count", Some(count.to_string()))])
             }
-            Happening::Sub { who } | Happening::Resub { who, .. } => {
-                ((Alert::Sub, 0), Event::Sub, Some(self.name(who)?), vec![])
-            }
-            Happening::Gift { from, to } => ((Alert::Gift, 1), Event::Gift, giver(from)?, vec![("to", self.name(to))]),
-            Happening::GiftBomb { from, count: 1 } => ((Alert::Gift, 1), Event::Gift, giver(from)?, vec![("to", None)]),
-            Happening::GiftBomb { from, count } => {
-                ((Alert::Gifts, *count), Event::Gifts, giver(from)?, number("count", count))
-            }
-            Happening::Raid { from, viewers } => {
-                ((Alert::Raid, *viewers), Event::Raid, Some(self.name(from)?), number("count", viewers))
-            }
+            (Alert::Gift, Happening::Gift { to, .. }) => (0, kind.into(), vec![("to", self.name(to))]),
+            (Alert::Gift, _) => (0, kind.into(), vec![("to", None)]),
+            (Alert::Resub, _) => (size.unwrap_or(0), kind.into(), vec![("months", number)]),
+            (Alert::Gifts | Alert::Raid, _) => (size.unwrap_or(0), kind.into(), vec![("count", number)]),
+            (Alert::Follow | Alert::Sub, _) => (0, kind.into(), vec![]),
         };
-        Some(News { size, about, who, more, at })
+        Some(News { kind, size, about, who, more, at })
     }
 
     pub fn finished(&mut self, line_id: &str) {
@@ -103,7 +95,7 @@ impl Thanks {
             return None;
         }
         let mut news = std::mem::take(&mut self.news);
-        news.sort_by_key(|n| Reverse(n.size));
+        news.sort_by_key(|n| Reverse((n.kind, n.size)));
         let mut news = news.into_iter();
         let lead = news.next()?;
         let mut names: Vec<String> = vec![];
@@ -114,7 +106,7 @@ impl Thanks {
         }
         let words = [lead.more, vec![("name", lead.who)]].concat();
         let (persona, said) =
-            self.events.who(lead.size.0).turn_with(|id| self.book.about(lead.about, &words, id, None))?;
+            self.events.who(lead.kind).turn_with(|id| self.book.about(lead.about, &words, id, None))?;
         let mut text = said.text;
         if let Some(also) = self.also(names, persona.as_deref(), said.language)
             && text.chars().count() + 1 + also.chars().count() <= MAX_CHARS

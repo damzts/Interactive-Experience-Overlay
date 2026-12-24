@@ -1,5 +1,6 @@
 //! Bodies of `world.*` signals: what somebody wants to happen in the world.
 
+use crate::twitch::Alert;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +30,19 @@ impl By {
     /// Whether it can be big or small: months, subs or viewers.
     pub fn has_size(self) -> bool {
         matches!(self, Self::Resub | Self::Gifts | Self::Raid)
+    }
+}
+
+impl From<Alert> for By {
+    fn from(alert: Alert) -> Self {
+        match alert {
+            Alert::Follow => Self::Follow,
+            Alert::Sub => Self::Sub,
+            Alert::Resub => Self::Resub,
+            Alert::Gift => Self::Gift,
+            Alert::Gifts => Self::Gifts,
+            Alert::Raid => Self::Raid,
+        }
     }
 }
 

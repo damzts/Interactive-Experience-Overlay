@@ -77,12 +77,6 @@ pub struct Summary {
     pub notes: Vec<Noted>,
 }
 
-/// A call's result and what it cost. A failed call may still have been billed.
-pub struct Reply {
-    pub summary: Result<Summary, String>,
-    pub cost: u64,
-}
-
 /// `past` is whether the request has a block of what she remembers.
 pub(crate) fn system(persona: &Persona, remember: bool, past: bool) -> String {
     let rules = [RULES, if remember { REMEMBER } else { "" }, if past { past::RULES } else { "" }];
@@ -140,7 +134,13 @@ fn filtered(answer: Answer, deny: &[String]) -> Result<Summary, String> {
     Ok(Summary { summary, questions: questions.collect(), mood: answer.mood, notes: answer.notes })
 }
 
-pub(crate) async fn summarize(client: &Client, request: Ask<'_>, deny: &[String], teller: &Teller) -> Reply {
+/// The recap and what the call cost. A failed call may still have been billed.
+pub(crate) async fn summarize(
+    client: &Client,
+    request: Ask<'_>,
+    deny: &[String],
+    teller: &Teller,
+) -> (Result<Summary, String>, u64) {
     let (answer, cost) = ask::<Answer>(client, request, teller).await;
-    Reply { summary: answer.and_then(|answer| filtered(answer, deny)), cost }
+    (answer.and_then(|answer| filtered(answer, deny)), cost)
 }

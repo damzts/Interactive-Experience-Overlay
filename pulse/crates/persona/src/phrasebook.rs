@@ -10,7 +10,7 @@ use pulse_core::{
     effects,
 };
 use pulse_link::rng::Rng;
-use pulse_wire::persona::Mood;
+use pulse_wire::{persona::Mood, twitch::Alert};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 
@@ -31,6 +31,19 @@ pub enum Event {
     Raid,
     /// What is added when more than one thing happened.
     Also,
+}
+
+impl From<Alert> for Event {
+    fn from(alert: Alert) -> Self {
+        match alert {
+            Alert::Follow => Self::Follow,
+            Alert::Sub => Self::Sub,
+            Alert::Resub => Self::Resub,
+            Alert::Gift => Self::Gift,
+            Alert::Gifts => Self::Gifts,
+            Alert::Raid => Self::Raid,
+        }
+    }
 }
 
 impl Event {
