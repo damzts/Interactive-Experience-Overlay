@@ -11,15 +11,16 @@ Work from the `pulse/` folder. Read only what the work touches:
 
 | You change | Read first |
 |---|---|
-| one feature | its page in `docs/features/`, with "Why" at its end |
-| `crates/hub`, `crates/core`, `crates/wire`, `crates/link` | "Hub", "Stage and world" and "Security and privacy" in `design.md`, beside this file |
-| `crates/twitch` | `docs/features/twitch.md`, and `docs/features/events.md` for followers |
-| `crates/persona` | "Speaking" in `design.md`, and `docs/features/persona.md` |
-| `crates/world`, `world/` | "Stage and world" in `design.md`, `docs/features/world.md`, and `docs/overlay.md` for the page and themes |
-| `crates/agents` | "Money" and "Security and privacy" in `design.md`, and `docs/claude.md`. For sessions and tasks also `docs/github.md` |
-| a new feature, node or topic | all of `design.md` |
+| anything, for the first time | `docs/developer/big-picture.md` |
+| one feature | its page in `docs/user/`, and the section that the end of that page links to |
+| `crates/hub`, `crates/core`, `crates/wire`, `crates/link` | `docs/developer/signals.md` and `docs/developer/safety.md` |
+| `crates/twitch`, or the mic and commands | `docs/developer/hearing.md` |
+| `crates/persona` | `docs/developer/speaking.md` |
+| `crates/world`, `world/` | `docs/developer/world.md`, and `docs/user/overlay.md` for the page and themes |
+| `crates/agents` | `docs/developer/claude.md` and `docs/developer/safety.md`. For sessions and tasks `docs/developer/jobs.md` |
+| a new feature, node or topic | `docs/developer/changing-pulse.md` and `docs/developer/nodes.md` |
 
-These pages and `design.md` are the contract. If the work contradicts them, change them in the same commit and say so.
+The pages in `docs/developer/` are the contract. If the work contradicts them, change them in the same commit and say so.
 
 ## Where things are
 
@@ -28,10 +29,10 @@ These pages and `design.md` are the contract. If the work contradicts them, chan
 - `crates/hub` holds the sockets and the start-up code.
 - `crates/persona`, `crates/world` and `crates/agents` hold the features. Each is a `Node` with a `Grant`.
 - `world/` is the overlay page, which shows the world. It was called `face` before.
-- `README.md` explains Pulse to the streamer. `docs/features/` has a page for each feature, and `docs/overlay.md`,
-  `docs/commands.md` and `docs/claude.md` cover what several features share.
+- `docs/user/` says how to use Pulse, with a page for each feature. `docs/developer/` says how it works and why. A fact is on one
+  page only. `docs/SUMMARY.md` is the menu of the site, and every page is in it.
 
-To add a feature, follow "Add a feature" in `design.md`.
+To add a feature, follow "Add a feature" in `docs/developer/changing-pulse.md`.
 
 ## Rules
 
@@ -42,7 +43,8 @@ To add a feature, follow "Add a feature" in `design.md`.
 - Prefer the smallest change and concrete types. Do not add an actor framework or dependency-injection macros.
 - Comment only to say why, to give a unit or a limit that the name does not, or to warn. Never repeat the name.
 - When unsure, make the smallest assumption that fits the design and go on. If its reason is not plain from the code, add it to
-  "Why" at the end of the feature's page, or to `design.md` if it holds for several features.
+  the page in `docs/developer/` that the feature belongs to.
+- In the docs, describe ideas and not code: no line numbers, and no path unless the reader has to open that file.
 
 ## Before you commit
 

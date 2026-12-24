@@ -1,0 +1,15 @@
+# The site of the docs, built with mdBook. `mdbook serve` shows it on this PC.
+[book]
+title = "Pulse"
+description = "A stream overlay with characters who take part in it"
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/docs"
+create-missing = false
+
+[output.html]
+site-url = "/Interactive-Experience-Overlay/"
+git-repository-url = "https://github.com/damzts/Interactive-Experience-Overlay"
+edit-url-template = "https://github.com/damzts/Interactive-Experience-Overlay/edit/develop/pulse/{path}"

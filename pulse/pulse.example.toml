@@ -1,4 +1,4 @@
-# Copy this file to pulse.toml. Restart the hub after a change. Each feature has a page in docs/features/.
+# Copy this file to pulse.toml. Restart the hub after a change. Each feature has a page in docs/user/.
 # A [table] turns its feature on. `#key = value` is a setting at its default: delete the # to change it.
 # An "example" is not a default. What is on screen is in world.toml.
 
@@ -114,7 +114,7 @@ channel = "your_channel"
 # ---- 3. Claude on your API key. It costs money ----
 
 #[claude]
-#api_key = "paste-your-key-here"   # example, see docs/claude.md
+#api_key = "paste-your-key-here"   # example, see docs/user/claude.md
 #max_usd_per_day = 3.0       # example. For everything on this key
 
 #[responder]                 # answers you, and viewers who name a persona
@@ -147,7 +147,7 @@ channel = "your_channel"
 
 # ---- 4. Jobs for Claude on your GitHub repository ----
 
-#[github]                    # example, see docs/github.md
+#[github]                    # example, see docs/user/github.md
 #github_token = "paste-your-token-here"
 #repo = "https://github.com/you/your_repo"
 #base = "main"               # the branch that work starts from and goes into
@@ -163,7 +163,7 @@ channel = "your_channel"
 #on_stream = true            # false shows viewers nothing
 #full_report = true          # false hides the report from viewers
 #show_seconds = 60
-#[session.agents.coder]      # example, see docs/features/session.md
+#[session.agents.coder]      # example, see docs/user/session.md
 #description = "Builds features and fixes bugs. Changes code and opens a pull request."
 #instructions = "Make the smallest change that does the job, with tests."
 #skills = ["skills/pulse-dev"]
@@ -172,7 +172,7 @@ channel = "your_channel"
 #effort = "high"
 #max_usd = 5.0
 
-#[task]                      # on your Claude subscription, see docs/features/task.md
+#[task]                      # on your Claude subscription, see docs/user/task.md
 #routine = "trig_YourRoutineId"            # example
 #routine_token = "paste-your-token-here"   # example
 #instructions = ""

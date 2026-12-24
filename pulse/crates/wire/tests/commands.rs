@@ -1,11 +1,11 @@
-//! Fails when `host::Command` and the table of `docs/commands.md` do not have the same commands.
+//! Fails when `host::Command` and the table of `docs/user/commands.md` do not have the same commands.
 
 use pulse_wire::host::Command;
 use schemars::schema_for;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-const PAGE: &str = include_str!("../../../docs/commands.md");
+const PAGE: &str = include_str!("../../../docs/user/commands.md");
 
 /// The words that the schema of the enum lists, so that a new one cannot be left out here.
 fn words(schema: &Value) -> BTreeSet<String> {
