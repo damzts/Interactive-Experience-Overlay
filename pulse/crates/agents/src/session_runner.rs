@@ -1,6 +1,7 @@
 //! Hands a job to one of the host's own agents, on the API key: a session. It starts once the host
 //! repeats a code that is printed only in this program's log, and stops at a limit in dollars. An
-//! agent never asks anything. One session at a time.
+//! agent never asks anything. One wish for a session is talked about at a time, and what is under way
+//! does not depend on it. For now a new one is refused until the last is over.
 
 use crate::{
     budget::{Book, DAY_FULL, Day, Spent, dollars, load, save, worst_case},
@@ -8,8 +9,8 @@ use crate::{
     cloud::{self, Made, Order, Progress, Usage},
     issue::Goal,
     job::{
-        Call, Came, Cleared, Codes, End, Given, Looked, News, SESSION as KIND, Subject, Unstarted, Waiting, code,
-        confirm_ms, poll_ms,
+        Call, Came, Cleared, Codes, End, Given, Looked, News, SESSION as KIND, Shown, Subject, Unstarted, Waiting,
+        code, confirm_ms, poll_ms,
     },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
@@ -75,6 +76,39 @@ impl Running {
     }
 }
 
+/// A session under way, with its own call and card.
+struct Run {
+    job: Running,
+    shown: Shown,
+    call: Call<Reply>,
+    next_poll: u64,
+}
+
+impl Run {
+    fn new(job: Running, news: &News) -> Self {
+        Self { shown: news.show(job.subject()), job, call: Call::none(), next_poll: 0 }
+    }
+
+    /// Looks at it when that is due, or stops it if the host said so. It has to exist, and no call may be in flight.
+    fn follow(&mut self, client: &Client, now: u64) {
+        let Some(session) = self.job.session.clone().filter(|_| self.call.is_idle()) else { return };
+        let client = client.clone();
+        if let re @ Some(_) = self.job.stopping {
+            self.call.spawn(re, async move {
+                let sent = cloud::stop(&client, &session).await;
+                Reply::Stopped(sent, cloud::spent(&client, &session).await)
+            });
+        } else if now >= self.next_poll {
+            self.next_poll = now + poll_ms();
+            self.call.spawn(None, async move {
+                let seen = cloud::progress(&client, &session).await;
+                let used = if seen.is_ok() { cloud::spent(&client, &session).await } else { None };
+                Reply::Seen(seen, used)
+            });
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Wish {
     agent: String,
@@ -88,7 +122,8 @@ impl AsRef<Goal> for Wish {
     }
 }
 
-enum State {
+/// How far the talk with the host about the next session is.
+enum Talk {
     Free,
     /// She asked who should do it.
     Asking {
@@ -107,7 +142,6 @@ enum State {
         re: u64,
     },
     Confirming(Waiting<Wish>),
-    Busy(Box<Running>),
 }
 
 /// What is kept between runs of the hub.
@@ -115,14 +149,23 @@ enum State {
 #[serde(default)]
 struct Kept {
     made: Made,
+    jobs: Vec<Running>,
+    /// The only one, in a file from before there could be several.
+    #[serde(skip_serializing)]
     job: Option<Running>,
     spent: Spent,
 }
 
-/// What a file says that sessions cost, with all that the one that was under way may use up.
+fn read(file: &Path) -> Result<Kept, String> {
+    let mut kept = load::<Kept>(file)?.unwrap_or_default();
+    kept.jobs.extend(kept.job.take());
+    Ok(kept)
+}
+
+/// What a file says that sessions cost, with all that those under way may use up.
 pub(crate) fn book(file: &Path) -> Result<Book, String> {
-    let Kept { job, spent, .. } = load(file)?.unwrap_or_default();
-    Ok(Book { spent, open: job.iter().map(|job| (job.began, job.max_usd)).collect(), ..Book::default() })
+    let Kept { jobs, spent, .. } = read(file)?;
+    Ok(Book { spent, open: jobs.iter().map(|job| (job.began, job.max_usd)).collect(), ..Book::default() })
 }
 
 #[derive(Deserialize)]
@@ -130,10 +173,15 @@ struct Pick {
     agent: String,
 }
 
-enum Reply {
+/// What came of a call for the next session.
+enum Found {
     Looked(Looked),
     /// The agent, and what choosing cost above the worst case already counted, in dollars.
     Picked(Result<Pick, String>, f64),
+}
+
+/// What came of a call about one that is under way.
+enum Reply {
     Started(Made, Result<String, Unstarted>),
     /// Where it stands, and what it has used if that was read.
     Seen(Result<Progress, String>, Option<Usage>),
@@ -149,12 +197,14 @@ pub struct SessionRunner {
     news: News,
     codes: Codes,
     new_code: fn() -> String,
-    state: State,
+    talk: Talk,
+    /// The one call that the talk waits for.
+    call: Call<Found>,
+    /// Those under way, the oldest first.
+    runs: Vec<Run>,
     made: Made,
     spent: Spent,
     day: Day,
-    call: Call<Reply>,
-    next_poll: u64,
     /// Whether viewers may follow the agent's steps and what it uses.
     watched: bool,
     /// One for each choice of an agent under way. A cancelled one may still run beside the next.
@@ -181,31 +231,31 @@ impl SessionRunner {
     /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
     pub fn new(table: SessionTable, github: GitHub, cast: &Cast, client: Client, home: &Path) -> Result<Self, String> {
         cloud::check_skills(&table, home)?;
-        let read = load::<Kept>(&home.join("cache").join(KEPT));
+        let read = read(&home.join("cache").join(KEPT));
         // Spending found out only now, which is written down at once.
         let mut found = read.is_err();
-        let mut kept = read.map(Option::unwrap_or_default).unwrap_or_else(|why| {
+        let mut kept = read.unwrap_or_else(|why| {
             tracing::warn!("{why}");
             let mut kept = Kept::default();
             kept.spent.add(unix_ms(), table.max_usd_per_day);
             kept
         });
-        let state = match kept.job {
+        let mut news = News::new(KIND, (&table).into(), &github, &[], cast);
+        let mut runs = vec![];
+        for job in kept.jobs {
             // It may be there all the same, and then it may spend all it was allowed.
-            Some(job) if job.session.is_none() => {
+            if job.session.is_none() {
                 tracing::warn!("session {} was cut off while starting: check the Console", job.id);
                 kept.spent.add(unix_ms(), job.max_usd);
                 found = true;
-                State::Free
+                continue;
             }
-            Some(job) => {
-                tracing::info!(session = %job.id, "following a session from before the restart");
-                State::Busy(Box::new(job))
-            }
-            None => State::Free,
-        };
-        let mut node = Self {
-            news: News::new(KIND, (&table).into(), &github, &[], cast),
+            tracing::info!(session = %job.id, "following a session from before the restart");
+            news.told_by(None);
+            runs.push(Run::new(job, &news));
+        }
+        let node = Self {
+            news,
             table,
             github,
             deny: cast.deny.clone(),
@@ -213,19 +263,18 @@ impl SessionRunner {
             home: home.into(),
             codes: Codes::default(),
             new_code: code,
-            state,
+            talk: Talk::Free,
+            call: Call::none(),
+            runs,
             made: kept.made,
             spent: kept.spent,
             day: Day::default(),
-            call: Call::none(),
-            next_poll: 0,
             watched: false,
             picks: vec![],
         };
         if found {
             node.keep();
         }
-        node.resume();
         Ok(node)
     }
 
@@ -269,15 +318,15 @@ impl SessionRunner {
     /// Shares what a session does with every persona, one from before a restart too.
     pub fn knowing(mut self, known: Known) -> Self {
         self.news.share(known);
-        self.resume();
+        for run in &self.runs {
+            self.news.know(&run.shown, told(&run.job, "working"));
+        }
         self
     }
 
-    fn resume(&mut self) {
-        if let State::Busy(job) = &self.state {
-            self.news.told_by(None);
-            self.news.resumes(&job.subject(), told(job, "working"));
-        }
+    /// Whether a new session has to wait for one that is under way.
+    fn is_busy(&self) -> bool {
+        !self.runs.is_empty()
     }
 
     /// Of what all sessions may spend.
@@ -285,23 +334,20 @@ impl SessionRunner {
         self.table.max_usd_per_day - self.spent.today(unix_ms())
     }
 
-    /// Tells the others what sessions cost. One that is under way counts with all that it may use up.
+    /// Tells the others what sessions cost. Each that is under way counts with all that it may use up.
     fn count(&self) {
-        let running = if let State::Busy(job) = &self.state { job.max_usd } else { 0.0 };
+        let running = self.runs.iter().map(|run| run.job.max_usd).sum();
         self.day.put(KEPT, &self.spent, running);
     }
 
     /// False if what sessions cost could not be written down.
     fn keep(&self) -> bool {
         self.count();
-        let job = match &self.state {
-            State::Busy(job) => Some(Running::clone(job)),
-            _ => None,
-        };
-        let kept = Kept { made: self.made.clone(), job, spent: self.spent.clone() };
+        let jobs = self.runs.iter().map(|run| run.job.clone()).collect();
+        let kept = Kept { made: self.made.clone(), jobs, job: None, spent: self.spent.clone() };
         let written = save(&self.home.join("cache").join(KEPT), &kept);
         if let Err(e) = &written {
-            tracing::warn!(%e, "the session and its cost will be forgotten if the hub restarts");
+            tracing::warn!(%e, "sessions and their cost will be forgotten if the hub restarts");
         }
         written.is_ok()
     }
@@ -312,14 +358,14 @@ impl SessionRunner {
                 // One that is under way stays with whoever told of it so far, and so does one that
                 // only lacked a name.
                 let only_name = named(&self.table, cmd.args.trim()).is_some_and(|(_, goal)| goal.is_empty());
-                let answers = matches!(self.state, State::Asking { .. }) && only_name && cmd.to.is_none();
-                if !matches!(self.state, State::Busy(_)) && !answers {
+                let answers = matches!(self.talk, Talk::Asking { .. }) && only_name && cmd.to.is_none();
+                if !self.is_busy() && !answers {
                     self.news.told_by(cmd.to.clone());
                 }
                 self.ask(cmd.args.trim(), re, now, out);
             }
             Command::Idea => {
-                if !matches!(self.state, State::Busy(_)) {
+                if !self.is_busy() {
                     self.news.told_by(cmd.to.clone());
                 }
                 self.ask_idea(cmd.args.trim(), re, now, out);
@@ -327,13 +373,13 @@ impl SessionRunner {
             Command::Confirm => self.confirm(&cmd.args, re, now, out),
             Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(re, out),
             // One that is under way ends later, and viewers hear of it then.
-            Command::Forget if !matches!(self.state, State::Busy(_)) => self.news.told_to_forget(&cmd.args),
+            Command::Forget if !self.is_busy() => self.news.told_to_forget(&cmd.args),
             _ => {}
         }
     }
 
     fn ask(&mut self, goal: &str, re: u64, now: u64, out: &mut Out) {
-        let busy = matches!(self.state, State::Busy(_));
+        let busy = self.is_busy();
         if self.news.refuses(goal, &self.github.github_token, busy, re, out) {
             return;
         }
@@ -341,8 +387,8 @@ impl SessionRunner {
             Some((agent, goal)) => (Some(agent), goal),
             None => (None, goal),
         };
-        let goal = match &self.state {
-            State::Asking { goal: asked, .. } if agent.is_some() && goal.is_empty() => asked.clone(),
+        let goal = match &self.talk {
+            Talk::Asking { goal: asked, .. } if agent.is_some() && goal.is_empty() => asked.clone(),
             _ if that_one(goal) => return self.hand_over(agent, re, now, out),
             _ => self.news.goal(goal),
         };
@@ -355,7 +401,7 @@ impl SessionRunner {
 
     /// "Do that one", for whom the host named, if anybody.
     fn ask_idea(&mut self, name: &str, re: u64, now: u64, out: &mut Out) {
-        let busy = matches!(self.state, State::Busy(_));
+        let busy = self.is_busy();
         if self.news.refuses(name, &self.github.github_token, busy, re, out) {
             return;
         }
@@ -372,8 +418,8 @@ impl SessionRunner {
 
     fn begin(&mut self, agent: Option<String>, goal: Goal, re: u64, now: u64, out: &mut Out) {
         if let Some(look) = self.news.look(&goal) {
-            self.state = State::Looking { agent, goal, re };
-            return self.call.spawn(Some(re), async move { Reply::Looked(look.await) });
+            self.talk = Talk::Looking { agent, goal, re };
+            return self.call.spawn(Some(re), async move { Found::Looked(look.await) });
         }
         self.assign(agent, goal, re, now, out);
     }
@@ -404,7 +450,7 @@ impl SessionRunner {
             return self.nothing_left(re, out);
         }
         self.spent.add(unix_ms(), worst);
-        self.state = State::Choosing { goal, re };
+        self.talk = Talk::Choosing { goal, re };
         self.keep();
         let mut pick = Watch::new(Work::Session, &self.deny, false);
         pick.on = self.watched;
@@ -424,13 +470,13 @@ impl SessionRunner {
                 tool: None,
             };
             let (pick, cost) = ask(&client, request, &teller).await;
-            Reply::Picked(pick, cost as f64 / 1e9 - worst)
+            Found::Picked(pick, cost as f64 / 1e9 - worst)
         });
     }
 
     /// The log says which limit it is.
     fn nothing_left(&mut self, re: u64, out: &mut Out) {
-        self.state = State::Free;
+        self.talk = Talk::Free;
         match self.day.usd() {
             Some((spent, cap)) if self.day.left_usd() < self.left_usd() => {
                 tracing::warn!("{DAY_FULL}: ${spent:.2} of ${cap:.2} in 24 hours is spent or set aside");
@@ -442,13 +488,13 @@ impl SessionRunner {
 
     /// Asks who should do it, and keeps what that is.
     fn who(&mut self, goal: Goal, re: u64, now: u64, out: &mut Out) {
-        self.state = State::Asking { goal, until: now + confirm_ms() };
+        self.talk = Talk::Asking { goal, until: now + confirm_ms() };
         let names = self.table.agents.keys().cloned().collect();
         self.news.say(&Line::Who(names), Mood::Neutral, Some(re), out);
     }
 
     fn prepare(&mut self, agent: String, goal: Goal, re: u64, now: u64, out: &mut Out) {
-        self.state = State::Free;
+        self.talk = Talk::Free;
         let cap = self.table.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.table.max_usd);
         let left = self.left_usd().min(self.day.left_usd());
         let max_usd = cap.min(left);
@@ -469,24 +515,25 @@ impl SessionRunner {
         match Waiting::new(Wish { agent, goal, max_usd }, code, now).without_code(self.table.confirm) {
             Ok(cleared) => self.start(cleared, re, out),
             Err(waiting) => {
-                self.state = State::Confirming(waiting);
+                self.talk = Talk::Confirming(waiting);
                 self.news.say(&line, Mood::Neutral, Some(re), out);
             }
         }
     }
 
     fn confirm(&mut self, said: &str, re: u64, now: u64, out: &mut Out) {
-        let State::Confirming(waiting) = &mut self.state else { return };
+        let Talk::Confirming(waiting) = &mut self.talk else { return };
         let given = waiting.given(said, KIND, &self.codes, now);
         self.news.unconfirmed(&given, re, out);
         match given {
             Given::Right(cleared) => self.start(cleared, re, out),
-            Given::Dropped => self.state = State::Free,
+            Given::Dropped => self.talk = Talk::Free,
             Given::Wrong | Given::NotOurs => {}
         }
     }
 
     fn start(&mut self, cleared: Cleared<Wish>, re: u64, out: &mut Out) {
+        self.talk = Talk::Free;
         // The code makes its id one that nobody can guess.
         let (Wish { agent, goal, max_usd: most }, code) = cleared.take();
         // The others may have spent something since the host asked.
@@ -506,42 +553,41 @@ impl SessionRunner {
             ..Running::default()
         };
         let order = Order { id: job.id.clone(), agent, goal: goal.brief(), max_usd, language: self.news.language() };
-        self.state = State::Busy(Box::new(job.clone()));
+        self.runs.push(Run::new(job, &self.news));
         if !self.keep() {
-            self.state = State::Free;
+            self.runs.pop();
             self.count();
             return self.news.cannot_start(re, out);
         }
-        self.news.working(&job.subject(), Note::Starting, told(&job, "starting"), out);
         let (client, home, mut made) = (self.client.clone(), self.home.clone(), self.made.clone());
         let (table, github) = (self.table.clone(), self.github.clone());
-        self.call.spawn(Some(re), async move {
+        let Some(run) = self.runs.last_mut() else { return };
+        self.news.working(&mut run.shown, Note::Starting, told(&run.job, "starting"), out);
+        run.call.spawn(Some(re), async move {
             let session = cloud::begin(&client, &table, &github, &home, &mut made, &order).await;
             Reply::Started(made, session)
         });
     }
 
     fn cancel(&mut self, re: u64, out: &mut Out) {
-        match &mut self.state {
-            State::Free => return,
-            State::Asking { .. } | State::Looking { .. } | State::Choosing { .. } | State::Confirming(_) => {
-                self.state = State::Free;
-            }
-            // Stopped on a later tick, once it exists and no call is in flight.
-            State::Busy(job) => job.stopping = Some(re),
+        let talked = !matches!(std::mem::replace(&mut self.talk, Talk::Free), Talk::Free);
+        if !talked && self.runs.is_empty() {
+            return;
         }
+        // Stopped on a later tick, once it exists and no call is in flight.
+        self.runs.iter_mut().for_each(|run| run.job.stopping = Some(re));
         self.news.say(&Line::Cancelling, Mood::Neutral, Some(re), out);
     }
 
-    fn end(&mut self, usd: f64, end: End, re: Option<u64>, out: &mut Out) {
-        let State::Busy(job) = std::mem::replace(&mut self.state, State::Free) else { return };
+    fn end(&mut self, at: usize, usd: f64, end: End, re: Option<u64>, out: &mut Out) {
+        let Run { job, shown, .. } = self.runs.remove(at);
         self.spent.add(unix_ms(), usd);
         self.count();
         let (max, today) = (self.table.max_usd_per_day, self.spent.today(unix_ms()));
         let all = self.day.usd().map(|(usd, cap)| format!(". All that uses your API key: ${usd:.2} of ${cap:.2}"));
         let all = all.unwrap_or_default();
         tracing::info!("session {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}{all}", job.id);
-        self.news.end(&job.subject(), end, told(&job, ""), re, out);
+        self.news.end(shown, end, told(&job, ""), re, out);
         if self.watched {
             let Usage { model, input_tokens, output_tokens, .. } = job.used;
             // The API does not count a session's thinking apart.
@@ -555,9 +601,9 @@ impl SessionRunner {
         self.spent.add(unix_ms(), usd);
         self.keep();
         // Cancelled or replaced meanwhile, and what replaced it stays.
-        let State::Choosing { goal, re } = &self.state else { return };
+        let Talk::Choosing { goal, re } = &self.talk else { return };
         let (goal, re) = (goal.clone(), *re);
-        self.state = State::Free;
+        self.talk = Talk::Free;
         match pick {
             Ok(pick) if self.table.agents.contains_key(&pick.agent) => self.prepare(pick.agent, goal, re, now, out),
             Ok(_) => self.who(goal, re, now, out),
@@ -568,22 +614,23 @@ impl SessionRunner {
         }
     }
 
-    fn take(&mut self, reply: Reply, re: Option<u64>, now: u64, out: &mut Out) {
-        let reply = match reply {
-            Reply::Picked(pick, usd) => return self.picked(pick, usd, now, out),
-            Reply::Looked(found) => {
-                // Cancelled or replaced meanwhile, and what replaced it stays.
-                let State::Looking { agent, goal, re } = &self.state else { return };
-                let (agent, goal, re) = (agent.clone(), goal.clone(), *re);
-                self.state = State::Free;
-                if let Some(goal) = self.news.goes_on(found, goal, re, out) {
-                    self.assign(agent, goal, re, now, out);
-                }
-                return;
-            }
-            reply => reply,
+    fn found(&mut self, found: Found, now: u64, out: &mut Out) {
+        let looked = match found {
+            Found::Picked(pick, usd) => return self.picked(pick, usd, now, out),
+            Found::Looked(looked) => looked,
         };
-        let State::Busy(job) = &mut self.state else { return };
+        // Cancelled or replaced meanwhile, and what replaced it stays.
+        let Talk::Looking { agent, goal, re } = &self.talk else { return };
+        let (agent, goal, re) = (agent.clone(), goal.clone(), *re);
+        self.talk = Talk::Free;
+        if let Some(goal) = self.news.goes_on(looked, goal, re, out) {
+            self.assign(agent, goal, re, now, out);
+        }
+    }
+
+    /// News of the session at this place in the list.
+    fn take(&mut self, at: usize, reply: Reply, re: Option<u64>, out: &mut Out) {
+        let Run { job, shown, .. } = &mut self.runs[at];
         let (id, cap) = (job.id.clone(), job.max_usd);
         // One that ends by itself just after it was cancelled answers that too.
         let re = re.or(job.stopping);
@@ -593,12 +640,11 @@ impl SessionRunner {
         }
         let cost = job.used.usd.unwrap_or(cap);
         match reply {
-            Reply::Picked(..) | Reply::Looked(_) => {}
             Reply::Started(made, Ok(session)) => {
                 tracing::info!("session {id} is running: {}", cloud::page(&session));
                 job.session = Some(session);
-                self.news.working(&job.subject(), Note::Working, told(job, "working"), out);
-                self.news.started(&job.subject(), re, out);
+                self.news.working(shown, Note::Working, told(job, "working"), out);
+                self.news.started(shown, re, out);
                 self.made = made;
                 self.keep();
             }
@@ -609,40 +655,40 @@ impl SessionRunner {
                     tracing::warn!(%why, "the session did not start");
                 }
                 self.made = made;
-                self.end(if may_run { cap } else { 0.0 }, News::unstarted(may_run), re, out);
+                self.end(at, if may_run { cap } else { 0.0 }, News::unstarted(may_run), re, out);
             }
             Reply::Seen(Ok(Progress::Working(step)), _) => {
                 let note = match self.watched {
                     true => Note::At(step, job.used.usd.map(|usd| (usd, cap))),
                     false => Note::Working,
                 };
-                self.news.working(&job.subject(), note, told(job, step.words(Language::English)), out);
+                self.news.working(shown, note, told(job, step.words(Language::English)), out);
             }
             Reply::Seen(Ok(Progress::Finished(came)), _) => {
                 tracing::info!(target: PRIVATE, "session {id} is done:\n{}\n{}", came.report, came.on_stream);
                 let end = self.news.finished(Some(job.agent.clone()), &came);
-                self.end(cost, end, re, out);
+                self.end(at, cost, end, re, out);
             }
             Reply::Seen(Ok(Progress::OutOfBudget), _) => {
                 tracing::warn!("session {id} reached its limit of ${cap:.2}");
-                self.end(cost, End::failed(Line::OutOfBudget, Note::OutOfBudget, false), re, out);
+                self.end(at, cost, End::failed(Line::OutOfBudget, Note::OutOfBudget, false), re, out);
             }
             Reply::Seen(Ok(Progress::Failed(why)), _) => {
                 tracing::warn!(%why, "session {id} failed");
-                self.end(cost, End::failed(Line::Failed, Note::Failed, false), re, out);
+                self.end(at, cost, End::failed(Line::Failed, Note::Failed, false), re, out);
             }
             Reply::Seen(Err(why), _) => {
                 tracing::warn!(%why, "session {id}");
-                self.news.unseen(&job.subject(), told(job, "not known now, because it could not be read"), re, out);
+                self.news.unseen(shown, told(job, "not known now, because it could not be read"), re, out);
             }
             Reply::Stopped(Ok(()), _) => {
-                self.end(cost, End::failed(Line::Cancelled, Note::Cancelled, false), re, out);
+                self.end(at, cost, End::failed(Line::Cancelled, Note::Cancelled, false), re, out);
             }
             // It may spend all it was allowed.
             Reply::Stopped(Err(why), _) => {
                 let page = job.session.as_deref().map(cloud::page).unwrap_or_default();
                 tracing::warn!(%why, "session {id} may still be running: {page}");
-                self.end(cap, End::failed(Line::LetGo, Note::Cancelled, true), re, out);
+                self.end(at, cap, End::failed(Line::LetGo, Note::Cancelled, true), re, out);
             }
         }
     }
@@ -693,28 +739,20 @@ impl Node for SessionRunner {
             news.into_iter().for_each(|(topic, body, _)| out.say(&topic, body));
             !over
         });
-        if matches!(self.state, State::Asking { until, .. } if now > until) {
-            self.state = State::Free;
+        if matches!(self.talk, Talk::Asking { until, .. } if now > until) {
+            self.talk = Talk::Free;
         }
-        match self.call.came() {
-            Came::NotYet => return,
-            Came::Idle => {}
-            Came::Reply(reply, re) => self.take(reply, re, now, out),
+        if let Came::Reply(found, _) = self.call.came() {
+            self.found(found, now, out);
         }
-        let State::Busy(job) = &self.state else { return };
-        let (Some(session), client) = (job.session.clone(), self.client.clone()) else { return };
-        if let re @ Some(_) = job.stopping {
-            self.call.spawn(re, async move {
-                let sent = cloud::stop(&client, &session).await;
-                Reply::Stopped(sent, cloud::spent(&client, &session).await)
-            });
-        } else if now >= self.next_poll {
-            self.next_poll = now + poll_ms();
-            self.call.spawn(None, async move {
-                let seen = cloud::progress(&client, &session).await;
-                let used = if seen.is_ok() { cloud::spent(&client, &session).await } else { None };
-                Reply::Seen(seen, used)
-            });
+        // From the end, because one that is over leaves the list.
+        for at in (0..self.runs.len()).rev() {
+            if let Came::Reply(reply, re) = self.runs[at].call.came() {
+                self.take(at, reply, re, out);
+            }
+        }
+        for run in &mut self.runs {
+            run.follow(&self.client, now);
         }
     }
 }

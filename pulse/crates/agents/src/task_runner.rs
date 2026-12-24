@@ -9,8 +9,8 @@ use crate::{
     github::{Pull, Repo},
     issue::Goal,
     job::{
-        Call, Came, Cleared, Codes, End, Finished, Given, Looked, News, Subject, TASK as KIND, Unstarted, Waiting,
-        code, poll_ms,
+        Call, Came, Cleared, Codes, End, Finished, Given, Looked, News, Shown, Subject, TASK as KIND, Unstarted,
+        Waiting, code, poll_ms,
     },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
@@ -66,6 +66,12 @@ impl Running {
     }
 }
 
+/// A task under way, and what is shown of it.
+struct Run {
+    job: Running,
+    shown: Shown,
+}
+
 #[derive(Clone)]
 struct Asked {
     goal: Goal,
@@ -87,7 +93,7 @@ enum State {
         re: u64,
     },
     Confirming(Waiting<Asked>),
-    Busy(Box<Running>),
+    Busy(Box<Run>),
 }
 
 /// What is kept between runs of the hub.
@@ -130,6 +136,7 @@ impl TaskRunner {
             Kept::default()
         });
         let pull = kept.pull;
+        let mut news = News::new(KIND, table.into(), github, &[&table.routine_token], cast);
         let state = match kept.job {
             Some(job) if job.session.is_none() => {
                 tracing::warn!("task {} was cut off while starting: look for it on claude.ai/code", job.id);
@@ -137,26 +144,25 @@ impl TaskRunner {
             }
             Some(job) => {
                 tracing::info!(task = %job.id, "following a task from before the restart");
-                State::Busy(Box::new(job))
+                news.told_by(None);
+                State::Busy(Box::new(Run { shown: news.show(job.subject()), job }))
             }
             None => State::Free,
         };
-        let mut node = Self {
+        Ok(Self {
             confirm: table.confirm,
             token: github.github_token.clone(),
             routine: Routine::of(table, &github.base)?,
             repo: Repo::of(github)?,
             file,
-            news: News::new(KIND, table.into(), github, &[&table.routine_token], cast),
+            news,
             codes: Codes::default(),
             new_code: code,
             state,
             pull,
             call: Call::none(),
             next_poll: 0,
-        };
-        node.resume();
-        Ok(node)
+        })
     }
 
     /// Replaces the source of confirmation codes, so a test can know them.
@@ -187,21 +193,16 @@ impl TaskRunner {
     /// Shares what a task does with every persona, one from before a restart too.
     pub fn knowing(mut self, known: Known) -> Self {
         self.news.share(known);
-        self.resume();
-        self
-    }
-
-    fn resume(&mut self) {
-        if let State::Busy(job) = &self.state {
-            self.news.told_by(None);
-            self.news.resumes(&job.subject(), job.told("working"));
+        if let State::Busy(run) = &self.state {
+            self.news.know(&run.shown, run.job.told("working"));
         }
+        self
     }
 
     /// False if the task could not be written down.
     fn keep(&self) -> bool {
         let job = match &self.state {
-            State::Busy(job) => Some(Running::clone(job)),
+            State::Busy(run) => Some(run.job.clone()),
             _ => None,
         };
         let written = save(&self.file, &Kept { job, pull: self.pull });
@@ -330,12 +331,15 @@ impl TaskRunner {
             began,
             ..Running::default()
         };
-        self.state = State::Busy(Box::new(job.clone()));
+        let (shown, told) = (self.news.show(job.subject()), job.told("starting"));
+        self.state = State::Busy(Box::new(Run { job, shown }));
         if !self.keep() {
             self.state = State::Free;
             return self.news.cannot_start(re, out);
         }
-        self.news.working(&job.subject(), Note::Starting, job.told("starting"), out);
+        if let State::Busy(run) = &mut self.state {
+            self.news.working(&mut run.shown, Note::Starting, told, out);
+        }
         let routine = self.routine.clone();
         self.call
             .spawn(Some(re), async move { Reply::Started(routine.fire(&id, &goal.brief(), pull.as_deref()).await) });
@@ -349,14 +353,15 @@ impl TaskRunner {
                 self.state = State::Free;
                 self.news.say(&Line::Cancelling, Mood::Neutral, Some(re), out);
             }
-            State::Busy(job) if job.session.is_some() => self.let_go(re, out),
+            State::Busy(run) if run.job.session.is_some() => self.let_go(re, out),
             // As soon as it is known where it is.
-            State::Busy(job) => job.stopping = Some(re),
+            State::Busy(run) => run.job.stopping = Some(re),
         }
     }
 
     fn let_go(&mut self, re: u64, out: &mut Out) {
-        if let State::Busy(job) = &self.state {
+        if let State::Busy(run) = &self.state {
+            let job = &run.job;
             let page = job.session.as_deref().map(routine::page).unwrap_or_default();
             tracing::warn!("task {} may still be running. Stop it there: {page}", job.id);
         }
@@ -364,8 +369,9 @@ impl TaskRunner {
     }
 
     fn end(&mut self, end: End, re: Option<u64>, out: &mut Out) {
-        let State::Busy(job) = std::mem::replace(&mut self.state, State::Free) else { return };
-        self.news.end(&job.subject(), end, job.told(""), re, out);
+        let State::Busy(run) = std::mem::replace(&mut self.state, State::Free) else { return };
+        let Run { job, shown } = *run;
+        self.news.end(shown, end, job.told(""), re, out);
         self.keep();
     }
 
@@ -382,7 +388,8 @@ impl TaskRunner {
             }
             reply => reply,
         };
-        let State::Busy(job) = &mut self.state else { return };
+        let State::Busy(run) = &mut self.state else { return };
+        let Run { job, shown } = &mut **run;
         let id = job.id.clone();
         // One that ends by itself just after it was cancelled answers that too.
         let re = re.or(job.stopping);
@@ -393,8 +400,8 @@ impl TaskRunner {
                 job.session = Some(session);
                 // A new task leaves the pull request of the last one behind.
                 self.pull = job.pull;
-                self.news.working(&job.subject(), Note::Working, job.told("working"), out);
-                self.news.started(&job.subject(), re, out);
+                self.news.working(shown, Note::Working, job.told("working"), out);
+                self.news.started(shown, re, out);
                 let stopping = job.stopping;
                 self.keep();
                 if let Some(re) = stopping {
@@ -420,11 +427,11 @@ impl TaskRunner {
                 tracing::warn!("task {id} opened nothing in {minutes} minutes. Look at its page: {page}");
                 self.end(End::failed(Line::Failed, Note::Failed, false), re, out);
             }
-            Reply::Seen(Ok(None)) => self.news.working(&job.subject(), Note::Working, job.told("working"), out),
+            Reply::Seen(Ok(None)) => self.news.working(shown, Note::Working, job.told("working"), out),
             // It says nothing about the task, so it never ends one.
             Reply::Seen(Err(why)) => {
                 tracing::warn!(%why, "task {id}");
-                self.news.unseen(&job.subject(), job.told("not known now, because GitHub could not be read"), re, out);
+                self.news.unseen(shown, job.told("not known now, because GitHub could not be read"), re, out);
             }
         }
     }
@@ -458,7 +465,8 @@ impl Node for TaskRunner {
             Came::Idle => {}
             Came::Reply(reply, re) => self.take(reply, re, now, out),
         }
-        let State::Busy(job) = &self.state else { return };
+        let State::Busy(run) = &self.state else { return };
+        let job = &run.job;
         if job.session.is_some() && now >= self.next_poll {
             self.next_poll = now + poll_ms();
             let (repo, id, pull) = (self.repo.clone(), job.id.clone(), job.pull);
