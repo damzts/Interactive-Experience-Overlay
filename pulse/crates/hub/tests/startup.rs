@@ -246,3 +246,27 @@ fn ctrl_c_stops_the_hub_also_where_it_is_ignored() {
     // 6 is a hub that ran on.
     assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
 }
+
+#[test]
+fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_start() {
+    let files = [
+        ("world.toml", "theme = 'night'\n[components.clock]\nx = 5\n[effects.snow]\nby = ['viewer']"),
+        ("my-world/components/clock/component.toml", "shows = []\nposition = { x = 1, y = 1, width = 9, height = 9 }"),
+        ("my-world/components/clock/clock.js", ""),
+        ("my-world/components/clock/clock.css", ""),
+        ("my-world/effects/snow.js", ""),
+        ("my-world/themes/night.css", ""),
+        (
+            "my-world/effects.toml",
+            "[[effect]]\nname = 'snow'\nenglish = { called = 'snow', say = ['let it snow'] }\n\
+             spanish = { called = 'nieve', say = [] }\nseconds = 9\nrest_seconds = 0\nby = ['host']",
+        ),
+    ];
+    let (code, said) = check("own", "[chat]", &files, 0);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("my-world, with component clock, effect snow, theme night"), "{said}");
+    assert!(said.contains("world, with clock"), "{said}");
+
+    let (code, said) = check("own-wrong", "[chat]", &files[..3], 0);
+    assert!(code == Some(2) && said.contains("my-world/components/clock/clock.css is not there"), "{said}");
+}

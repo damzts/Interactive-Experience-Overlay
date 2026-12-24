@@ -1,6 +1,7 @@
 //! The look of the overlay. The name is a prop, so the hub's snapshot carries it and a page
 //! opened later looks like the others.
 
+use pulse_core::themes;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
@@ -42,12 +43,12 @@ impl Node for ThemeNode {
             return;
         }
         let Some(cmd) = sig.read::<Cmd>().filter(|cmd| cmd.cmd == Command::Theme) else { return };
-        match Theme::named(&cmd.args) {
+        match themes::named(&cmd.args) {
             Some(theme) => {
                 self.first = None;
-                wear(theme, out);
+                wear(theme.clone(), out);
             }
-            None => tracing::warn!("no such theme, use one of: {}", Theme::ALL.map(Theme::name).join(", ")),
+            None => tracing::warn!("no such theme, use one of: {}", themes::names()),
         }
     }
 
@@ -80,7 +81,7 @@ mod tests {
 
     #[test]
     fn the_configured_look_is_put_once_and_the_host_or_a_vote_can_change_it() {
-        let (mut node, mut out) = (ThemeNode::new(Theme::SignalGhost), Out::new(None));
+        let (mut node, mut out) = (ThemeNode::new(themes::named("signal-ghost").unwrap().clone()), Out::new(None));
         node.on_tick(0, &mut out);
         node.on_tick(1_000, &mut out);
         assert_eq!(worn(&mut out), ["signal-ghost"]);

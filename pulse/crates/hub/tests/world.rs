@@ -1,9 +1,9 @@
 //! The hub serves the page and hands it a key that can only read the stage.
 
-use pulse_core::{Limits, config::Config, effects};
+use pulse_core::{Limits, config::Config, effects, themes};
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
-use pulse_wire::{Code, Down, stage::Theme};
+use pulse_wire::{Code, Down};
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -92,15 +92,54 @@ async fn a_page_is_told_what_is_on_and_reloads_when_that_changes() {
 }
 
 #[tokio::test]
+async fn what_the_owner_adds_is_served_beside_the_page_and_nothing_else_of_the_folder() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("my-world");
+    let _ = std::fs::remove_dir_all(&dir);
+    let files = [
+        ("components/clock/clock.js", "own clock"),
+        ("components/chat/chat.js", "not this chat"),
+        ("themes/night.css", "own night"),
+        ("effects/snow.js", "own snow"),
+        ("components/clock/component.toml", "hidden"),
+        ("notes.js", "hidden"),
+    ];
+    for (file, text) in files {
+        std::fs::create_dir_all(dir.join(file).parent().unwrap()).unwrap();
+        std::fs::write(dir.join(file), text).unwrap();
+    }
+    let mut builds = vec![];
+    for change in ["own clock", "another clock"] {
+        std::fs::write(dir.join(files[0].0), change).unwrap();
+        let hub = Hub::new(Config::parse("[chat]").unwrap().passes());
+        hub.serve_own(dir.clone());
+        builds.push(hub.own_build());
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(async move { axum::serve(l, gate::router(hub)).await.unwrap() });
+        for (path, says) in [(files[0].0, change), (files[2].0, "own night"), (files[3].0, "own snow")] {
+            assert!(get(&addr, &format!("/{path}"), &addr).await.ends_with(says), "{path}");
+        }
+        assert!(!get(&addr, "/components/chat/chat.js", &addr).await.contains("not this"), "that of Pulse stays");
+        for hidden in
+            ["/components/clock/component.toml", "/notes.js", "/components/../notes.js", "/themes/..\\notes.js"]
+        {
+            assert!(get(&addr, hidden, &addr).await.contains("404"), "{hidden}");
+        }
+        assert!(get(&addr, "/themes/night.css", "evil.example").await.contains("403"));
+    }
+    assert_ne!(builds[0], builds[1], "a page reloads when a file is another after a restart");
+}
+
+#[tokio::test]
 async fn every_theme_but_plain_has_a_stylesheet_and_no_stylesheet_lacks_a_theme() {
     let addr = serve(Limits::default()).await;
-    for theme in Theme::ALL.into_iter().filter(|t| *t != Theme::Plain) {
+    for theme in themes::all().iter().filter(|theme| theme.name() != "plain") {
         assert_eq!(serde_json::json!(theme), theme.name(), "one name on the wire, in the config and in the address");
         let sheet = get(&addr, &format!("/themes/{}.css", theme.name()), &addr).await;
         assert!(sheet.contains("200 OK") && sheet.contains("content-type: text/css"), "{theme:?}");
     }
     let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../world/themes")).unwrap();
-    assert_eq!(files.count(), Theme::ALL.len() - 1);
+    assert_eq!(files.count(), themes::all().len() - 1);
 }
 
 /// Every `"kind": "name"` in the code of the nodes below `dir`.

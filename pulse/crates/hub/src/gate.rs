@@ -82,7 +82,17 @@ async fn page(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
 }
 
 async fn asset(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
-    file(&path, &headers, &hub)
+    let page = file(&path, &headers, &hub);
+    let is_own = ["components/", "effects/", "themes/"].iter().any(|part| path.starts_with(part));
+    if page.status() != StatusCode::NOT_FOUND || !is_own {
+        return page;
+    }
+    let kind = match path.rsplit_once('.') {
+        Some((_, "js")) => Some("text/javascript"),
+        Some((_, "css")) => Some("text/css"),
+        _ => picture(&path),
+    };
+    served(&path, kind, hub.own(), &headers, &hub).await
 }
 
 /// Whether the overlay's page is in this program, or beside its code in a debug build.
@@ -140,7 +150,7 @@ struct WorldPass<'a> {
 
 /// Changes whenever any world file does, or what is on the canvas. A page loads each module once, so without this
 /// it would keep drawing with the old code after the hub is upgraded.
-fn world_build(components: &[Shown]) -> String {
+fn world_build(components: &[Shown], own: u64) -> String {
     let mut names: Vec<_> = <World as rust_embed::RustEmbed>::iter().collect();
     names.sort();
     let mut build = 0xcbf2_9ce4_8422_2325_u64;
@@ -149,7 +159,7 @@ fn world_build(components: &[Shown]) -> String {
             build = (build ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
         }
     };
-    add(format!("{components:?}").as_bytes());
+    add(format!("{components:?}{own}").as_bytes());
     for name in names {
         let Some(file) = <World as rust_embed::RustEmbed>::get(&name) else { continue };
         add(name.as_bytes());
@@ -166,7 +176,10 @@ async fn world_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response
     let key = random_hex();
     let who = format!("world#{}", &random_hex()[..8]);
     hub.bus().issue_world_key(key.clone(), now());
-    ([(header::CACHE_CONTROL, "no-store")], Json(WorldPass { who, key, world: world_build(components), components }))
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(WorldPass { who, key, world: world_build(components, hub.own_build()), components }),
+    )
         .into_response()
 }
 

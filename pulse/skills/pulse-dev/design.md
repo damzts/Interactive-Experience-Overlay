@@ -150,6 +150,7 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
   totally different without a change in Rust. A test refuses the words of the picture.
 - A fact is the state and not what led to it: a vote has its counts. So a page that opens late has the whole of it.
 - A component knows no other, and a test checks that. Effects and themes are global. An effect knows no component.
+- The owner's folder `my-world` adds to the same lists, `components::all`, `effects::all` and `themes::all`. No code has a list of its own.
 - If two components show a fact, both do. If none does, nobody is told.
 - The page decides how a fact looks, never whether something happens. It publishes nothing, and no node waits for it. Any
   number of pages may be open.
@@ -204,7 +205,7 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
    use it, add it to `viewers::can`.
 6. To speak, send an offer to the mouth. If it speaks as somebody, name its `who` in `Table::job`, and put `Who::turn` in the offer.
 7. A new fact is its props in `wire/stage.rs`, and a line in each component that shows it. A new component is one folder, with what it
-   shows and needs in `component.toml`, and a table in `world.toml`. A new effect is one file and an entry in `effects.toml`. A new theme is one file and its name in `stage::Theme`.
+   shows and needs in `component.toml`, and a table in `world.toml`. A new effect is one file and an entry in `effects.toml`. A new theme is one file.
    [The world](../../docs/features/world.md#why) and [the overlay](../../docs/overlay.md#why) have their rules.
 
 ## Decided

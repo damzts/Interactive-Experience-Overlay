@@ -3,13 +3,13 @@
 //! counted result acts.
 
 use crate::crowd::Crowd;
-use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect};
+use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect, themes};
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command},
     persona::{self, Mood, Offer},
-    stage::{self, Answer, Theme, VoteProps, VoteState},
+    stage::{self, Answer, VoteProps, VoteState},
     twitch,
     vote::{self, Choice, Open, Outcome, Soon, Subject},
     world::{self, Ask, By},
@@ -27,7 +27,7 @@ const COUNTDOWN_S: u64 = 5;
 fn choices(subject: Subject, weathers: &[Effect]) -> Vec<Choice> {
     match subject {
         Subject::Weather => weathers.iter().map(|effect| Choice::Weather(effect.name.clone())).collect(),
-        Subject::Theme => Theme::ALL.map(Choice::Theme).to_vec(),
+        Subject::Theme => themes::all().iter().cloned().map(Choice::Theme).collect(),
     }
 }
 

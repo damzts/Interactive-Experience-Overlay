@@ -1,6 +1,7 @@
 //! What can be on the canvas. Each has a folder in `world/components/`, whose `component.toml` says all that Pulse has
 //! to know of it, so that a new one needs no change here.
 
+use crate::own;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
@@ -50,7 +51,7 @@ impl Position {
 #[include = "*/component.toml"]
 struct Folders;
 
-fn parse(name: &str, text: &str) -> Result<Component, String> {
+pub(crate) fn parse(name: &str, text: &str) -> Result<Component, String> {
     let mut component: Component = toml::from_str(text).map_err(|e| e.to_string())?;
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
         return Err("a folder has a name of small letters and `-`".into());
@@ -60,8 +61,14 @@ fn parse(name: &str, text: &str) -> Result<Component, String> {
     Ok(component)
 }
 
-/// Every component there is, by name.
+/// Every component there is, those of the owner last.
 pub fn all() -> &'static [Component] {
+    static ALL: LazyLock<Vec<Component>> = LazyLock::new(|| [shipped(), own::get().components.as_slice()].concat());
+    &ALL
+}
+
+/// Those that come with Pulse, by name.
+pub(crate) fn shipped() -> &'static [Component] {
     static ALL: LazyLock<Vec<Component>> = LazyLock::new(|| {
         let mut paths: Vec<_> = Folders::iter().collect();
         paths.sort();

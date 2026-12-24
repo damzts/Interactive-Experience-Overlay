@@ -4,6 +4,7 @@ use pulse_core::{
     Language,
     cast::Cast,
     effects::Effect,
+    themes,
     when::one_day,
     words::{THAT_ONE, fold, politely},
 };
@@ -11,7 +12,6 @@ use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command, Heard},
-    stage::Theme,
     twitch::{self, Chat},
     world::{self, Ask, By},
 };
@@ -99,7 +99,7 @@ fn code(rest: &str) -> bool {
 }
 
 fn theme(rest: &str) -> bool {
-    Theme::named(rest).is_some()
+    themes::named(rest).is_some()
 }
 
 /// One day and nothing else, so "forget the boss" stays talk.

@@ -175,35 +175,37 @@ pub struct EffectProps {
     pub effect: String,
 }
 
-/// How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed
-/// list, because the name becomes part of an address.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum Theme {
-    #[default]
-    Plain,
-    SignalGhost,
-    AmberTerminal,
-    FrutigerAero,
-}
+/// The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and
+/// single `-`, because it becomes part of an address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
+pub struct Theme(String);
 
 impl Theme {
-    pub const ALL: [Self; 4] = [Self::Plain, Self::SignalGhost, Self::AmberTerminal, Self::FrutigerAero];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Plain => "plain",
-            Self::SignalGhost => "signal-ghost",
-            Self::AmberTerminal => "amber-terminal",
-            Self::FrutigerAero => "frutiger-aero",
-        }
+    pub fn name(&self) -> &str {
+        &self.0
     }
+}
 
-    /// The theme called that, typed or spoken: `Amber terminal.` is `amber-terminal`.
-    pub fn named(text: &str) -> Option<Self> {
-        let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
-        let name = words.collect::<Vec<_>>().join("-").to_lowercase();
-        Self::ALL.into_iter().find(|theme| theme.name() == name)
+impl Default for Theme {
+    fn default() -> Self {
+        Self("plain".into())
+    }
+}
+
+impl TryFrom<String> for Theme {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let is_word = |word: &str| !word.is_empty() && word.chars().all(|c| c.is_ascii_lowercase());
+        if name.split('-').all(is_word) { Ok(Self(name)) } else { Err("a theme has a name of small letters and `-`") }
+    }
+}
+
+impl From<Theme> for String {
+    fn from(theme: Theme) -> Self {
+        theme.0
     }
 }
 

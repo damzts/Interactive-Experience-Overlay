@@ -91,6 +91,49 @@ The colours come from [the theme](../overlay.md#change-the-look). To place the w
 [`?area=wires`](../overlay.md#one-source-for-each-component), and `?area=effects` for the effects. Cards and the window of a
 question hang from the line beside the pole. In the source with everything, chat lines that something hangs over are hidden meanwhile.
 
+## Your own components, effects and themes
+
+Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`, and nothing has to be built. Pulse reads it at the
+start, so restart the hub after a change.
+
+```
+my-world/
+    components/clock/component.toml  clock.js  clock.css
+    effects.toml
+    effects/snow.js
+    themes/night.css
+```
+
+- **A component** is a folder. `component.toml` says what it shows, what it needs, and where it is. Then turn it on with
+  `[components.clock]` in `world.toml`. This one shows how many messages there were:
+
+  ```toml
+  # component.toml
+  shows = ["crowd"]
+  position = { x = 80, y = 85, width = 16, height = 10 }
+  ```
+
+  ```js
+  // clock.js
+  import { from } from "../../facts.js";
+  import * as card from "../../kinds/card.js";
+
+  export const kinds = { card };
+  export default from({
+    crowd: ({ messages }) => [{ kind: "card", props: { title: "Messages", text: String(messages) } }],
+  });
+  ```
+
+  `clock.css` may be empty. The folders in `world/components/`, such as [the hint](../../world/components/hint-card/hint-card.js), are more examples, and
+  [`stage.rs`](../../crates/wire/src/stage.rs) has every fact with what it holds.
+- **An effect** is a file, and an entry in `effects.toml` like those in [the list of Pulse](../../world/effects.toml).
+- **A theme** is a stylesheet that sets the properties under `:root` of `world/world.css`. Then `theme = "night"` and `!theme night` work.
+
+Each needs a name that Pulse does not use yet. If something is missing, the hub does not start and says which file. `--check` lists what it
+found.
+
+A component is a program that runs in the page. It can see all that is on screen, so use only one that you trust.
+
 ## Settings
 
 All of them are in `world.toml`:

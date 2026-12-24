@@ -2,6 +2,7 @@
 //! It is a projection of `stage.*` signals, so a late joiner gets `stage + tail`
 //! and every page converges on the same picture.
 
+use crate::themes;
 use crate::{clock::Now, refusal::Refusal};
 use pulse_wire::{Code, stage};
 use serde::de::DeserializeOwned;
@@ -124,7 +125,10 @@ impl Stage {
             return Err(bad("src must be a path under /media/ or /cue/"));
         }
         if next.kind == "theme" {
-            parse::<stage::ThemeProps>(&Value::Object(next.props.clone()))?;
+            let look = parse::<stage::ThemeProps>(&Value::Object(next.props.clone()))?;
+            if !themes::all().contains(&look.name) {
+                return Err(bad(format!("{:?} is no theme", look.name.name())));
+            }
         }
         self.props.insert(put.id, next);
         Ok(())

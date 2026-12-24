@@ -1,7 +1,7 @@
 //! What can happen in the world. `world/effects.toml` is the one list, so that a new effect needs no
 //! change here.
 
-use crate::Language;
+use crate::{Language, own};
 use pulse_wire::world::By;
 use serde::Deserialize;
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -76,7 +76,7 @@ pub fn open_to(effects: &[Effect], by: By) -> Vec<Effect> {
     effects.iter().filter(|effect| effect.by.contains(&by)).cloned().collect()
 }
 
-fn parse(text: &str) -> Result<Vec<Effect>, String> {
+pub(crate) fn parse(text: &str) -> Result<Vec<Effect>, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct List {
@@ -87,17 +87,25 @@ fn parse(text: &str) -> Result<Vec<Effect>, String> {
     if effects.iter().map(|effect| &effect.name).collect::<BTreeSet<_>>().len() < effects.len() {
         return Err("two effects have the same name".into());
     }
-    if open_to(&effects, By::Vote).len() > MOST_ANSWERS {
-        return Err(format!("chat can vote on at most {MOST_ANSWERS} effects"));
-    }
+    fits_a_vote(&effects)?;
     Ok(effects)
 }
 
-/// Every effect there is. The list is part of the program, like the page that draws them.
+pub(crate) fn fits_a_vote(effects: &[Effect]) -> Result<(), String> {
+    if open_to(effects, By::Vote).len() > MOST_ANSWERS {
+        return Err(format!("chat can vote on at most {MOST_ANSWERS} effects, with those of Pulse"));
+    }
+    Ok(())
+}
+
+/// Those that come with Pulse. The list is part of the program, like the page that draws them.
+pub(crate) fn shipped() -> Vec<Effect> {
+    parse(include_str!("../../../world/effects.toml")).unwrap_or_else(|e| panic!("world/effects.toml: {e}"))
+}
+
+/// Every effect there is, those of the owner last.
 pub fn all() -> &'static [Effect] {
-    static ALL: LazyLock<Vec<Effect>> = LazyLock::new(|| {
-        parse(include_str!("../../../world/effects.toml")).unwrap_or_else(|e| panic!("world/effects.toml: {e}"))
-    });
+    static ALL: LazyLock<Vec<Effect>> = LazyLock::new(|| [shipped(), own::get().effects.clone()].concat());
     &ALL
 }
 
