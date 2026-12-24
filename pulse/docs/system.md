@@ -21,6 +21,7 @@ limit. Pulse cannot see that by itself. `[claude.price.fallback]` is the dearest
 
 - A question stays on screen for the longest answer, 30 seconds of waiting for the mouth, and 10 more.
 - The window of a question and the chat reader wait for the end of a line for as long as the longest clip may be.
+- Votes and hints ask the same question, who is there, so both use `active_minutes` under `[chat]`.
 - The hub remembers what led to what for as long as two requests to Claude take.
 
 ## If it does not work

@@ -22,6 +22,17 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("mouth", "gap_seconds", 0.0, 60.0),
     ("mouth", "repeat_seconds", 0.0, 3_600.0),
     ("mouth", "longest_clip_seconds", 5.0, 120.0),
+    ("chat", "letters", 20.0, 78.0),
+    ("chat", "lines_at_once", 1.0, 50.0),
+    ("chat", "active_minutes", 1.0, 60.0),
+    ("chat", "read_letters", 20.0, 150.0),
+    ("chat", "read_within_seconds", 10.0, 600.0),
+    ("chat", "read_pause_seconds", 0.0, 60.0),
+    ("votes", "notice_seconds", 60.0, 600.0),
+    ("votes", "countdown_seconds", 1.0, 30.0),
+    ("hints", "show_seconds", 5.0, 120.0),
+    ("hints", "active_viewers", 1.0, 50.0),
+    ("hints", "rest_minutes", 1.0, 240.0),
     ("claude", "request_seconds", 20.0, 300.0),
     ("claude", "answer_seconds", 2.0, 60.0),
     ("claude", "answer_haiku_seconds", 2.0, 60.0),
@@ -39,6 +50,9 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
 pub struct System {
     pub hub: Hub,
     pub mouth: Mouth,
+    pub chat: Chat,
+    pub votes: Votes,
+    pub hints: Hints,
     pub claude: Claude,
 }
 
@@ -59,6 +73,34 @@ pub struct Mouth {
     pub gap_seconds: u64,
     pub repeat_seconds: u64,
     pub longest_clip_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Chat {
+    pub letters: usize,
+    pub lines_at_once: usize,
+    pub active_minutes: u64,
+    pub read_letters: usize,
+    pub read_within_seconds: u64,
+    pub read_pause_seconds: u64,
+}
+
+impl Chat {
+    /// How often the wall draws. Soon enough that a viewer sees no delay.
+    pub const TICK_MS: u64 = 200;
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Votes {
+    pub notice_seconds: u64,
+    pub countdown_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Hints {
+    pub show_seconds: u64,
+    pub active_viewers: usize,
+    pub rest_minutes: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -147,6 +189,18 @@ impl System {
         let (hub, claude) = (&self.hub, &self.claude);
         if hub.restart_most_seconds < hub.restart_seconds {
             return Err("[hub] `restart_most_seconds` must be at least `restart_seconds`".into());
+        }
+        // Each new line takes an old one down.
+        let wall = 2 * self.chat.lines_at_once as u64 * (1_000 / Chat::TICK_MS);
+        if wall > hub.signals_per_second.into() {
+            return Err(format!(
+                "[chat] `lines_at_once` makes {wall} signals a second, and `signals_per_second` under [hub] is only {}",
+                hub.signals_per_second
+            ));
+        }
+        // Or nobody who is there now would still count when the vote opens.
+        if self.votes.notice_seconds >= self.chat.active_minutes * 60 {
+            return Err("[votes] `notice_seconds` must be shorter than `active_minutes` under [chat]".into());
         }
         if claude.lookup_haiku_seconds < claude.answer_haiku_seconds {
             return Err("[claude] `lookup_haiku_seconds` must be at least `answer_haiku_seconds`".into());
@@ -260,6 +314,8 @@ mod tests {
             ("[claude]\nanswer_seconds = 60\nrequest_seconds = 30", "longer than `request_seconds`"),
             ("[claude]\nlookup_haiku_seconds = 3", "at least `answer_haiku_seconds`"),
             ("[hub]\nrestart_seconds = 60", "at least `restart_seconds`"),
+            ("[chat]\nlines_at_once = 6", "makes 60 signals a second"),
+            ("[chat]\nactive_minutes = 2", "[votes] `notice_seconds` must be shorter"),
             ("[hub]\nqeue = 9", "there is no `hub.qeue`. There are: "),
             ("[ears]", "there is no `ears`. There are: "),
             ("hub = 1", "write [hub]"),

@@ -3,7 +3,7 @@
 //! counted result acts.
 
 use crate::crowd::Crowd;
-use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect, themes};
+use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect, system, themes};
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_wire::{
     Signal,
@@ -17,12 +17,8 @@ use pulse_wire::{
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
 
-/// A vote that opens by itself is announced this long before, or up to a minute later than that.
-const NOTICE_MS: u64 = 2 * 60_000;
 /// The counts change at most this often, however fast chat is.
 const TICK: Duration = Duration::from_millis(500);
-/// The countdown moves in steps of this many seconds.
-const COUNTDOWN_S: u64 = 5;
 
 fn choices(subject: Subject, weathers: &[Effect]) -> Vec<Choice> {
     match subject {
@@ -99,7 +95,8 @@ impl Ballot {
     }
 
     fn shown(&self, language: Language, weathers: &[Effect], now: u64) -> VoteProps {
-        let seconds_left = self.until.saturating_sub(now).div_ceil(COUNTDOWN_S * 1_000) * COUNTDOWN_S;
+        let step = system::get().votes.countdown_seconds;
+        let seconds_left = self.until.saturating_sub(now).div_ceil(step * 1_000) * step;
         let of = self.choices.len();
         let (text, note) = match language {
             Language::English => (format!("Type !1 to !{of} in chat"), format!("{seconds_left} s left")),
@@ -186,7 +183,9 @@ impl Votes {
     /// there by then, so that what viewers are told comes true.
     pub fn coming(&mut self, now: u64) -> Option<Soon> {
         let next = self.next_at.filter(|at| self.open.is_none() && self.announced != Some(*at))?;
-        let in_ms = next.checked_sub(now).filter(|ms| (NOTICE_MS / 2..=NOTICE_MS).contains(ms))?;
+        // Up to half of it later, in case not enough people were there at first.
+        let notice_ms = system::get().votes.notice_seconds * 1_000;
+        let in_ms = next.checked_sub(now).filter(|ms| (notice_ms / 2..=notice_ms).contains(ms))?;
         let about = self.in_turn()?;
         if self.crowd.there(next) < self.config.min_voters {
             return None;

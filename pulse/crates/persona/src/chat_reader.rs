@@ -18,15 +18,9 @@ use pulse_wire::{
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
 
-const MAX_CHARS: usize = 150;
-/// Breathing room after any line before chat is read unasked.
-const PAUSE_MS: u64 = 3_000;
-/// An older line has scrolled out of the conversation.
-const STALE_MS: u64 = 60_000;
-
 /// The words of a message as they may be said, or nothing if they or the name are not fit to repeat.
 fn public_words(chat: &Chat, deny: &[String]) -> Option<String> {
-    let words = clean(&chat.words(), deny, MAX_CHARS)?;
+    let words = clean(&chat.words(), deny, system::get().chat.read_letters)?;
     (!denied(&format!("{}: {words}", chat.display), deny)).then_some(words)
 }
 
@@ -143,10 +137,10 @@ impl ChatReader {
         let ready = self.every > 0
             && self.unread >= self.every
             && free
-            && waited(self.free_since, PAUSE_MS)
+            && waited(self.free_since, system::get().chat.read_pause_seconds * 1_000)
             && waited(self.last_read, self.gap_ms)
             && waited(self.read_at.get(&next.from.user_id).copied(), self.viewer_gap_ms)
-            && now.saturating_sub(next.at) < STALE_MS;
+            && now.saturating_sub(next.at) < system::get().chat.read_within_seconds * 1_000;
         if ready { self.read(None, now) } else { None }
     }
 }

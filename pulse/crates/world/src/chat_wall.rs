@@ -1,6 +1,6 @@
 //! The simplest useful node: show recent Twitch chat for a few seconds. Also the reference for writing your own.
 
-use pulse_core::config::Chat;
+use pulse_core::{config::Chat, system};
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
@@ -11,12 +11,7 @@ use pulse_wire::{
 use serde_json::json;
 use std::{collections::VecDeque, time::Duration};
 
-/// Longer messages are cut so they stay on screen. The name counts too.
-const MAX_SHOWN: usize = 78;
-/// Soon enough that a viewer sees no delay.
-const TICK_MS: u64 = 200;
-/// New lines in one tick. Each is two signals, so a raid costs 30 a second of the 50 allowed.
-const PER_TICK: usize = 3;
+const TICK_MS: u64 = system::Chat::TICK_MS;
 
 struct Line {
     from: Origin,
@@ -67,7 +62,7 @@ impl Column {
 
     /// The next few lines, oldest first.
     fn turn(&mut self) -> Vec<Step> {
-        let ready = self.waiting.len().min(PER_TICK);
+        let ready = self.waiting.len().min(system::get().chat.lines_at_once);
         let lines = self.lines as u64;
         let steps = self.waiting.drain(..ready).zip(self.drawn..);
         let steps: Vec<_> = steps.map(|(line, up)| Step { down: up.checked_sub(lines), up, line }).collect();
@@ -135,7 +130,7 @@ impl Node for ChatWall {
         }
         let from = chat.origin();
         let mut text = chat.text;
-        let room = MAX_SHOWN.saturating_sub(chat.display.chars().count());
+        let room = system::get().chat.letters.saturating_sub(chat.display.chars().count());
         if let Some((cut, _)) = text.char_indices().nth(room) {
             text.truncate(cut);
             text.push('…');
@@ -305,6 +300,10 @@ mod tests {
         wall.on_tick(0, &mut out);
         let (_, put, _) = out.drain().remove(0);
         let shown = put["props"]["text"].as_str().unwrap();
-        assert_eq!((shown.chars().count(), shown.ends_with('…')), (MAX_SHOWN, true), "with the name and the mark");
+        assert_eq!(
+            (shown.chars().count(), shown.ends_with('…')),
+            (system::get().chat.letters, true),
+            "with the name and the mark"
+        );
     }
 }

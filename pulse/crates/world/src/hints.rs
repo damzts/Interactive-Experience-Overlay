@@ -1,7 +1,7 @@
 //! Tells viewers what they can do, one card at a time. It costs nothing: every text is here.
 
 use crate::{crowd::Crowd, vote::about};
-use pulse_core::{Language, viewers::Can};
+use pulse_core::{Language, system, viewers::Can};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, digest, responder,
@@ -12,11 +12,9 @@ use pulse_wire::{
 use serde_json::json;
 use std::time::Duration;
 
-/// Two, so that the host alone, or a bot, is not an active chat.
-const MIN_THERE: usize = 2;
-const SHOW_MS: u64 = 20_000;
-/// What just failed, for example because its spend cap is reached, is not advertised for this long.
-const REST_MS: u64 = 15 * 60_000;
+fn show_ms() -> u64 {
+    system::get().hints.show_seconds * 1_000
+}
 
 /// What to type for the first of these effects. More would not fit on the card.
 fn typed(names: &[String], or: &str) -> String {
@@ -108,28 +106,34 @@ impl Hints {
         Self { every_ms, language, cans, crowd: Crowd::default(), next_at: None, until: 0, turn: 0 }
     }
 
+    /// Somebody wrote in chat.
+    pub fn hear(&mut self, user_id: &str, now: u64) {
+        self.crowd.hear(user_id, now);
+    }
+
     /// The hint to show now, if it is time, chat is active, and there is one that works.
     pub fn due(&mut self, now: u64) -> Option<NoticeProps> {
         let next = *self.next_at.get_or_insert(now.saturating_add(self.every_ms));
-        if now < next.max(self.until) || self.crowd.there(now) < MIN_THERE {
+        if now < next.max(self.until) || self.crowd.there(now) < system::get().hints.active_viewers {
             return None;
         }
         let count = self.cans.len();
         let i = (self.turn..self.turn + count).map(|i| i % count).find(|i| self.cans[*i].1 <= now)?;
         self.turn = i + 1;
         self.next_at = Some(now.saturating_add(self.every_ms));
-        self.until = now + SHOW_MS;
+        self.until = now + show_ms();
         Some(hint(self.language, &self.cans[i].0))
     }
 
     /// The vote will not wait, so its card takes the place of a hint and leaves the turn alone.
     pub fn vote_soon(&mut self, soon: Soon, now: u64) -> NoticeProps {
-        self.until = now + SHOW_MS;
+        self.until = now + show_ms();
         coming(self.language, soon)
     }
 
     fn failed(&mut self, what: impl Fn(&Can) -> bool, now: u64) {
-        self.cans.iter_mut().filter(|(can, _)| what(can)).for_each(|(_, rests)| *rests = now + REST_MS);
+        let until = now + system::get().hints.rest_minutes * 60_000;
+        self.cans.iter_mut().filter(|(can, _)| what(can)).for_each(|(_, rests)| *rests = until);
     }
 }
 
@@ -142,7 +146,7 @@ impl HintsNode {
 }
 
 fn show(notice: &NoticeProps, out: &mut Out) {
-    out.say(stage::PUT, json!({"id": "hint", "kind": "notice", "props": notice, "ttl_ms": SHOW_MS}));
+    out.say(stage::PUT, json!({"id": "hint", "kind": "notice", "props": notice, "ttl_ms": show_ms()}));
 }
 
 impl Node for HintsNode {
@@ -160,7 +164,7 @@ impl Node for HintsNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let now = steady_ms();
         match sig.topic.as_str() {
-            twitch::CHAT => self.0.crowd.hear(sig.body["user_id"].as_str().unwrap_or(""), now),
+            twitch::CHAT => self.0.hear(sig.body["user_id"].as_str().unwrap_or(""), now),
             vote::SOON => {
                 if let Some(soon) = sig.read() {
                     show(&self.0.vote_soon(soon, now), out);
@@ -238,8 +242,8 @@ mod tests {
         let mut hints = hints(&[Can::Stir], 2);
         let soon = Soon { about: Subject::Theme, in_ms: 2 * MINUTE };
         assert_eq!(hints.vote_soon(soon, 10 * MINUTE).title, "Vote in 2 minutes");
-        assert_eq!(title(&mut hints, 10 * MINUTE + SHOW_MS - 1), None);
-        assert!(title(&mut hints, 10 * MINUTE + SHOW_MS).is_some());
+        assert_eq!(title(&mut hints, 10 * MINUTE + show_ms() - 1), None);
+        assert!(title(&mut hints, 10 * MINUTE + show_ms()).is_some());
         let at = |in_ms| coming(hints.language, Soon { in_ms, ..soon }).title;
         assert_eq!(
             [at(119_500), at(89_000), at(61_000)],
