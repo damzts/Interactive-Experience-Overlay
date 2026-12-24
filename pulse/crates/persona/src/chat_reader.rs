@@ -5,6 +5,7 @@ use crate::host_gate::is_host;
 use pulse_core::{
     Language,
     cast::{Cast, Who},
+    system,
     text::{clean, denied},
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
@@ -22,8 +23,6 @@ const MAX_CHARS: usize = 150;
 const PAUSE_MS: u64 = 3_000;
 /// An older line has scrolled out of the conversation.
 const STALE_MS: u64 = 60_000;
-/// How long past its estimate a line may run before its `done` is given up on.
-const DONE_GRACE_MS: u64 = 30_000;
 
 /// The words of a message as they may be said, or nothing if they or the name are not fit to repeat.
 fn public_words(chat: &Chat, deny: &[String]) -> Option<String> {
@@ -103,7 +102,8 @@ impl ChatReader {
     }
 
     pub fn speaking(&mut self, line_id: &str, now: u64, est_ms: u64) {
-        self.busy = Some((line_id.into(), now.saturating_add(est_ms + DONE_GRACE_MS)));
+        // Its clip may last longer than the estimate. After that its `done` was missed.
+        self.busy = Some((line_id.into(), now.saturating_add(est_ms + system::get().longest_clip_ms())));
     }
 
     pub fn finished(&mut self, done: &Done, now: u64) {

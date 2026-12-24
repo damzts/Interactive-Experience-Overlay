@@ -1,0 +1,50 @@
+# How Pulse behaves inside. You need nothing of this to stream. It is beside pulse.toml, and holds no keys.
+# What it means and what follows from it is in docs/system.md. Restart the hub after a change, there is nothing to build.
+#
+# Each line says what the value may be. With another one the hub does not start, and `pulse --check` says why.
+
+[hub]
+signals_per_second = 50     # 50 to 1000. What one node may say
+queue = 1024                # 256 to 65536. Signals that a node or a page may be behind by before it is closed
+log = 4096                  # 1024 to 65536. Signals that are kept for whoever joins again
+chain_length = 8            # 8 to 32. One signal answers another at most so many times in a row
+chain_width = 64            # 64 to 1024. Signals that one first cause may bring in ten seconds
+restart_seconds = 1         # 1 to 60. Before a node that broke is started again. It doubles each time
+restart_most_seconds = 30   # 1 to 600. It never waits longer than this
+
+[mouth]
+queue = 16                  # 1 to 100. Lines that may wait to be said
+gap_seconds = 1             # 0 to 60. Between two lines from the same source
+repeat_seconds = 60         # 0 to 3600. Before the same words are said again
+longest_clip_seconds = 30   # 5 to 120. A longer clip no longer holds back the next line
+
+[claude]
+request_seconds = 60        # 20 to 300. For recaps, huddles, tidying and the start of a session
+answer_seconds = 20         # 2 to 60. For an answer by Opus or Sonnet
+answer_haiku_seconds = 5    # 2 to 60. For an answer by Haiku
+lookup_haiku_seconds = 10   # 2 to 60. For an answer by Haiku that looks something up first
+answer_tokens = 2000        # 500 to 16000. The most that an answer may write, with what the model thinks
+recap_tokens = 4000         # 500 to 16000. The same for a recap
+huddle_tokens = 2000        # 500 to 16000. The same for a huddle
+tidy_tokens = 4000          # 500 to 16000. The same for tidying a day
+pick_tokens = 2000          # 500 to 16000. The same for choosing the agent of a session
+
+# Dollars for a million tokens, from https://platform.claude.com/docs/en/about-claude/pricing
+# Your spend limits are counted with these. With a price that is too low you pay more than your limit.
+
+[claude.price.opus]
+input = 4                   # 0.01 to 1000
+output = 20                 # 0.01 to 1000
+
+[claude.price.sonnet]
+input = 2                   # 0.01 to 1000
+output = 10                 # 0.01 to 1000
+
+[claude.price.haiku]
+input = 0.1                 # 0.01 to 1000
+output = 0.5                # 0.01 to 1000
+
+# The dearest model that may take over when Opus or Sonnet declines.
+[claude.price.fallback]
+input = 5                   # 0.01 to 1000
+output = 25                 # 0.01 to 1000

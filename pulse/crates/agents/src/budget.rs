@@ -2,7 +2,7 @@
 //! dollar, so a price per million tokens in dollars is a whole number per token.
 
 use crate::session_runner;
-use pulse_core::config::Model;
+use pulse_core::{config::Model, system};
 use pulse_link::unix_ms;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
@@ -18,20 +18,16 @@ pub struct Price {
     pub output: u64,
 }
 
-/// What a fallback may cost: the dearest model that can serve a declined request.
-const FALLBACK: Price = Price { input: 5_000, output: 25_000 };
-
-pub fn price(model: Model) -> Price {
-    match model {
-        Model::Opus => Price { input: 4_000, output: 20_000 },
-        Model::Sonnet => Price { input: 2_000, output: 10_000 },
-        Model::Haiku => Price { input: 100, output: 500 },
-    }
+/// `None` is a model that this program never asks for, which took over from one that declined.
+pub fn price(model: Option<Model>) -> Price {
+    let dollars = system::get().claude.price(model);
+    let whole = |dollars: f64| (dollars * 1_000.0).round() as u64;
+    Price { input: whole(dollars.input), output: whole(dollars.output) }
 }
 
-/// The price of what one model read and wrote. `None` is a model that this program never asks for.
+/// The price of what one model read and wrote.
 pub fn cost(model: Option<Model>, input: u64, output: u64) -> u64 {
-    let at = model.map_or(FALLBACK, price);
+    let at = price(model);
     input * at.input + output * at.output
 }
 

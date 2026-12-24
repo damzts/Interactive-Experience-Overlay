@@ -50,11 +50,13 @@ fn drain(bus: &mut Bus, id: SessionId) -> (Vec<Value>, bool) {
     }
 }
 
-const SMALL: Limits = Limits { queue: 4, rate: Rate(1000), ..Limits::NONE };
+fn small() -> Limits {
+    Limits { queue: 4, rate: Rate(1000), ..Limits::default() }
+}
 
 #[test]
 fn a_slow_node_is_told_it_lagged_and_closed() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let talker = join(&mut bus, "node", json!({}));
     let slow = join(&mut bus, "quiet", json!({"hear":["quiet.**"]}));
     drain(&mut bus, slow);
@@ -69,7 +71,7 @@ fn a_slow_node_is_told_it_lagged_and_closed() {
 
 #[test]
 fn a_burst_nobody_asked_for_does_not_lag_a_quiet_node() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let talker = join(&mut bus, "node", json!({}));
     let quiet = join(&mut bus, "quiet", json!({"hear":["quiet.**"]}));
     drain(&mut bus, quiet);
@@ -81,7 +83,7 @@ fn a_burst_nobody_asked_for_does_not_lag_a_quiet_node() {
 
 #[test]
 fn a_slow_page_gets_a_fresh_picture_instead_of_the_backlog() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let talker = join(&mut bus, "node", json!({}));
     let world = join(&mut bus, "world", json!({"hear":["stage.**"]}));
     drain(&mut bus, world);
@@ -96,7 +98,7 @@ fn a_slow_page_gets_a_fresh_picture_instead_of_the_backlog() {
 
 #[test]
 fn join_catch_up_does_not_count_as_lag() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let talker = join(&mut bus, "node", json!({}));
     for _ in 0..10 {
         say(&mut bus, talker, "quiet.x", json!({}));
@@ -110,7 +112,7 @@ fn join_catch_up_does_not_count_as_lag() {
 
 #[test]
 fn ready_names_the_boot_and_what_was_refused() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let id = join(&mut bus, "quiet", json!({"hear":["quiet.**","other.x"]}));
     let ready = &drain(&mut bus, id).0[0];
     assert_eq!(ready["epoch"], "boot-1");
@@ -147,7 +149,7 @@ fn resume_from_the_future_or_the_maximum_resets() {
 
 #[test]
 fn a_snapshot_needs_a_pass_that_hears_the_stage() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let refused = try_join(&mut bus, "quiet", json!({"stage":true})).unwrap_err();
     assert_eq!(refused["code"], "denied");
 }
@@ -195,11 +197,13 @@ fn flood(bus: &mut Bus, id: SessionId, count: usize) {
     drain(bus, id);
 }
 
-const FAST: Limits = Limits { rate: Rate(1_000_000), ..Limits::NONE };
+fn fast() -> Limits {
+    Limits { rate: Rate(1_000_000), ..Limits::default() }
+}
 
 #[test]
 fn an_answer_to_a_signal_that_left_the_log_keeps_its_root_and_depth() {
-    let mut bus = bus(FAST);
+    let mut bus = bus(fast());
     let id = talker(&mut bus);
     assert_eq!(answer(&mut bus, id, 1, 0)["t"], "ack");
     let ear = join(&mut bus, "quiet", json!({"hear":["quiet.**"]}));
@@ -213,7 +217,7 @@ fn an_answer_to_a_signal_that_left_the_log_keeps_its_root_and_depth() {
 
 #[test]
 fn the_loop_limits_hold_for_a_cause_that_left_the_log() {
-    let mut deep = bus(FAST);
+    let mut deep = bus(fast());
     let id = talker(&mut deep);
     for re in 1..=8 {
         answer(&mut deep, id, re, 0);
@@ -221,7 +225,7 @@ fn the_loop_limits_hold_for_a_cause_that_left_the_log() {
     flood(&mut deep, id, 5_000);
     assert_eq!(answer(&mut deep, id, 9, 0)["code"], "loop");
 
-    let mut wide = bus(FAST);
+    let mut wide = bus(fast());
     let id = talker(&mut wide);
     flood(&mut wide, id, 5_000);
     for _ in 0..64 {
@@ -232,7 +236,7 @@ fn the_loop_limits_hold_for_a_cause_that_left_the_log() {
 
 #[test]
 fn what_is_remembered_of_a_cause_is_bounded_and_resume_needs_the_body() {
-    let mut bus = bus(FAST);
+    let mut bus = bus(fast());
     let id = talker(&mut bus);
     flood(&mut bus, id, 5_000);
     let late = join(&mut bus, "quiet", json!({"hear":["quiet.**"],"resume":{"epoch":"boot-1","n":0}}));
@@ -424,7 +428,7 @@ fn a_theme_is_a_known_name_because_it_becomes_an_address() {
 
 #[test]
 fn the_hub_expires_props_even_when_every_node_is_behind() {
-    let mut bus = bus(SMALL);
+    let mut bus = bus(small());
     let node = join(&mut bus, "node", json!({"hear":["stage.**"]}));
     say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","ttl_ms":100}));
     assert_eq!(picture(&mut bus)[0]["expires_at"], 100);

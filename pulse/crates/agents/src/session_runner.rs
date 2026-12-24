@@ -4,7 +4,7 @@
 
 use crate::{
     budget::{Book, DAY_FULL, Day, Spent, dollars, load, save, worst_case},
-    claude::{Ask, UNHURRIED, ask, quoted},
+    claude::{Ask, ask, quoted, unhurried},
     cloud::{self, Made, Order, Progress, Usage},
     issue::Goal,
     job::{
@@ -21,6 +21,7 @@ use pulse_core::{
     cast::Cast,
     config::Model,
     jobs::{GitHub, SessionTable},
+    system,
     words::that_one,
 };
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
@@ -40,7 +41,6 @@ use std::{
 
 /// In `cache` under the folder of `pulse.toml`, and the name under which the limit of the day counts sessions.
 pub(crate) const KEPT: &str = "session.json";
-const PICK_TOKENS: u64 = 2_000;
 /// With less than this left for the day a session would stop before doing anything.
 const LEAST_USD: f64 = 0.10;
 
@@ -398,7 +398,8 @@ impl SessionRunner {
             "additionalProperties": false,
         });
         // Counted before it is spent, so that nothing is forgotten if this node stops meanwhile.
-        let worst = dollars(worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, PICK_TOKENS));
+        let worst =
+            dollars(worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, system::get().claude.pick_tokens));
         if self.day.give(KEPT, worst, worst).is_none() {
             return self.nothing_left(re, out);
         }
@@ -418,8 +419,8 @@ impl SessionRunner {
                 system: PICK,
                 data: &data,
                 schema,
-                max_tokens: PICK_TOKENS,
-                limit: UNHURRIED,
+                max_tokens: system::get().claude.pick_tokens,
+                limit: unhurried(),
                 tool: None,
             };
             let (pick, cost) = ask(&client, request, &teller).await;

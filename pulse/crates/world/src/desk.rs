@@ -1,7 +1,7 @@
 //! Her desk: one window, with the viewer's question that she is working on. It opens because she took
 //! the question and closes when her answer ends. The page only draws it and never reports back.
 
-use pulse_core::Language;
+use pulse_core::{Language, system};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
@@ -13,10 +13,15 @@ use pulse_wire::{
 };
 use serde_json::{Value, json};
 
-/// The longest an answer may be made (20 s) and then wait for the mouth (30 s), and some more.
-const WAITING_MS: u64 = 60_000;
-/// The longest a line may be on, with its clip.
-const SPEAKING_MS: u64 = 45_000;
+/// How long a question may wait until its answer is said.
+fn waiting_ms() -> u64 {
+    system::get().question_ms()
+}
+
+/// The longest a line may be on, with its clip, and some more.
+fn speaking_ms() -> u64 {
+    system::get().longest_clip_ms() + 15_000
+}
 
 struct Open {
     /// Of the prop. New for each question, so that one can close while the next one opens.
@@ -68,9 +73,9 @@ impl Desk {
         };
         let props =
             QuestionProps { title, text: asked.text, note: Some(note.into()), about: Some(asked.about.id.clone()) };
-        let (id, until) = (format!("question-{n}"), now + WAITING_MS);
+        let (id, until) = (format!("question-{n}"), now + waiting_ms());
         let open = Open { id, line_id: asked.line_id, from: asked.about, re, thinking: true, until };
-        let said = vec![open.put(json!(props), WAITING_MS)];
+        let said = vec![open.put(json!(props), waiting_ms())];
         self.open = Some(open);
         said
     }
@@ -93,8 +98,8 @@ impl Desk {
             return vec![];
         };
         open.thinking = false;
-        open.until = now + SPEAKING_MS;
-        vec![open.put(json!({"note": null}), SPEAKING_MS)]
+        open.until = now + speaking_ms();
+        vec![open.put(json!({"note": null}), speaking_ms())]
     }
 
     fn close(&mut self, now: u64, which: impl FnOnce(&Open) -> bool) -> Said {
@@ -210,7 +215,7 @@ mod tests {
             json!({"title": "Vee asked", "text": "do ducks dream?", "note": "thinking", "about": "m1"})
         );
         let (_, put) = desk.thought("Counting ducks", 1_000).remove(0);
-        assert_eq!((&put["props"], &put["ttl_ms"]), (&json!({"note": "Counting ducks"}), &json!(WAITING_MS - 1_000)));
+        assert_eq!((&put["props"], &put["ttl_ms"]), (&json!({"note": "Counting ducks"}), &json!(waiting_ms() - 1_000)));
         assert!(desk.speaking("idle-1", 2_000).is_empty(), "another line");
         assert_eq!(desk.speaking("reply-1", 2_000)[0].1["props"], json!({"note": null}), "the caption has the answer");
         assert!(desk.close(1_000, |open| open.line_id == "idle-1").is_empty());
@@ -229,11 +234,11 @@ mod tests {
     fn an_end_that_was_missed_does_not_keep_the_desk_busy() {
         let mut desk = open();
         assert!(
-            desk.thought("late", WAITING_MS).is_empty(),
+            desk.thought("late", waiting_ms()).is_empty(),
             "the hub has taken it down, so a put would bring back half"
         );
-        assert!(desk.speaking("reply-1", WAITING_MS).is_empty());
-        assert_eq!(desk.asked(asked(3), 4, Some(3), WAITING_MS).len(), 1);
+        assert!(desk.speaking("reply-1", waiting_ms()).is_empty());
+        assert_eq!(desk.asked(asked(3), 4, Some(3), waiting_ms()).len(), 1);
     }
 
     #[test]
@@ -246,7 +251,7 @@ mod tests {
         assert_eq!(desk.close(5_000, |_| true), gone("question-2"));
         assert!(desk.asked(asked(3), 4, Some(3), 94_999).is_empty());
         assert_eq!(desk.asked(asked(5), 6, Some(5), 95_000).len(), 1);
-        let taken_down = 95_000 + WAITING_MS;
+        let taken_down = 95_000 + waiting_ms();
         assert!(desk.asked(asked(7), 8, Some(7), taken_down + 89_999).is_empty());
         assert_eq!(desk.asked(asked(9), 10, Some(9), taken_down + 90_000).len(), 1);
     }

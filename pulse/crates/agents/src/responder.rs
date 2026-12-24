@@ -13,6 +13,7 @@ use anthropic::Client;
 use pulse_core::{
     cast::{Cast, Persona},
     config::{Model, Responder},
+    system,
     text::{denied, shortened},
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
@@ -32,7 +33,6 @@ use std::{
     time::Duration,
 };
 
-const MAX_TOKENS: u64 = 2_000;
 const MESSAGE_CHARS: usize = 150;
 const HOST_CHARS: usize = 300;
 const REPLY_CHARS: usize = 150;
@@ -67,24 +67,10 @@ struct Answer {
     mood: Mood,
 }
 
-/// How long a reply may take. A later one would answer something that the stream has moved on from.
-/// `examples/reply_times.rs` measures it.
-fn limit(model: Model) -> Duration {
-    match model {
-        // Four times the longest of 90 replies.
-        Model::Haiku => Duration::from_secs(5),
-        // Not measured.
-        Model::Sonnet | Model::Opus => Duration::from_secs(20),
-    }
-}
-
-/// The same for a reply that needed a lookup, so for two calls together.
-fn limit_with_lookup(model: Model) -> Duration {
-    match model {
-        // Twice the longest of 149 replies, of which some were two calls.
-        Model::Haiku => Duration::from_secs(10),
-        Model::Sonnet | Model::Opus => limit(model),
-    }
+/// How long a reply may take, or one that looks something up first. A later one would answer something that the stream has
+/// moved on from. `examples/reply_times.rs` measures it.
+fn limit(model: Model, lookup: bool) -> Duration {
+    Duration::from_secs(system::get().claude.answer_seconds(model, lookup))
 }
 
 fn request<'a>(config: &Responder, system: &'a str, data: &'a str, tool: Option<&'a Tool>) -> Ask<'a> {
@@ -94,8 +80,8 @@ fn request<'a>(config: &Responder, system: &'a str, data: &'a str, tool: Option<
         "required": ["reply", "mood"],
         "additionalProperties": false,
     });
-    let (limit, tool) = (limit(config.model), tool.map(|tool| (tool, limit_with_lookup(config.model))));
-    Ask { model: config.model, system, data, schema, max_tokens: MAX_TOKENS, limit, tool }
+    let (limit, tool) = (limit(config.model, false), tool.map(|tool| (tool, limit(config.model, true))));
+    Ask { model: config.model, system, data, schema, max_tokens: system::get().claude.answer_tokens, limit, tool }
 }
 
 /// Who else is on stream, ahead of the rules. Nothing for somebody who is alone.

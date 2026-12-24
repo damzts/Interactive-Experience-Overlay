@@ -389,7 +389,7 @@ async fn trial(home: &Home, cast: &Cast) -> Result<(), Box<dyn std::error::Error
     }
     // A token is about 2.5 bytes of it, and an answer has about 300. A guess, on the high side.
     let usd = |model| {
-        let price = price(model);
+        let price = price(Some(model));
         (bytes as f64 / 2.5 * price.input as f64 + SITUATIONS.len() as f64 * 500.0 * price.output as f64) / 1e9
     };
     let [haiku, sonnet] = MODELS.map(usd);
