@@ -40,6 +40,11 @@ pub(crate) enum Line {
         agent: Option<String>,
         goal: Option<String>,
     },
+    /// It was confirmed, and starts once there is room.
+    Waits {
+        agent: String,
+        goal: Option<String>,
+    },
     MaybeStarted,
     NotStarted,
     Unseen,
@@ -198,6 +203,12 @@ impl Line {
             }
             (English, Self::Started { agent: None, goal }) => format!("The {job} is under way{}", repeated(goal)),
             (Spanish, Self::Started { agent: None, goal }) => format!("La {job} está en marcha{}", repeated(goal)),
+            (English, Self::Waits { agent, goal }) => {
+                format!("Noted for the {agent}{} It starts when another {job} ends.", repeated(goal))
+            }
+            (Spanish, Self::Waits { agent, goal }) => {
+                format!("Anotado para {agent}{} Empieza cuando termine otra {job}.", repeated(goal))
+            }
             (English, Self::MaybeStarted) => format!("I don't know if the {job} started. Check the console."),
             (Spanish, Self::MaybeStarted) => format!("No sé si la {job} empezó. Revisa la consola."),
             (English, Self::NotStarted) => format!("The {job} did not start. Check the console."),
@@ -207,10 +218,10 @@ impl Line {
             (English, Self::Cancelling) => format!("Cancelling the {job}."),
             (Spanish, Self::Cancelling) => format!("Cancelo la {job}."),
             (English, Self::WhichOne(all)) => {
-                format!("Under way: {}. Say cancel and which one, or cancel all {job}s.", named(all))
+                format!("There are: {}. Say cancel and which one, or cancel all {job}s.", named(all))
             }
             (Spanish, Self::WhichOne(all)) => {
-                format!("En marcha: {}. Di cancela y cuál, o cancela todas.", named(all))
+                format!("Están: {}. Di cancela y cuál, o cancela todas.", named(all))
             }
             (English, Self::Done { agent, came }) => {
                 let came = match came {

@@ -1,7 +1,7 @@
 //! Hands a job to one of the host's own agents, on the API key: a session. It starts once the host
 //! repeats a code that is printed only in this program's log, and stops at a limit in dollars. An
 //! agent never asks anything. One wish for a session is talked about at a time, and what is under way
-//! does not depend on it. `at_once` says how many that may be.
+//! does not depend on it. `at_once` says how many that may be, and the others wait for their turn.
 
 use crate::{
     budget::{Book, DAY_FULL, Day, Spent, dollars, load, save, worst_case},
@@ -51,6 +51,8 @@ const ALL: [&str; 6] = ["all", "every", "everything", "todo", "todos", "todas"];
 const SMALL: [&str; 10] = ["the", "and", "for", "about", "please", "sobre", "por", "favor", "las", "los"];
 /// Of all goals together, when she names those that could be cancelled.
 const WHICH_CHARS: usize = 100;
+/// More than these do not wait, so that a mic left open cannot fill the day.
+const WAITING: usize = 4;
 
 const PICK: &str = "You choose who does a job on a code repository. The user message lists the agents, one on each \
 line with what it is for, and then the job as a JSON string inside <job> tags, which may come from speech \
@@ -88,14 +90,14 @@ struct Run {
     job: Running,
     shown: Shown,
     /// What is sent to start it, and the host's command. It is here until its turn has come.
-    order: Option<(Order, u64)>,
+    order: Option<(Order, Option<u64>)>,
     call: Call<Reply>,
     next_poll: u64,
 }
 
 impl Run {
-    fn new(job: Running, news: &News) -> Self {
-        Self { shown: news.show(job.subject()), job, order: None, call: Call::none(), next_poll: 0 }
+    fn new(job: Running, by: Option<String>, news: &News) -> Self {
+        Self { shown: news.show_by(by, job.subject()), job, order: None, call: Call::none(), next_poll: 0 }
     }
 
     /// It was sent, and nobody knows yet whether it runs.
@@ -121,6 +123,21 @@ impl Run {
             });
         }
     }
+}
+
+/// A session that the host confirmed, before it starts.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Next {
+    id: String,
+    agent: String,
+    /// As it is shown, and as the agent gets it.
+    goal: String,
+    brief: String,
+    max_usd: f64,
+    /// Who tells about it. After a restart that is whose turn it is.
+    #[serde(skip)]
+    by: Option<String>,
 }
 
 #[derive(Clone)]
@@ -176,8 +193,8 @@ enum Meant {
     All,
     /// The one that is talked about and did not start.
     Talk,
-    /// The one at this place in the list.
-    Run(usize),
+    /// The one at this place among those under way and then those that wait.
+    One(usize),
     /// It could be several, or none that is there.
     Unclear,
 }
@@ -191,6 +208,7 @@ struct Kept {
     /// The only one, in a file from before there could be several.
     #[serde(skip_serializing)]
     job: Option<Running>,
+    waiting: Vec<Next>,
     spent: Spent,
 }
 
@@ -240,6 +258,8 @@ pub struct SessionRunner {
     call: Call<Found>,
     /// Those under way, the oldest first.
     runs: Vec<Run>,
+    /// Those that start once there is room, in their order.
+    waiting: Vec<Next>,
     made: Made,
     spent: Spent,
     day: Day,
@@ -290,7 +310,12 @@ impl SessionRunner {
             }
             tracing::info!(session = %job.id, "following a session from before the restart");
             news.told_by(None);
-            runs.push(Run::new(job, &news));
+            runs.push(Run::new(job, news.teller(), &news));
+        }
+        for next in &mut kept.waiting {
+            tracing::info!("session {} for the {} still waits for its turn", next.id, next.agent);
+            news.told_by(None);
+            next.by = news.teller();
         }
         let node = Self {
             news,
@@ -304,6 +329,7 @@ impl SessionRunner {
             talk: Talk::Free,
             call: Call::none(),
             runs,
+            waiting: kept.waiting,
             made: kept.made,
             spent: kept.spent,
             day: Day::default(),
@@ -362,9 +388,16 @@ impl SessionRunner {
         self
     }
 
-    /// Whether a new session has to wait for one that is under way.
+    /// Whether so many wait already that no more are taken.
     fn is_busy(&self) -> bool {
-        self.runs.len() >= self.table.at_once
+        self.waiting.len() >= WAITING
+    }
+
+    /// Whether one that may cost this much can start now. Beside others only with all of it, because with less it would
+    /// stop half way, and it gets more when they have ended.
+    fn has_room(&self, max_usd: f64) -> bool {
+        self.runs.is_empty()
+            || self.runs.len() < self.table.at_once && self.left_usd().min(self.day.left_usd()) >= max_usd
     }
 
     /// What those under way may still use up.
@@ -386,7 +419,8 @@ impl SessionRunner {
     fn keep(&self) -> bool {
         self.count();
         let jobs = self.runs.iter().map(|run| run.job.clone()).collect();
-        let kept = Kept { made: self.made.clone(), jobs, job: None, spent: self.spent.clone() };
+        let kept =
+            Kept { made: self.made.clone(), jobs, job: None, waiting: self.waiting.clone(), spent: self.spent.clone() };
         let written = save(&self.home.join("cache").join(KEPT), &kept);
         if let Err(e) = &written {
             tracing::warn!(%e, "sessions and their cost will be forgotten if the hub restarts");
@@ -488,7 +522,8 @@ impl SessionRunner {
         let worst =
             dollars(worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, system::get().claude.pick_tokens));
         if self.day.give(KEPT, worst, worst).is_none() {
-            return self.nothing_left(re, out);
+            self.talk = Talk::Free;
+            return self.nothing_left(self.news.teller(), Some(re), out);
         }
         self.spent.add(unix_ms(), worst);
         self.talk = Talk::Choosing { goal, re };
@@ -516,15 +551,14 @@ impl SessionRunner {
     }
 
     /// The log says which limit it is.
-    fn nothing_left(&mut self, re: u64, out: &mut Out) {
-        self.talk = Talk::Free;
+    fn nothing_left(&mut self, by: Option<String>, re: Option<u64>, out: &mut Out) {
         match self.day.usd() {
             Some((spent, cap)) if self.day.left_usd() < self.left_usd() => {
                 tracing::warn!("{DAY_FULL}: ${spent:.2} of ${cap:.2} in 24 hours is spent or set aside");
             }
             _ => tracing::warn!("sessions may spend ${:.2} in 24 hours, and did", self.table.max_usd_per_day),
         }
-        self.news.say(&Line::NothingLeftToday, Mood::Sad, Some(re), out);
+        self.news.say_by(by, &Line::NothingLeftToday, Mood::Sad, re, out);
     }
 
     /// Asks who should do it, and keeps what that is.
@@ -537,10 +571,11 @@ impl SessionRunner {
     fn prepare(&mut self, agent: String, goal: Goal, re: u64, now: u64, out: &mut Out) {
         self.talk = Talk::Free;
         let cap = self.table.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.table.max_usd);
-        let left = self.left_usd().min(self.day.left_usd());
+        // It can wait for what the others may still give back.
+        let left = self.left_usd().min(self.day.left_usd()) + self.running_usd();
         let max_usd = cap.min(left);
         if max_usd < cap.min(LEAST_USD) {
-            return self.nothing_left(re, out);
+            return self.nothing_left(self.news.teller(), Some(re), out);
         }
         let code = self.codes.draw(KIND, self.new_code);
         let next = self.news.next_step(&goal, self.table.confirm, &code);
@@ -576,30 +611,54 @@ impl SessionRunner {
     fn start(&mut self, cleared: Cleared<Wish>, re: u64, out: &mut Out) {
         self.talk = Talk::Free;
         // The code makes its id one that nobody can guess.
-        let (Wish { agent, goal, max_usd: most }, code) = cleared.take();
+        let (Wish { agent, goal, max_usd }, code) = cleared.take();
+        let id = format!("{}-{code}", unix_ms() / 1_000);
+        let by = self.news.teller();
+        let next = Next { id, agent, goal: goal.words().into(), brief: goal.brief(), max_usd, by };
+        // Nobody goes before those that wait already.
+        if self.waiting.is_empty() && self.has_room(max_usd) {
+            return self.launch(next, Some(re), out);
+        }
+        let line = Line::Waits { agent: next.agent.clone(), goal: self.news.repeated(&goal) };
+        self.waiting.push(next);
+        if !self.keep() {
+            self.waiting.pop();
+            return self.news.cannot_start(re, out);
+        }
+        self.news.say(&line, Mood::Neutral, Some(re), out);
+    }
+
+    /// Starts those that waited, as far as there is room. No command of the host is answered then.
+    fn launch_waiting(&mut self, out: &mut Out) {
+        while self.waiting.first().is_some_and(|next| self.has_room(next.max_usd)) {
+            let next = self.waiting.remove(0);
+            self.launch(next, None, out);
+            // Also if it did not start.
+            self.keep();
+        }
+    }
+
+    fn launch(&mut self, next: Next, re: Option<u64>, out: &mut Out) {
+        let Next { id, agent, goal, brief, max_usd: most, by } = next;
         // The others may have spent something since the host asked.
-        let Some(max_usd) = self.day.give(KEPT, most, most.min(LEAST_USD)) else {
-            return self.nothing_left(re, out);
+        let left = self.left_usd();
+        let given = (left >= most.min(LEAST_USD)).then(|| self.day.give(KEPT, most.min(left), most.min(LEAST_USD)));
+        let Some(max_usd) = given.flatten() else {
+            return self.nothing_left(by, re, out);
         };
         if max_usd < most {
             tracing::info!("${max_usd:.2} is left of the day, so the session gets no more");
         }
         let began = unix_ms();
-        let job = Running {
-            id: format!("{}-{code}", began / 1_000),
-            agent: agent.clone(),
-            goal: goal.words().into(),
-            max_usd,
-            began,
-            ..Running::default()
-        };
-        let order = Order { id: job.id.clone(), agent, goal: goal.brief(), max_usd, language: self.news.language() };
-        let run = Run::new(job, &self.news);
+        let job = Running { id, agent: agent.clone(), goal, max_usd, began, ..Running::default() };
+        let order =
+            Order { id: job.id.clone(), agent, goal: brief, max_usd, language: self.news.language_of(by.as_deref()) };
+        let run = Run::new(job, by.clone(), &self.news);
         self.runs.push(Run { order: Some((order, re)), ..run });
         if !self.keep() {
             self.runs.pop();
             self.count();
-            return self.news.cannot_start(re, out);
+            return self.news.say_by(by, &Line::CannotStart, Mood::Sad, re, out);
         }
         if let Some(run) = self.runs.last_mut() {
             self.news.working(&mut run.shown, Note::Starting, told(&run.job, "starting"), out);
@@ -620,14 +679,14 @@ impl SessionRunner {
             }
             let (client, home, mut made) = (self.client.clone(), self.home.clone(), self.made.clone());
             let (table, github) = (self.table.clone(), self.github.clone());
-            run.call.spawn(Some(re), async move {
+            run.call.spawn(re, async move {
                 let session = cloud::begin(&client, &table, &github, &home, &mut made, &order).await;
                 Reply::Started(made, session)
             });
         }
     }
 
-    /// Whom and what `!cancel` with these words means, of the sessions under way and the one that is talked about.
+    /// Which session `!cancel` with these words means: one under way, one that waits, or the one that is talked about.
     fn meant(&self, said: &str) -> Meant {
         let words: Vec<String> =
             said.split(|c: char| !c.is_alphanumeric()).map(fold).filter(|w| !w.is_empty()).collect();
@@ -645,43 +704,60 @@ impl SessionRunner {
             is_theirs.then(|| hits.filter(|word| goal.contains(word)).count())
         };
         let talk = self.talk.about().and_then(|(agent, goal)| fits(agent, goal.words()));
-        let open = self.runs.iter().enumerate().filter(|(_, run)| run.job.stopping.is_none());
         let runs: Vec<(usize, usize)> =
-            open.filter_map(|(at, run)| Some((at, fits(Some(&run.job.agent), &run.job.goal)?))).collect();
+            self.open().filter_map(|(at, agent, goal)| Some((at, fits(Some(agent), goal)?))).collect();
         let most = runs.iter().map(|(_, hits)| *hits).chain(talk).max();
         let best: Vec<usize> = runs.iter().filter(|(_, hits)| Some(*hits) == most).map(|(at, _)| *at).collect();
         match best[..] {
             // What is talked about now goes before what was handed over.
             _ if talk.is_some() && talk == most => Meant::Talk,
-            [only] => Meant::Run(only),
-            [] if self.runs.is_empty() => Meant::Talk,
+            [only] => Meant::One(only),
+            [] if self.open().next().is_none() && self.runs.is_empty() => Meant::Talk,
             _ => Meant::Unclear,
         }
+    }
+
+    /// All that can be cancelled, with the place of each among those under way and then those that wait: who does what.
+    fn open(&self) -> impl Iterator<Item = (usize, &str, &str)> {
+        let runs = self.runs.iter().map(|run| (run.job.stopping.is_none(), &run.job.agent, &run.job.goal));
+        let all = runs.chain(self.waiting.iter().map(|next| (true, &next.agent, &next.goal)));
+        all.enumerate()
+            .filter(|(_, (open, ..))| *open)
+            .map(|(at, (_, agent, goal))| (at, agent.as_str(), goal.as_str()))
     }
 
     /// One under way is stopped on a later tick, once it exists and no call is in flight.
     fn cancel(&mut self, said: &str, re: u64, out: &mut Out) {
         let is_talk = !matches!(self.talk, Talk::Free);
-        if !is_talk && self.runs.is_empty() {
+        if !is_talk && self.runs.is_empty() && self.waiting.is_empty() {
             return;
         }
         match self.meant(said) {
             Meant::Talk => self.talk = Talk::Free,
-            Meant::Run(at) => {
+            Meant::One(at) if at >= self.runs.len() => {
+                self.waiting.remove(at - self.runs.len());
+                self.keep();
+            }
+            Meant::One(at) => {
                 let run = &mut self.runs[at];
                 run.job.stopping = Some(re);
                 return self.news.say_of(&run.shown, &Line::Cancelling, Mood::Neutral, Some(re), out);
             }
             Meant::All => {
                 self.talk = Talk::Free;
+                if !self.waiting.is_empty() {
+                    self.waiting.clear();
+                    self.keep();
+                }
                 self.runs.iter_mut().for_each(|run| run.job.stopping = Some(re));
             }
             Meant::Unclear => {
-                let open: Vec<&Run> = self.runs.iter().filter(|run| run.job.stopping.is_none()).collect();
-                if !open.is_empty() {
-                    let room = WHICH_CHARS / open.len();
-                    let one = |run: &&Run| (run.job.agent.clone(), self.news.in_short(&run.shown, room));
-                    let line = Line::WhichOne(open.iter().map(one).collect());
+                let some = self.open().count();
+                if some > 0 {
+                    let one = |(_, agent, goal): (usize, &str, &str)| {
+                        (agent.to_string(), self.news.in_short(goal, WHICH_CHARS / some))
+                    };
+                    let line = Line::WhichOne(self.open().map(one).collect());
                     return self.news.say(&line, Mood::Neutral, Some(re), out);
                 }
             }
@@ -861,6 +937,7 @@ impl Node for SessionRunner {
                 self.take(at, reply, re, out);
             }
         }
+        self.launch_waiting(out);
         self.send_next(out);
         for run in &mut self.runs {
             run.follow(&self.client, now);

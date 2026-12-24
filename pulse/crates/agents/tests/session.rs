@@ -581,10 +581,17 @@ impl Cloud {
     }
 }
 
+/// With so much for the day.
+fn rich(api: &MockHttpClient, home: &Path, day: f64) -> SessionRunner {
+    let table = SessionTable { max_usd_per_day: day, ..table() };
+    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), home).unwrap();
+    runner.coded(|| "4711".into()).trusting_github()
+}
+
 /// One for each agent, both under way.
 async fn two(api: &MockHttpClient, home: &Path) -> (SessionRunner, Out, Cloud) {
     let cloud = Cloud::on(api);
-    let (mut runner, mut out) = (node(api, "ghp_x", home), Out::new(None));
+    let (mut runner, mut out) = (rich(api, home, 10.0), Out::new(None));
     for goal in ["coder, fix the readme", "reviewer, look for bugs"] {
         cmd(&mut runner, &mut out, "session", goal);
         cmd(&mut runner, &mut out, "confirm", "4711");
@@ -608,17 +615,13 @@ async fn two_sessions_run_at_once_and_each_has_its_own_card_money_and_end() {
     let asked = paths(&api, 0);
     let made = |what: &str| asked.iter().filter(|path| *path == what).count();
     assert_eq!((made("POST environments"), made("POST vaults"), cloud.begun()), (1, 1, 2), "{asked:?}");
-    // The second gets what the first leaves of the day's 6 dollars.
     let begun = api.requests().into_iter().filter(|r| r.method == "POST" && r.uri.path().ends_with("/sessions"));
     let caps: Vec<Value> = begun.map(|r| r.json()["budget"]["max_list_cost"]["amount"].clone()).collect();
-    assert_eq!(caps, ["500", "100"]);
-
-    cmd(&mut runner, &mut out, "session", "coder, one more");
-    assert_eq!(said(&mut out), ["I'm still on the last session."]);
+    assert_eq!(caps, ["500", "200"]);
 
     // A restart follows both.
     drop(runner);
-    let (mut runner, mut out) = (node(&api, "ghp_x", &home), Out::new(None));
+    let (mut runner, mut out) = (rich(&api, &home, 10.0), Out::new(None));
     cloud.ends("sesn_2");
     run(&mut runner, &mut out, now + 20_000).await;
     let lines = said(&mut out);
@@ -632,7 +635,7 @@ async fn two_sessions_run_at_once_and_each_has_its_own_card_money_and_end() {
 
 #[tokio::test]
 async fn cancel_stops_the_one_that_is_meant_and_asks_if_it_could_be_two() {
-    const WHICH: &str = "Under way: coder (fix the readme), reviewer (look for bugs). Say cancel and which one, or cancel all sessions.";
+    const WHICH: &str = "There are: coder (fix the readme), reviewer (look for bugs). Say cancel and which one, or cancel all sessions.";
     let started = "Cancelling the session.";
     for (n, (args, answer, stopped)) in [
         ("session", WHICH, vec![]),
@@ -659,6 +662,56 @@ async fn cancel_stops_the_one_that_is_meant_and_asks_if_it_could_be_two() {
         over.sort();
         assert_eq!(over, stopped, "{args:?}");
     }
+}
+
+#[tokio::test]
+async fn a_third_one_waits_for_its_turn_and_survives_a_restart() {
+    let (api, home) = (MockHttpClient::new(), home("waits"));
+    let (mut runner, mut out, cloud) = two(&api, &home).await;
+    let now = steady_ms();
+    run(&mut runner, &mut out, now).await;
+    out.drain();
+    for goal in ["coder, add a test", "coder, never mind"] {
+        cmd(&mut runner, &mut out, "session", goal);
+        cmd(&mut runner, &mut out, "confirm", "4711");
+    }
+    assert_eq!(said(&mut out)[1], "Noted for the coder: add a test. It starts when another session ends.");
+    cmd(&mut runner, &mut out, "cancel", "session about never mind");
+    assert_eq!(said(&mut out), ["Cancelling the session."]);
+    run(&mut runner, &mut out, now + 20_000).await;
+    assert_eq!(cloud.begun(), 2);
+
+    drop(runner);
+    let mut runner = rich(&api, &home, 10.0);
+    cloud.ends("sesn_1");
+    run(&mut runner, &mut out, now + 40_000).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"The coder is on it: add a test.".into()), "{lines:?}");
+    assert_eq!((cloud.begun(), kept(&home, "session")["waiting"].clone()), (3, json!([])));
+    cmd(&mut runner, &mut out, "cancel", "");
+    run(&mut runner, &mut out, now + 60_000).await;
+    assert_eq!(kept(&home, "session")["jobs"], json!([]));
+}
+
+/// Beside another it would get a part of what it may cost, and stop half way.
+#[tokio::test]
+async fn one_that_the_day_cannot_pay_yet_waits_and_then_gets_what_is_left() {
+    let (api, home) = (MockHttpClient::new(), home("pays"));
+    let cloud = Cloud::on(&api);
+    let (mut runner, mut out) = (rich(&api, &home, 6.0), Out::new(None));
+    for goal in ["coder, fix the readme", "coder, add a test"] {
+        cmd(&mut runner, &mut out, "session", goal);
+        cmd(&mut runner, &mut out, "confirm", "4711");
+    }
+    let now = steady_ms();
+    run(&mut runner, &mut out, now).await;
+    assert_eq!(cloud.begun(), 1);
+    cloud.ends("sesn_1");
+    run(&mut runner, &mut out, now + 20_000).await;
+    assert_eq!(cloud.begun(), 2);
+    let begun = api.requests().into_iter().filter(|r| r.method == "POST" && r.uri.path().ends_with("/sessions"));
+    let caps: Vec<Value> = begun.map(|r| r.json()["budget"]["max_list_cost"]["amount"].clone()).collect();
+    assert_eq!(caps, ["500", "500"], "the first cost ten cents");
 }
 
 #[tokio::test]
