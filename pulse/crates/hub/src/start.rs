@@ -9,7 +9,7 @@ use pulse_core::{
     Language,
     cast::{Cast, Voice},
     config::Config,
-    effects, viewers,
+    effects, system, viewers,
 };
 use pulse_hub::{
     Hub,
@@ -133,7 +133,7 @@ impl Start<'_> {
         // Absolute, because the program runs in the config's folder.
         let home = std::path::absolute(if home.as_os_str().is_empty() { Path::new(".") } else { home })?;
         let cache = home.join("cache").join("voice");
-        let deleted = voice::prune(&cache, voice::CACHE_BYTES);
+        let deleted = voice::prune(&cache, system::get().voice.kept_megabytes * 1_000_000);
         if deleted > 0 {
             tracing::info!(deleted, "old clips made room in {}", cache.display());
         }

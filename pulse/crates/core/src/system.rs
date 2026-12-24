@@ -58,6 +58,15 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("jobs", "lost_looks", 2.0, 60.0),
     ("jobs", "code_minutes", 1.0, 60.0),
     ("jobs", "task_minutes", 10.0, 1_440.0),
+    ("twitch", "retry_seconds", 1.0, 60.0),
+    ("twitch", "retry_most_seconds", 1.0, 600.0),
+    ("twitch", "silence_seconds", 10.0, 300.0),
+    ("twitch", "followers_each", 1.0, 20.0),
+    ("twitch", "crowd_quiet_seconds", 1.0, 60.0),
+    ("twitch", "crowd_most_seconds", 5.0, 600.0),
+    ("voice", "clip_seconds", 2.0, 120.0),
+    ("voice", "kept_megabytes", 10.0, 10_000.0),
+    ("mic", "transcribe_seconds", 5.0, 120.0),
     ("claude", "request_seconds", 20.0, 300.0),
     ("claude", "answer_seconds", 2.0, 60.0),
     ("claude", "answer_haiku_seconds", 2.0, 60.0),
@@ -82,6 +91,9 @@ pub struct System {
     pub huddle: Huddle,
     pub memory: Memory,
     pub jobs: Jobs,
+    pub twitch: Twitch,
+    pub voice: Voice,
+    pub mic: Mic,
     pub claude: Claude,
 }
 
@@ -171,6 +183,27 @@ pub struct Jobs {
     pub lost_looks: u8,
     pub code_minutes: u64,
     pub task_minutes: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Twitch {
+    pub retry_seconds: u64,
+    pub retry_most_seconds: u64,
+    pub silence_seconds: u64,
+    pub followers_each: usize,
+    pub crowd_quiet_seconds: u64,
+    pub crowd_most_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Voice {
+    pub clip_seconds: u64,
+    pub kept_megabytes: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Mic {
+    pub transcribe_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -264,6 +297,13 @@ impl System {
         let (hub, claude) = (&self.hub, &self.claude);
         if hub.restart_most_seconds < hub.restart_seconds {
             return Err("[hub] `restart_most_seconds` must be at least `restart_seconds`".into());
+        }
+        let twitch = &self.twitch;
+        if twitch.retry_most_seconds < twitch.retry_seconds {
+            return Err("[twitch] `retry_most_seconds` must be at least `retry_seconds`".into());
+        }
+        if twitch.crowd_most_seconds < twitch.crowd_quiet_seconds {
+            return Err("[twitch] `crowd_most_seconds` must be at least `crowd_quiet_seconds`".into());
         }
         // Each new line takes an old one down.
         let wall = 2 * self.chat.lines_at_once as u64 * (1_000 / Chat::TICK_MS);
@@ -392,6 +432,8 @@ mod tests {
             ("[hub]\nrestart_seconds = 60", "at least `restart_seconds`"),
             ("[chat]\nlines_at_once = 6", "makes 60 signals a second"),
             ("[chat]\nactive_minutes = 2", "[votes] `notice_seconds` must be shorter"),
+            ("[twitch]\nretry_seconds = 60", "[twitch] `retry_most_seconds` must be at least"),
+            ("[twitch]\ncrowd_most_seconds = 5\ncrowd_quiet_seconds = 9", "`crowd_most_seconds` must be at least"),
             ("[hub]\nqeue = 9", "there is no `hub.qeue`. There are: "),
             ("[ears]", "there is no `ears`. There are: "),
             ("hub = 1", "write [hub]"),

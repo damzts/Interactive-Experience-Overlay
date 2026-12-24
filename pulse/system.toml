@@ -72,6 +72,24 @@ lost_looks = 6              # 2 to 60. After so many failed looks in a row it sa
 code_minutes = 5            # 1 to 60. How long the code of a job is good
 task_minutes = 120          # 10 to 1440. A task of which nothing was seen by then counts as failed
 
+# The connection to Twitch, and new followers.
+[twitch]
+retry_seconds = 1           # 1 to 60. Before it connects again. It doubles each time
+retry_most_seconds = 30     # 1 to 600. It never waits longer than this
+silence_seconds = 45        # 10 to 300. Without a word for so long, Twitch is asked whether it is still there
+followers_each = 5          # 1 to 20. More new followers than this at once are a crowd, and are told as a number
+crowd_quiet_seconds = 5     # 1 to 60. A crowd is told once nobody has come for so long
+crowd_most_seconds = 60     # 5 to 600. But no later than this
+
+# The clips of the personas.
+[voice]
+clip_seconds = 15           # 2 to 120. A voice that takes longer for a line is stopped, and the line stays silent
+kept_megabytes = 200        # 10 to 10000. Clips that are kept, so that the same words need not be made again
+
+# What you say.
+[mic]
+transcribe_seconds = 30     # 5 to 120. A transcriber that takes longer for a recording is stopped
+
 [claude]
 request_seconds = 60        # 20 to 300. For recaps, huddles, tidying and the start of a session
 answer_seconds = 20         # 2 to 60. For an answer by Opus or Sonnet

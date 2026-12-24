@@ -3,6 +3,7 @@
 
 use crate::{Health, Said, Seen, irc, login::Login, report};
 use futures_util::StreamExt;
+use pulse_core::system;
 use pulse_link::{Backoff, Error, unix_ms};
 use pulse_wire::twitch::{EVENT, Event, Happening, User};
 use serde_json::{Value, json};
@@ -19,14 +20,6 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungsten
 pub(crate) const PEOPLE: usize = 10_000;
 /// Those who follow within this long of the first are told together.
 const MOMENT: Duration = Duration::from_secs(1);
-/// More than this in a moment are a crowd. It is told as a number, because one signal for each
-/// would push chat out of the queue and use up what this node may say.
-const EACH: usize = 5;
-/// A crowd is told once nobody has come for this long, so that it is one line.
-const QUIET: Duration = Duration::from_secs(5);
-/// But it waits no longer than this.
-const LONGEST: Duration = Duration::from_secs(60);
-
 pub struct Config {
     /// The app that the owner registered on dev.twitch.tv. It is public.
     pub client_id: String,
@@ -234,15 +227,20 @@ async fn gather(
     mut coming: mpsc::UnboundedReceiver<Follow>,
     said: &broadcast::Sender<Said>,
 ) {
+    let limits = &system::get().twitch;
+    let (quiet, longest) =
+        (Duration::from_secs(limits.crowd_quiet_seconds), Duration::from_secs(limits.crowd_most_seconds));
     while let Some(first) = coming.recv().await {
         if !known.first_time(&first.1.user_id) {
             continue;
         }
         let start = Instant::now();
+        // One signal for each of a crowd would push chat out of the queue and use up what this node may say.
+        let each = limits.followers_each;
         let (mut last, mut who, mut count) = (start, vec![first], 1);
         loop {
-            let crowd = count > EACH;
-            let end = if crowd { (last + QUIET).min(start + LONGEST) } else { start + MOMENT };
+            let crowd = count > each;
+            let end = if crowd { (last + quiet).min(start + longest) } else { start + MOMENT };
             let Ok(Some(next)) = timeout_at(end, coming.recv()).await else { break };
             if known.first_time(&next.1.user_id) {
                 last = Instant::now();
@@ -256,7 +254,7 @@ async fn gather(
             let event = Event { id, room: room.to_lowercase(), at: unix_ms(), what };
             let _ = said.send((EVENT, json!(event)));
         };
-        if count > EACH {
+        if count > each {
             let id = who.swap_remove(0).0;
             say(id, Happening::Follows { count: count as u32 });
         } else {
