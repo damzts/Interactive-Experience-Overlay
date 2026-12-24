@@ -181,7 +181,8 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 - Text from chat or a model is cleaned in the node that offers it: links and mentions out, length capped, `deny` applied. Only
   `denied` in `core` compares with `deny`.
 - Chat is never recorded. A log line with somebody's words has the target `pulse_link::PRIVATE`, which keeps it out of the file.
-- On `twitch.removed` every node that holds chat forgets it. An offer made from a message names it in `about`.
+- On `twitch.removed` every node that holds chat forgets it. A test names the few that read chat and hold none.
+  An offer made from a message names it in `about`.
 - Only `twitch` knows `ignore`. What such an account writes is `twitch.ignored`, so no other node has to look.
 
 ## Money

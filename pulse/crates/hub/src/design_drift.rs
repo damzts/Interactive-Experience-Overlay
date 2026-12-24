@@ -4,6 +4,7 @@
 use super::{setup, start::start};
 use pulse_core::config::Config;
 use pulse_hub::{Hub, Pass};
+use pulse_wire::{topic, twitch};
 use std::{fs, net::TcpListener, path::Path, path::PathBuf};
 
 /// The example with every setting on, except for what the test's own folder does not have.
@@ -186,6 +187,28 @@ fn design() -> String {
 #[tokio::test]
 async fn design_matches_the_code() {
     assert_eq!(problems(&design(), &nodes("matches").await, &written()), Vec::<String>::new());
+}
+
+/// Those that read chat and keep none of its words: two gates that pass a command on at once, and two that count.
+const KEEP_NO_CHAT: [&str; 4] = ["host-gate", "viewer-gate", "vote", "hints"];
+
+/// Nodes that read chat and would not learn that a moderator took some of it away.
+fn never_forget(starts: &[Pass]) -> Vec<&str> {
+    let hears = |node: &Pass, topic| topic::matches_any(&node.hear, topic);
+    let deaf = |node: &&Pass| hears(node, twitch::CHAT) && !hears(node, twitch::REMOVED);
+    let deaf = starts.iter().filter(deaf).map(|node| node.who.as_str());
+    deaf.filter(|who| !KEEP_NO_CHAT.contains(who)).collect()
+}
+
+#[tokio::test]
+async fn whoever_reads_chat_hears_what_was_removed() {
+    let mut nodes = nodes("removed").await;
+    assert_eq!(never_forget(&nodes), Vec::<&str>::new(), "hear `twitch.removed` and forget it, see design.md");
+    for who in KEEP_NO_CHAT {
+        assert!(nodes.iter().any(|node| node.who == who), "{who} is gone, so take it off the list");
+    }
+    nodes.push(Pass { who: "butler".into(), hear: vec!["twitch.chat".into()], ..Pass::default() });
+    assert_eq!(never_forget(&nodes), ["butler"]);
 }
 
 #[tokio::test]
