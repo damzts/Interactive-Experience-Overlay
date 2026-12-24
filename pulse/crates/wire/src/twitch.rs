@@ -42,6 +42,11 @@ impl Chat {
         Origin { id: self.id.clone(), user_id: self.user_id.clone() }
     }
 
+    /// Whether it is for Pulse or for a bot, like `!vote`, `!1` and `!so @name`. "!!!" is not.
+    pub fn is_command(&self) -> bool {
+        self.text.strip_prefix('!').is_some_and(|rest| rest.starts_with(char::is_alphanumeric))
+    }
+
     /// The text without its emotes, for whoever says it or reads it.
     pub fn words(&self) -> String {
         let shown = |at| !self.emotes.iter().any(|&(start, end)| (start..end).contains(&at));

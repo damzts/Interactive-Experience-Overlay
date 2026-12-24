@@ -8,7 +8,8 @@ One line each: question, choice, why.
 - Do persona topics carry an id, and must a reserved topic have a sayer? No id, and at most one sayer.
 - What kind is the host's `!say`? `attention` with no rate limit, because what the host asked for comes first.
 - Is the avatar always visible? No, only while a line is up, so nothing can stay stuck on screen.
-- Should the chat wall hide `!commands`? Not decided, so they still show, as before.
+- Should the chat wall hide `!commands`? As the owner likes, with `commands` under `[chat]`. It hides those of other bots too, like
+  `!discord`, because to a viewer they are the same. "!!!" is no command.
 - Which node says idle lines? A new `idle` node, so the phrasebook stays out of the mouth.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.

@@ -7,11 +7,13 @@ pub struct Chat {
     /// Messages on screen at once. A newer one takes the oldest down.
     pub lines: usize,
     pub seconds: u64,
+    /// Whether to show lines like `!vote` and `!1`. They work all the same.
+    pub commands: bool,
 }
 
 impl Default for Chat {
     fn default() -> Self {
-        Self { lines: Self::MOST_LINES, seconds: 8 }
+        Self { lines: Self::MOST_LINES, seconds: 8, commands: true }
     }
 }
 
