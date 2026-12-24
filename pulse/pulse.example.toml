@@ -111,6 +111,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 #ask = true                  # puts chat's open questions to you
 #ask_every_minutes = 4
 #remember = true
+#day_ends = 5                # the hour, 0 to 23, at which a day of the memory ends
 #tidy_model = "sonnet"       # goes over the notes of a day when it is over
 #max_usd = 0.5
 

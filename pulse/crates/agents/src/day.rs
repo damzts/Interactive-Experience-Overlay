@@ -10,9 +10,6 @@ use std::{collections::HashSet, path::Path};
 /// Any other word is as good as the next: a feature that has something to remember brings its own.
 pub(crate) const CHAT: &str = "chat";
 
-/// A stream may go on after midnight, so a day ends when hardly anybody streams.
-const DAY_BEGINS: i64 = 5;
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Note<'a> {
     /// `20:31`, or nothing.
@@ -51,9 +48,11 @@ impl<'a> Note<'a> {
     }
 }
 
-/// The day that a moment belongs to.
-pub(crate) fn day_of(now: NaiveDateTime) -> NaiveDate {
-    (now - Duration::hours(DAY_BEGINS)).date()
+/// The day that a moment belongs to, if days end at the hour `ends`. Up to noon a day has the date on which it began.
+/// After it, the one on which it ends, because most of it is on that date.
+pub(crate) fn day_of(now: NaiveDateTime, ends: u32) -> NaiveDate {
+    let ends = i64::from(ends);
+    (now - Duration::hours(if ends > 12 { ends - 24 } else { ends })).date()
 }
 
 /// `2026-12-22 Tuesday`, because people ask by the day of the week.
@@ -108,10 +107,29 @@ mod tests {
 
     #[test]
     fn a_stream_after_midnight_is_still_the_same_day() {
-        let day = |at: &str| day_of(NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M").unwrap()).to_string();
-        assert_eq!(day("2026-12-22 21:00"), "2026-12-22");
-        assert_eq!(day("2026-12-23 02:30"), "2026-12-22");
-        assert_eq!(day("2026-12-23 05:00"), "2026-12-23");
+        let day =
+            |at: &str, ends| day_of(NaiveDateTime::parse_from_str(at, "%Y-%m-%d %H:%M").unwrap(), ends).to_string();
+        assert_eq!(day("2026-12-22 21:00", 5), "2026-12-22");
+        assert_eq!(day("2026-12-23 02:30", 5), "2026-12-22");
+        assert_eq!(day("2026-12-23 05:00", 5), "2026-12-23");
+    }
+
+    #[test]
+    fn a_day_has_the_date_that_most_of_it_is_on() {
+        for (ends, last, first) in
+            [(0, "23:59", "00:00"), (12, "11:59", "12:00"), (13, "12:59", "13:00"), (23, "22:59", "23:00")]
+        {
+            let day = |time: &str| {
+                let at = NaiveDateTime::parse_from_str(&format!("2026-12-22 {time}"), "%Y-%m-%d %H:%M").unwrap();
+                day_of(at, ends).day()
+            };
+            let expected = match ends {
+                0 => (22, 22),
+                12 => (21, 22),
+                _ => (22, 23),
+            };
+            assert_eq!((day(last), day(first)), expected, "{ends}");
+        }
     }
 
     #[test]

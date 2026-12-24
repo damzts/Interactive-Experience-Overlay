@@ -623,6 +623,21 @@ async fn a_short_day_costs_nothing_and_a_full_one_does_not_wait_for_its_end() {
 }
 
 #[tokio::test]
+async fn a_day_ends_at_the_hour_that_the_owner_sets() {
+    let short = "20:05 [now] On stream: Celeste\n";
+    for (ends, is_over) in [(None, false), (Some(2), true), (Some(3), false), (Some(0), true)] {
+        let home = written("day-ends", &[("2026-12-22", short)]);
+        let past = Past::open(&home, &[]).at("2026-12-23 02:30");
+        let past = ends.into_iter().fold(past, Past::ending_at);
+        let mut node = remembering(&MockHttpClient::new(), &past, true);
+        node.on_signal(&signal(1, "host.now", json!({"text": "Hollow Knight"})), &mut Out::new(None));
+        let (before, after) = (file(&home, "2026-12-22"), file(&home, "2026-12-23"));
+        assert_eq!((before.starts_with("# "), before.contains("Hollow")), (is_over, !is_over), "{ends:?}: {before}");
+        assert_eq!(after.contains("02:30 [now] On stream: Hollow Knight"), is_over, "{ends:?}: {after}");
+    }
+}
+
+#[tokio::test]
 async fn what_a_moderator_removes_goes_from_a_tidied_day_too() {
     let (api, home) = (MockHttpClient::new(), written("tidy-removed", &[]));
     let memory = past(&home);

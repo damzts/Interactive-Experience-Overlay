@@ -259,12 +259,13 @@ One line each: question, choice, why.
 - Memory, what if a moderator removes a message after its recap was made? The notes made from it go, for as long as the hub runs.
   The files do not say who was behind a note, because no viewer is remembered.
 - Memory, whose days are the dates? The PC's, and a day begins at 5 in the morning, so that a stream after midnight is in one file.
+  `day_ends` moves that. With an hour after noon most of a day is on the date on which it ends, so it has that one.
 - Memory, how is it measured? `cargo run -p pulse-agents --example memory_eval` asks 45 questions about a made-up memory, three
   times each, and says how many answers are right. With `--trial` it calls no model. A paid run costs about $0.03 with Haiku
   (calculated), and stops before $0.12.
 - Memory, why is a note dropped that mixes the host's words with one viewer's? Nobody can tell which half is the viewer's.
 - Memory, which raids are kept? From 5 viewers on. Nobody asks later about a smaller one.
-- Memory, when is a day tidied up? At 5 in the morning or at the next start, not after some hours without a note, because a
+- Memory, when is a day tidied up? When it ends or at the next start, not after some hours without a note, because a
   pause is not the end of a stream. A full day is tidied at 40 notes, and gets its headline later.
 - Memory, who tidies up? Sonnet, because what it drops is gone. It is one call for each day with streams.
 - Memory, what if a day was paid for and the answer is no use? It gets its own notes as a headline, and is not paid for again. A

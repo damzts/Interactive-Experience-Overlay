@@ -7,7 +7,8 @@ use crate::{
     past::{self, Forget, Past},
     recall::Recalled,
 };
-use chrono::{DateTime, Local, NaiveDate};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime};
+use pulse_core::config::Digest;
 use pulse_link::unix_ms;
 use serde_json::{Value, json};
 use std::{
@@ -68,7 +69,11 @@ impl Known {
     }
 
     fn today(&self) -> NaiveDate {
-        self.past.as_ref().map_or_else(|| day_of(Local::now().naive_local()), Past::today)
+        self.past.as_ref().map_or_else(|| self.day_at(Local::now().naive_local()), Past::today)
+    }
+
+    fn day_at(&self, at: NaiveDateTime) -> NaiveDate {
+        self.past.as_ref().map_or_else(|| day_of(at, Digest::default().day_ends), |past| past.day_at(at))
     }
 
     /// Whether `!forget` with these words also means what was said on this stream.
@@ -82,7 +87,7 @@ impl Known {
         let what = Forget::read(args, self.today());
         let ended = |told: &Told| {
             let at = i64::try_from(told.ended?).ok().and_then(DateTime::from_timestamp_millis)?;
-            Some(day_of(at.with_timezone(&Local).naive_local()))
+            Some(self.day_at(at.with_timezone(&Local).naive_local()))
         };
         let mut jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
         let is_meant = |told: &Told| match what {
