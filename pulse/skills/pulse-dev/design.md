@@ -28,7 +28,7 @@ page and that no link leads nowhere. Nothing checks the prose, so change it in t
 
 | Word | Is | Example | Where it lives |
 |---|---|---|---|
-| **Feature** | Something that the owner turns on. One table in `pulse.toml`, one page in `docs/features/` | `[world]`, `[vote]` | `config.rs`, one page |
+| **Feature** | Something that the owner turns on. One table in `pulse.toml`, one page in `docs/features/` | `[world]`, `[vote]` | one file in `config/`, one page |
 | **Prop** | One thing on screen for as long as something is true. A node owns it | the line, a bird, a sign, a window, a card | the hub's stage |
 | **Kind** | How a prop is drawn | `line`, `bird`, `card` | one file in `world/kinds/` |
 | **Effect** | Something with a name that anybody allowed can trigger, and that ends by itself | `rain`, `wind`, `static` | one entry in `world/effects.toml`, one file in `world/effects/` |
