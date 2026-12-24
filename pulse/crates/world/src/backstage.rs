@@ -1,5 +1,4 @@
-//! Shows viewers what Claude does for the stream: a light for as long as it works, a card for each
-//! call that thinks, and a meter that adds up what was used. Speaking and drawing answers stays
+//! Tells viewers what Claude does for the stream: that it works and on what, and what was used so far. Speaking and drawing answers stays
 //! with others.
 
 use pulse_core::Language;
@@ -7,16 +6,12 @@ use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
     claude::{self, Done, Start, Thinking, Work},
-    stage::{self, Area, CardProps, CardTone, LampProps, MeterProps},
+    stage::{self, UsageProps, WorkProps},
 };
 use serde_json::json;
 
-/// Renewed by each title, so a card or a light whose end was lost leaves by itself.
+/// Renewed by each title, so that work whose end was lost leaves by itself.
 const THINKING_MS: u64 = 120_000;
-/// Under a session or a task, which stays longer.
-const THINKING_Z: i32 = 1;
-/// Under everything else on the board.
-const USAGE_Z: i32 = 2;
 
 /// What was used since the hub started.
 #[derive(Debug, Default)]
@@ -78,7 +73,7 @@ fn money(language: Language, usd: f64) -> Option<String> {
     }
 }
 
-/// The same in a few letters, for the dial.
+/// The same in a few letters.
 fn cost(usd: f64) -> String {
     match usd {
         _ if usd <= 0.0 => String::new(),
@@ -87,22 +82,21 @@ fn cost(usd: f64) -> String {
     }
 }
 
-/// The light of a kind of work. Each has its own, so that one goes out while another is on.
-fn lamp(work: Work) -> String {
-    format!("lamp-{}", json!(work).as_str().unwrap_or_default())
+/// Each kind of work has its own, so that one ends while another goes on.
+fn id(work: Work) -> String {
+    format!("work-{}", json!(work).as_str().unwrap_or_default())
 }
 
-/// The card of a kind of work: its id, and its title and note for viewers.
-fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str, &'static str)> {
+/// What viewers learn of a kind of work: its title and its note.
+fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str)> {
     let (reply, answering, recap, sums_up) = match language {
         Language::English => ("reply", "Claude is answering", "recap", "Claude sums up chat"),
         Language::Spanish => ("respuesta", "Claude está respondiendo", "resumen", "Claude resume el chat"),
     };
     match work {
-        Work::Reply => Some(("thinking-reply", reply, answering)),
-        Work::Answer => Some(("thinking-answer", reply, answering)),
-        Work::Digest => Some(("thinking-digest", recap, sums_up)),
-        // A session has a card of its own, and a huddle comes as a surprise.
+        Work::Reply | Work::Answer => Some((reply, answering)),
+        Work::Digest => Some((recap, sums_up)),
+        // A session tells of itself, and a huddle comes as a surprise.
         Work::Session | Work::Huddle => None,
     }
 }
@@ -111,7 +105,7 @@ fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str
 pub struct Backstage {
     used: Usage,
     language: Language,
-    /// A viewer's question has a window, so it needs no card as well.
+    /// `desk` shows a viewer's question, so nothing more is told of it here.
     desk: bool,
 }
 
@@ -127,44 +121,23 @@ impl Backstage {
     }
 
     fn think(&self, work: Work, text: &str, out: &mut Out) {
-        let light = LampProps { on: "lamp".into() };
-        out.say(
-            stage::PUT,
-            json!({"id": lamp(work), "kind": "lamp", "area": Area::Sky, "props": light, "z": 1, "ttl_ms": THINKING_MS}),
-        );
-        if self.desk && work == Work::Reply {
-            return;
-        }
-        let Some((id, title, note)) = thinker(self.language, work) else { return };
-        let props = CardProps { title: title.into(), text: text.into(), note: note.into(), ..CardProps::default() };
-        out.say(
-            stage::PUT,
-            json!({"id": id, "kind": "card", "area": Area::Board, "props": props, "z": THINKING_Z, "ttl_ms": THINKING_MS}),
-        );
+        let told = thinker(self.language, work).filter(|_| !(self.desk && work == Work::Reply));
+        let [title, text, note] = told.map_or([""; 3], |(title, note)| [title, text, note]).map(String::from);
+        let props = WorkProps { work, title, text, note };
+        out.say(stage::PUT, json!({"id": id(work), "kind": "work", "props": props, "ttl_ms": THINKING_MS}));
     }
 
     fn done(&mut self, done: &Done, out: &mut Out) {
-        out.say(stage::REMOVE, json!({"id": lamp(done.work)}));
-        if let Some((id, ..)) = thinker(self.language, done.work) {
-            out.say(stage::REMOVE, json!({"id": id}));
-        }
+        out.say(stage::REMOVE, json!({"id": id(done.work)}));
         self.used.add(done);
         let title = match self.language {
             Language::English => "Claude so far",
             Language::Spanish => "Claude hasta ahora",
         };
-        let card = CardProps {
-            title: title.into(),
-            text: self.used.line(self.language),
-            tone: CardTone::Done,
-            ..CardProps::default()
-        };
         let (cost, tokens) = (cost(self.used.usd), format!("{} tokens", short(self.used.tokens)));
-        let props = MeterProps { on: "dial".into(), usd: self.used.usd, cost, tokens, card };
-        out.say(
-            stage::PUT,
-            json!({"id": "usage", "kind": "meter", "area": Area::Board, "props": props, "z": USAGE_Z, "ttl_ms": null}),
-        );
+        let text = self.used.line(self.language);
+        let props = UsageProps { usd: self.used.usd, cost, tokens, title: title.into(), text };
+        out.say(stage::PUT, json!({"id": "usage", "kind": "usage", "props": props, "ttl_ms": null}));
     }
 }
 
@@ -218,9 +191,12 @@ mod tests {
             "thinking_tokens": thinking, "usd": usd})
     }
 
-    /// The kinds of what was put on the stage.
-    fn shown(said: Vec<(String, Value)>) -> Vec<String> {
-        said.iter().filter_map(|(_, body)| Some(body["kind"].as_str()?.to_string())).collect()
+    /// What viewers learn of one kind of work after this.
+    fn told(node: &mut Backstage, topic: &str, body: Value) -> [String; 3] {
+        let [(topic, put)] = <[_; 1]>::try_from(hear(node, topic, body)).unwrap();
+        assert_eq!((topic.as_str(), &put["kind"], &put["ttl_ms"]), (stage::PUT, &json!("work"), &json!(120_000)));
+        let WorkProps { title, text, note, .. } = serde_json::from_value(put["props"].clone()).unwrap();
+        [title, text, note]
     }
 
     /// The usage line after one more end.
@@ -231,68 +207,58 @@ mod tests {
     }
 
     #[test]
-    fn a_call_has_a_card_from_its_start_to_its_end() {
+    fn a_call_is_told_from_its_start_to_its_end() {
         let mut node = Backstage::default();
-        let up = hear(&mut node, claude::START, json!({"work": "reply"}));
-        assert_eq!(up.len(), 2);
-        assert_eq!((&up[0].1["id"], &up[0].1["ttl_ms"]), (&json!("lamp-reply"), &json!(120_000)));
-        let (topic, put) = &up[1];
-        assert_eq!((topic.as_str(), &put["id"]), (stage::PUT, &json!("thinking-reply")));
-        assert_eq!((&put["kind"], &put["area"], &put["ttl_ms"]), (&json!("card"), &json!("board"), &json!(120_000)));
-        assert_eq!(put["props"]["text"], "thinking");
-
-        let (_, put) = hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "Weighing it"})).remove(1);
-        assert_eq!((&put["id"], &put["ttl_ms"]), (&json!("thinking-reply"), &json!(120_000)), "the time is renewed");
-        assert_eq!((&put["props"]["text"], &put["props"]["title"]), (&json!("Weighing it"), &json!("reply")));
-
+        assert_eq!(hear(&mut node, claude::START, json!({"work": "reply"}))[0].1["id"], "work-reply");
+        let note = "Claude is answering";
+        assert_eq!(told(&mut node, claude::START, json!({"work": "reply"})), ["reply", "thinking", note]);
+        let title = json!({"work": "reply", "title": "Weighing it"});
+        assert_eq!(told(&mut node, claude::THINKING, title), ["reply", "Weighing it", note]);
         let end = hear(&mut node, claude::DONE, done("reply", [1, 1, 0], 0.0));
-        assert_eq!(end[0], (stage::REMOVE.into(), json!({"id": "lamp-reply"})));
-        assert_eq!(end[1], (stage::REMOVE.into(), json!({"id": "thinking-reply"})));
+        assert_eq!(end[0], (stage::REMOVE.into(), json!({"id": "work-reply"})));
     }
 
     #[test]
-    fn its_cards_are_in_the_language_of_the_main_persona() {
+    fn its_words_are_in_the_language_of_the_main_persona() {
         let mut node = Backstage::new(Language::Spanish);
-        let (_, put) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(1);
-        let CardProps { title, text, note, .. } = serde_json::from_value(put["props"].clone()).unwrap();
-        assert_eq!([title, text, note], ["respuesta", "pensando", "Claude está respondiendo"]);
+        let words = told(&mut node, claude::START, json!({"work": "reply"}));
+        assert_eq!(words, ["respuesta", "pensando", "Claude está respondiendo"]);
         assert_eq!(line(&mut node, done("reply", [1, 1, 0], 0.004)), "1 llamada · 2 tokens · menos de $0.01");
         let usage = "2 llamadas · 4 tokens (1 pensando) · unos $1.00";
         assert_eq!(line(&mut node, done("reply", [1, 1, 1], 1.0)), usage);
     }
 
     #[test]
-    fn two_kinds_at_once_have_a_card_each() {
+    fn two_kinds_at_once_are_told_apart() {
         let mut node = Backstage::default();
         let ids =
-            ["reply", "digest"].map(|work| hear(&mut node, claude::START, json!({"work": work}))[1].1["id"].clone());
-        assert_eq!(ids, ["thinking-reply", "thinking-digest"]);
+            ["reply", "digest"].map(|work| hear(&mut node, claude::START, json!({"work": work}))[0].1["id"].clone());
+        assert_eq!(ids, ["work-reply", "work-digest"]);
         let end = hear(&mut node, claude::DONE, done("digest", [1, 1, 0], 0.0));
         let removed: Vec<_> = end.iter().filter(|(topic, _)| topic == stage::REMOVE).map(|(_, b)| &b["id"]).collect();
-        assert_eq!(removed, ["lamp-digest", "thinking-digest"], "and the light of the other stays");
+        assert_eq!(removed, ["work-digest"], "and the other goes on");
     }
 
     #[test]
-    fn beside_a_desk_a_viewers_question_has_no_card_and_still_counts() {
+    fn beside_a_desk_a_viewers_question_is_only_work_and_still_counts() {
         let mut node = Backstage::default().beside_desk(true);
-        assert_eq!(shown(hear(&mut node, claude::START, json!({"work": "reply"}))), ["lamp"]);
-        assert_eq!(shown(hear(&mut node, claude::THINKING, json!({"work": "reply", "title": "x"}))), ["lamp"]);
-        let answer = shown(hear(&mut node, claude::START, json!({"work": "answer"})));
-        assert_eq!(answer, ["lamp", "card"], "the host's has no window");
+        assert_eq!(told(&mut node, claude::START, json!({"work": "reply"})), [""; 3]);
+        assert_eq!(told(&mut node, claude::THINKING, json!({"work": "reply", "title": "x"})), [""; 3]);
+        let answer = told(&mut node, claude::START, json!({"work": "answer"}));
+        assert_eq!(answer[1], "thinking", "the host's is not on the desk");
         assert_eq!(line(&mut node, done("reply", [1, 1, 0], 0.0)), "1 call · 2 tokens");
     }
 
     #[test]
-    fn a_session_has_no_thinking_card_but_counts() {
+    fn a_session_is_only_work_and_counts() {
         let mut node = Backstage::default();
-        assert_eq!(shown(hear(&mut node, claude::START, json!({"work": "session"}))), ["lamp"]);
-        assert_eq!(shown(hear(&mut node, claude::THINKING, json!({"work": "session", "title": "x"}))), ["lamp"]);
-        let end = hear(&mut node, claude::DONE, done("session", [1, 1, 0], 1.0));
-        assert_eq!(shown(end), ["meter"]);
+        assert_eq!(told(&mut node, claude::START, json!({"work": "session"})), [""; 3]);
+        assert_eq!(told(&mut node, claude::THINKING, json!({"work": "session", "title": "x"})), [""; 3]);
+        assert_eq!(line(&mut node, done("session", [1, 1, 0], 0.0)), "1 call · 2 tokens");
     }
 
     #[test]
-    fn usage_adds_up_and_stays_under_the_other_cards() {
+    fn usage_adds_up_and_has_no_end() {
         let mut node = Backstage::default();
         assert_eq!(line(&mut node, done("reply", [400, 100, 0], 0.004)), "1 call · 500 tokens · under $0.01");
         assert_eq!(
@@ -304,10 +270,8 @@ mod tests {
             "3 calls · 1.2M tokens (2.6k thinking) · about $2.53"
         );
         let (_, usage) = hear(&mut node, claude::DONE, done("session", [0; 3], 0.0)).remove(1);
-        let dial = ["on", "cost", "tokens"].map(|key| usage["props"][key].clone());
-        assert_eq!(dial, ["dial", "~$2.53", "1.2M tokens"]);
-        let (_, thinking) = hear(&mut node, claude::START, json!({"work": "reply"})).remove(1);
-        assert!(usage["z"].as_i64() > thinking["z"].as_i64());
+        let short = ["cost", "tokens"].map(|key| usage["props"][key].clone());
+        assert_eq!(short, ["~$2.53", "1.2M tokens"]);
         assert_eq!(usage["ttl_ms"], Value::Null, "it has no deadline");
     }
 

@@ -2,42 +2,35 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { empty, expire, layers, reduce } from "./reduce.js";
+import { empty, expire, reduce } from "./reduce.js";
+import { FACTS, wires } from "./wires.js";
 
 const golden = JSON.parse(readFileSync(new URL("../fixtures/frames.json", import.meta.url)));
 const [ready, reset, stage, put, merge, remove, clear] = golden.down;
 const play = (frames, now = 1000) => frames.reduce((state, frame) => reduce(state, frame, now), empty());
-const ids = (state) => layers(state).map((p) => p.id);
+const ids = (state) => [...state.props.keys()];
 const prop = (state, id) => state.props.get(id);
 
-test("a snapshot becomes the picture, bottom to top", () => {
-  assert.deepEqual(ids(play([ready, stage])), ["back", "front"]);
+test("a snapshot is what is true, in the order in which it came", () => {
+  assert.deepEqual(ids(play([ready, stage])), ["old", "line"]);
 });
 
-test("a put adds above its z, merges, and null unsets", () => {
+test("a put comes last, merges, and null unsets", () => {
   const state = play([ready, stage, put, merge]);
-  assert.deepEqual(ids(state), ["back", "new", "front"]);
-  assert.deepEqual(prop(state, "back").props, { text: "under", y: 2 });
-  assert.equal(prop(state, "back").expires_at, 9000, "a put without ttl keeps the deadline");
+  assert.deepEqual(ids(state), ["old", "line", "new"]);
+  assert.deepEqual(prop(state, "old").props, { name: "V", text: "old", about: "m1" });
+  assert.equal(prop(state, "old").expires_at, 9000, "a put without ttl keeps the deadline");
   assert.equal(prop(state, "new").expires_at, 1500);
 });
 
-test("a prop keeps its area until told otherwise, and starts in the sky", () => {
-  const state = play([ready, stage, put, merge]);
-  assert.deepEqual(["back", "new", "front"].map((id) => prop(state, id).area), ["sky", "chat", "caption"]);
-  const signal = (body) => ({ t: "signal", topic: "stage.put", body });
-  const moved = play([stage, signal({ id: "back", kind: "text", area: "chat" }), signal({ id: "mine", kind: "text" })]);
-  assert.deepEqual([prop(moved, "back").area, prop(moved, "mine").area], ["chat", "sky"]);
-});
-
 test("remove and clear take exactly what they name", () => {
-  assert.deepEqual(ids(play([ready, stage, put, remove])), ["back", "front"]);
-  assert.deepEqual(ids(play([ready, stage, clear])), ["back"]);
+  assert.deepEqual(ids(play([ready, stage, put, remove])), ["old", "line"]);
+  assert.deepEqual(ids(play([ready, stage, clear])), ["old"]);
 });
 
 test("a reset keeps the picture until the next snapshot replaces it", () => {
   const before = play([ready, stage, put]);
-  assert.deepEqual(ids(reduce(before, reset, 0)), ["back", "new", "front"]);
+  assert.deepEqual(ids(reduce(before, reset, 0)), ["old", "line", "new"]);
   assert.deepEqual(ids(reduce(before, { t: "stage", n: 9, props: [] }, 0)), []);
 });
 
@@ -50,8 +43,8 @@ test("reduce never changes the state it was given", () => {
 
 test("with no hub, props still leave when their time is up", () => {
   const state = play([ready, stage, put]);
-  assert.deepEqual(ids(expire(state, 1499)), ["back", "new", "front"]);
-  assert.deepEqual(ids(expire(state, 9000)), ["front"]);
+  assert.deepEqual(ids(expire(state, 1499)), ["old", "line", "new"]);
+  assert.deepEqual(ids(expire(state, 9000)), ["line"]);
 });
 
 test("frames the page has no use for change nothing", () => {
@@ -59,13 +52,13 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the core of the page stays within 1,000 lines, and each kind and effect within 150", () => {
+test("the core of the page stays within 1,000 lines, and the wires, each kind and each effect within 150", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(root, { recursive: true })
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
   const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
-  const small = (name) => /^(kinds|effects)\/.*js$/.test(name);
+  const small = (name) => /^(wires|(kinds|effects)\/.*)\.js$/.test(name);
   const [own, core] = [files.filter(small), files.filter((name) => !small(name))];
   const all = core.reduce((sum, name) => sum + lines(name), 0);
   assert.ok(own.length && all <= 1000, `${all} lines`);
@@ -232,13 +225,97 @@ for (const file of effects) {
 
 test("a prop is live only if it came while the page was open", () => {
   const state = play([ready, stage, put, merge]);
-  assert.deepEqual(["back", "new"].map((id) => prop(state, id).live), [undefined, true]);
+  assert.deepEqual(["old", "new"].map((id) => prop(state, id).live), [undefined, true]);
 });
 
-test("the persona's caption and avatar layer above the wall", () => {
-  const state = play([ready, stage, ...golden.down.slice(9)]);
-  assert.deepEqual(ids(state), ["back", "front", "avatar", "caption"]);
-  assert.deepEqual(prop(state, "caption").props, { text: "hello", tone: "attention" });
+/** A look at some facts, given by kind. */
+const facts = (all) => Object.entries(all).map(([kind, props]) => ({ id: kind, kind, props, live: true }));
+const shown = (look, all, now = 0) => new Map(look(facts(all), now).drawn.map((one) => [one.id, one]));
+const answers = (...counts) => counts.map((count, i) => ({ call: `!${i + 1}`, text: "x", count, won: false }));
+
+test("every fact of the contract is shown, by kinds and in areas that exist", () => {
+  const schema = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url)));
+  assert.deepEqual(Object.keys(FACTS).sort(), Object.keys(schema.props).sort());
+  const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const kinds = readdirSync(new URL("./kinds/", import.meta.url));
+  const used = new Set();
+  const examples = [
+    { message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
+      job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
+      caption: { by: "persona" }, notice: {}, effect: { effect: "rain" }, theme: { name: "plain" } },
+    { crowd: { messages: 2 }, job: { state: "working" }, caption: { by: "host" } },
+  ];
+  const look = wires();
+  for (const { kind, area } of examples.flatMap((all) => [...shown(look, all).values()])) {
+    used.add(`${kind}.js`);
+    assert.ok(area === "page" || page.includes(`id="${area}"`), area);
+  }
+  assert.deepEqual([...used].sort(), kinds.sort(), "and no kind is left over");
+});
+
+test("each message moves a bird, there are never too many, and they fly off", () => {
+  const look = wires();
+  const birds = (messages, now) => [...shown(look, { crowd: { messages } }, now).values()].filter(({ kind }) => kind === "bird");
+  assert.equal(birds(7, 0).length, 0, "a page that was opened later knows none of them");
+  for (let i = 1; i <= 12; i++) assert.equal(birds(7 + i, i * 1_000).length, i, "one each while there is room");
+  assert.equal(birds(19, 13_000).length, 12, "the same count is no message");
+  const hops = birds(20, 14_000);
+  assert.deepEqual([hops.length, hops.find(({ id }) => id === "bird-0").props.message], [12, 20], "then the one that sat longest");
+  assert.equal(birds(20, 47_000).length, 11);
+  assert.equal(birds(20, 59_000).length, 0);
+  assert.equal(birds(1, 60_000).length, 0, "the hub started again");
+  assert.equal(birds(2, 61_000).length, 1);
+  assert.equal(look([], 61_000).drawn.length, 0, "without a crowd there is no world");
+});
+
+test("the page is told when the next bird leaves", () => {
+  const look = wires();
+  const until = (messages, now) => look(facts({ crowd: { messages } }), now).until;
+  assert.deepEqual([until(0, 0), until(1, 1_000), until(2, 5_000), until(2, 46_000)], [Infinity, 46_000, 46_000, 50_000]);
+});
+
+test("a new vote sends the bird that came last to its sign, and the winner stays", () => {
+  const look = wires();
+  const vote = (messages, counts, more) => shown(look, { crowd: { messages }, vote: { state: "open", answers: counts, ...more } });
+  const on = (all) => [...all.values()].filter(({ kind }) => kind === "bird").map(({ props }) => props.on).sort();
+  vote(0, answers(0, 0));
+  for (const messages of [1, 2, 3]) vote(messages, answers(0, 0));
+  const one = vote(3, answers(0, 1));
+  assert.deepEqual([on(one), one.get("bird-2").props.on], [["line", "line", "vote-2"], "vote-2"]);
+  assert.deepEqual(on(vote(3, answers(0, 1))), ["line", "line", "vote-2"], "once");
+  assert.deepEqual(on(vote(3, answers(40, 1))), ["vote-1", "vote-1", "vote-2"], "no more than there are");
+  const over = answers(40, 1);
+  over[0].won = true;
+  const end = vote(3, over, { state: "done" });
+  assert.deepEqual([...end.keys()].filter((id) => id.startsWith("vote")), ["vote", "vote-1"]);
+  assert.equal(end.get("vote-1").props.tone, "done");
+  assert.deepEqual(on(shown(look, { crowd: { messages: 3 } })), ["line", "line", "line"], "after it they are back");
+});
+
+test("a raid is a flock that is never too big, and the next one moves the same birds", () => {
+  const raid = (viewers, id) => ({ id, kind: "raid", props: { viewers }, live: true });
+  const look = wires();
+  const few = look([raid(3, "raid-7")], 0).drawn;
+  assert.deepEqual(few.map(({ id, props }) => [id, props.turn, props.message]), [["raid-0", 0, "raid-7"], ["raid-1", 1, "raid-7"], ["raid-2", 2, "raid-7"]]);
+  const many = look([raid(3, "raid-7"), raid(5_000, "raid-9")], 0).drawn;
+  assert.deepEqual([many.length, new Set(many.map(({ id }) => id)).size, many[0].props.message], [24, 24, "raid-9"]);
+});
+
+test("what nobody knows or can read is told once, and the rest is still shown", (t) => {
+  const told = t.mock.method(console, "error", () => {});
+  const look = wires();
+  const all = { nap: {}, toString: {}, vote: {}, raid: { viewers: "many" }, crowd: { messages: 1 }, message: { name: "V", text: "hi" } };
+  for (let i = 0; i < 2; i++) assert.deepEqual([...shown(look, all).keys()], ["line", "pole", "message"]);
+  assert.equal(told.mock.callCount(), 3, "two kinds that are none, and a vote without answers");
+});
+
+test("what is drawn has its order from what it is", () => {
+  const order = (all) => [...shown(wires(), all).keys()];
+  assert.deepEqual(order({ notice: {}, usage: {}, work: { work: "reply", title: "x" }, job: { state: "done" } }), ["job", "lamp-reply", "thinking-reply", "usage", "notice"]);
+  assert.deepEqual(order({ work: { work: "session", title: "" } }), ["lamp-session"], "a light, and no card");
+  const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
+  const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];
+  assert.deepEqual(wires()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
 });
 
 test("a theme sets every property of the look and nothing else", () => {

@@ -15,13 +15,11 @@ const MAX_ID_BYTES: usize = 128;
 #[derive(Debug, Clone)]
 struct Prop {
     kind: String,
-    area: stage::Area,
     props: Map<String, Value>,
-    z: i32,
     owner: String,
     /// Monotonic millis.
     deadline: Option<u64>,
-    /// `n` of the put that created it, the tie-breaker within one `z`.
+    /// `n` of the put that created it.
     first: u64,
 }
 
@@ -102,30 +100,25 @@ impl Stage {
         }
         let mut next = old.cloned().unwrap_or_else(|| Prop {
             kind: String::new(),
-            area: Default::default(),
             props: Map::new(),
-            z: 0,
             owner: by.who.into(),
             deadline: None,
             first: n,
         });
         next.kind = put.kind;
-        next.area = put.area.unwrap_or(next.area);
         for (key, value) in put.props {
             match value {
                 Value::Null => next.props.remove(&key),
                 value => next.props.insert(key, value),
             };
         }
-        next.z = put.z.unwrap_or(next.z);
         if let Some(ttl) = put.ttl_ms {
             next.deadline = ttl.map(|ms| now.mono_ms.saturating_add(ms));
         }
         if Value::Object(next.props.clone()).to_string().len() + next.kind.len() > MAX_PROP_BYTES {
             return Err(bad(format!("a prop is limited to {MAX_PROP_BYTES} bytes")));
         }
-        if matches!(next.kind.as_str(), "image" | "avatar")
-            && let Some(src) = next.props.get("src")
+        if let Some(src) = next.props.get("src")
             && !src.as_str().is_some_and(hub_path)
         {
             return Err(bad("src must be a path under /media/ or /cue/"));
@@ -152,16 +145,14 @@ impl Stage {
         due
     }
 
-    /// Bottom to top: by `z`, then by when each prop first appeared.
+    /// In the order in which each prop first appeared.
     pub fn snapshot(&self, now: Now) -> Value {
         let mut props: Vec<_> = self.props.iter().collect();
-        props.sort_by_key(|(_, p)| (p.z, p.first));
+        props.sort_by_key(|(_, p)| p.first);
         let wire = props.into_iter().map(|(id, p)| stage::Prop {
             id: id.clone(),
             kind: p.kind.clone(),
-            area: p.area,
             props: p.props.clone(),
-            z: p.z,
             owner: p.owner.clone(),
             expires_at: p.deadline.map(|d| now.unix_ms.saturating_add(d.saturating_sub(now.mono_ms))),
         });

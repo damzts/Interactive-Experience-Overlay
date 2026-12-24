@@ -8,7 +8,7 @@ use pulse_wire::{
     claude::{self, Thinking, Work},
     persona::{self, Speak},
     responder::{self, Asked},
-    stage::{self, Area, WindowProps},
+    stage::{self, QuestionProps},
     twitch::{self, Origin, Removed},
 };
 use serde_json::{Value, json};
@@ -33,7 +33,7 @@ struct Open {
 
 impl Open {
     fn put(&self, props: Value, ttl_ms: u64) -> (&'static str, Value) {
-        (stage::PUT, json!({"id": self.id, "kind": "window", "area": Area::Desk, "props": props, "ttl_ms": ttl_ms}))
+        (stage::PUT, json!({"id": self.id, "kind": "question", "props": props, "ttl_ms": ttl_ms}))
     }
 }
 
@@ -67,8 +67,8 @@ impl Desk {
             Language::Spanish => (format!("{} pregunta", asked.viewer), "pensando"),
         };
         let props =
-            WindowProps { title, text: asked.text, note: Some(note.into()), about: Some(asked.about.id.clone()) };
-        let (id, until) = (format!("window-{n}"), now + WAITING_MS);
+            QuestionProps { title, text: asked.text, note: Some(note.into()), about: Some(asked.about.id.clone()) };
+        let (id, until) = (format!("question-{n}"), now + WAITING_MS);
         let open = Open { id, line_id: asked.line_id, from: asked.about, re, thinking: true, until };
         let said = vec![open.put(json!(props), WAITING_MS)];
         self.open = Some(open);
@@ -189,7 +189,7 @@ mod tests {
         }
     }
 
-    /// A desk with the window of message 1 open since 0, as `window-2`.
+    /// A desk with the window of message 1 open since 0, as `question-2`.
     fn open() -> Desk {
         let mut desk = Desk::default();
         assert_eq!(desk.asked(asked(1), 2, Some(1), 0).len(), 1);
@@ -204,10 +204,7 @@ mod tests {
     fn a_question_has_a_window_from_the_thinking_to_the_end_of_the_answer() {
         let mut desk = Desk::default();
         let (topic, put) = desk.asked(asked(1), 2, Some(1), 0).remove(0);
-        assert_eq!(
-            (topic, &put["id"], &put["kind"], &put["area"]),
-            (stage::PUT, &json!("window-2"), &json!("window"), &json!("desk"))
-        );
+        assert_eq!((topic, &put["id"], &put["kind"]), (stage::PUT, &json!("question-2"), &json!("question")));
         assert_eq!(
             put["props"],
             json!({"title": "Vee asked", "text": "do ducks dream?", "note": "thinking", "about": "m1"})
@@ -217,15 +214,15 @@ mod tests {
         assert!(desk.speaking("idle-1", 2_000).is_empty(), "another line");
         assert_eq!(desk.speaking("reply-1", 2_000)[0].1["props"], json!({"note": null}), "the caption has the answer");
         assert!(desk.close(1_000, |open| open.line_id == "idle-1").is_empty());
-        assert_eq!(desk.close(1_000, |open| open.line_id == "reply-1"), gone("window-2"));
+        assert_eq!(desk.close(1_000, |open| open.line_id == "reply-1"), gone("question-2"));
     }
 
     #[test]
     fn there_is_one_window_and_nobody_waits_for_it() {
         let mut desk = open();
         assert!(desk.asked(asked(3), 4, Some(3), 1_000).is_empty());
-        assert_eq!(desk.close(1_000, |open| open.re == Some(1)), gone("window-2"));
-        assert_eq!(desk.asked(asked(5), 6, Some(5), 2_000)[0].1["id"], "window-6");
+        assert_eq!(desk.close(1_000, |open| open.re == Some(1)), gone("question-2"));
+        assert_eq!(desk.asked(asked(5), 6, Some(5), 2_000)[0].1["id"], "question-6");
     }
 
     #[test]
@@ -246,7 +243,7 @@ mod tests {
         assert_eq!(first.len(), 1, "the first one has nothing to rest from");
         let props = &first[0].1["props"];
         assert_eq!((&props["title"], &props["note"]), (&json!("Vee pregunta"), &json!("pensando")));
-        assert_eq!(desk.close(5_000, |_| true), gone("window-2"));
+        assert_eq!(desk.close(5_000, |_| true), gone("question-2"));
         assert!(desk.asked(asked(3), 4, Some(3), 94_999).is_empty());
         assert_eq!(desk.asked(asked(5), 6, Some(5), 95_000).len(), 1);
         let taken_down = 95_000 + WAITING_MS;
@@ -267,7 +264,7 @@ mod tests {
         assert!(desk.forget(&Removed::Message { id: "m9".into() }, 0).is_empty());
         let said = desk.forget(&Removed::Viewer { user_id: "7".into() }, 0);
         assert_eq!(said[0].1["props"], json!({"title": "", "text": "", "note": null}));
-        assert_eq!(said[1..], gone("window-2"));
+        assert_eq!(said[1..], gone("question-2"));
         assert!(desk.speaking("reply-1", 0).is_empty(), "the answer may still be said, without a window");
     }
 }

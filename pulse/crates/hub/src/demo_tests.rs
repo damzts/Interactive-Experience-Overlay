@@ -16,16 +16,17 @@ const LOOK: &str = "theme = 'amber-terminal'\n[chat]\nlines = 5\n[cast]\nmain = 
 
 const IN_EACH_ROUND: [&str; 33] = [
     "Captain-Biscuit is thanked",
+    "Claude works",
     "Lost-Pixel is thanked",
     "Tea-Kettle is thanked",
-    "a bird for a message",
     "a caption of attention",
     "a caption of digest",
     "a caption of reply",
-    "a flock",
     "a hint",
     "a line of chat",
+    "a raid",
     "a vote with counts",
+    "chat is alive",
     "ene looks in",
     "ene talks",
     "excited",
@@ -39,11 +40,10 @@ const IN_EACH_ROUND: [&str; 33] = [
     "sad",
     "spark",
     "static",
-    "the dial with a cost",
     "the job begins",
     "the job is away, with a share of its limit",
     "the job is done",
-    "the lamp",
+    "what Claude cost",
     "what Claude thinks of chat",
     "what a viewer asked",
     "what chat chose",
@@ -87,29 +87,33 @@ fn shown(signal: &Signal) -> Vec<String> {
     }
     let one = |what: &str| vec![what.to_string()];
     match body["kind"].as_str().unwrap_or_default() {
-        "text" if body["area"] == "chat" => one("a line of chat"),
-        "bird" if props["turn"].is_u64() => one("a flock"),
-        "bird" => one("a bird for a message"),
+        "message" => one("a line of chat"),
+        "crowd" if props["messages"].as_u64() > Some(0) => one("chat is alive"),
+        "raid" => one("a raid"),
         "effect" => vec![text(&props["effect"])],
-        "lamp" => one("the lamp"),
-        "meter" if props["usd"].as_f64() > Some(0.0) => one("the dial with a cost"),
-        "window" if props["title"].is_string() => one("what a viewer asked"),
-        "sign" if props["tone"] == "done" => one("what chat chose"),
-        "sign" if props["count"].as_u64() > Some(1) => one("a vote with counts"),
-        "tag" if props["used"].as_f64() > Some(0.0) => one("the job is away, with a share of its limit"),
-        "card" => match (text(&body["id"]).as_str(), text(&props["tone"]).as_str()) {
-            ("hint", _) => one("a hint"),
-            ("session", "done") => one("the job is done"),
-            ("session", _) => one("the job begins"),
-            _ => one("what Claude thinks of chat"),
+        "work" if props["title"] == "" => one("Claude works"),
+        "work" => one("what Claude thinks of chat"),
+        "usage" if props["usd"].as_f64() > Some(0.0) => one("what Claude cost"),
+        "question" if props["title"].is_string() => one("what a viewer asked"),
+        "vote" if props["state"] == "done" => one("what chat chose"),
+        "vote" => {
+            let counts = props["answers"].as_array().unwrap().iter().map(|answer| answer["count"].as_u64());
+            counts.max().filter(|most| *most > Some(1)).map(|_| "a vote with counts".into()).into_iter().collect()
+        }
+        "job" => match text(&props["state"]).as_str() {
+            "starting" => one("the job begins"),
+            "working" if props["used"].as_f64() > Some(0.0) => one("the job is away, with a share of its limit"),
+            "done" => one("the job is done"),
+            _ => vec![],
         },
+        "notice" => one("a hint"),
         "caption" => {
             let said = text(&props["text"]);
             let named = ["Captain-Biscuit", "Lost-Pixel", "Tea-Kettle"].into_iter().filter(|name| said.contains(name));
             let thanked = named.map(|name| format!("{name} is thanked"));
             thanked.chain([format!("a caption of {}", text(&props["tone"]))]).collect()
         }
-        "avatar" => {
+        "speaker" => {
             let who = text(&props["src"]).replace("/media/", "").replace(".webp", "");
             let does = if props["talking"] == true { "talks" } else { "looks in" };
             vec![format!("{who} {does}"), text(&props["mood"])]
@@ -133,6 +137,31 @@ async fn everything_comes_on_in_each_round() {
     assert_eq!(dropped.map(|(_, s)| &s.body).collect::<Vec<_>>(), Vec::<&Value>::new());
     for part in hub.bus().health().parts {
         assert_eq!((part.down, part.stops, part.refused), (None, 0, 0), "{}", part.who);
+    }
+}
+
+/// How something looks is up to the page, so that it can look like something else without a change here.
+#[tokio::test(start_paused = true)]
+async fn nothing_that_the_stage_is_told_names_a_thing_in_the_picture() {
+    let (_, seen) = watch("words", LOOK, 1).await;
+    let told = seen.into_iter().filter(|(_, signal)| signal.topic.starts_with("stage.")).map(|(_, signal)| {
+        let mut body = signal.body;
+        // What somebody says may name anything.
+        if matches!(body["kind"].as_str(), Some("message" | "question" | "caption")) {
+            body["props"]["text"] = Value::Null;
+        }
+        body.to_string()
+    });
+    let told: Vec<String> = told.collect();
+    assert!(told.len() > 100, "{}", told.len());
+    let picture = [
+        "area", "avatar", "bird", "birds", "board", "card", "desk", "dial", "flock", "lamp", "line", "meter", "perch",
+        "pole", "sign", "signs", "sky", "tag", "window", "wire", "wires", "z",
+    ];
+    for body in told {
+        let named =
+            body.split(|c: char| !c.is_alphabetic()).find(|word| picture.contains(&word.to_lowercase().as_str()));
+        assert_eq!(named, None, "{body}");
     }
 }
 

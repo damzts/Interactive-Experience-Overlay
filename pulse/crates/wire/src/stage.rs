@@ -1,8 +1,11 @@
 //! The stage is what viewers see: a set of props keyed by id. These are the
 //! bodies of the reserved `stage.*` topics, the only topics the hub interprets.
-//! A prop says which area it belongs to, and the page decides where that area is.
+//! The kind of a prop is a fact, and says what is true now. How that looks, and where, is up to the page.
 
-use crate::persona::{Kind, Mood};
+use crate::{
+    claude::Work,
+    persona::{Kind, Mood},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
@@ -11,170 +14,158 @@ pub const PUT: &str = "stage.put";
 pub const REMOVE: &str = "stage.remove";
 pub const CLEAR: &str = "stage.clear";
 
-/// The parts of the picture, back to front.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Area {
-    /// The whole stage, behind everything that is being read. The only area where a prop
-    /// chooses its own place.
-    #[default]
-    Sky,
-    /// Lines in a column, the newest last.
-    Chat,
-    Persona,
-    Caption,
-    /// News that stays up for a while, such as a session and its result.
-    Board,
-    /// The window she has open.
-    Desk,
-}
-
-/// Where a prop sits and how big it is, in percent of the `sky` area.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
-pub struct Place {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub x: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub y: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub w: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub h: Option<f64>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
-pub struct TextProps {
+/// A message of chat.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MessageProps {
+    pub name: String,
     pub text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Of the name on Twitch. Without one it is up to the theme.
     pub color: Option<String>,
-    /// The chat message it shows, so that a window about it can point there.
+    /// Its id, so that a question can point to it.
+    pub about: String,
+}
+
+/// That chat is alive. It never says who wrote or what.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CrowdProps {
+    /// How many came so far.
+    pub messages: u64,
+}
+
+/// People who came together from another channel.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RaidProps {
+    pub viewers: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VoteState {
+    #[default]
+    Open,
+    /// One answer won.
+    Done,
+    /// Too few voted.
+    Failed,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Answer {
+    /// What to type for it.
+    pub call: String,
+    pub text: String,
+    pub count: u32,
+    pub won: bool,
+}
+
+/// A question to chat, and then its result.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct VoteProps {
+    pub question: String,
+    /// How to answer, and then what came out.
+    pub text: String,
+    /// The time left, in words.
+    pub note: String,
+    pub seconds_left: u64,
+    pub state: VoteState,
+    pub answers: Vec<Answer>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    /// Nobody works on it yet.
+    #[default]
+    Starting,
+    Working,
+    Done,
+    Failed,
+}
+
+/// A session or a task.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct JobProps {
+    pub who: String,
+    /// What was asked, and then what came of it.
+    pub what: String,
+    /// The step it is on.
+    pub note: String,
+    pub state: JobState,
+    /// How much of its limit is used, from 0 to 1, if that is known.
+    pub used: Option<f64>,
+    /// How long it takes to read `what`, if that is too long to show at once.
+    pub read_seconds: Option<u64>,
+}
+
+/// Claude works on something.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WorkProps {
+    pub work: Work,
+    /// These three are empty when viewers learn only that it works.
+    pub title: String,
+    /// What it thinks about.
+    pub text: String,
+    pub note: String,
+}
+
+/// What was used since the hub started.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct UsageProps {
+    pub usd: f64,
+    /// The same in a few letters, or nothing if it cost nothing.
+    pub cost: String,
+    pub tokens: String,
+    pub title: String,
+    /// All of it in one sentence.
+    pub text: String,
+}
+
+/// The viewer's question that is being answered.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct QuestionProps {
+    pub title: String,
+    pub text: String,
+    /// What is being thought about it now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The `about` of its message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
-    #[serde(flatten)]
-    pub place: Place,
 }
 
+/// A persona who talks, or works on an answer.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct CaptionProps {
-    pub text: String,
-    /// The kind of line, so a page can style a thought apart from a reply.
-    pub tone: Kind,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
-pub struct ImageProps {
-    /// A path under `/media/` or `/cue/` on the hub.
-    pub src: String,
-    #[serde(flatten)]
-    pub place: Place,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct AvatarProps {
+pub struct SpeakerProps {
     pub mood: Mood,
     pub talking: bool,
-    /// Works on an answer, and only looks in from the edge.
-    #[serde(default)]
-    pub thinking: bool,
     /// A picture under `/media/`. Without one the page draws its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub src: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum CardTone {
-    #[default]
-    Working,
-    /// Somebody is needed: the host, or chat in a vote.
-    Asks,
-    Done,
-    Failed,
+/// What somebody says.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "by", rename_all = "snake_case")]
+pub enum CaptionProps {
+    Persona {
+        text: String,
+        /// The kind of line, so that a thought can look apart from a reply.
+        tone: Kind,
+    },
+    Host {
+        text: String,
+        /// The host says something newer.
+        past: bool,
+    },
 }
 
-/// A piece of news: who, what, and where it stands.
+/// A hint for viewers.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct CardProps {
+pub struct NoticeProps {
     pub title: String,
     pub text: String,
-    pub note: String,
-    pub tone: CardTone,
-    /// For a text too long to show at once: how long it takes to scroll by.
-    #[serde(default)]
-    pub scroll_seconds: Option<u64>,
-}
-
-/// A job that is away, as a tag on the place that it left by. Where that place is not, it is the card.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct TagProps {
-    pub on: String,
-    /// How much of its limit is used, from 0 to 1, if that is known.
-    #[serde(default)]
-    pub used: Option<f64>,
-    #[serde(flatten)]
-    pub card: CardProps,
-}
-
-/// What was used so far, as a dial at the place `on`. Where that place is not, it is the card.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct MeterProps {
-    pub on: String,
-    pub usd: f64,
-    /// The same in a few letters, or nothing if it cost nothing.
-    pub cost: String,
-    pub tokens: String,
-    #[serde(flatten)]
-    pub card: CardProps,
-}
-
-/// The light at the place `on`. It is lit for as long as it is there.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct LampProps {
-    pub on: String,
-}
-
-/// One of the signs of a question to chat: the question itself, or one of its answers. An answer is also a
-/// place, with the id of its prop as its name.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct SignProps {
-    /// The place it hangs from, by name.
-    pub on: String,
-    /// What to type for an answer.
-    pub title: String,
-    pub text: String,
-    pub note: String,
-    pub tone: CardTone,
-    /// Which answer it is, from 1. 0 is the question.
-    pub at: usize,
-    /// How many answers there are.
-    pub of: usize,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub count: Option<u32>,
-}
-
-/// Something she has open, for as long as she works on it. It holds text and nothing else.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct WindowProps {
-    pub title: String,
-    pub text: String,
-    /// What she is doing with it now.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    /// The chat message it is about. If a line with it is on screen, her cursor picks that first.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub about: Option<String>,
-}
-
-/// A message of chat, or somebody of a raid, as a bird. It says nothing of who that is.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct BirdProps {
-    /// The place it sits on, by name.
-    pub on: String,
-    /// Which message it stands for, counted from the start. With another one it hops.
-    pub message: u64,
-    /// Its turn in a flock, from 0, because they land one after the other.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub turn: Option<u32>,
+    /// It is about something that will not wait.
+    pub soon: bool,
 }
 
 /// Something that happens in the world. The hub takes it away when it is over.
@@ -216,7 +207,7 @@ impl Theme {
     }
 }
 
-/// The look of every page, whichever area it shows.
+/// The look of every page, whichever part it shows.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ThemeProps {
     pub name: Theme,
@@ -227,14 +218,8 @@ pub struct ThemeProps {
 pub struct Put {
     pub id: String,
     pub kind: String,
-    /// Unset keeps what the prop had, and is `sky` for a new one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub area: Option<Area>,
     #[serde(default)]
     pub props: Map<String, Value>,
-    /// Higher draws on top within its area, or later in a column. Unset keeps what the prop had.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub z: Option<i32>,
     /// The hub removes the prop after this many millis. Unset keeps the current
     /// deadline, `null` clears it.
     #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
@@ -258,15 +243,12 @@ pub struct Clear {
     pub ids: Vec<String>,
 }
 
-/// One prop in a snapshot. A snapshot lists them bottom to top.
+/// One prop in a snapshot. A snapshot lists them in the order in which they came.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Prop {
     pub id: String,
     pub kind: String,
-    #[serde(default)]
-    pub area: Area,
     pub props: Map<String, Value>,
-    pub z: i32,
     pub owner: String,
     /// Unix millis, so a page can animate the exit.
     #[serde(default, skip_serializing_if = "Option::is_none")]

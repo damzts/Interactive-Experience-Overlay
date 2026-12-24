@@ -1,61 +1,36 @@
-//! What is in the world, and for how long: the line, the pole, a bird for each message, a flock for a raid, and the effects
-//! that others ask for. The page draws them. It is given only that a message happened, never who
-//! wrote it or what. Another node may say that the bird of a message belongs somewhere else.
+//! What is true of the world, and for how long: how lively chat is, and the effects that others ask for. It is given only that a
+//! message happened, never who wrote it or what.
 
 use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
-    stage::{self, Area, BirdProps, EffectProps},
+    stage::{self, CrowdProps, EffectProps},
     twitch,
-    world::{self, Ask, By, Perch},
+    world::{self, Ask, By},
 };
 use serde_json::json;
 use std::{collections::HashMap, time::Duration};
 
-/// More would hide the line.
-const BIRDS: usize = 12;
-/// The birds of a raid, besides those. More would say nothing more.
-const FLOCK: u32 = 24;
-const SITS_MS: u64 = 45_000;
-/// A burst of chat is a flutter, not a strobe.
+/// A burst of chat is told as a few steps, so that it is no strobe on screen.
 const MIN_GAP_MS: u64 = 200;
 
-/// The birds on the line. Each slot is the id of one, with the time at which it leaves.
+/// How many messages came, and how many of them the stage knows of.
 #[derive(Default)]
-struct Flock {
-    until: [u64; BIRDS],
-    /// The `n` of the message that each stands for.
-    of: [u64; BIRDS],
-    messages: u64,
-    last: Option<u64>,
+struct Messages {
+    count: u64,
+    told: Option<u64>,
+    told_at: u64,
 }
 
-impl Flock {
-    /// The slot of the bird for a message. It comes to a free one. If there is none, the one that has
-    /// sat longest hops and stays, so that no message goes unseen.
-    fn message(&mut self, n: u64, now: u64) -> Option<(usize, BirdProps)> {
-        if self.last.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
+impl Messages {
+    /// The count, if the stage does not know it yet and the last one is not from a moment ago.
+    fn news(&mut self, now: u64) -> Option<CrowdProps> {
+        if self.told == Some(self.count) || self.told.is_some() && now.saturating_sub(self.told_at) < MIN_GAP_MS {
             return None;
         }
-        self.last = Some(now);
-        self.messages += 1;
-        let slot = (0..BIRDS).min_by_key(|slot| self.until[*slot])?;
-        self.until[slot] = now + SITS_MS;
-        self.of[slot] = n;
-        Some((slot, BirdProps { on: "line".into(), message: self.messages, turn: None }))
-    }
-
-    /// The birds of a raid. Those of the one before, if they are still there, hop for this one.
-    fn raid(&mut self, birds: u32) -> impl Iterator<Item = (u32, BirdProps)> {
-        self.messages += 1;
-        let message = self.messages;
-        (0..birds.min(FLOCK)).map(move |i| (i, BirdProps { on: "line".into(), message, turn: Some(i) }))
-    }
-
-    /// The bird of this message, if it has one and that is still there.
-    fn bird(&self, n: u64, now: u64) -> Option<usize> {
-        (0..BIRDS).find(|slot| self.of[*slot] == n && now < self.until[*slot])
+        (self.told, self.told_at) = (Some(self.count), now);
+        Some(CrowdProps { messages: self.count })
     }
 }
 
@@ -111,8 +86,7 @@ impl Effects {
 }
 
 pub struct WorldKeeper {
-    built: bool,
-    flock: Flock,
+    messages: Messages,
     effects: Effects,
 }
 
@@ -121,7 +95,7 @@ impl WorldKeeper {
     pub fn new(effects: Vec<Effect>) -> Self {
         let (long, rested_at) = (None, HashMap::new());
         let effects = Effects { list: effects, long, rested_at, viewers_rest_ms: 0, viewers_at: 0 };
-        Self { built: false, flock: Flock::default(), effects }
+        Self { messages: Messages::default(), effects }
     }
 
     /// How long all viewers wait together after the end of what one of them brought.
@@ -138,15 +112,17 @@ impl WorldKeeper {
                 }
                 let props = EffectProps { effect: effect.name.clone() };
                 let (id, ttl_ms) = (format!("effect-{}", effect.name), effect.seconds * 1_000);
-                // Behind the line.
-                out.say(
-                    stage::PUT,
-                    json!({"id": id, "kind": "effect", "area": Area::Sky, "props": props, "z": -1, "ttl_ms": ttl_ms}),
-                );
+                out.say(stage::PUT, json!({"id": id, "kind": "effect", "props": props, "ttl_ms": ttl_ms}));
             }
             // Chat can ask all day, and a refusal is what should happen then.
             Err(why) if ask.by == By::Viewer => tracing::debug!("a viewer's effect does not happen: {why}"),
             Err(why) => tracing::warn!(by = ?ask.by, "an effect does not happen: {why}"),
+        }
+    }
+
+    fn tell(&mut self, now: u64, out: &mut Out) {
+        if let Some(props) = self.messages.news(now) {
+            out.say(stage::PUT, json!({"id": "crowd", "kind": "crowd", "props": props}));
         }
     }
 }
@@ -154,12 +130,8 @@ impl WorldKeeper {
 impl Node for WorldKeeper {
     // Not `world`, which is the name of every page.
     const WHO: &str = "world-keeper";
-    const MAY: Grant = Grant {
-        say: &[stage::PUT, stage::REMOVE],
-        hear: &[world::ASK, world::PERCH, world::FLOCK],
-        peek: &[twitch::CHAT],
-        ..Grant::NONE
-    };
+    const MAY: Grant =
+        Grant { say: &[stage::PUT, stage::REMOVE], hear: &[world::ASK], peek: &[twitch::CHAT], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_secs(1))
@@ -170,98 +142,45 @@ impl Node for WorldKeeper {
             if let Some(ask) = sig.read() {
                 self.bring(&ask, steady_ms(), out);
             }
-        } else if sig.topic == world::PERCH {
-            let bird = sig.re.and_then(|n| self.flock.bird(n, steady_ms()));
-            if let (Some(slot), Some(perch)) = (bird, sig.read::<Perch>()) {
-                let id = format!("bird-{slot}");
-                out.say(stage::PUT, json!({"id": id, "kind": "bird", "props": {"on": perch.on}}));
-            }
-        } else if sig.topic == world::FLOCK {
-            let birds = sig.read().map_or(0, |flock: world::Flock| flock.birds);
-            for (i, props) in self.flock.raid(birds) {
-                let id = format!("raid-{i}");
-                out.say(
-                    stage::PUT,
-                    json!({"id": id, "kind": "bird", "area": Area::Sky, "props": props, "z": 1, "ttl_ms": SITS_MS}),
-                );
-            }
-        } else if let Some((slot, props)) = self.flock.message(sig.n, steady_ms()) {
-            let id = format!("bird-{slot}");
-            out.say(
-                stage::PUT,
-                json!({"id": id, "kind": "bird", "area": Area::Sky, "props": props, "z": 1, "ttl_ms": SITS_MS}),
-            );
+        } else {
+            self.messages.count += 1;
+            self.tell(steady_ms(), out);
         }
     }
 
-    fn on_tick(&mut self, _now: u64, out: &mut Out) {
-        if !std::mem::replace(&mut self.built, true) {
-            out.say(stage::PUT, json!({"id": "line", "kind": "line", "area": Area::Sky}));
-            out.say(stage::PUT, json!({"id": "pole", "kind": "pole", "area": Area::Sky}));
-        }
+    /// The first time, it says that there is a world at all.
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        self.tell(now, out);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::Value;
-    use std::collections::BTreeSet;
 
     #[test]
-    fn each_message_moves_a_bird_and_there_are_never_too_many() {
-        let mut flock = Flock::default();
-        let slots: Vec<usize> = (0..40).map(|i| flock.message(i, i * 1_000).unwrap().0).collect();
-        assert_eq!(slots[..BIRDS].iter().collect::<BTreeSet<_>>().len(), BIRDS, "one each while there is room");
-        assert_eq!(slots[BIRDS..2 * BIRDS], slots[..BIRDS], "then the one that sat longest");
-        let (again, props) = flock.message(40, 40_000).unwrap();
-        assert_eq!(props.message, 41, "never the same twice, so the page sees that it hops");
-        assert_eq!(again, slots[40 % BIRDS]);
-    }
-
-    #[test]
-    fn a_burst_is_spaced_out() {
-        let mut flock = Flock::default();
-        assert!(flock.message(1, 0).is_some());
-        assert!(flock.message(2, MIN_GAP_MS - 1).is_none());
-        assert!(flock.message(3, MIN_GAP_MS).is_some());
-    }
-
-    #[test]
-    fn the_bird_of_a_message_goes_where_that_message_belongs() {
+    fn every_message_counts_and_a_burst_is_told_in_a_few_steps() {
         let mut keeper = WorldKeeper::new(vec![]);
-        let mut hear = |topic: &str, n: u64, re: Option<u64>, body: Value| {
-            let sig = Signal { n, at: 0, topic: topic.into(), from: "x".into(), re, root: n, depth: 0, body };
-            let mut out = Out::new(Some(n));
-            keeper.on_signal(&sig, &mut out);
-            out.drain().into_iter().map(|(_, body, _)| body).collect::<Vec<_>>()
+        let mut said = |came: u64, now: u64| {
+            let mut out = Out::new(None);
+            keeper.messages.count += came;
+            keeper.on_tick(now, &mut out);
+            out.drain().into_iter().map(|(_, body, _)| body["props"]["messages"].clone()).collect::<Vec<_>>()
         };
-        let landed = hear(twitch::CHAT, 7, None, Value::Null);
-        assert_eq!(landed[0]["props"]["on"], "line");
-        let moved = hear(world::PERCH, 8, Some(7), json!({"on": "vote-2"}));
-        assert_eq!((&moved[0]["id"], &moved[0]["props"]), (&landed[0]["id"], &json!({"on": "vote-2"})));
-        assert!(moved[0].get("ttl_ms").is_none(), "it stays no longer than it would have");
-        assert!(hear(world::PERCH, 9, Some(5), json!({"on": "vote-2"})).is_empty(), "that one has no bird");
+        assert_eq!(said(0, 0), [json!(0)], "a world without a message is one too");
+        assert!(said(0, 1_000).is_empty(), "nothing is new");
+        assert_eq!(said(1, 1_000), [json!(1)]);
+        assert!(said(5, 1_000 + MIN_GAP_MS - 1).is_empty());
+        assert_eq!(said(0, 1_000 + MIN_GAP_MS), [json!(6)], "none is lost");
     }
 
     #[test]
-    fn a_raid_brings_a_bird_for_each_of_them_and_never_too_many() {
-        let raid = |keeper: &mut WorldKeeper, birds: u32| {
-            let (topic, body) = (world::FLOCK.into(), json!({"birds": birds}));
-            let mut out = Out::new(Some(1));
-            keeper.on_signal(
-                &Signal { n: 1, at: 0, topic, from: "x".into(), re: None, root: 1, depth: 0, body },
-                &mut out,
-            );
-            out.drain().into_iter().map(|(_, body, _)| body).collect::<Vec<_>>()
-        };
-        let mut keeper = WorldKeeper::new(vec![]);
-        let few = raid(&mut keeper, 3);
-        assert_eq!(few.iter().map(|bird| bird["id"].clone()).collect::<Vec<_>>(), ["raid-0", "raid-1", "raid-2"]);
-        assert_eq!(few[2]["props"], json!({"on": "line", "message": 1, "turn": 2}));
-        let many = raid(&mut keeper, 5_000);
-        assert_eq!((many.len(), &many[0]["props"]["message"]), (24, &json!(2)));
-        assert!(raid(&mut keeper, 0).is_empty());
+    fn a_message_is_told_when_it_comes_and_nothing_about_it_is() {
+        let (mut keeper, mut out) = (WorldKeeper::new(vec![]), Out::new(Some(1)));
+        let (topic, body) = (twitch::CHAT.into(), json!({"display": "Vee", "text": "secret"}));
+        let sig = Signal { n: 1, at: 0, topic, from: "x".into(), re: None, root: 1, depth: 0, body };
+        keeper.on_signal(&sig, &mut out);
+        assert_eq!(out.drain()[0].1, json!({"id": "crowd", "kind": "crowd", "props": {"messages": 1}}));
     }
 
     /// Two long ones and a short one. Only a vote brings the short one.
@@ -340,14 +259,5 @@ mod tests {
         let (topic, body, _) = out.drain().remove(0);
         assert_eq!((topic.as_str(), &body["kind"], &body["ttl_ms"]), (stage::PUT, &json!("effect"), &json!(60_000)));
         assert_eq!(body["props"], json!({"effect": "rain"}));
-    }
-
-    #[test]
-    fn the_line_and_the_pole_are_put_once() {
-        let (mut keeper, mut out) = (WorldKeeper::new(vec![]), Out::new(None));
-        keeper.on_tick(0, &mut out);
-        keeper.on_tick(1_000, &mut out);
-        let ids: Vec<Value> = out.drain().into_iter().map(|(_, body, _)| body["id"].clone()).collect();
-        assert_eq!(ids, ["line", "pole"]);
     }
 }

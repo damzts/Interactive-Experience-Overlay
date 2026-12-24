@@ -376,14 +376,14 @@ fn null_unsets_a_key() {
 }
 
 #[test]
-fn the_snapshot_is_ordered_by_z_then_first_put() {
+fn the_snapshot_is_in_the_order_of_the_first_put() {
     let mut bus = bus(Limits::default());
     let [node, ..] = writers(&mut bus);
-    for (id, z) in [("late", 0), ("top", 5), ("early", 0)] {
-        put(&mut bus, node, json!({"id":id,"kind":"text","z":z}));
+    for id in ["b", "c", "a"] {
+        put(&mut bus, node, json!({"id":id,"kind":"text"}));
     }
-    put(&mut bus, node, json!({"id":"late","kind":"text","props":{"x":2}}));
-    assert_eq!(ids(&picture(&mut bus)), ["late", "early", "top"]);
+    put(&mut bus, node, json!({"id":"b","kind":"text","props":{"x":2}}));
+    assert_eq!(ids(&picture(&mut bus)), ["b", "c", "a"]);
 }
 
 #[test]
@@ -403,7 +403,7 @@ fn the_stage_is_bounded() {
 fn images_only_load_from_the_hub() {
     let mut bus = bus(Limits::default());
     let [node, ..] = writers(&mut bus);
-    let mut src = |s: &str| put(&mut bus, node, json!({"id":"i","kind":"image","props":{"src":s}}));
+    let mut src = |s: &str| put(&mut bus, node, json!({"id":"i","kind":"anything","props":{"src":s}}));
     for bad in ["https://evil.example/x.png", "//evil.example/x.png", "/media/../secret", "/ws", "data:,x"] {
         assert_eq!(src(bad)["code"], "bad_body", "{bad}");
     }
@@ -534,22 +534,6 @@ fn peeking_grants_nothing_beyond_itself() {
     say(&mut bus, twitch, "twitch.chat", json!(2));
     let got = bodies(&mut bus, both);
     assert_eq!(got, [("twitch.ping".to_string(), json!(1)), ("twitch.chat".to_string(), Value::Null)]);
-}
-
-#[test]
-fn a_prop_keeps_its_area_and_an_unknown_one_is_refused() {
-    let mut bus = bus(Limits::NONE);
-    let node = join(&mut bus, "node", json!({}));
-    drain(&mut bus, node);
-    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","area":"chat"}));
-    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","props":{"text":"x"}}));
-    say(&mut bus, node, "stage.put", json!({"id":"b","kind":"text"}));
-    say(&mut bus, node, "stage.put", json!({"id":"a","kind":"text","area":"cellar"}));
-    assert_eq!(drain(&mut bus, node).0.pop().unwrap()["code"], "bad_body");
-    let world = join(&mut bus, "world", json!({"hear":["stage.**"],"stage":true}));
-    let (frames, _) = drain(&mut bus, world);
-    let areas: Vec<_> = frames[1]["props"].as_array().unwrap().iter().map(|p| p["area"].clone()).collect();
-    assert_eq!(areas, ["chat", "sky"]);
 }
 
 #[test]

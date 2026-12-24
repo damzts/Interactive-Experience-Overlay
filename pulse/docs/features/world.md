@@ -5,7 +5,8 @@ through everywhere else.
 
 Each message in chat is a bird, except those of [accounts that you ignore](twitch.md#ignore-bots). It lands on the line, the line
 shakes, and it flies off after 45 seconds. There are 12 birds for messages at most. When the line is full, the bird that has sat
-longest hops for a new message and stays. In a [vote](vote.md) the bird of a vote sits on the sign of its answer.
+longest hops for a new message and stays. In a [vote](vote.md) a bird flies to the sign of each answer that gets a vote. A page that
+you open later starts with an empty line.
 
 When a persona talks, her voice runs along the line, and the birds turn to her. The line shakes as loud as she is. In a browser
 without sound, and before her first voice, it goes by the letters.
@@ -47,9 +48,9 @@ too early does not happen, and is not kept for later. What chat chose in a vote 
 
 ## What runs it
 
-`world-keeper` puts the line, the pole and the birds on screen, and decides whether an effect happens. Of chat it hears only that
-a message came, not who wrote it or what it says. `herald` hears what happens on Twitch, and asks `world-keeper` for the effects
-of it.
+`world-keeper` counts the messages of chat, and decides whether an effect happens. It hears only that a message came, not who
+wrote it or what it says. `herald` hears what happens on Twitch, says how big a raid is, and asks `world-keeper` for the effects.
+The page makes the line, the pole and the birds of that.
 
 ## What it needs
 
@@ -155,10 +156,13 @@ start, and the hub lists the names that exist.
 - A kind in `world/kinds/` uses `kit.js`, `hang.js`, and at most the file of the kind that it falls back to. It asks for a place by name.
   If that is not there, it draws in its own area, so nothing disappears. A place is a kind that calls `offer`.
 - `hang.js` owns the cords, the swing and the weight. What came later hangs below what is in its way.
-- `backstage` lights the lamp and turns the dial. The card and the tag of a job are one prop that changes its kind, so the parcel that
-  leaves and comes back is only drawing.
+- `world/wires.js` is the one file that knows both a fact and a kind. It says which kinds show each fact, in which area, and in what
+  order.
+- The page keeps the birds, because which one hops is only drawing. So two open pages can show different birds.
+- The hub is told only of the state of a job. That the card becomes a tag, and that a parcel leaves and comes back, is drawing.
 - `world/effects.toml` is the one list of effects: name, words, length, rest, and who may trigger it. So a new effect is one entry and one
   file in `world/effects/`, and no node, table or command. The page does not read the list, because the name in the prop finds the file.
 - A trigger names an effect. An effect names no trigger, and its file imports no other effect.
 - When its strength is 0, an effect has undone all that it did outside its own element. A test checks each file.
-- `world-keeper` learns that a message came, and nothing about it. A node that knows more says `world.perch` with the name of a place.
+- `world-keeper` learns that a message came, and nothing about it. So the page sees that an answer got a vote, and not from whom: the
+  bird that came last flies there. That is mostly the voter's.

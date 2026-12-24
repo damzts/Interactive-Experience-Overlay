@@ -5,7 +5,8 @@
 
 import { report, stir, voice, wake } from "./kit.js";
 import { loudness } from "./loudness.js";
-import { empty, expire, layers, reduce } from "./reduce.js";
+import { empty, expire, reduce } from "./reduce.js";
+import { wires } from "./wires.js";
 
 const query = new URLSearchParams(location.search);
 /** The areas this page shows, by name. @type {Map<string, HTMLElement>} */
@@ -19,6 +20,8 @@ if (only) {
     else areas.delete(name) && el.remove();
   }
 }
+// The look belongs to the whole page, also to one that shows a single area.
+areas.set("page", document.body);
 /** @type {Map<string, HTMLElement>} */
 const shown = new Map();
 /** What a file in `kinds/` has. With `LEAVE_MS` an element stays that long after its prop, to fade or fly off.
@@ -28,6 +31,9 @@ const kinds = new Map();
 /** What does not go at once, and the timer that ends it. @type {Map<string, ReturnType<typeof setTimeout>>} */
 const fading = new Map();
 let state = empty();
+const look = wires();
+/** Draws again when something ends that only the page knows of. @type {ReturnType<typeof setTimeout> | undefined} */
+let ending;
 let online = false;
 let retry = 500;
 /** Only one page may be heard: the one in OBS that shows her, or one opened with `?audio`. */
@@ -70,10 +76,12 @@ function cue(topic, body) {
 
 /** Updates elements in place, keyed by id, so a fresh snapshot never flickers. */
 function render() {
-  const seen = new Set();
-  layers(state).forEach((prop, order) => {
-    // The look belongs to the whole page, also to one that shows a single area.
-    const area = prop.kind === "theme" ? document.body : areas.get(prop.area);
+  const seen = new Set(), now = performance.now();
+  const { drawn, until } = look([...state.props.values()], now);
+  clearTimeout(ending);
+  if (until < Infinity) ending = setTimeout(render, until - now);
+  drawn.forEach((prop, order) => {
+    const area = areas.get(prop.area);
     const paint = area && painter(prop.kind);
     if (!paint) return;
     let el = shown.get(prop.id);
@@ -89,13 +97,10 @@ function render() {
       shown.set(prop.id, el);
     }
     if (el.parentElement !== area) area.append(el);
-    const p = /** @type {Record<string, any>} */ (prop.props);
-    el.style.left = p.x === undefined ? "" : `${p.x}%`;
-    el.style.top = p.y === undefined ? "" : `${p.y}%`;
     // By style, not by moving nodes in the DOM, which would restart their animations.
     el.style.zIndex = el.style.order = String(order);
     try {
-      paint(el, p);
+      paint(el, prop.props);
     } catch (e) {
       report(`cannot draw ${prop.kind} ${prop.id}: ${e}`);
       return;

@@ -3,10 +3,7 @@
 use pulse_core::{Limits, config::Config, effects};
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
-use pulse_wire::{
-    Code, Down,
-    stage::{Area, Theme},
-};
+use pulse_wire::{Code, Down, stage::Theme};
 use std::time::Duration;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -92,22 +89,17 @@ fn kinds_named_in(dir: &std::path::Path) -> Vec<String> {
     kinds
 }
 
-#[tokio::test]
-async fn every_kind_that_a_node_names_has_a_painter_and_every_area_a_place() {
-    let addr = serve(Limits::default()).await;
-    // `presenter` gives these two from a list.
-    let mut kinds = vec!["caption".to_string(), "avatar".into()];
+/// The page's own test compares the same list with what it can show.
+#[test]
+fn every_kind_that_a_node_names_is_a_fact_of_the_contract() {
+    let schema: serde_json::Value = serde_json::from_str(include_str!("../../../fixtures/schema.json")).unwrap();
+    let mut kinds = vec![];
     for part in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/..")).unwrap().flatten() {
         kinds.extend(kinds_named_in(&part.path().join("src")));
     }
-    assert!(["line", "card", "window"].iter().all(|kind| kinds.iter().any(|k| k == kind)), "{kinds:?}");
+    assert!(["crowd", "job", "question"].iter().all(|kind| kinds.iter().any(|k| k == kind)), "{kinds:?}");
     for kind in kinds {
-        assert!(get(&addr, &format!("/kinds/{kind}.js"), &addr).await.contains("200 OK"), "{kind}");
-    }
-    let page = get(&addr, "/", &addr).await;
-    for area in [Area::Sky, Area::Chat, Area::Persona, Area::Caption, Area::Board, Area::Desk] {
-        let name = serde_json::json!(area);
-        assert!(page.contains(&format!("id={name}")), "{name}");
+        assert!(schema["props"][&kind].is_object(), "{kind}");
     }
 }
 

@@ -61,7 +61,7 @@ pub fn said(out: &mut Out) -> Vec<String> {
             Some(text) => text.to_string(),
             None if topic == "stage.put" => {
                 let card = &body["props"];
-                format!("[{}] {} / {}", card["tone"], card["text"], card["note"]).replace('"', "")
+                format!("[{}] {} / {}", card["state"], card["what"], card["note"]).replace('"', "")
             }
             None => topic,
         })

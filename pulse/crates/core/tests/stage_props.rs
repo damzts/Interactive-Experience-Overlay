@@ -18,7 +18,7 @@ const IDS: u16 = 8;
 
 #[derive(Debug, Clone)]
 enum Op {
-    Put { id: u16, z: Option<i32>, ttl_ms: Option<u64> },
+    Put { id: u16, ttl_ms: Option<u64> },
     Remove { id: u16 },
     Clear,
     Wait { ms: u64 },
@@ -26,8 +26,7 @@ enum Op {
 
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
-        8 => (0..IDS, prop::option::of(-2..3i32), prop::option::of(1..50u64))
-            .prop_map(|(id, z, ttl_ms)| Op::Put { id, z, ttl_ms }),
+        8 => (0..IDS, prop::option::of(1..50u64)).prop_map(|(id, ttl_ms)| Op::Put { id, ttl_ms }),
         2 => (0..IDS).prop_map(|id| Op::Remove { id }),
         1 => Just(Op::Clear),
         1 => (1..30u64).prop_map(|ms| Op::Wait { ms }),
@@ -55,11 +54,8 @@ fn nobody_touches_another_owners_prop_and_refusals_change_nothing() {
                     stage_.expire(now);
                     continue;
                 }
-                Op::Put { id, z, ttl_ms } => {
+                Op::Put { id, ttl_ms } => {
                     let mut body = json!({"id": id.to_string(), "kind": "text"});
-                    if let Some(z) = z {
-                        body["z"] = json!(z);
-                    }
                     if let Some(ttl) = ttl_ms {
                         body["ttl_ms"] = json!(ttl);
                     }
@@ -77,7 +73,6 @@ fn nobody_touches_another_owners_prop_and_refusals_change_nothing() {
                 prop_assert_eq!(&before, &after);
             }
             prop_assert_eq!(others, owned_by_others(&after, who));
-            prop_assert!(after.as_array().unwrap().is_sorted_by_key(|p| p["z"].as_i64()));
         }
         Ok(())
     };

@@ -188,7 +188,7 @@ async fn a_spanish_main_persona_has_its_card_and_its_news_in_spanish() {
         let cards = out.drain().into_iter().filter(|(topic, ..)| topic == "stage.put");
         cards
             .map(|(_, body, _)| {
-                [&body["props"]["title"], &body["props"]["note"]].map(|v| v.as_str().unwrap().to_string())
+                [&body["props"]["who"], &body["props"]["note"]].map(|v| v.as_str().unwrap().to_string())
             })
             .collect::<Vec<_>>()
     };
@@ -300,8 +300,8 @@ async fn a_session_and_a_task_wait_and_run_side_by_side() {
     let lines = both(&mut out, "confirm", "0000");
     assert_eq!(lines, ["That is not the code for the session.", "That is not the code for the task."]);
     // Each takes its own code, and the other says nothing of it.
-    assert_eq!(both(&mut out, "confirm", "4711"), ["[working] fix the readme / starting"]);
-    assert_eq!(both(&mut out, "confirm", "1234"), ["[working] add a test / starting"]);
+    assert_eq!(both(&mut out, "confirm", "4711"), ["[starting] fix the readme / starting"]);
+    assert_eq!(both(&mut out, "confirm", "1234"), ["[starting] add a test / starting"]);
     let sent = asked_of_kaz(&known, "both").await;
     for part in [r#""kind":"session""#, r#""asked":"add a test""#, r#""kind":"task""#, r#""asked":"fix the readme""#] {
         assert!(sent.contains(part), "{part}: {sent}");

@@ -10,8 +10,8 @@ pub enum Can {
     BeRead,
     /// Leave a question that is put to the host.
     Ask,
-    /// Send a bird to the line with each message.
-    Bird,
+    /// Have the world move with each message.
+    Stir,
     /// Bring one of these effects, by name.
     Effect(Vec<String>),
 }
@@ -25,7 +25,7 @@ pub fn can(config: &Config) -> Vec<Can> {
     let reader = config.reader.as_ref().filter(|reader| reader.every > 0).zip(cast.as_ref());
     let reads = reader.is_some_and(|(reader, cast)| cast.doing(&reader.who).any(|p| cast.voice(p).is_some()));
     let asks = config.digest.as_ref().is_some_and(|d| d.ask && d.every_minutes > 0);
-    let rest = [(reads, Can::BeRead), (asks, Can::Ask), (config.world.is_some(), Can::Bird)];
+    let rest = [(reads, Can::BeRead), (asks, Can::Ask), (config.world.is_some(), Can::Stir)];
     let open: Vec<String> = effects::open_to(&config.effects(), By::Viewer).into_iter().map(|e| e.name).collect();
     let brings = (!open.is_empty()).then_some(Can::Effect(open));
     calls.chain(rest.into_iter().filter(|(on, _)| *on).map(|(_, can)| can)).chain(brings).collect()
@@ -42,7 +42,7 @@ mod tests {
         let cast = "[claude]\napi_key = 'k'\n[cast]\nmain = 'ene'\n[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n\
                     [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\n";
         assert_eq!(can(&format!("{cast}[responder]")), [Can::Call("Ene".into()), Can::Call("Kaz".into())]);
-        assert_eq!(can(&format!("{cast}[reader]\n{voice}[world]\n[digest]")), [Can::BeRead, Can::Ask, Can::Bird]);
+        assert_eq!(can(&format!("{cast}[reader]\n{voice}[world]\n[digest]")), [Can::BeRead, Can::Ask, Can::Stir]);
         assert_eq!(can(&format!("{cast}[reader]\n[vote]\n[events]\n[chat]\n[idle]")), [], "nothing is read aloud");
         let his = "[persona.kaz.voice]\ncommand = ['v']\n[reader]\n";
         assert_eq!(can(&format!("{cast}{his}")), [], "she reads, and only he has a voice");
@@ -51,6 +51,6 @@ mod tests {
         let by_hand = format!("{cast}{voice}[reader]\nevery = 0\n[digest]\nevery_minutes = 0");
         assert_eq!(can(&by_hand), [], "these wait for the host's command");
         assert_eq!(can(&format!("{cast}[digest]\nask = false")), []);
-        assert_eq!(can("[world.effects.rain]\nby = ['viewer']"), [Can::Bird, Can::Effect(vec!["rain".into()])]);
+        assert_eq!(can("[world.effects.rain]\nby = ['viewer']"), [Can::Stir, Can::Effect(vec!["rain".into()])]);
     }
 }

@@ -3,7 +3,7 @@
 `[vote]` lets chat decide on the weather of [the world](world.md) or on the theme. A persona announces the vote. A sign for
 each answer hangs from the line, with its number and its count.
 
-The bird of each vote sits on its sign, and the answer with the most votes hangs lowest. A sign has room for a few birds only, so
+For each vote a bird flies to its sign, and the answer with the most votes hangs lowest. A sign has room for a few birds only, so
 the number is what counts. When the vote is over, the winner stays up beside the result. Without `[world]`, or in a source of its
 own with `?area=board`, the signs are rows at the top right.
 
@@ -15,9 +15,8 @@ than three voters nothing changes, and a tie is drawn by lot.
 
 ## What runs it
 
-`vote` hears chat, where it looks only for the numbers, and your `!vote`. It draws the signs, offers the lines that announce the
-vote and the result, and tells `world-keeper` or `theme` what won. It also
-tells `world-keeper` on which sign the bird of a vote belongs.
+`vote` hears chat, where it looks only for the numbers, and your `!vote`. It says the question and its counts, offers the lines that
+announce the vote and the result, and tells `world-keeper` or `theme` what won.
 
 The signs are in Spanish or English, the first of the two in `languages` of the [`main` persona](persona.md). What is said about
 the vote is in the language of whoever says it, found in the same way. Without either language, it is English. Themes keep

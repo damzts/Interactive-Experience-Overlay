@@ -20,7 +20,7 @@ use pulse_wire::{
     Signal, host,
     job::{self, Job},
     persona::{self, Mood, Offer, Speak},
-    stage::{self, Area, CardProps, CardTone, TagProps},
+    stage::{self, JobProps, JobState},
 };
 use serde_json::json;
 use std::{
@@ -39,7 +39,7 @@ pub(crate) const POLL_MS: u64 = 10_000;
 /// This many failed looks in a row are more than a blip, so it is said.
 const LOST: u8 = 6;
 const GOAL_CHARS: usize = 1_000;
-/// The card is renewed at each look, so it goes away by itself if this program does.
+/// It is renewed at each look, so it goes away by itself if this program does.
 const CARD_MS: u64 = 60_000;
 /// What fits on the card, and in a line with a few words before it.
 pub(crate) const PUBLIC_CHARS: usize = 160;
@@ -48,7 +48,7 @@ pub(crate) const REPEATED_CHARS: usize = 120;
 /// So many of the newest lines are looked at for the words of a persona.
 const LINES: usize = 50;
 const REPORT_CHARS: usize = 3_000;
-/// How fast a report scrolls by, which is a little faster than people read aloud.
+/// How fast a report is read, which is a little faster than people read aloud.
 const READ_CHARS_PER_SECOND: u64 = 20;
 
 /// What a kind of job is called, by its topics and in words.
@@ -323,9 +323,7 @@ pub(crate) struct News {
     /// Who tells about the job of the moment.
     by: Option<String>,
     said: u64,
-    card: CardProps,
-    /// Once a job is under way, how much of its limit is used, if that is known.
-    away: Option<Option<f64>>,
+    card: JobProps,
     /// How many looks in a row have failed.
     unseen: u8,
     /// What personas said last, besides about jobs. The mic may hear it and take it for the host.
@@ -352,8 +350,7 @@ impl News {
             known: Known::default(),
             by: None,
             said: 0,
-            card: CardProps::default(),
-            away: None,
+            card: JobProps::default(),
             unseen: 0,
             lines: VecDeque::new(),
             mic: VecDeque::new(),
@@ -585,17 +582,18 @@ impl News {
         self.say(&Line::CannotStart, Mood::Sad, Some(re), out);
     }
 
-    /// Shows a job under way, which is a tag once it has left, and has the personas know of it.
+    /// Shows a job that starts or is under way, and has the personas know of it.
     pub fn working(&mut self, of: &Subject, note: Note, told: Told, out: &mut Out) {
         self.unseen = 0;
-        self.set_card(of, CardTone::Working, "", &note);
+        let state = if note == Note::Starting { JobState::Starting } else { JobState::Working };
+        self.set_card(of, state, "", &note);
         self.know(of, told);
         self.show_card(CARD_MS, out);
     }
 
     /// As [`Self::working`], for one from before a restart, whose card comes with the first look.
     pub fn resumes(&mut self, of: &Subject, told: Told) {
-        self.set_card(of, CardTone::Working, "", &Note::Working);
+        self.set_card(of, JobState::Working, "", &Note::Working);
         self.know(of, told);
     }
 
@@ -647,16 +645,16 @@ impl News {
     /// Tells everybody how a job ended, and keeps that for later streams.
     pub fn end(&mut self, of: &Subject, end: End, told: Told, re: Option<u64>, out: &mut Out) {
         let End { done, line, note, text, report, may_run } = end;
-        let (tone, topic, mood) = match done {
-            true => (CardTone::Done, self.kind.done, Mood::Happy),
-            false => (CardTone::Failed, self.kind.failed, Mood::Sad),
+        let (state, topic, mood) = match done {
+            true => (JobState::Done, self.kind.done, Mood::Happy),
+            false => (JobState::Failed, self.kind.failed, Mood::Sad),
         };
-        self.set_card(of, tone, &text, &note);
+        self.set_card(of, state, &text, &note);
         if let Some(report) = &report {
-            self.card.text = format!("{}\n{report}", self.card.text).trim_start().into();
-            self.card.scroll_seconds = Some(self.card.text.chars().count() as u64 / READ_CHARS_PER_SECOND + 10);
+            self.card.what = format!("{}\n{report}", self.card.what).trim_start().into();
+            self.card.read_seconds = Some(self.card.what.chars().count() as u64 / READ_CHARS_PER_SECOND + 10);
         }
-        let seconds = self.manner.show_seconds.max(self.card.scroll_seconds.unwrap_or(0));
+        let seconds = self.manner.show_seconds.max(self.card.read_seconds.unwrap_or(0));
         self.show_card(seconds.saturating_mul(1_000), out);
         let (language, said) = (self.language(), line.text(self.language(), self.kind));
         let told = Told { state: said.clone(), ended: Some(unix_ms()), may_run, report, ..told };
@@ -676,25 +674,17 @@ impl News {
     }
 
     /// Without `text` it shows the goal.
-    fn set_card(&mut self, of: &Subject, tone: CardTone, text: &str, note: &Note) {
-        let text = self.public(if text.is_empty() { &of.goal } else { text }).unwrap_or_default();
-        self.away = (tone == CardTone::Working && *note != Note::Starting).then(|| note.used());
+    fn set_card(&mut self, of: &Subject, state: JobState, text: &str, note: &Note) {
+        let what = self.public(if text.is_empty() { &of.goal } else { text }).unwrap_or_default();
         // The card is for everybody, whoever tells of the job.
         let language = self.cast.main().language();
-        let title = of.agent.clone().unwrap_or(self.kind.called(language).into());
-        self.card = CardProps { title, text, note: note.text(language), tone, scroll_seconds: None };
+        let who = of.agent.clone().unwrap_or(self.kind.called(language).into());
+        self.card = JobProps { who, what, note: note.text(language), state, used: note.used(), read_seconds: None };
     }
 
     fn show_card(&self, ttl_ms: u64, out: &mut Out) {
-        let (id, card) = (self.kind.name, self.card.clone());
-        let put = match self.away {
-            Some(used) => {
-                let tag = TagProps { on: "pole".into(), used, card };
-                json!({"id": id, "kind": "tag", "area": Area::Board, "props": tag, "ttl_ms": ttl_ms})
-            }
-            None => json!({"id": id, "kind": "card", "area": Area::Board, "props": card, "ttl_ms": ttl_ms}),
-        };
-        out.say(stage::PUT, put);
+        let (id, props) = (self.kind.name, &self.card);
+        out.say(stage::PUT, json!({"id": id, "kind": "job", "props": props, "ttl_ms": ttl_ms}));
     }
 }
 

@@ -1,4 +1,4 @@
-// A message of chat. It lands on the place in `on`, and on the line if that is full or gone. It hops when it stands for a newer
+// A message of chat, or somebody of a raid. It lands on the place in `on`, and on the line if that is full or gone. It hops when it stands for a newer
 // message, and turns to whoever talks. In a flock they come in turn, and whoever finds no room on
 // the line flies by. It flies off at its end.
 import { air, animate, place, voice, width } from "../kit.js";
@@ -13,7 +13,7 @@ const SITTING = `<path d="M-3.3 1.7 L-1.7 -0.9 C-1.3 -1.9 -0.6 -2.6 0 -3.1 C0.2 
 const FLYING = `<path d="M-3.9 -1.3 L-1.9 -1.9 C-0.6 -2.9 1 -3 1.9 -2.9 C2.5 -3 3 -2.7 3.1 -2.3 L3.9 -2 L3 -1.8 C2.2 -1 0 -0.7 -1.7 -1.2 L-3.7 -0.5 Z"/>
   <circle fill="var(--rim)" stroke="none" cx="2.4" cy="-2.4" r="0.24"/><g><path d="M1.1 -2 C0.5 -4.3 -0.9 -6.2 -2.9 -7.1 C-2.7 -5 -2.2 -3.3 -1.3 -1.8 Z"/></g>`;
 
-/** Tells a bird what it stands for, and where. @type {WeakMap<HTMLElement, (on: string, message: number) => void>} */
+/** Tells a bird what it stands for, and where. @type {WeakMap<HTMLElement, (on: string, message: unknown) => void>} */
 const birds = new WeakMap();
 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
@@ -22,7 +22,7 @@ export default function bird(el, props) {
   birds.get(el)?.(String(props.on), props.message);
 }
 
-/** @param {HTMLElement} el @param {string} on @param {number} message @param {number} [turn] */
+/** @param {HTMLElement} el @param {string} on @param {unknown} message @param {number} [turn] */
 function hatch(el, on, message, turn) {
   el.innerHTML = `<svg viewBox="0 0 100 100"><g fill="var(--bird)" stroke="var(--rim)" stroke-width="0.4" stroke-linejoin="round" paint-order="stroke">
     <g>${SITTING}</g><g>${FLYING}</g></g></svg>`;
@@ -106,7 +106,7 @@ function hatch(el, on, message, turn) {
     if (flight) wing.setAttribute("transform", `translate(0 -1.9) scale(1 ${Math.sin(now / 42).toFixed(2)}) translate(0 1.9)`);
     return flight !== null;
   });
-  return (/** @type {string} */ to, /** @type {number} */ newer) => {
+  return (/** @type {string} */ to, /** @type {unknown} */ newer) => {
     if (to !== on) [on, full] = [to, null];
     if (newer === message) return;
     message = newer;

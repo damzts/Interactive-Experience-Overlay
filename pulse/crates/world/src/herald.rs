@@ -1,15 +1,19 @@
 //! Asks for the effects of what happens on Twitch. Which event brings which effect is in
 //! `world/effects.toml` and `[world.effects.<name>]`, and `world-keeper` decides whether it happens.
-//! A raid also brings a flock, by its size alone.
+//! It also puts a raid on the stage, by its size alone.
 
 use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
+    stage::{self, RaidProps},
     twitch::{self, Event, Happening},
-    world::{self, Ask, By, Flock},
+    world::{self, Ask, By},
 };
 use serde_json::json;
+
+/// How long the raiders are new.
+const RAID_MS: u64 = 45_000;
 
 /// What it is as a trigger, without who did it, and its size if it has one. A first month and a single
 /// gift are named as in `[events]`.
@@ -37,12 +41,14 @@ impl Herald {
 
 impl Node for Herald {
     const WHO: &str = "herald";
-    const MAY: Grant = Grant { say: &[world::ASK, world::FLOCK], hear: &[twitch::EVENT], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &[world::ASK, stage::PUT], hear: &[twitch::EVENT], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let Some(event) = sig.read::<Event>() else { return };
         if let Happening::Raid { viewers, .. } = event.what {
-            out.say(world::FLOCK, json!(Flock { birds: viewers }));
+            // A new id for each raid, because the next one may be as big.
+            let (id, props) = (format!("raid-{}", sig.n), RaidProps { viewers });
+            out.say(stage::PUT, json!({"id": id, "kind": "raid", "props": props, "ttl_ms": RAID_MS}));
         }
         let (by, size) = trigger(&event.what);
         for effect in self.effects.iter().filter(|effect| effect.by.contains(&by) && effect.is_for(size)) {
@@ -94,14 +100,15 @@ mod tests {
     }
 
     #[test]
-    fn a_raid_is_a_flock_of_its_size_and_nothing_says_whose_it_is() {
+    fn a_raid_is_on_stage_with_its_size_and_nothing_says_whose_it_is() {
         let what = Happening::Raid { from: vee(), viewers: 42 };
         let body = json!(Event { id: "e".into(), room: "r".into(), at: 0, what });
         let sig =
             Signal { n: 1, at: 0, topic: twitch::EVENT.into(), from: "x".into(), re: None, root: 1, depth: 0, body };
         let mut out = Out::new(Some(1));
         Herald::new(vec![]).on_signal(&sig, &mut out);
-        assert_eq!(out.drain(), [(world::FLOCK.to_string(), json!({"birds": 42}), Some(1))]);
+        let raid = json!({"id": "raid-1", "kind": "raid", "props": {"viewers": 42}, "ttl_ms": RAID_MS});
+        assert_eq!(out.drain(), [(stage::PUT.to_string(), raid, Some(1))]);
     }
 
     #[test]

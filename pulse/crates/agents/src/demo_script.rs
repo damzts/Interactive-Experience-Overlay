@@ -123,7 +123,7 @@ pub(crate) const SCRIPT: &[(u64, Act)] = &[
 
     (48_000, Happens(KETTLE, |who| Happening::Sub { who })),
     (51_000, Chat(NOODLE, Text("welcome to the club", "bienvenida al club"))),
-    (54_000, Chat(PIXEL, Text("look at the birds, they all came to listen", "miren los pájaros, vinieron todos a escuchar"))),
+    (54_000, Chat(PIXEL, Text("look, they all came to listen", "miren, vinieron todos a escuchar"))),
 
     (57_000, RecapBegins),
     (58_500, Thinks(Work::Digest, Text("Reading what chat said", "Leyendo lo que dijo el chat"))),

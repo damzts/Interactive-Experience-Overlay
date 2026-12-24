@@ -5,14 +5,14 @@ use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command},
-    stage::{self, Area},
+    stage::{self, MessageProps},
     twitch::{self, Origin, Removed},
 };
 use serde_json::json;
 use std::{collections::VecDeque, time::Duration};
 
-/// Longer messages are cut so they stay on screen.
-const MAX_SHOWN: usize = 80;
+/// Longer messages are cut so they stay on screen. The name counts too.
+const MAX_SHOWN: usize = 78;
 /// Soon enough that a viewer sees no delay.
 const TICK_MS: u64 = 200;
 /// New lines in one tick. Each is two signals, so a raid costs 30 a second of the 50 allowed.
@@ -20,8 +20,8 @@ const PER_TICK: usize = 3;
 
 struct Line {
     from: Origin,
+    name: String,
     text: String,
-    /// None is the colour of the theme.
     color: Option<String>,
 }
 
@@ -134,12 +134,13 @@ impl Node for ChatWall {
             return;
         }
         let from = chat.origin();
-        let mut text = format!("{}: {}", chat.display, chat.text);
-        if let Some((cut, _)) = text.char_indices().nth(MAX_SHOWN) {
+        let mut text = chat.text;
+        let room = MAX_SHOWN.saturating_sub(chat.display.chars().count());
+        if let Some((cut, _)) = text.char_indices().nth(room) {
             text.truncate(cut);
             text.push('…');
         }
-        self.column.hear(Line { from, text, color: chat.color });
+        self.column.hear(Line { from, name: chat.display, text, color: chat.color });
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
@@ -148,16 +149,9 @@ impl Node for ChatWall {
                 out.say(stage::REMOVE, json!({"id": format!("chat-{oldest}")}));
             }
             // A new id for each message, because a reused one would keep its old place in the column.
-            out.say(
-                stage::PUT,
-                json!({
-                    "id": format!("chat-{up}"),
-                    "kind": "text",
-                    "area": Area::Chat,
-                    "props": {"text": line.text, "color": line.color, "about": line.from.id},
-                    "ttl_ms": self.shown_ms,
-                }),
-            );
+            let (id, Line { from, name, text, color }) = (format!("chat-{up}"), line);
+            let props = MessageProps { name, text, color, about: from.id };
+            out.say(stage::PUT, json!({"id": id, "kind": "message", "props": props, "ttl_ms": self.shown_ms}));
         }
     }
 }
@@ -174,7 +168,7 @@ mod tests {
     }
 
     fn line(i: u64) -> Line {
-        Line { from: Origin::default(), text: i.to_string(), color: None }
+        Line { from: Origin::default(), name: String::new(), text: i.to_string(), color: None }
     }
 
     /// Feeds one message every `gap_ms` for `ms`, then lets the column finish. Returns what
@@ -241,7 +235,7 @@ mod tests {
         }
         let said: Vec<_> = out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect();
         let shown: Vec<_> = said.iter().filter(|(t, _)| t == stage::PUT).map(|(_, b)| &b["props"]["text"]).collect();
-        assert_eq!(shown, ["V: a", "V: c"]);
+        assert_eq!(shown, ["a", "c"]);
         assert_eq!(said[1], (stage::REMOVE.to_string(), json!({"id": "chat-0"})));
         assert_eq!(said[2].1["ttl_ms"], 30_000);
     }
@@ -260,10 +254,10 @@ mod tests {
     #[test]
     fn commands_are_shown_unless_the_owner_hides_them() {
         let all = ["!vote", "!1", "!so @cy", "!!!", "! no", "hi !1"];
-        assert_eq!(drawn(ChatWall::default(), twitch::CHAT, &all), all.map(|text| format!("V: {text}")));
+        assert_eq!(drawn(ChatWall::default(), twitch::CHAT, &all), all);
         let hides = || ChatWall::new(&Chat { commands: false, ..Chat::default() });
-        assert_eq!(drawn(hides(), twitch::CHAT, &all), ["V: !!!", "V: ! no", "V: hi !1"]);
-        assert_eq!(drawn(hides(), twitch::IGNORED, &["!1", "Welcome!"]), ["V: Welcome!"], "a bot has chat like others");
+        assert_eq!(drawn(hides(), twitch::CHAT, &all), ["!!!", "! no", "hi !1"]);
+        assert_eq!(drawn(hides(), twitch::IGNORED, &["!1", "Welcome!"]), ["Welcome!"], "a bot has chat like others");
     }
 
     #[test]
@@ -311,6 +305,6 @@ mod tests {
         wall.on_tick(0, &mut out);
         let (_, put, _) = out.drain().remove(0);
         let shown = put["props"]["text"].as_str().unwrap();
-        assert_eq!((shown.chars().count(), shown.ends_with('…')), (MAX_SHOWN + 1, true));
+        assert_eq!((shown.chars().count(), shown.ends_with('…')), (MAX_SHOWN, true), "with the name and the mark");
     }
 }
