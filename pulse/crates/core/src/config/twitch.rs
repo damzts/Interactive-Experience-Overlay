@@ -1,3 +1,4 @@
+use super::{Config, Table};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -15,8 +16,10 @@ impl Twitch {
     pub fn client_id(&self) -> Option<&str> {
         Some(self.client_id.as_str()).filter(|id| !id.is_empty())
     }
+}
 
-    pub(super) fn check(&self) -> Result<(), String> {
+impl Table for Twitch {
+    fn check(&self, _config: &Config) -> Result<(), String> {
         if self.channel.is_empty() {
             return Err("set `channel` under [twitch]".into());
         }

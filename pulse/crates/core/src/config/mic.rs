@@ -1,3 +1,4 @@
+use super::Table;
 use serde::Deserialize;
 
 /// The programs that listen to the host. Each is a program and its arguments.
@@ -30,6 +31,8 @@ impl Default for Mic {
         }
     }
 }
+
+impl Table for Mic {}
 
 #[cfg(test)]
 mod tests {

@@ -1,4 +1,4 @@
-use super::{Config, Model};
+use super::{Model, Table};
 use serde::Deserialize;
 
 /// The personas put their heads together about what has happened.
@@ -18,14 +18,4 @@ impl Default for Huddle {
     }
 }
 
-impl Huddle {
-    pub(super) fn check(&self, config: &Config) -> Result<(), String> {
-        if config.persona.len() < 2 {
-            return Err("[huddle] needs two personas or more: add another table [persona.<id>]".into());
-        }
-        if !config.digest.as_ref().is_some_and(|digest| digest.remember) {
-            return Err("[huddle] needs [digest] with `remember`, because it builds on what they remember".into());
-        }
-        Ok(())
-    }
-}
+impl Table for Huddle {}

@@ -6,6 +6,7 @@ mod claude;
 mod desk;
 mod digest;
 mod events;
+mod feature;
 mod hints;
 mod host;
 mod huddle;
@@ -22,6 +23,7 @@ pub use claude::{Claude, Model};
 pub use desk::Desk;
 pub use digest::Digest;
 pub use events::{Alert, Events};
+pub use feature::{Feature, Need, Table};
 pub use hints::Hints;
 pub use host::Host;
 pub use huddle::Huddle;
@@ -171,101 +173,82 @@ impl Config {
         Some(effects::open_to(&self.effects(), By::Vote)).filter(|found| found.len() > 1).unwrap_or_default()
     }
 
-    /// Nobody can have a job who is not on stream.
-    fn check_who(&self) -> Result<(), String> {
-        let jobs = [
-            ("reader", self.reader.as_ref().map(|t| &t.who)),
-            ("idle", self.idle.as_ref().map(|t| &t.who)),
-            ("events", self.events.as_ref().map(|t| &t.who)),
-            ("vote", self.vote.as_ref().map(|t| &t.who)),
-            ("digest", self.digest.as_ref().map(|t| &t.who)),
-            ("session", self.session.as_ref().map(|t| &t.who)),
-            ("task", self.task.as_ref().map(|t| &t.who)),
-        ];
-        let alerts = self.events.iter().flat_map(Events::kinds).map(|(table, _, set)| (table, set.who.as_ref()));
-        let mut jobs = jobs.into_iter().chain(alerts).filter_map(|(table, who)| Some((table, who?)));
-        jobs.try_for_each(|(table, who)| who.check(&self.persona).map_err(|why| format!("[{table}] {why}")))
+    /// The one list of what can be on. A table that is new in `Config` and not in here does not compile.
+    /// `check` and `--check` go through it in this order.
+    pub fn features(&self) -> Vec<Feature<'_>> {
+        use Need::{GitHub, Key, Memory, Persona, Responder, TwoPersonas};
+        fn feature<'a, T: Table>(name: &'static str, table: &'a Option<T>, needs: &'static [Need]) -> Feature<'a> {
+            Feature { name, needs, table: table.as_ref().map(|table| table as _) }
+        }
+        let Self {
+            twitch,
+            chat,
+            world,
+            hints,
+            persona,
+            cast,
+            reader,
+            idle,
+            events,
+            vote,
+            mic,
+            digest,
+            responder,
+            huddle,
+            session,
+            task,
+            backstage,
+            desk,
+            // Alone, these turn nothing on.
+            bind: _,
+            origins: _,
+            theme: _,
+            host: _,
+            claude: _,
+            github: _,
+            passes: _,
+        } = self;
+        vec![
+            feature("twitch", twitch, &[]),
+            feature("chat", chat, &[]),
+            feature("world", world, &[]),
+            feature("hints", hints, &[]),
+            Feature { name: "persona", needs: &[], table: persona.first().map(|one| one as _) },
+            feature("cast", cast, &[Persona]),
+            feature("reader", reader, &[Persona]),
+            feature("idle", idle, &[Persona]),
+            feature("events", events, &[Persona]),
+            feature("vote", vote, &[]),
+            feature("mic", mic, &[Persona]),
+            feature("digest", digest, &[Persona, Key]),
+            feature("responder", responder, &[Persona, Key]),
+            feature("huddle", huddle, &[Persona, Key, TwoPersonas, Memory]),
+            feature("session", session, &[Persona, Key, GitHub]),
+            feature("task", task, &[Persona, GitHub]),
+            feature("backstage", backstage, &[]),
+            feature("desk", desk, &[Persona, Responder]),
+        ]
     }
 
-    /// Each feature with what it cannot work without, so a missing piece stops the hub
-    /// instead of leaving the feature silent.
     fn check(&self) -> Result<(), String> {
-        let (she, key) = (!self.persona.is_empty(), self.claude.api_key.reveal().is_some());
-        let features = [
-            ("twitch", self.twitch.is_some(), true, true),
-            ("chat", self.chat.is_some(), true, true),
-            ("persona", she, true, true),
-            ("cast", self.cast.is_some(), she, true),
-            ("reader", self.reader.is_some(), she, true),
-            ("idle", self.idle.is_some(), she, true),
-            ("events", self.events.is_some(), she, true),
-            ("world", self.world.is_some(), true, true),
-            ("vote", self.vote.is_some(), true, true),
-            ("hints", self.hints.is_some(), true, true),
-            ("mic", self.mic.is_some(), she, true),
-            ("digest", self.digest.is_some(), she, key),
-            ("responder", self.responder.is_some(), she, key),
-            ("huddle", self.huddle.is_some(), she, key),
-            ("session", self.session.is_some(), she, key),
-            ("task", self.task.is_some(), she, true),
-            ("backstage", self.backstage.is_some(), true, true),
-            ("desk", self.desk.is_some(), she, true),
-        ];
-        for (name, on, persona, key) in features {
-            if on && !persona {
-                return Err(format!("[{name}] needs a persona: add a table [persona.<id>], see pulse.example.toml"));
-            }
-            if on && !key {
-                return Err(format!("[{name}] needs `api_key` under [claude]"));
+        let features = self.features();
+        let on: Vec<_> = features.iter().filter_map(|feature| Some((feature, feature.table?))).collect();
+        for (feature, _) in &on {
+            if let Some(what) = feature.needs.iter().find_map(|need| need.missing(self)) {
+                return Err(format!("[{}] needs {what}", feature.name));
             }
         }
-        if self.desk.is_some() && self.responder.is_none() {
-            return Err("[desk] needs [responder], which answers the questions that its window shows".into());
-        }
-        if self.passes.is_empty() && !features.iter().any(|(_, on, ..)| *on) {
+        if self.passes.is_empty() && on.is_empty() {
             return Err("nothing is turned on: add [twitch] and [chat], see pulse.example.toml".into());
         }
-        if let Some(twitch) = &self.twitch {
-            twitch.check()?;
-        }
-        if let Some(huddle) = &self.huddle {
-            huddle.check(self)?;
-        }
         self.cast()?;
-        self.check_who()?;
-        if let Some(chat) = &self.chat {
-            chat.check()?;
+        // Nobody can have a job who is not on stream.
+        let jobs = on.iter().map(|(feature, table)| (feature.name, table.job()));
+        let alerts = self.events.iter().flat_map(Events::kinds).map(|(table, _, set)| (table, set.who.as_ref()));
+        for (table, who) in jobs.chain(alerts).filter_map(|(table, who)| Some((table, who?))) {
+            who.check(&self.persona).map_err(|why| format!("[{table}] {why}"))?;
         }
-        if let Some(events) = &self.events {
-            events.check()?;
-        }
-        if let Some(world) = &self.world {
-            world.check()?;
-        }
-        if let Some(reader) = &self.reader {
-            reader.check()?;
-        }
-        if let Some(digest) = &self.digest {
-            digest.check()?;
-        }
-        if let Some(vote) = &self.vote {
-            vote.check(self)?;
-        }
-        if let Some(hints) = &self.hints {
-            hints.check(self)?;
-        }
-        let github = |table| {
-            self.github
-                .as_ref()
-                .ok_or(format!("[{table}] needs a table [github] with `repo` and `base`, see docs/github.md"))
-        };
-        if let Some(session) = &self.session {
-            github("session")?;
-            session.check()?;
-        }
-        if let Some(task) = &self.task {
-            task.check(github("task")?)?;
-        }
+        on.iter().try_for_each(|(_, table)| table.check(self))?;
         if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
             return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
         }

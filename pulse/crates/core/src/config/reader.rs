@@ -1,3 +1,4 @@
+use super::{Config, Table};
 use crate::cast::Who;
 use serde::Deserialize;
 
@@ -23,8 +24,14 @@ impl Default for Reader {
 impl Reader {
     /// The mouth takes one read this often, so a line offered sooner would be lost.
     const LEAST_GAP: u64 = 10;
+}
 
-    pub(super) fn check(&self) -> Result<(), String> {
+impl Table for Reader {
+    fn job(&self) -> Option<&Who> {
+        Some(&self.who)
+    }
+
+    fn check(&self, _config: &Config) -> Result<(), String> {
         if self.gap_seconds < Self::LEAST_GAP {
             return Err(format!("[reader] `gap_seconds` must be at least {}", Self::LEAST_GAP));
         }

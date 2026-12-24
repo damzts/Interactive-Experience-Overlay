@@ -1,4 +1,4 @@
-use super::Model;
+use super::{Model, Table};
 use serde::Deserialize;
 
 /// Answering viewers who speak to the persona.
@@ -17,3 +17,5 @@ impl Default for Responder {
         Self { model: Model::Haiku, gap_seconds: 30, viewer_gap_seconds: 120, max_usd: 0.5 }
     }
 }
+
+impl Table for Responder {}

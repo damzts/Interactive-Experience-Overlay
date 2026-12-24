@@ -36,6 +36,19 @@ fn a_mistake_in_a_setting_that_is_off_is_caught() {
     }
 }
 
+fn on(config: &Config) -> Vec<&str> {
+    config.features().iter().filter(|feature| feature.table.is_some()).map(|feature| feature.name).collect()
+}
+
+#[test]
+fn a_demo_drops_every_feature_that_reaches_outside() {
+    let owners = Config::parse(&all_on(EXAMPLE)).unwrap();
+    assert_eq!(on(&owners).len(), owners.features().len(), "all are on, so that each could be caught");
+    // Before you add one here, make sure that it reaches nothing outside and writes no file.
+    let made_up = ["chat", "world", "hints", "persona", "cast", "events", "vote", "backstage", "desk"];
+    assert_eq!(on(&Config::demo(owners)), made_up);
+}
+
 /// Settings that are off with another value than Pulse uses without them, and that are not called an example.
 fn not_defaults(example: &str) -> Vec<&str> {
     // The pictures are kept in no order, so they cannot be compared. None of them is a default.

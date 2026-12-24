@@ -1,3 +1,4 @@
+use super::{Config, Table};
 use crate::effects::{self, Effect};
 use pulse_wire::world::By;
 use serde::Deserialize;
@@ -54,8 +55,10 @@ impl World {
         });
         effects
     }
+}
 
-    pub(super) fn check(&self) -> Result<(), String> {
+impl Table for World {
+    fn check(&self, _config: &Config) -> Result<(), String> {
         let names: Vec<&str> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
         match self.effects.keys().find(|name| !names.contains(&name.as_str())) {
             Some(name) => Err(format!("[world.effects.{name}] is no effect. There are: {}", names.join(", "))),

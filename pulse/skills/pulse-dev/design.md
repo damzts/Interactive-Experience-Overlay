@@ -521,11 +521,11 @@ Of a task:
 
 1. Add the topics and bodies to `wire`, with a schema and a golden frame.
 2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that. The hub makes a new one when it
-   breaks, so what must outlive it goes in the closure that `main.rs` gives to `host`, or in a file.
+   breaks, so what must outlive it goes in the closure that `start.rs` gives to `host`, or in a file.
 3. A setting is for taste: how often she does something, how long it stays, what it costs, who she is. What keeps the parts
    safe or in step, like a time limit or a rate, is a constant in the code. The default is what most streams want.
-4. Add its table to `Config`, what it needs to `Config::check`, and its start to `main.rs`. If it needs a file, a program
-   or a key, add that to `check.rs`, which is `pulse --check`.
+4. Name it twice: its table in `Config::features`, with what it needs, and its start in `start.rs`. The settings and their
+   check go in a file in `config/`. If it needs a file or a program, look for that in `check.rs`, which is `pulse --check`.
 5. Add its row to the node table, and its table with every setting to `pulse.example.toml`. There, `#key = value` without a
    space is a setting at its default, and `# text` is a comment. Tests check both. Write its page in `docs/features/`, with the same
    headings as the others, and link the page from the table in `README.md`. A new command goes in `host::Command` and in the
@@ -534,7 +534,7 @@ Of a task:
    nothing on. If viewers see it, bring it on in `demo_script.rs`, and add it to `Config::demo`.
 6. For a new prop kind, add one file in `world/kinds/`. A place is a kind that calls `offer` of `kit.js`.
 7. For a new effect, add one entry in `world/effects.toml` and one file in `world/effects/`.
-8. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, add that to `Config::check_who`, and put
+8. To speak, send an offer to the mouth. If it speaks as somebody, give its table a `who`, name it in `Table::job`, and put
    `Who::turn` in the offer.
 9. For a new look, add one file in `world/themes/` and its name in `stage::Theme`.
 

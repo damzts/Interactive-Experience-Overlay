@@ -1,4 +1,4 @@
-use super::Config;
+use super::{Config, Table};
 use crate::viewers;
 use serde::Deserialize;
 
@@ -16,8 +16,8 @@ impl Default for Hints {
     }
 }
 
-impl Hints {
-    pub(super) fn check(&self, config: &Config) -> Result<(), String> {
+impl Table for Hints {
+    fn check(&self, config: &Config) -> Result<(), String> {
         if self.every_minutes < 1 {
             return Err("[hints] `every_minutes` must be at least 1. For no hints, delete the table".into());
         }
