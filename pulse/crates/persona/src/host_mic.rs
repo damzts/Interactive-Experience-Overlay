@@ -6,6 +6,7 @@
 //! when unfinished. A third program may stay up for the transcriber to ask. It cannot command anything itself: the host gate decides what a heard
 //! line means.
 
+use pulse_core::system;
 use pulse_link::{
     Grant, Node, Out, PRIVATE,
     program::{Running, finish, program},
@@ -39,7 +40,9 @@ enum Take {
 
 /// How long the transcriber may take for one recording. The longest has 15 seconds of sound, and
 /// one that loads its model each time needs some more.
-const LIMIT: Duration = Duration::from_secs(30);
+fn limit() -> Duration {
+    Duration::from_secs(system::get().mic.transcribe_seconds)
+}
 
 /// Enough for any command. Of a longer sentence the end is kept, because her name may be in it.
 const MOST_BEFORE: usize = 40;
@@ -105,7 +108,7 @@ impl HostMic {
                 }
                 let text = match take {
                     Take::End | Take::Drop => String::new(),
-                    _ => run_transcriber(&transcribe, &home, wav, take, LIMIT),
+                    _ => run_transcriber(&transcribe, &home, wav, take, limit()),
                 };
                 if send.send((take, text)).is_err() {
                     break;
@@ -263,12 +266,12 @@ mod tests {
         std::fs::write(home.join("a.wav"), "how are\nyou\n").unwrap();
         // Prints the file it is given, which stands in for recognizing it.
         let cat: &[&str] = if cfg!(windows) { &["cmd", "/c", "type"] } else { &["cat"] };
-        assert_eq!(run_transcriber(&words(cat), &home, "a.wav", Take::Said, LIMIT), "how are you");
+        assert_eq!(run_transcriber(&words(cat), &home, "a.wav", Take::Said, limit()), "how are you");
         assert!(!home.join("a.wav").exists(), "the recording is deleted");
-        assert_eq!(run_transcriber(&words(&["no-such-program"]), &home, "b.wav", Take::Said, LIMIT), "");
+        assert_eq!(run_transcriber(&words(&["no-such-program"]), &home, "b.wav", Take::Said, limit()), "");
         std::fs::write(home.join("c.wav"), "fine").unwrap();
         let named: Vec<String> = cat.iter().map(|a| a.to_string()).chain(["{wav}".into()]).collect();
-        assert_eq!(run_transcriber(&named, &home, "c.wav", Take::Part, LIMIT), "fine");
+        assert_eq!(run_transcriber(&named, &home, "c.wav", Take::Part, limit()), "fine");
         std::fs::write(home.join("d.wav"), "").unwrap();
         let hang: &[&str] = match cfg!(windows) {
             true => &["powershell", "-NoProfile", "-Command", "Start-Sleep 9 # {wav}"],

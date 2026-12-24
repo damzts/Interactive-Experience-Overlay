@@ -10,6 +10,7 @@ pub mod login;
 
 use futures_util::{SinkExt, StreamExt};
 use irc::Line;
+use pulse_core::system;
 use pulse_link::{Backoff, Error, Grant, Node, Out};
 use pulse_wire::{part, twitch};
 use serde_json::json;
@@ -77,11 +78,12 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
+        let limits = &system::get().twitch;
         Self {
-            retry: Duration::from_secs(1),
-            max: Duration::from_secs(30),
+            retry: Duration::from_secs(limits.retry_seconds),
+            max: Duration::from_secs(limits.retry_most_seconds),
             join: Duration::from_secs(10),
-            silence: Duration::from_secs(45),
+            silence: Duration::from_secs(limits.silence_seconds),
             answer: Duration::from_secs(10),
             check: Duration::from_secs(60 * 60),
         }

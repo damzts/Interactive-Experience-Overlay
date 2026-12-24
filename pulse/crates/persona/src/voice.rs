@@ -1,6 +1,7 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
+use pulse_core::system;
 use pulse_link::{
     Grant, Node, Out,
     program::{self, Answers, finish},
@@ -22,8 +23,6 @@ use std::{
     },
     time::Duration,
 };
-
-const TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How long a WAV file plays, from its `fmt ` and `data` chunks.
 pub fn wav_ms(wav: &[u8]) -> Option<u64> {
@@ -52,9 +51,6 @@ pub fn clip_name(command: &[String], server: &[String], text: &str) -> String {
     }
     format!("{hash:016x}.wav")
 }
-
-/// What the clips may take on disk, some hundreds of lines.
-pub const CACHE_BYTES: u64 = 200_000_000;
 
 /// Whether `clip` gave a file this name, finished or not.
 fn is_clip(name: &str) -> bool {
@@ -128,7 +124,7 @@ impl Synth {
             .map_err(|e| format!("cannot run {name}: {e}"))?;
         // Dropping stdin after the write ends the input.
         child.stdin.take().ok_or("no stdin")?.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
-        match finish(&mut child, TIMEOUT).map_err(|e| e.to_string())? {
+        match finish(&mut child, Duration::from_secs(system::get().voice.clip_seconds)).map_err(|e| e.to_string())? {
             Some(status) if status.success() => Ok(()),
             Some(status) => Err(format!("{name} failed: {status}")),
             None => Err(format!("{name} took too long")),
