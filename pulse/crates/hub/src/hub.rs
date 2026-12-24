@@ -5,6 +5,7 @@ use pulse_core::{Bus, By, Limits, Now, Passes, Refusal, config::Shown};
 use pulse_wire::Signal;
 use serde_json::Value;
 use std::{
+    hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, OnceLock, Weak},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -28,8 +29,25 @@ pub struct Hub {
     bus: Mutex<Bus>,
     origins: OnceLock<Vec<String>>,
     components: OnceLock<Vec<Shown>>,
+    own: OnceLock<Own>,
     media: OnceLock<PathBuf>,
     cues: OnceLock<PathBuf>,
+}
+
+struct Own {
+    dir: PathBuf,
+    build: u64,
+}
+
+/// Every file below `dir`.
+fn list(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            list(&entry.path(), out);
+        } else {
+            out.push(entry.path());
+        }
+    }
 }
 
 /// How often the hub looks for props whose time is up.
@@ -46,6 +64,7 @@ impl Hub {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),
             components: OnceLock::new(),
+            own: OnceLock::new(),
             media: OnceLock::new(),
             cues: OnceLock::new(),
         });
@@ -69,6 +88,26 @@ impl Hub {
 
     pub fn components(&self) -> &[Shown] {
         self.components.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// The owner's own components, effects and themes, served beside those of the page.
+    pub fn serve_own(&self, dir: PathBuf) {
+        let mut files = vec![];
+        list(&dir, &mut files);
+        files.sort();
+        let files = files.into_iter().filter_map(|file| std::fs::read(&file).ok().map(|text| (file, text)));
+        let mut hash = DefaultHasher::new();
+        files.for_each(|file| file.hash(&mut hash));
+        let _ = self.own.set(Own { dir, build: hash.finish() });
+    }
+
+    pub fn own(&self) -> Option<&Path> {
+        self.own.get().map(|own| own.dir.as_path())
+    }
+
+    /// Another number when a file of it was another at the start.
+    pub fn own_build(&self) -> u64 {
+        self.own.get().map_or(0, |own| own.build)
     }
 
     /// The folder served at `/media/`. Without one there is nothing there.

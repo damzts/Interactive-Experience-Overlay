@@ -563,10 +563,11 @@ mod tests {
     #[test]
     fn a_theme_is_one_line_and_only_a_known_name() {
         let theme = |world: &str| Config::read("[chat]", Some(world)).map(|config| config.world.theme);
-        assert_eq!(theme(""), Ok(Theme::Plain));
-        assert_eq!(theme("theme = 'signal-ghost'"), Ok(Theme::SignalGhost));
-        let why = theme("theme = '../x'").unwrap_err();
-        assert!(why.contains("amber-terminal"), "{why}");
+        assert_eq!(theme(""), Ok(Theme::default()));
+        assert_eq!(theme("theme = 'signal-ghost'").unwrap().name(), "signal-ghost");
+        let why = theme("theme = 'neon'").unwrap_err();
+        assert!(why.contains("\"neon\" is no theme") && why.contains("amber-terminal"), "{why}");
+        assert!(theme("theme = '../x'").unwrap_err().contains("small letters"));
     }
 
     #[test]

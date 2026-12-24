@@ -2,6 +2,7 @@ use crate::{
     components::{self, Component, Position},
     effects::{self, Effect},
     secret::explain,
+    themes,
 };
 use pulse_wire::{stage::Theme, world::By};
 use serde::{Deserialize, Serialize};
@@ -173,6 +174,9 @@ impl World {
     }
 
     fn check(&self) -> Result<(), String> {
+        if !themes::all().contains(&self.theme) {
+            return Err(format!("{:?} is no theme. There are: {}", self.theme.name(), themes::names()));
+        }
         for (name, placed) in &self.components {
             let Some(one) = components::all().iter().find(|one| one.name == *name) else {
                 let names: Vec<&str> = components::all().iter().map(|one| one.name.as_str()).collect();

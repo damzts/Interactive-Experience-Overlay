@@ -9,6 +9,7 @@ mod start;
 use pulse_core::{
     cast::Cast,
     config::{Config, Shown},
+    own,
 };
 use pulse_hub::{Hub, Passes, gate};
 use pulse_persona::phrasebook::Phrasebook;
@@ -63,6 +64,8 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     let named = path.is_some();
     let path = path.unwrap_or_else(|| "pulse.toml".into());
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
+    // First, because everything that names a component, an effect or a theme looks in the lists that it adds to.
+    own::open(&home.join(own::FOLDER))?;
     let world = world_file(&home)?;
     let read = || {
         let text = std::fs::read_to_string(&path).map_err(|e| {
@@ -183,6 +186,10 @@ async fn main() {
     }
     let hub = Hub::new(std::mem::take(&mut setup.passes));
     hub.allow_origins(setup.config.origins.clone());
+    let own = setup.home.join(own::FOLDER);
+    if own.is_dir() {
+        hub.serve_own(own);
+    }
     let world = &setup.config.world;
     hub.show(if setup.demo { world.placeable() } else { world.shown() });
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {

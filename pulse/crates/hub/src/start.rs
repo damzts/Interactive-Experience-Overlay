@@ -75,7 +75,7 @@ impl Start<'_> {
         if let Some(chat) = &config.chat {
             host(self.hub(), || Ok(ChatWall::new(chat))).await?;
         }
-        host(self.hub(), || Ok(ThemeNode::new(config.world.theme))).await?;
+        host(self.hub(), || Ok(ThemeNode::new(config.world.theme.clone()))).await?;
         // In a demo every feature is made up, so none is missing.
         let waiting = if self.setup.demo { vec![] } else { config.waiting() };
         for told in waiting.into_iter().chain(config.off_but_seen()) {

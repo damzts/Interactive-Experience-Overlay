@@ -6,6 +6,7 @@ use pulse_agents::{check_github, check_skills};
 use pulse_core::{
     cast::Cast,
     config::{Feature, Need},
+    own,
 };
 use pulse_hub::gate;
 use pulse_link::program;
@@ -26,6 +27,7 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     let cast = setup.config.cast().ok().flatten();
     let mut found = address_and_page(setup);
     found.push((world(setup), Ok(())));
+    found.extend(own().map(|told| (told, Ok(()))));
     found.extend(twitch(setup));
     // Comes after the features with nothing more to say.
     let mut more: Vec<Found> = {
@@ -62,6 +64,16 @@ fn address_and_page(setup: &Setup) -> Vec<Found> {
     let page = gate::has_page();
     let page = page.then_some(()).ok_or("this pulse was built without its `world` folder. Build it again".into());
     vec![(format!("address {}", setup.bind), free), ("overlay page".into(), page)]
+}
+
+/// What the owner's folder adds, if there is one.
+fn own() -> Option<String> {
+    let own = own::get();
+    let components = own.components.iter().map(|one| format!("component {}", one.name));
+    let effects = own.effects.iter().map(|one| format!("effect {}", one.name));
+    let themes = own.themes.iter().map(|one| format!("theme {}", one.name()));
+    let all: Vec<_> = components.chain(effects).chain(themes).collect();
+    (!all.is_empty()).then(|| format!("{}, with {}", own::FOLDER, all.join(", ")))
 }
 
 /// `Config` refuses a file that cannot work.

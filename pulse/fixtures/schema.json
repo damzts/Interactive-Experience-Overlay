@@ -315,13 +315,7 @@
     "theme": {
       "$defs": {
         "Theme": {
-          "description": "How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
-          "enum": [
-            "plain",
-            "signal-ghost",
-            "amber-terminal",
-            "frutiger-aero"
-          ],
+          "description": "The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and\nsingle `-`, because it becomes part of an address.",
           "type": "string"
         }
       },
@@ -1614,13 +1608,7 @@
     "vote.result": {
       "$defs": {
         "Theme": {
-          "description": "How the whole overlay looks: a stylesheet in `world/themes/`, or `plain` for none. A closed\nlist, because the name becomes part of an address.",
-          "enum": [
-            "plain",
-            "signal-ghost",
-            "amber-terminal",
-            "frutiger-aero"
-          ],
+          "description": "The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and\nsingle `-`, because it becomes part of an address.",
           "type": "string"
         }
       },
