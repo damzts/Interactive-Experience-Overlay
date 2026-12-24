@@ -53,6 +53,9 @@ One line each: question, choice, why.
 - World, why does the node not say where a bird sits? Only the page knows how long the line is and how it hangs.
 - Is the spend cap per month? No, for the last 24 hours, in a small file in `cache/`. A monthly limit
   belongs on the API workspace in the Claude Console.
+- `max_usd_per_day` under `[claude]`, how does a session count? With all that it may use, from its start until it ends, and then with
+  what it cost. Else answers could spend the money that the API already lets the session use.
+- Is there a default for it? No. The limits of each feature hold already, and one for all would silence somebody who set nothing.
 - What if a file with spending is damaged? Its whole limit counts as used for 24 hours, because nobody knows what was
   spent. The hub starts and names the file to delete. A missing file is a first start, so nothing was spent.
 - Are viewer names sent to the model? No, only message text.

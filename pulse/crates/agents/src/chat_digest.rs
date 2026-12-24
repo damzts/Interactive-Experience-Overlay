@@ -245,8 +245,8 @@ impl DigestNode {
         }
         let (budget, model) = (self.budget.clone(), self.config.tidy_model);
         let worst = job.worst_case(model);
-        if !budget.reserve(worst) {
-            return self.missed(job.turn(), Missed::Later("the spend cap is reached".into()), now);
+        if let Err(why) = budget.reserve(worst) {
+            return self.missed(job.turn(), Missed::Later(why.into()), now);
         }
         let teller = self.tidy_watch.start(out);
         let (turn, (send, end)) = (job.turn(), channel());
@@ -312,8 +312,8 @@ impl DigestNode {
         let system = system(me, remember, !past.is_empty());
         let block = [on_now(&self.now), past, talk, chat].concat();
         let worst = request(model, remember, &system, &block).worst_case();
-        if !self.budget.reserve(worst) {
-            return Self::unavailable("the spend cap is reached", re, out);
+        if let Err(why) = self.budget.reserve(worst) {
+            return Self::unavailable(why, re, out);
         }
         let (send, reply) = channel();
         let (deny, budget) = (self.cast.deny.clone(), self.budget.clone());
@@ -339,7 +339,9 @@ impl DigestNode {
             Ok(reply) => reply,
         };
         let Some(Calling { by, viewers, removed, answered, forget, re, .. }) = self.calling.take() else { return };
-        tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "digest spend");
+        let (day_usd, day_cap_usd) = self.budget.day_usd().unzip();
+        let (spent_usd, cap_usd) = (self.budget.spent_usd(), self.config.max_usd);
+        tracing::info!(spent_usd, cap_usd, day_usd, day_cap_usd, "digest spend");
         let summary = match reply.summary {
             Ok(summary) => summary,
             Err(why) => return Self::unavailable(why, re, out),

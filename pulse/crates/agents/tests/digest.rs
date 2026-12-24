@@ -4,7 +4,10 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use pulse_agents::{DigestNode, Known, Past, ResponderNode, budget::Budget};
+use pulse_agents::{
+    DigestNode, Known, Past, ResponderNode,
+    budget::{Budget, Day},
+};
 use pulse_core::{
     cast::{Cast, Persona, Shared},
     config::{Digest, Model, Responder},
@@ -158,6 +161,13 @@ async fn without_a_key_or_past_the_cap_nothing_is_sent() {
     let api = MockHttpClient::new();
     let said = ask(&mut node(&api, Digest { max_usd: 0.01, model: Model::Opus, ..Default::default() })).await;
     assert_eq!(said[0].1["why"], "the spend cap is reached");
+
+    let home = home("day-is-full");
+    let budget = Day::open(Some(0.01), &home).budget(0.5, &home, "digest");
+    let config = Digest { model: Model::Opus, ..Default::default() };
+    let mut poor = DigestNode::new(config, &cast(), Some(api.client()), budget);
+    chat(&mut poor, 1, "hello");
+    assert_eq!(ask(&mut poor).await[0].1["why"], "`max_usd_per_day` under [claude] is reached");
     assert!(api.requests().is_empty());
 }
 

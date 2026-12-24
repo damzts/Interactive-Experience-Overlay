@@ -209,9 +209,7 @@ impl HuddleNode {
         let basis = Basis::of(cause, &self.known, &self.now, &self.cast, can)?;
         let (model, cast, budget) = (self.config.model, self.cast.clone(), self.budget.clone());
         let worst = basis.worst_case(model, &cast);
-        if !budget.reserve(worst) {
-            return Err("the spend cap is reached");
-        }
+        budget.reserve(worst)?;
         self.last = Some(now);
         let (send, huddle) = channel();
         let (teller, asks) = (self.watch.start(out), basis.clone());
@@ -249,7 +247,9 @@ impl HuddleNode {
             Ok(huddle) => huddle,
         };
         let Some(Calling { basis, asked, unwanted, .. }) = self.calling.take() else { return };
-        tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "huddle spend");
+        let (day_usd, day_cap_usd) = self.budget.day_usd().unzip();
+        let (spent_usd, cap_usd) = (self.budget.spent_usd(), self.config.max_usd);
+        tracing::info!(spent_usd, cap_usd, day_usd, day_cap_usd, "huddle spend");
         match huddle {
             _ if unwanted => tracing::info!("no huddle: it was not wanted any more"),
             Err(why) => self.nothing(&why, &asked, out),

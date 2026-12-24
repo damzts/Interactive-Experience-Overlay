@@ -146,6 +146,7 @@ Topics are `<origin>.<noun>[.<verb>]`. Node names are short kebab-case.
 | The task under way, and the pull request that the newest one opened | `task-runner`, in `cache/task.json` | yes |
 | Which repository sessions and tasks work on | `[github]` in `pulse.toml` | yes |
 | What recaps, replies and huddles cost in the last 24 hours | `Budget` of each, in `cache/spent-digest.json`, `cache/spent-responder.json` and `cache/spent-huddle.json` | yes |
+| What all of them and sessions cost together, if `[claude]` has a limit | `Day`, which adds up those files and `cache/session.json` at start | no, it adds them up again |
 
 `names` of a persona are other spellings that a recognizer writes for its name, not a second name. Only the mic uses them.
 
@@ -419,6 +420,9 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   restart. The worst case is on disk before the call, and the real cost replaces it after. So a call that a crash cut off
   counts in full. A damaged file counts as the whole limit, and a missing one as nothing.
   A request that never connected costs nothing.
+- `max_usd_per_day` of `[claude]` is for all of these together, and the limit of each holds too. One lock covers the check of both and
+  what is set aside, so calls at the same time cannot pass it together. A session gets what is left, and all of that counts as
+  spent until it ends. The files of features that are off count too.
 - The host's answer and one viewer's reply are made side by side, so the host never waits for a viewer. Both must fit under
   the cap. A reply has 5 seconds with Haiku, or 10 in all once it has
   looked something up, and 20 with the other models. Other calls have 60. One that is given up on

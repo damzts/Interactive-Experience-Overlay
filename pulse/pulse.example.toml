@@ -95,6 +95,7 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 
 #[claude]
 #api_key = "paste-your-key-here"   # example, see docs/claude.md
+#max_usd_per_day = 3.0       # example. For all below that uses the key, in any 24 hours. The limits of each hold too
 
 #[responder]                 # answers you, and viewers who say the name of a persona
 #model = "haiku"             # haiku, sonnet or opus, here and in every other table

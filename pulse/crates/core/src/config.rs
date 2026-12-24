@@ -249,6 +249,7 @@ impl Config {
             who.check(&self.persona).map_err(|why| format!("[{table}] {why}"))?;
         }
         on.iter().try_for_each(|(_, table)| table.check(self))?;
+        self.claude.check()?;
         if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
             return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
         }
@@ -325,6 +326,16 @@ mod tests {
         };
         assert_eq!(models(""), (Model::Haiku, Model::Haiku));
         assert_eq!(models("model = 'opus'"), (Model::Opus, Model::Opus));
+    }
+
+    #[test]
+    fn the_limit_of_a_day_is_there_only_if_the_owner_sets_it() {
+        let limit = |set: &str| Config::parse(&format!("[chat]\n[claude]\n{set}")).map(|c| c.claude.max_usd_per_day);
+        assert_eq!((limit("").unwrap(), limit("max_usd_per_day = 5").unwrap()), (None, Some(5.0)));
+        for wrong in ["0", "-1.0", "inf", "nan"] {
+            let why = limit(&format!("max_usd_per_day = {wrong}")).unwrap_err();
+            assert!(why.contains("[claude] `max_usd_per_day` must be at least 0.01"), "{why}");
+        }
     }
 
     #[test]
