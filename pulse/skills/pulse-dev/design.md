@@ -349,6 +349,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
   applied. Phrasebook lines are the host's and need no cleaning.
 - A clip that is not ready when its line ends is not played.
 - Clips are kept in `cache/voice`, and used again for the same line. At start the oldest go until 200 MB are left.
+- A clip is as loud as its program made it. The `volume` that the owner set goes with `cue.audio`, and the page plays the clip with
+  it. So a new volume needs no new clip.
 - `voice` and `host-mic` run programs named in the config, so an engine can be replaced without a code change.
 - A recorder may cut a sentence, so that captions keep up. `host.heard` with `more` is only shown. The last one has the rest
   in `before`, and only then does `host-gate` act, once.
