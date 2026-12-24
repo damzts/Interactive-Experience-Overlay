@@ -8,8 +8,8 @@ use crate::{
     cloud::{self, Made, Order, Progress, Usage},
     issue::Goal,
     job::{
-        CONFIRM_MS, Call, Came, Cleared, Codes, End, Given, Looked, News, POLL_MS, SESSION as KIND, Subject, Unstarted,
-        Waiting, code,
+        Call, Came, Cleared, Codes, End, Given, Looked, News, SESSION as KIND, Subject, Unstarted, Waiting, code,
+        confirm_ms, poll_ms,
     },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
@@ -442,7 +442,7 @@ impl SessionRunner {
 
     /// Asks who should do it, and keeps what that is.
     fn who(&mut self, goal: Goal, re: u64, now: u64, out: &mut Out) {
-        self.state = State::Asking { goal, until: now + CONFIRM_MS };
+        self.state = State::Asking { goal, until: now + confirm_ms() };
         let names = self.table.agents.keys().cloned().collect();
         self.news.say(&Line::Who(names), Mood::Neutral, Some(re), out);
     }
@@ -709,7 +709,7 @@ impl Node for SessionRunner {
                 Reply::Stopped(sent, cloud::spent(&client, &session).await)
             });
         } else if now >= self.next_poll {
-            self.next_poll = now + POLL_MS;
+            self.next_poll = now + poll_ms();
             self.call.spawn(None, async move {
                 let seen = cloud::progress(&client, &session).await;
                 let used = if seen.is_ok() { cloud::spent(&client, &session).await } else { None };

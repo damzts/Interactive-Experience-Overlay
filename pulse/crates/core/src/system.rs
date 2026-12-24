@@ -33,6 +33,31 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("hints", "show_seconds", 5.0, 120.0),
     ("hints", "active_viewers", 1.0, 50.0),
     ("hints", "rest_minutes", 1.0, 240.0),
+    ("asker", "host_quiet_seconds", 1.0, 120.0),
+    ("asker", "own_quiet_seconds", 0.0, 120.0),
+    ("asker", "waits_minutes", 1.0, 120.0),
+    ("asker", "answer_seconds", 10.0, 300.0),
+    ("asker", "pause_seconds", 1.0, 30.0),
+    ("asker", "waiting", 1.0, 20.0),
+    ("huddle", "quiet_seconds", 1.0, 60.0),
+    ("huddle", "holds_minutes", 1.0, 60.0),
+    ("huddle", "pace_minutes", 1.0, 60.0),
+    ("huddle", "earlier", 0.0, 100.0),
+    ("memory", "exchanges", 1.0, 30.0),
+    ("memory", "minutes", 1.0, 120.0),
+    ("memory", "talk_bytes", 500.0, 8_000.0),
+    ("memory", "always_letters", 500.0, 8_000.0),
+    ("memory", "learned_letters", 500.0, 8_000.0),
+    ("memory", "today_letters", 500.0, 8_000.0),
+    ("memory", "days_letters", 500.0, 8_000.0),
+    ("memory", "days", 1.0, 60.0),
+    ("memory", "full_notes", 10.0, 200.0),
+    ("memory", "found_lines", 1.0, 100.0),
+    ("memory", "found_bytes", 500.0, 16_000.0),
+    ("jobs", "look_seconds", 5.0, 60.0),
+    ("jobs", "lost_looks", 2.0, 60.0),
+    ("jobs", "code_minutes", 1.0, 60.0),
+    ("jobs", "task_minutes", 10.0, 1_440.0),
     ("claude", "request_seconds", 20.0, 300.0),
     ("claude", "answer_seconds", 2.0, 60.0),
     ("claude", "answer_haiku_seconds", 2.0, 60.0),
@@ -53,6 +78,10 @@ pub struct System {
     pub chat: Chat,
     pub votes: Votes,
     pub hints: Hints,
+    pub asker: Asker,
+    pub huddle: Huddle,
+    pub memory: Memory,
+    pub jobs: Jobs,
     pub claude: Claude,
 }
 
@@ -101,6 +130,47 @@ pub struct Hints {
     pub show_seconds: u64,
     pub active_viewers: usize,
     pub rest_minutes: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Asker {
+    pub host_quiet_seconds: u64,
+    pub own_quiet_seconds: u64,
+    pub waits_minutes: u64,
+    pub answer_seconds: u64,
+    pub pause_seconds: u64,
+    pub waiting: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Huddle {
+    pub quiet_seconds: u64,
+    pub holds_minutes: u64,
+    pub pace_minutes: u64,
+    pub earlier: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Memory {
+    pub exchanges: usize,
+    pub minutes: u64,
+    pub talk_bytes: usize,
+    pub always_letters: usize,
+    pub learned_letters: usize,
+    pub today_letters: usize,
+    pub days_letters: usize,
+    pub days: usize,
+    pub full_notes: usize,
+    pub found_lines: usize,
+    pub found_bytes: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Jobs {
+    pub look_seconds: u64,
+    pub lost_looks: u8,
+    pub code_minutes: u64,
+    pub task_minutes: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -171,6 +241,11 @@ impl System {
     /// Causes are remembered for as long as two model calls in a row take, at 1,000 signals a second.
     pub fn causes(&self) -> usize {
         (2 * self.claude.request_seconds as usize * 1_000).next_power_of_two()
+    }
+
+    /// The card of a job is renewed at each look, so it goes away by itself if this program does.
+    pub fn job_card_ms(&self) -> u64 {
+        6 * self.jobs.look_seconds * 1_000
     }
 
     fn parse(text: &str) -> Result<Self, String> {
@@ -296,6 +371,7 @@ mod tests {
     fn what_follows_from_others_moves_with_them() {
         let system = System::parse("").unwrap();
         assert_eq!((system.question_ms(), system.longest_clip_ms(), system.causes()), (60_000, 30_000, 128 * 1024));
+        assert_eq!(system.job_card_ms(), 60_000);
         let slow = System::parse("[claude]\nrequest_seconds = 120\nanswer_seconds = 45").unwrap();
         assert_eq!((slow.question_ms(), slow.causes()), (85_000, 256 * 1024));
         assert_eq!(slow.claude.recap_tokens, system.claude.recap_tokens, "what a file leaves out stays");

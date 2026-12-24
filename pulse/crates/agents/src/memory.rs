@@ -2,13 +2,10 @@
 //! never written down, and it is bounded because it goes with every request.
 
 use crate::claude::quoted;
+use pulse_core::system;
 use pulse_wire::twitch::{Origin, Removed};
 use serde_json::json;
 use std::collections::VecDeque;
-
-const MAX_EXCHANGES: usize = 6;
-const MAX_BYTES: usize = 2_000;
-const MAX_AGE_MS: u64 = 10 * 60_000;
 
 pub struct Exchange {
     /// The message it began with, or nothing for the host. It never leaves this file.
@@ -52,7 +49,7 @@ pub struct Memory {
 impl Memory {
     pub fn offered(&mut self, line_id: &str, exchange: Exchange) {
         self.offered.push_back((line_id.into(), exchange));
-        if self.offered.len() > MAX_EXCHANGES {
+        if self.offered.len() > system::get().memory.exchanges {
             self.offered.pop_front();
         }
     }
@@ -62,7 +59,7 @@ impl Memory {
         let Some(at) = self.offered.iter().position(|(id, _)| id == line_id) else { return };
         let Some((_, exchange)) = self.offered.remove(at) else { return };
         self.said.push_back((now, exchange));
-        if self.said.len() > MAX_EXCHANGES {
+        if self.said.len() > system::get().memory.exchanges {
             self.said.pop_front();
         }
     }
@@ -78,10 +75,12 @@ impl Memory {
     pub fn block(&self, to: Option<&str>, me: &str, now: u64) -> String {
         let mut kept = VecDeque::new();
         let mut bytes = 0;
-        for (_, exchange) in self.said.iter().rev().take_while(|(at, _)| now.saturating_sub(*at) < MAX_AGE_MS) {
+        for (_, exchange) in
+            self.said.iter().rev().take_while(|(at, _)| now.saturating_sub(*at) < system::get().memory.minutes * 60_000)
+        {
             let told = exchange.told(to, me);
             bytes += told.len() + 1;
-            if bytes > MAX_BYTES {
+            if bytes > system::get().memory.talk_bytes {
                 break;
             }
             kept.push_front(told);
@@ -133,13 +132,13 @@ mod tests {
         assert_eq!(memory.block(None, "Ene", 0), "");
         (0..20).for_each(|i| talk(&mut memory, None, &format!("line {i}."), i));
         let block = memory.block(None, "Ene", 20);
-        assert_eq!(block.matches("your host").count(), MAX_EXCHANGES);
+        assert_eq!(block.matches("your host").count(), system::get().memory.exchanges);
         assert!(block.contains("line 19.") && !block.contains("line 13."), "{block}");
-        assert_eq!(memory.block(None, "Ene", 19 + MAX_AGE_MS), "");
+        assert_eq!(memory.block(None, "Ene", 19 + system::get().memory.minutes * 60_000), "");
 
         (0..6).for_each(|i| talk(&mut memory, None, &"x".repeat(300), 30 + i));
         let block = memory.block(None, "Ene", 40);
-        assert!(block.contains("xxx") && block.len() <= MAX_BYTES + 20, "{}", block.len());
+        assert!(block.contains("xxx") && block.len() <= system::get().memory.talk_bytes + 20, "{}", block.len());
     }
 
     #[test]

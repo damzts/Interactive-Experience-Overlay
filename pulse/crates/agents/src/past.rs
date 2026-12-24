@@ -11,6 +11,7 @@ use crate::{
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use pulse_core::{
     config::Digest,
+    system,
     text::{clean, shortened},
     when::one_day,
     words::fold,
@@ -26,13 +27,6 @@ use std::{
 };
 
 const NOTE_CHARS: usize = 300;
-/// The most of each part in a request, in characters of JSON. Together with their names they stay under 8,000.
-const ASKED_ROOM: usize = 1_500;
-const LEARNED_ROOM: usize = 1_500;
-const TODAY_ROOM: usize = 3_000;
-const DAYS_ROOM: usize = 1_500;
-/// Days before today that a request tells of.
-const DAYS: usize = 7;
 const DAY_CHARS: usize = 200;
 /// The most that the host may ask to keep at once.
 const ASKED_CHARS: usize = 200;
@@ -363,7 +357,7 @@ impl Past {
         }
         // Past this she would not hear of all of it.
         let used: usize = self.kept().0.iter().map(|line| quoted(line.as_str()).chars().count() + 1).sum();
-        if used + quoted(fact.as_str()).chars().count() + 1 > ASKED_ROOM {
+        if used + quoted(fact.as_str()).chars().count() + 1 > system::get().memory.always_letters {
             return Err(Kept::Full);
         }
         let (host, gap) = (host.trim_end(), if pulses.is_empty() { "" } else { "\n" });
@@ -437,8 +431,13 @@ impl Past {
     /// A line for each of the last days before this one that have notes, newest first.
     pub(crate) fn days_before(&self, day: NaiveDate) -> Vec<String> {
         let days = self.days();
-        let told = days.range(..day).rev().take(DAYS).filter_map(|day| self.day(*day)).collect::<Vec<_>>();
-        room_for(told.into_iter(), DAYS_ROOM)
+        let told = days
+            .range(..day)
+            .rev()
+            .take(system::get().memory.days)
+            .filter_map(|day| self.day(*day))
+            .collect::<Vec<_>>();
+        room_for(told.into_iter(), system::get().memory.days_letters)
     }
 
     /// The text of every note from one of these, oldest first.
@@ -488,8 +487,11 @@ impl Past {
         let notes = read(&self.file(today));
         let notes = notes.lines().filter_map(Note::read).filter_map(|note| self.told(note, NOTE_CHARS)).collect();
         let days = self.days_before(today);
-        let (asked, learned) = (room_for(asked.into_iter(), ASKED_ROOM), room_for(learned.into_iter(), LEARNED_ROOM));
-        let notes = newest_first(notes, TODAY_ROOM);
+        let (asked, learned) = (
+            room_for(asked.into_iter(), system::get().memory.always_letters),
+            room_for(learned.into_iter(), system::get().memory.learned_letters),
+        );
+        let notes = newest_first(notes, system::get().memory.today_letters);
         let now = format!("{}, {}", named(today), now.format("%H:%M"));
         Parts { now, asked, always: learned, days, today: notes }
     }

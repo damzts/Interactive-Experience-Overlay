@@ -18,8 +18,6 @@ use pulse_wire::twitch::Origin;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// With as many notes a day is tidied before it is over.
-const FULL: usize = 40;
 /// A day with fewer is as short as it can be. A call would be paid for nothing.
 const WORTH_IT: usize = 4;
 const MOST: usize = 12;
@@ -176,7 +174,7 @@ impl Past {
         let mut days = self.days().into_iter().filter(|day| *day <= today && !given_up.contains(&(*day, *day < today)));
         let (day, is) = days.find_map(|day| {
             let is = read(&self.file(day));
-            let is_full = || is.lines().filter(|line| is_pulses(line)).count() >= FULL;
+            let is_full = || is.lines().filter(|line| is_pulses(line)).count() >= system::get().memory.full_notes;
             let due = if day < today { !is.trim().is_empty() && !has_headline(&is) } else { is_full() };
             due.then_some((day, is))
         })?;

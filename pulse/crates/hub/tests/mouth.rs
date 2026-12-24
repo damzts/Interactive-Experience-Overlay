@@ -7,7 +7,7 @@ mod common;
 use common::{asks, cast, cmd, github, home, kept, run, served};
 use pulse_agents::{
     TaskRunner,
-    floor::{Floor, HOLD_MS, START_MS},
+    floor::{Floor, hold_ms, start_ms},
 };
 use pulse_core::jobs::TaskTable;
 use pulse_link::{Node, Out, steady_ms};
@@ -97,9 +97,9 @@ fn whoever_else_speaks_goes_first_and_only_the_end_comes_after() {
         room.run(now, now + 100);
     }
     assert_eq!(room.said, ["one"]);
-    room.run(11_000, 11_000 + START_MS - 200);
+    room.run(11_000, 11_000 + start_ms() - 200);
     assert_eq!(room.said, ["one"], "it may be a breath");
-    room.run(11_000 + START_MS - 200, 30_000);
+    room.run(11_000 + start_ms() - 200, 30_000);
     assert_eq!(room.said, ["one", "idea"]);
 }
 
@@ -107,7 +107,7 @@ fn whoever_else_speaks_goes_first_and_only_the_end_comes_after() {
 fn it_never_starts_over_the_host_or_an_open_vote_and_does_not_wait_forever() {
     let mut room = Room::new(&["one", "idea"]);
     room.floor.host_spoke(0);
-    room.run(0, START_MS);
+    room.run(0, start_ms());
     assert!(room.said.is_empty(), "the host has just spoken");
 
     let mut room = Room::new(&["one", "two", "idea"]);
@@ -119,8 +119,8 @@ fn it_never_starts_over_the_host_or_an_open_vote_and_does_not_wait_forever() {
     assert_eq!(room.said, ["one", "idea"]);
 
     let mut room = Room::new(&["one", "idea"]);
-    room.floor.host_spoke(HOLD_MS - 1_000);
-    room.run(HOLD_MS - 1_000, HOLD_MS + 60_000);
+    room.floor.host_spoke(hold_ms() - 1_000);
+    room.run(hold_ms() - 1_000, hold_ms() + 60_000);
     assert!(room.said.is_empty() && !room.floor.busy(), "it is old by now");
 }
 

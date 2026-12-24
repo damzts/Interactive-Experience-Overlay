@@ -17,10 +17,18 @@ model costs. You need none of it to stream. What you like or not is in [`pulse.t
 Correct it under `[claude.price]`. Your spend limits are counted with these prices, so with a price that is too low you pay more than your
 limit. Pulse cannot see that by itself. `[claude.price.fallback]` is the dearest model that may answer when Opus or Sonnet declines.
 
+## More memory costs more
+
+`[memory]` says how much goes with each request to Claude. Twice the room can cost up to twice as much for what is read. Your spend limits
+still hold, so more memory can also mean fewer answers in a day.
+
+The other pages of these docs name the values that Pulse comes with.
+
 ## What follows by itself
 
 - A question stays on screen for the longest answer, 30 seconds of waiting for the mouth, and 10 more.
 - The window of a question and the chat reader wait for the end of a line for as long as the longest clip may be.
+- The card of a job stays for six looks, so it goes away by itself if Pulse stops.
 - Votes and hints ask the same question, who is there, so both use `active_minutes` under `[chat]`.
 - The hub remembers what led to what for as long as two requests to Claude take.
 
