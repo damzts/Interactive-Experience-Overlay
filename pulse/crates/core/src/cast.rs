@@ -1,7 +1,7 @@
 //! Who is on stream, what they share, which of them somebody called, and whose turn a job is.
 
 use crate::{
-    engine::{SPEED, Speaks, Which},
+    engine::{Device, SPEED, Speaks, Which},
     language::Language,
 };
 use pulse_wire::persona::Mood;
@@ -14,9 +14,11 @@ use std::collections::{BTreeMap, HashMap};
 pub struct Voice {
     /// One that comes with Pulse, in place of `command` and `server`.
     pub engine: Option<Speaks>,
+    /// Where the engine runs.
+    pub device: Option<Device>,
     /// Which voice of the engine.
     pub voice: Option<Which>,
-    /// Semitones. This and the next two are for the natural voice.
+    /// Semitones. This and `speed` are for Supertonic.
     #[serde(default)]
     pub pitch: f64,
     #[serde(default)]

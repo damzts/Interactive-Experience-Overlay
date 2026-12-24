@@ -31,7 +31,11 @@ use pulse_persona::{
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
 use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 /// What each function starts its nodes with.
 #[derive(Clone, Copy)]
@@ -41,6 +45,8 @@ struct Start<'a> {
     config: &'static Config,
     /// Of every random choice.
     seed: u64,
+    /// The speech servers that run, by their lines. The mic and voices with the same one share it.
+    servers: &'a Mutex<HashMap<Vec<String>, Arc<Answers>>>,
 }
 
 pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
@@ -49,7 +55,8 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
     let seed = if setup.demo { 0 } else { pulse_hub::hub::now().unix_ms };
     // Kept as long as the hub, like the config that it is made from.
     let cast: Option<&'static Cast> = config.cast()?.map(|cast| &*Box::leak(Box::new(cast)));
-    let start = Start { hub, setup, config, seed };
+    let servers = Mutex::default();
+    let start = Start { hub, setup, config, seed, servers: &servers };
     start.world(cast).await?;
     // Everything here speaks through a persona, so `Config` refuses it without one.
     if let Some(cast) = cast {
@@ -71,6 +78,22 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
 impl Start<'_> {
     fn hub(self) -> Arc<Hub> {
         self.hub.clone()
+    }
+
+    /// Starts a server for speech, unless it runs already. An empty line is none.
+    fn serve(self, who: &'static str, server: &[String], home: &Path) -> std::io::Result<Arc<Answers>> {
+        if server.is_empty() {
+            return Ok(Arc::default());
+        }
+        let mut servers = self.servers.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(answers) = servers.get(server) {
+            return Ok(answers.clone());
+        }
+        let answers = Arc::<Answers>::default();
+        let (line, home) = (server.to_vec(), home.to_path_buf());
+        keep_program(self.hub(), who, answers.clone(), move || keep(&line, &home))?;
+        servers.insert(server.to_vec(), answers.clone());
+        Ok(answers)
     }
 
     async fn world(self, cast: Option<&'static Cast>) -> Result<(), Error> {
@@ -141,20 +164,19 @@ impl Start<'_> {
             tracing::info!(deleted, "old clips made room in {}", cache.display());
         }
         self.hub.serve_cues(cache.clone());
-        let synth = |voice: &Voice| Synth {
-            command: voice.command.clone(),
-            server: voice.server.clone(),
-            volume: voice.volume,
-            answers: Arc::default(),
-            home: home.clone(),
-            cache: cache.clone(),
+        let synth = |voice: &Voice| -> std::io::Result<Synth> {
+            Ok(Synth {
+                command: voice.command.clone(),
+                server: voice.server.clone(),
+                volume: voice.volume,
+                answers: self.serve("voice server", &voice.server, &home)?,
+                home: home.clone(),
+                cache: cache.clone(),
+            })
         };
-        let voices = cast.personas().iter().filter_map(|p| Some((p.id.clone(), synth(p.voice.as_ref()?))));
-        let voices: HashMap<String, Synth> = voices.collect();
-        for voice in voices.values().filter(|v| !v.server.is_empty()) {
-            let (server, home) = (voice.server.clone(), voice.home.clone());
-            keep_program(self.hub(), "voice server", voice.answers.clone(), move || keep(&server, &home))?;
-        }
+        let voices = cast.personas().iter().filter_map(|p| Some((p.id.clone(), p.voice.as_ref()?)));
+        let voices = voices.map(|(id, voice)| Ok((id, synth(voice)?)));
+        let voices = voices.collect::<std::io::Result<HashMap<String, Synth>>>()?;
         host(self.hub(), move || Ok(VoiceNode::new(&cast.main().id, voices.clone()))).await?;
         unheard::watch(self.hub());
         Ok(())
@@ -279,10 +301,7 @@ impl Start<'_> {
             if mic.captions {
                 host(self.hub(), || Ok(HostCaption::new(&cast.deny))).await?;
             }
-            let answers = Arc::<Answers>::default();
-            if !mic.server.is_empty() {
-                keep_program(self.hub(), "mic server", answers.clone(), || keep(&mic.server, &setup.home))?;
-            }
+            let answers = self.serve("mic server", &mic.server, &setup.home)?;
             host(self.hub(), move || {
                 let answers = answers.clone();
                 Ok(match mic.listen.is_empty() {

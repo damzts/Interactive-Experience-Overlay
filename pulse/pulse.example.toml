@@ -43,11 +43,12 @@ character = "a cheerful, slightly teasing companion on screen during a livestrea
 names = ["eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # how the mic may misspell it
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also happy and sad
 
-[persona.ene.voice]
-engine = "windows"           # or "natural", which sounds like a person and needs setup-voice.ps1 once
-#voice = "Microsoft Zira Desktop"   # example. With "natural" a number, 0 to 9
-#pitch = 0.0                 # -12 to 12, higher is higher. This and the next two are only for "natural"
+#[persona.ene.voice]         # says the captions aloud
+#engine = "supertonic"       # example. Needs setup-voice.ps1 once. "nemo" needs setup-nemo.ps1, and is fast on an NVIDIA card
+#device = "cpu"              # example. Or "gpu", only for "nemo"
+#voice = 1                   # example. 0 to 9. With "nemo" a name, like "Sofia"
 #robot = 0.0                 # 0 to 1. 0 is a person
+#pitch = 0.0                 # -12 to 12, higher is higher. This and the next one are only for "supertonic"
 #speed = 1.05                # 0.5 to 2
 #command = []                # in place of `engine`, a program of your own, see docs/features/voice.md
 #server = []                 # goes with it
@@ -59,18 +60,19 @@ engine = "windows"           # or "natural", which sounds like a person and need
 #names = ["shin taro", "sintaro", "sin taro", "chintaro"]
 #avatar = { neutral = "shintaro/Shintaro_2.webp" }
 #[persona.shintaro.voice]    # example. Without it he sounds like `main`
-#engine = "natural"
+#engine = "supertonic"
 #voice = 7
 
 #[mic]                       # hold F9 to talk, or start with a name. F10 closes and opens the mic
-#engine = "windows"          # or "whisper", which hears far better and needs setup-whisper.ps1 once
+#engine = "whisper"          # example. Needs setup-whisper.ps1 once. Or "nemo", which needs setup-nemo.ps1
+#device = "gpu"              # example. Or "cpu". Without it, the graphics card if the setup got the build for that
 #hold_key = "F9"             # "" is no key
 #open_key = "F10"
-#language = "auto"           # only for "whisper". The one you speak, like "es", if it often takes one for another
-#record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-HoldKey", "F9", "-OpenKey", "F10"]
-#transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
-#listen = []                 # a program of your own in place of those two, see docs/features/mic.md
-#server = []                 # goes with it
+#language = "auto"           # the one you speak, like "es", if it often takes one for another
+#listen = []                 # in place of `engine`, a program of your own, see docs/features/mic.md
+#record = []                 # or two of them, one that records
+#transcribe = []             # and one that turns a recording into text
+#server = []                 # goes with either
 #needs_name = true           # false: `main` also acts on what you say without a name
 #captions = true             # false hides your words from viewers
 

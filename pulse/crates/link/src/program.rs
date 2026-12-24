@@ -121,8 +121,11 @@ pub fn program(command: &[String], home: &Path) -> std::io::Result<Command> {
 }
 
 /// What a script of ours needs beside it, and what puts it there.
-const NEEDS: [(&str, &str, &str); 2] =
-    [("neural-voice.ps1", "supertonic", "setup-voice.ps1"), ("whisper-server.ps1", "whisper", "setup-whisper.ps1")];
+const NEEDS: [(&str, &str, &str); 3] = [
+    ("nemo-server.ps1", "nemo", "setup-nemo.ps1"),
+    ("neural-voice.ps1", "supertonic", "setup-voice.ps1"),
+    ("whisper-server.ps1", "whisper", "setup-whisper.ps1"),
+];
 
 /// Whether `program` would find the program, and the script it is given, without running it.
 /// An error names no other argument, because one may hold a key.

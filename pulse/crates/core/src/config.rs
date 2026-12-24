@@ -38,7 +38,7 @@ pub use world::{Shown, World};
 use crate::{
     cast::{Cast, Persona, Shared, Who, by_id},
     effects::{self, Effect},
-    engine,
+    engine::{self, Nemo},
     jobs::{GitHub, SessionTable, TaskTable},
     lint::lint,
     pass::{Pass, Passes},
@@ -171,10 +171,11 @@ impl Config {
             Some(text) => World::parse(text).map_err(|why| format!("world.toml: {why}"))?,
             None => World::shipped(),
         };
+        let nemo = Nemo::new(config.mic.as_ref(), &config.persona);
         if let Some(mic) = &mut config.mic {
-            engine::fit_mic(mic, &config.persona)?;
+            engine::fit_mic(mic, &config.persona, &nemo)?;
         }
-        engine::fit_voices(&mut config.persona)?;
+        engine::fit_voices(&mut config.persona, &nemo)?;
         config.check()?;
         Ok(config)
     }
@@ -525,7 +526,7 @@ mod tests {
             ("[vote]\nshow_seconds = 0", "`show_seconds` at least 1"),
             ("[reader]", "[reader] needs a persona"),
             ("[events]", "[events] needs a persona"),
-            ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs a persona"),
+            ("[mic]\nlisten = ['hear']", "[mic] needs a persona"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[twitch]\nchannel = 'c'\nclient_id = 'https://dev.twitch.tv/x'", "only the Client ID"),
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
