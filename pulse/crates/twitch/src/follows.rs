@@ -1,7 +1,7 @@
 //! New followers, over Twitch's EventSub. A lost connection has no replay: whoever follows while it
 //! is away is never told.
 
-use crate::{Health, REMEMBERED, Said, Seen, irc, login::Login, report};
+use crate::{Health, Said, Seen, irc, login::Login, report};
 use futures_util::StreamExt;
 use pulse_link::{Backoff, Error, unix_ms};
 use pulse_wire::twitch::{EVENT, Event, Happening, User};
@@ -16,7 +16,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungsten
 
 /// Who follows again in one run of the hub is not told again, as long as fewer than this many
 /// others came in between.
-const PEOPLE: usize = 10_000;
+pub(crate) const PEOPLE: usize = 10_000;
 /// Those who follow within this long of the first are told together.
 const MOMENT: Duration = Duration::from_secs(1);
 /// More than this in a moment are a crowd. It is told as a number, because one signal for each
@@ -95,20 +95,27 @@ fn read(text: &str) -> Frame {
 pub(crate) async fn run(
     cfg: &crate::Config,
     own: &Config,
+    seen: &mut Seen,
+    known: &mut Seen,
     said: &broadcast::Sender<Said>,
     tell: &watch::Sender<Health>,
 ) {
     let (came, coming) = mpsc::unbounded_channel();
-    tokio::join!(listen(cfg, own, came, tell), gather(&cfg.channel, coming, said));
+    tokio::join!(listen(cfg, own, seen, came, tell), gather(&cfg.channel, known, coming, said));
 }
 
 /// Keeps the login and the connection.
-async fn listen(cfg: &crate::Config, own: &Config, came: mpsc::UnboundedSender<Follow>, tell: &watch::Sender<Health>) {
+async fn listen(
+    cfg: &crate::Config,
+    own: &Config,
+    seen: &mut Seen,
+    came: mpsc::UnboundedSender<Follow>,
+    tell: &watch::Sender<Health>,
+) {
     let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
-    let mut seen = Seen::of(REMEMBERED);
     let mut login = None;
     loop {
-        let Err(e) = session(cfg, own, &mut login, &came, &mut seen, tell, &mut backoff).await;
+        let Err(e) = session(cfg, own, &mut login, &came, seen, tell, &mut backoff).await;
         report(tell, |health| &mut health.follows, Some(e.to_string()));
         tracing::warn!(error = %e, "no news of follows");
         backoff.wait().await;
@@ -221,8 +228,12 @@ async fn connect(url: &str, patience: Duration) -> Result<(Socket, String, Durat
 }
 
 /// Says who came: one by one, or as a number when it is a crowd.
-async fn gather(room: &str, mut coming: mpsc::UnboundedReceiver<Follow>, said: &broadcast::Sender<Said>) {
-    let mut known = Seen::of(PEOPLE);
+async fn gather(
+    room: &str,
+    known: &mut Seen,
+    mut coming: mpsc::UnboundedReceiver<Follow>,
+    said: &broadcast::Sender<Said>,
+) {
     while let Some(first) = coming.recv().await {
         if !known.first_time(&first.1.user_id) {
             continue;

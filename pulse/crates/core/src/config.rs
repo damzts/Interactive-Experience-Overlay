@@ -702,11 +702,6 @@ impl Config {
         lint(&self.passes)
     }
 
-    /// The password a separate node process presents when it joins as `who`.
-    pub fn key(&self, who: &str) -> Option<&str> {
-        self.passes.iter().find(|p| p.who == who)?.key.as_ref()?.reveal()
-    }
-
     pub fn passes(&self) -> Passes {
         Passes::new(self.passes.clone())
     }
@@ -727,7 +722,6 @@ mod tests {
         assert!(c.passes().check("twitch", Some("k")).is_some());
         assert!(c.passes().check("twitch", Some("other")).is_none());
         assert!(c.passes().check("twitch", None).is_none());
-        assert_eq!((c.key("twitch"), c.key("nobody")), (Some("k"), None));
     }
 
     #[test]

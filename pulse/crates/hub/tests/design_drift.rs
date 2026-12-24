@@ -8,6 +8,7 @@ use pulse_persona::{
     ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
     ViewerGate, VoiceNode, host_mic::HostMic,
 };
+use pulse_twitch::TwitchNode;
 use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{fs, path::Path, path::PathBuf};
 
@@ -17,9 +18,8 @@ fn grant<N: Node>() -> (&'static str, Grant) {
 
 /// Every built-in node with what its code says it may do.
 fn grants() -> Vec<(&'static str, Grant)> {
-    let twitch = Grant { say: &pulse_twitch::SAYS, ..Grant::NONE };
     vec![
-        (pulse_twitch::WHO, twitch),
+        grant::<TwitchNode>(),
         grant::<HostGate>(),
         grant::<ViewerGate>(),
         grant::<NowNode>(),

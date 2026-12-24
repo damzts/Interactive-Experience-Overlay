@@ -158,6 +158,7 @@ impl Node for WorldKeeper {
         say: &[stage::PUT, stage::REMOVE],
         hear: &[world::ASK, world::PERCH, world::FLOCK],
         peek: &[twitch::CHAT],
+        ..Grant::NONE
     };
 
     fn tick_every(&self) -> Option<Duration> {

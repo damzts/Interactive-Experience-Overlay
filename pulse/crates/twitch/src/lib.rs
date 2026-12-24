@@ -2,7 +2,7 @@
 //! `twitch.event` for subs, gifts and raids, and `twitch.removed` for what a moderator took away.
 //! Follows are not in chat. With the owner's login they come over a second connection.
 //!
-//! Chat, follows and the hub side run separately, so losing one never drops the others.
+//! Chat and follows run separately, so losing one never drops the other.
 
 pub mod follows;
 pub mod irc;
@@ -10,49 +10,32 @@ pub mod login;
 
 use futures_util::{SinkExt, StreamExt};
 use irc::Line;
-use pulse_core::{Pass, rate::Rate};
-use pulse_link::{Backoff, Error, Join, Link};
-use pulse_wire::{Down, part, twitch};
+use pulse_link::{Backoff, Error, Grant, Node, Out};
+use pulse_wire::{part, twitch};
 use serde_json::json;
 use std::{
     collections::{HashSet, VecDeque},
+    sync::Arc,
     time::Duration,
 };
 use tokio::{
-    sync::{broadcast, watch},
+    sync::{Mutex, broadcast, broadcast::error::RecvError, watch},
+    task::JoinHandle,
     time::timeout,
 };
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
 pub const IRC_URL: &str = "wss://irc-ws.chat.twitch.tv:443";
 
-/// Chat held while the hub is away. Beyond this the oldest is dropped.
+/// Three times a raid of 100 messages a second.
+const RATE: u32 = 300;
+/// What Twitch sent and the node has not said yet. Beyond this the oldest is dropped. It is less than
+/// [`RATE`], so that nothing of it is refused.
 const BACKLOG: usize = 256;
 /// Message ids remembered, so a redelivery is not said twice.
 const REMEMBERED: usize = 1024;
 
-/// Its name on the bus, and all it may say. It hears nothing.
-pub const WHO: &str = "twitch";
-pub const SAYS: [&str; 2] = ["twitch.**", part::STATUS];
-
-/// Three times a raid of 100 messages a second. One second's worth is also more than
-/// [`BACKLOG`], so chat held while the hub was away is not refused when it comes back.
-const RATE: Rate = Rate(300);
-
-/// The pass of the reader that the hub starts.
-pub fn pass(key: &str) -> Pass {
-    Pass {
-        who: WHO.into(),
-        key: Some(key.to_string().into()),
-        rate: Some(RATE),
-        say: SAYS.map(String::from).to_vec(),
-        ..Default::default()
-    }
-}
-
 pub struct Config {
-    pub hub_url: String,
-    pub hub_key: Option<String>,
     /// Channel login, without `#`.
     pub channel: String,
     pub irc_url: String,
@@ -136,31 +119,92 @@ impl Health {
     }
 }
 
-/// Runs for ever, retrying whichever side is down.
-pub async fn run(cfg: Config) {
-    // `ring` is deprecated for lacking post-quantum key exchange; the alternative needs a
-    // heavier native build. Installing twice is fine.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let (chat, queued) = broadcast::channel(BACKLOG);
-    // Not in the queue of chat, where a flood could push it out.
-    let follows = cfg.follows.as_ref().map(|_| "not connected yet".into());
-    let health = Health { chat: Some("not in the chat yet".into()), follows };
-    let (tell, status) = watch::channel(health);
-    let follows = async {
-        if let Some(follows) = &cfg.follows {
-            follows::run(&cfg, follows, &chat, &tell).await;
-        }
-    };
-    tokio::join!(listen(&cfg, &chat, &tell), follows, publish(&cfg, queued, status));
+/// What was said already.
+struct Told {
+    messages: Seen,
+    follows: Seen,
+    followers: Seen,
 }
 
-/// Twitch side: keeps a chat session open.
-async fn listen(cfg: &Config, chat: &broadcast::Sender<Said>, tell: &watch::Sender<Health>) {
+/// Reads Twitch for a node, and then for the one that takes its place.
+pub struct Reader {
+    cfg: Config,
+    /// Taken for as long as a node is read for, so that two never read at once.
+    told: Mutex<Told>,
+}
+
+impl Reader {
+    pub fn new(cfg: Config) -> Arc<Self> {
+        let [messages, follows, followers] = [REMEMBERED, REMEMBERED, follows::PEOPLE].map(Seen::of);
+        Arc::new(Self { cfg, told: Mutex::new(Told { messages, follows, followers }) })
+    }
+
+    /// Runs for ever, retrying whichever side is down.
+    async fn run(&self, chat: broadcast::Sender<Said>, tell: watch::Sender<Health>) {
+        let Self { cfg, told } = self;
+        let Told { messages, follows, followers } = &mut *told.lock().await;
+        let follows = async {
+            if let Some(own) = &cfg.follows {
+                follows::run(cfg, own, follows, followers, &chat, &tell).await;
+            }
+        };
+        tokio::join!(listen(cfg, messages, &chat, &tell), follows);
+    }
+}
+
+pub struct TwitchNode {
+    said: broadcast::Receiver<Said>,
+    health: watch::Receiver<Health>,
+    reading: JoinHandle<()>,
+}
+
+impl TwitchNode {
+    /// Must be called inside a Tokio runtime.
+    pub fn start(reader: Arc<Reader>) -> Self {
+        // `ring` is deprecated for lacking post-quantum key exchange; the alternative needs a
+        // heavier native build. Installing twice is fine.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let (chat, said) = broadcast::channel(BACKLOG);
+        // Not in the queue of chat, where a flood could push it out.
+        let follows = reader.cfg.follows.as_ref().map(|_| "not connected yet".into());
+        let (tell, mut health) = watch::channel(Health { chat: Some("not in the chat yet".into()), follows });
+        health.mark_changed();
+        let reading = tokio::spawn(async move { reader.run(chat, tell).await });
+        Self { said, health, reading }
+    }
+}
+
+impl Drop for TwitchNode {
+    fn drop(&mut self) {
+        self.reading.abort();
+    }
+}
+
+impl Node for TwitchNode {
+    const WHO: &str = "twitch";
+    const MAY: Grant = Grant { say: &["twitch.**", part::STATUS], rate: Some(RATE), ..Grant::NONE };
+
+    async fn outside(&mut self) -> Out {
+        let mut out = Out::new(None);
+        tokio::select! {
+            said = self.said.recv() => match said {
+                Ok((topic, body)) => out.say(topic, body),
+                Err(RecvError::Lagged(n)) => tracing::warn!(dropped = n, "chat backlog overflowed"),
+                // `Reader::run` never ends by itself.
+                Err(RecvError::Closed) => out.fail("it panicked"),
+            },
+            Ok(()) = self.health.changed() => out.say(part::STATUS, json!(self.health.borrow().status())),
+        }
+        out
+    }
+}
+
+/// Keeps a chat session open.
+async fn listen(cfg: &Config, seen: &mut Seen, chat: &broadcast::Sender<Said>, tell: &watch::Sender<Health>) {
     let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
-    let mut seen = Seen::of(REMEMBERED);
     loop {
-        if let Err(e) = chat_session(cfg, chat, tell, &mut seen, &mut backoff).await {
+        if let Err(e) = chat_session(cfg, chat, tell, seen, &mut backoff).await {
             report(tell, |health| &mut health.chat, Some(e.to_string()));
             tracing::warn!(error = %e, "twitch session ended");
         }
@@ -234,7 +278,7 @@ async fn chat_session(
                     tracing::info!(%channel, "joined twitch chat");
                 }
                 Line::Chat(message) if seen.first_time(&message.id) => {
-                    // Fails only when the publisher is gone, and `run` holds both.
+                    // Fails only when the node is gone, and then this ends too.
                     let _ = chat.send((twitch::CHAT, serde_json::to_value(message)?));
                 }
                 Line::Event(event) if seen.first_time(&event.id) => {
@@ -251,62 +295,10 @@ async fn chat_session(
     }
 }
 
-/// Hub side: keeps a link open and drains queued chat into it.
-async fn publish(cfg: &Config, mut queued: broadcast::Receiver<Said>, mut status: watch::Receiver<Health>) {
-    let mut backoff = Backoff::new(cfg.timing.retry, cfg.timing.max);
-    let mut pending = None;
-    loop {
-        if let Err(e) = hub_session(cfg, &mut queued, &mut status, &mut pending, &mut backoff).await {
-            tracing::warn!(error = %e, "hub link ended");
-        }
-        backoff.wait().await;
-    }
-}
-
-async fn hub_session(
-    cfg: &Config,
-    queued: &mut broadcast::Receiver<Said>,
-    status: &mut watch::Receiver<Health>,
-    pending: &mut Option<Said>,
-    backoff: &mut Backoff,
-) -> Result<(), Error> {
-    let join = Join { who: WHO.into(), key: cfg.hub_key.clone(), ..Default::default() };
-    let mut hub = Link::join(&cfg.hub_url, join).await?;
-    match hub.recv().await? {
-        Some(Down::Ready { .. }) => backoff.reset(),
-        other => return Err(format!("hub refused join: {other:?}").into()),
-    }
-    // This hub may not know it.
-    status.mark_changed();
-    loop {
-        if let Some((topic, body)) = pending.as_ref() {
-            hub.say(topic, body.clone()).await?;
-            *pending = None;
-        }
-        // Reading is what answers the hub's pings.
-        tokio::select! {
-            frame = hub.recv() => match frame? {
-                Some(Down::Nope { code, why, .. }) => tracing::warn!(?code, %why, "hub refused a message"),
-                Some(_) => {}
-                None => return Ok(()),
-            },
-            // Fails only when the other side is gone, and `run` holds both.
-            Ok(()) = status.changed() => {
-                let now = json!(status.borrow_and_update().status());
-                hub.say(part::STATUS, now).await?;
-            }
-            said = queued.recv() => match said {
-                Ok(said) => *pending = Some(said),
-                Err(broadcast::error::RecvError::Lagged(n)) => tracing::warn!(dropped = n, "chat backlog overflowed"),
-                Err(broadcast::error::RecvError::Closed) => return Ok(()),
-            },
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pulse_link::{Join, Link, node::run};
 
     #[test]
     fn a_redelivered_message_is_recognised_and_memory_is_bounded() {
@@ -318,5 +310,15 @@ mod tests {
             seen.first_time(&i.to_string());
         }
         assert_eq!(seen.ids.len(), REMEMBERED);
+    }
+
+    #[tokio::test]
+    async fn a_node_whose_reading_ended_fails_so_that_the_hub_starts_another() {
+        let nowhere = "ws://127.0.0.1:9".into();
+        let cfg = Config { channel: "chan".into(), irc_url: nowhere, follows: None, timing: Timing::default() };
+        let mut node = TwitchNode::start(Reader::new(cfg));
+        node.reading.abort();
+        let (link, _hub) = Link::local(Join::default()).await.unwrap();
+        assert_eq!(run(link, &mut node).await.unwrap_err().to_string(), "it panicked");
     }
 }

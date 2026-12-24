@@ -14,7 +14,7 @@ use pulse_core::{
 };
 use pulse_hub::{
     Hub, Passes, gate,
-    host::{host, keep_program, keep_up},
+    host::{host, keep_program},
     unheard,
 };
 use pulse_link::program::keep;
@@ -27,12 +27,12 @@ use pulse_persona::{
     presenter::Pictures,
     voice::{self, Synth},
 };
-use pulse_twitch::follows;
+use pulse_twitch::{Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
 use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
-    net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::SocketAddr,
     path::{Path, PathBuf},
     process::exit,
     sync::Arc,
@@ -104,17 +104,6 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     }
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
     Ok(Setup { bind, passes, config, home, open, check, demo })
-}
-
-/// Where a node in this process reaches the hub. A wildcard bind is reached on loopback.
-fn local_ws(mut bind: SocketAddr) -> String {
-    if bind.ip().is_unspecified() {
-        bind.set_ip(match bind {
-            SocketAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
-            SocketAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
-        });
-    }
-    format!("ws://{bind}/ws")
 }
 
 /// Reads the host's lines from `file`. A demo has only the built-in ones.
@@ -336,27 +325,21 @@ async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), pulse_link::
     }
     if let Some(twitch) = &config.twitch {
         let fake = fake("PULSE_FAKE_TWITCH");
-        // It joins over the socket, so it gets a key made for this run.
-        let key = pulse_hub::hub::random_hex();
-        hub().bus().admit(pulse_twitch::pass(&key))?;
-        keep_up(hub(), pulse_twitch::WHO, move || {
-            pulse_twitch::run(pulse_twitch::Config {
-                hub_url: local_ws(setup.bind),
-                hub_key: Some(key.clone()),
-                channel: twitch.channel.clone(),
-                irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),
-                follows: twitch.client_id().map(|client_id| follows::Config {
-                    client_id: client_id.into(),
-                    login: twitch_login(setup),
-                    urls: fake.map_or_else(Default::default, |at| follows::Urls {
-                        id: format!("http://{at}/oauth2"),
-                        api: format!("http://{at}/helix"),
-                        events: format!("ws://{at}/ws"),
-                    }),
+        let reader = Reader::new(pulse_twitch::Config {
+            channel: twitch.channel.clone(),
+            irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),
+            follows: twitch.client_id().map(|client_id| follows::Config {
+                client_id: client_id.into(),
+                login: twitch_login(setup),
+                urls: fake.map_or_else(Default::default, |at| follows::Urls {
+                    id: format!("http://{at}/oauth2"),
+                    api: format!("http://{at}/helix"),
+                    events: format!("ws://{at}/ws"),
                 }),
-                timing: Default::default(),
-            })
+            }),
+            timing: Default::default(),
         });
+        host(hub(), move || Ok(TwitchNode::start(reader.clone()))).await?;
     }
     Ok(())
 }
@@ -392,12 +375,11 @@ async fn main() {
     }
     let hub = Hub::new(std::mem::take(&mut setup.passes));
     hub.allow_origins(setup.config.origins.clone());
-    // Twitch joins over the socket, so it starts once the port is known to be ours.
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)
     });
-    // After the bind, so that a second hub that cannot start leaves the log of the first alone.
+    // After the bind, so that a second hub that cannot start leaves the log of the first alone, and starts nothing.
     let logs = setup.home.join("cache");
     keep_log::start((!setup.open && !setup.demo).then_some(logs.as_path()));
     // Read once and kept for as long as the hub runs, so every node can be made from it again.

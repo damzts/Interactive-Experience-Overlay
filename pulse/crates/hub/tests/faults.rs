@@ -5,7 +5,7 @@ use futures_util::{SinkExt, StreamExt};
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{
     Hub, Passes, gate,
-    host::{host, keep_program, keep_up},
+    host::{host, keep_program},
 };
 use pulse_link::{Error, Grant, Node, Out, program::keep};
 use pulse_persona::{VoiceNode, host_mic::HostMic, voice::Synth};
@@ -322,17 +322,6 @@ async fn the_first_start_fails_loudly() {
     let start = || Ok(Puppet::start(&Arc::default()));
     host(hub.clone(), start).await.unwrap();
     assert!(host(hub, start).await.unwrap_err().to_string().contains("puppet"), "a name is taken once");
-}
-
-#[tokio::test]
-async fn a_node_with_a_link_of_its_own_is_kept_up_too() {
-    let runs = Arc::new(AtomicUsize::new(0));
-    let ran = runs.clone();
-    keep_up(Hub::with_limits(Passes::default(), quick()), "adapter", move || {
-        let n = ran.fetch_add(1, SeqCst);
-        async move { assert!(n % 2 == 1, "a bug") }
-    });
-    until("a third run", || runs.load(SeqCst) >= 3).await;
 }
 
 /// A command line of the system's shell.

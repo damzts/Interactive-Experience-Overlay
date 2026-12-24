@@ -4,8 +4,9 @@ use futures_util::{SinkExt, StreamExt};
 use pulse_agents::{DigestNode, ResponderNode, budget::Budget};
 use pulse_core::{Limits, config::Config};
 use pulse_hub::{Hub, Pass, Passes, gate, host::host};
-use pulse_link::{Join, Link};
+use pulse_link::{Join, Link, Node};
 use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
+use pulse_twitch::{Reader, TwitchNode};
 use pulse_wire::{Down, Signal, stage, twitch};
 use pulse_world::{ChatWall, WorldKeeper};
 use std::{collections::BTreeMap, time::Duration};
@@ -42,8 +43,7 @@ async fn fake_twitch() -> String {
                 break;
             }
         }
-        // Give the reader's link to the hub a moment.
-        let start = Instant::now() + Duration::from_millis(100);
+        let start = Instant::now();
         for i in 0..MESSAGES {
             sleep_until(start + Duration::from_millis(i * 1_000 / PER_SECOND)).await;
             let line = format!("@id=m{i};user-id={i};display-name=V :v!v@x PRIVMSG #chan :{}\r\n", text(i));
@@ -92,21 +92,15 @@ async fn a_raid_reaches_every_listener_and_the_newest_message_ends_on_stage() {
         ..Default::default()
     };
     hub.bus().admit(pass("tail", &["**"])).unwrap();
-    hub.bus().admit(pulse_twitch::pass("t")).unwrap();
     let join = Join { who: "tail".into(), key: Some("k".into()), hear: vec!["**".into()], ..Default::default() };
     let mut tail = Link::join(&url, join).await.unwrap();
     assert!(matches!(tail.recv().await.unwrap(), Some(Down::Ready { .. })));
     let joined = hub.bus().health().nodes.len();
 
     let irc_url = fake_twitch().await;
-    tokio::spawn(pulse_twitch::run(pulse_twitch::Config {
-        hub_url: url,
-        hub_key: Some("t".into()),
-        channel: "chan".into(),
-        irc_url,
-        follows: None,
-        timing: Default::default(),
-    }));
+    let twitch = pulse_twitch::Config { channel: "chan".into(), irc_url, follows: None, timing: Default::default() };
+    let reader = Reader::new(twitch);
+    host(hub.clone(), move || Ok(TwitchNode::start(reader.clone()))).await.unwrap();
 
     let (mut heard, mut drawn, mut most) = (vec![], 0, 0);
     let mut wall: BTreeMap<String, String> = BTreeMap::new();
@@ -139,6 +133,6 @@ async fn a_raid_reaches_every_listener_and_the_newest_message_ends_on_stage() {
     assert_eq!(hub.bus().health().nodes.len(), joined + 1, "a node fell behind and was closed");
     // A node at its rate for the whole raid has been refused.
     let rate = u64::from(Limits::NONE.rate.0) * SECONDS;
-    said.remove(pulse_twitch::WHO);
+    said.remove(TwitchNode::WHO);
     assert!(said.values().all(|n| *n < rate), "a node said more than its rate allows: {said:?}");
 }
