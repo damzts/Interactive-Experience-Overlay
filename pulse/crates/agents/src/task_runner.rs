@@ -9,8 +9,8 @@ use crate::{
     github::{Pull, Repo},
     issue::Goal,
     job::{
-        Call, Came, Cleared, Codes, End, Finished, Given, Looked, News, POLL_MS, Subject, TASK as KIND, Unstarted,
-        Waiting, code,
+        Call, Came, Cleared, Codes, End, Finished, Given, Looked, News, Subject, TASK as KIND, Unstarted, Waiting,
+        code, poll_ms,
     },
     job_words::{Line, Note},
     known::{Cost, Known, Told},
@@ -20,6 +20,7 @@ use pulse_core::{
     Secret,
     cast::Cast,
     jobs::{GitHub, TaskTable},
+    system,
 };
 use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
 use pulse_wire::{
@@ -37,8 +38,6 @@ use std::{
 
 /// Under the folder of `pulse.toml`.
 const KEPT: &str = "cache/task.json";
-/// Nothing says that a task failed, so after this long it counts as failed.
-const GIVE_UP_MS: u64 = 2 * 60 * 60_000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -415,9 +414,10 @@ impl TaskRunner {
                 self.pull = came.pull.or(job.pull);
                 self.end(self.news.finished(None, &came), re, out);
             }
-            Reply::Seen(Ok(None)) if unix_ms().saturating_sub(job.began) > GIVE_UP_MS => {
+            Reply::Seen(Ok(None)) if unix_ms().saturating_sub(job.began) > system::get().jobs.task_minutes * 60_000 => {
                 let page = job.session.as_deref().map(routine::page).unwrap_or_default();
-                tracing::warn!("task {id} opened nothing in two hours. Look at its page: {page}");
+                let minutes = system::get().jobs.task_minutes;
+                tracing::warn!("task {id} opened nothing in {minutes} minutes. Look at its page: {page}");
                 self.end(End::failed(Line::Failed, Note::Failed, false), re, out);
             }
             Reply::Seen(Ok(None)) => self.news.working(&job.subject(), Note::Working, job.told("working"), out),
@@ -460,7 +460,7 @@ impl Node for TaskRunner {
         }
         let State::Busy(job) = &self.state else { return };
         if job.session.is_some() && now >= self.next_poll {
-            self.next_poll = now + POLL_MS;
+            self.next_poll = now + poll_ms();
             let (repo, id, pull) = (self.repo.clone(), job.id.clone(), job.pull);
             self.call.spawn(None, async move { Reply::Seen(repo.came(&id, pull).await) });
         }

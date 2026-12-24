@@ -11,7 +11,7 @@ use crate::{
     watch::Watch,
 };
 use anthropic::Client;
-use pulse_core::{Language, cast::Cast, config};
+use pulse_core::{Language, cast::Cast, config, system};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
@@ -32,8 +32,6 @@ use std::{
 
 /// Others write their notes about it meanwhile.
 const SETTLE_MS: u64 = 1_000;
-/// How far back the messages of chat are counted.
-const PACE_MS: u64 = 10 * 60_000;
 
 /// The host's command, if there was one, and whom it named.
 #[derive(Debug, Clone, Default)]
@@ -204,7 +202,7 @@ impl HuddleNode {
 
     fn write(&mut self, cause: &Cause, asked: Asked, now: u64, out: &mut Out) -> Result<(), &'static str> {
         let client = self.client.clone().ok_or("no API key under [claude]")?;
-        self.messages.retain(|at| now.saturating_sub(*at) < PACE_MS);
+        self.messages.retain(|at| now.saturating_sub(*at) < system::get().huddle.pace_minutes * 60_000);
         let can = Can { agents: self.agents.clone(), bets: self.bets(), pace: self.messages.len() };
         let basis = Basis::of(cause, &self.known, &self.now, &self.cast, can)?;
         let (model, cast, budget) = (self.config.model, self.cast.clone(), self.budget.clone());
@@ -362,7 +360,11 @@ impl Node for HuddleNode {
             vote::RESULT => self.happened(Cause::Vote, now),
             twitch::CHAT => {
                 self.messages.push_back(now);
-                while self.messages.front().is_some_and(|at| now.saturating_sub(*at) >= PACE_MS) {
+                while self
+                    .messages
+                    .front()
+                    .is_some_and(|at| now.saturating_sub(*at) >= system::get().huddle.pace_minutes * 60_000)
+                {
                     self.messages.pop_front();
                 }
                 self.saw(About::Messages, 1);

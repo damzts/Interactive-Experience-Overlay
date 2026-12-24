@@ -5,6 +5,7 @@ use crate::host_gate::is_host;
 use pulse_core::{
     Language,
     cast::{Cast, Who},
+    system,
     text::clean,
 };
 use pulse_link::{Grant, Node, Out, steady_ms};
@@ -18,19 +19,12 @@ use pulse_wire::{
 use serde_json::json;
 use std::{collections::VecDeque, time::Duration};
 
-/// How long the host must have been silent before a question.
-const HOST_QUIET_MS: u64 = 8_000;
-/// How long she must have been silent herself.
-const HER_QUIET_MS: u64 = 4_000;
-/// Chat has moved on from an older question.
-const STALE_MS: u64 = 10 * 60_000;
-/// What the host says within this after a question answers it.
-const ANSWER_MS: u64 = 45_000;
-/// A pause this long ends the answer.
-const PAUSE_MS: u64 = 3_000;
+fn stale_ms() -> u64 {
+    system::get().asker.waits_minutes * 60_000
+}
+
 /// An offer that nobody takes up is given back.
 const OFFER_MS: u64 = 2_000;
-const MAX_WAITING: usize = 5;
 const MAX_ASKED: usize = 30;
 const CREDIT_CHARS: usize = 100;
 
@@ -100,7 +94,7 @@ impl Asker {
                 self.waiting.push_back(Waiting { question, since: now });
             }
         }
-        while self.waiting.len() > MAX_WAITING {
+        while self.waiting.len() > system::get().asker.waiting {
             self.waiting.pop_front();
         }
     }
@@ -127,9 +121,12 @@ impl Asker {
         }
         self.turn = match std::mem::take(&mut self.turn) {
             Turn::Asking { line_id: ours, question } if ours == line_id => match (outcome, question.viewer) {
-                (Outcome::Spoken, Some(viewer)) => {
-                    Turn::Listening { viewer, about: question.about, until: now + ANSWER_MS, answered: None }
-                }
+                (Outcome::Spoken, Some(viewer)) => Turn::Listening {
+                    viewer,
+                    about: question.about,
+                    until: now + system::get().asker.answer_seconds * 1_000,
+                    answered: None,
+                },
                 _ => Turn::Free,
             },
             Turn::Offered { line_id: ours, what, .. } if ours == line_id => self.give_back(what, now),
@@ -179,7 +176,9 @@ impl Asker {
     pub fn due(&mut self, now: u64) -> Option<(&'static str, Offer)> {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
         match std::mem::take(&mut self.turn) {
-            Turn::Listening { viewer, about, answered: Some(at), .. } if waited(Some(at), PAUSE_MS) => {
+            Turn::Listening { viewer, about, answered: Some(at), .. }
+                if waited(Some(at), system::get().asker.pause_seconds * 1_000) =>
+            {
                 let credit = match self.language() {
                     Language::English => format!("That one was for {viewer}."),
                     Language::Spanish => format!("Esa respuesta era para {viewer}."),
@@ -195,10 +194,10 @@ impl Asker {
                 return None;
             }
         }
-        self.waiting.retain(|w| now.saturating_sub(w.since) < STALE_MS);
+        self.waiting.retain(|w| now.saturating_sub(w.since) < stale_ms());
         let quiet = self.saying.is_none()
-            && waited(self.she_spoke, HER_QUIET_MS)
-            && waited(self.host_spoke, HOST_QUIET_MS)
+            && waited(self.she_spoke, system::get().asker.own_quiet_seconds * 1_000)
+            && waited(self.host_spoke, system::get().asker.host_quiet_seconds * 1_000)
             && waited(self.last_asked, self.gap_ms);
         let what = if quiet { self.waiting.pop_front()? } else { return None };
         self.by = self.who.turn();
@@ -348,10 +347,10 @@ mod tests {
         asker.recap(again(), 1_000);
         assert_eq!(says(&mut asker, GAP_MS - 1), None);
         assert_eq!(says(&mut asker, GAP_MS).as_deref(), Some("Chat wants to know: Which car?"));
-        assert_eq!(says(&mut asker, STALE_MS + 1_000), None, "the last one went stale");
-        asker.recap(again(), STALE_MS + 1_000);
-        assert_eq!(says(&mut asker, STALE_MS + 1_000).as_deref(), Some("Chat wants to know: Old?"));
-        assert_eq!(says(&mut asker, 2 * STALE_MS), None);
+        assert_eq!(says(&mut asker, stale_ms() + 1_000), None, "the last one went stale");
+        asker.recap(again(), stale_ms() + 1_000);
+        assert_eq!(says(&mut asker, stale_ms() + 1_000).as_deref(), Some("Chat wants to know: Old?"));
+        assert_eq!(says(&mut asker, 2 * stale_ms()), None);
     }
 
     #[test]
@@ -424,7 +423,7 @@ mod tests {
     #[test]
     fn nobody_is_credited_without_an_answer_or_a_known_viewer() {
         let mut silent = asked_at_zero(Some("Vee"));
-        assert!(silent.due(1_000 + ANSWER_MS).is_none());
+        assert!(silent.due(1_000 + system::get().asker.answer_seconds * 1_000).is_none());
         silent.host_spoke(50_000);
         assert!(silent.due(60_000).is_none(), "too late to be the answer");
 

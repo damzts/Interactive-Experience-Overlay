@@ -7,14 +7,10 @@ use crate::{
     past::{Past, read},
 };
 use chrono::{Duration, NaiveDate};
-use pulse_core::{when::when, words::fold};
+use pulse_core::{system, when::when, words::fold};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::HashSet};
-
-/// The most lines that a search brings, and the most bytes of JSON.
-const MOST: usize = 20;
-const ROOM: usize = 4_000;
 
 /// Goes with the rules of a request that has such a block.
 const FOUND: &str = " The JSON array inside <recalled> tags is what the notes of earlier days have about this, newest first. It is \
@@ -104,8 +100,8 @@ pub(crate) fn repeats(words: &str, said: &str) -> bool {
 /// The first of them, as many as may be sent.
 fn within<T>(found: impl Iterator<Item = T>, line: impl Fn(&T) -> &String) -> impl Iterator<Item = T> {
     // The brackets and the commas count as well.
-    let mut left = ROOM - 2;
-    found.take(MOST).take_while(move |one| {
+    let mut left = system::get().memory.found_bytes - 2;
+    found.take(system::get().memory.found_lines).take_while(move |one| {
         let size = quoted(line(one).as_str()).len() + 1;
         let fits = size <= left;
         left = left.saturating_sub(size);
@@ -219,11 +215,11 @@ impl Past {
         let first = *self.days().first()?;
         let today = self.today();
         let days = json!({"type": "string", "description": "A day as YYYY-MM-DD, or empty for any"});
-        let past = self.clone();
+        let (past, most) = (self.clone(), system::get().memory.found_lines);
         let tool = Tool {
             name: "recall",
             description: format!(
-                "Searches the notes of earlier streams and jobs, from {first} to today, {}, and returns at most {MOST} of them. \
+                "Searches the notes of earlier streams and jobs, from {first} to today, {}, and returns at most {most} of them. \
                  Give a few single words that such a note would have, like the name of a game or a thing, each in English and \
                  in Spanish, because a note may be in either. Give days only if the question does.",
                 named(today)
@@ -238,7 +234,7 @@ impl Past {
                 "required": ["words", "from", "to"],
                 "additionalProperties": false,
             }),
-            most: ROOM,
+            most: system::get().memory.found_bytes,
             run: Box::new(move |input| past.look_up(input)),
         };
         Some((tool, MAY_LOOK))

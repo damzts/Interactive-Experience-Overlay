@@ -14,6 +14,7 @@ use pulse_core::{
     Language, Secret,
     cast::{Cast, Who},
     jobs::{GitHub, SessionTable, TaskTable},
+    system,
 };
 use pulse_link::{Out, PRIVATE, unix_ms};
 use pulse_wire::{
@@ -33,14 +34,16 @@ use std::{
 };
 
 /// How long a job waits for its code, or for a name.
-pub(crate) const CONFIRM_MS: u64 = 5 * 60_000;
+pub(crate) fn confirm_ms() -> u64 {
+    system::get().jobs.code_minutes * 60_000
+}
+
 const TRIES: u8 = 3;
-pub(crate) const POLL_MS: u64 = 10_000;
-/// This many failed looks in a row are more than a blip, so it is said.
-const LOST: u8 = 6;
+pub(crate) fn poll_ms() -> u64 {
+    system::get().jobs.look_seconds * 1_000
+}
+
 const GOAL_CHARS: usize = 1_000;
-/// It is renewed at each look, so it goes away by itself if this program does.
-const CARD_MS: u64 = 60_000;
 /// What fits on the card, and in a line with a few words before it.
 pub(crate) const PUBLIC_CHARS: usize = 160;
 /// Of what a persona repeats, with the words around it in a line of the mouth.
@@ -199,7 +202,7 @@ impl<T: Clone + AsRef<Goal>> Waiting<T> {
     }
 
     pub fn new(what: T, code: String, now: u64) -> Self {
-        Self { what, code, tries: TRIES, until: now + CONFIRM_MS }
+        Self { what, code, tries: TRIES, until: now + confirm_ms() }
     }
 
     /// `said` is what came after `!confirm`, by typing or by speech.
@@ -588,7 +591,7 @@ impl News {
         let state = if note == Note::Starting { JobState::Starting } else { JobState::Working };
         self.set_card(of, state, "", &note);
         self.know(of, told);
-        self.show_card(CARD_MS, out);
+        self.show_card(system::get().job_card_ms(), out);
     }
 
     /// As [`Self::working`], for one from before a restart, whose card comes with the first look.
@@ -607,14 +610,14 @@ impl News {
     /// A look at the job failed. The next one tries again, because the job carries on without us.
     pub fn unseen(&mut self, of: &Subject, told: Told, re: Option<u64>, out: &mut Out) {
         self.unseen = self.unseen.saturating_add(1);
-        if self.unseen >= LOST {
+        if self.unseen >= system::get().jobs.lost_looks {
             self.card.note = Note::Unknown.text(self.cast.main().language());
         }
         self.know(of, told);
-        if self.unseen == LOST {
+        if self.unseen == system::get().jobs.lost_looks {
             self.say(&Line::Unseen, Mood::Sad, re, out);
         }
-        self.show_card(CARD_MS, out);
+        self.show_card(system::get().job_card_ms(), out);
     }
 
     pub fn finished(&self, agent: Option<String>, came: &Finished) -> End {
@@ -725,7 +728,7 @@ mod tests {
         assert!(matches!(a.given("1111", SESSION, &codes, 1), Given::Right(_)));
         assert_eq!(b.given("1111", TASK, &codes, 1), Given::NotOurs, "also once the other has started");
         assert_eq!([(); 3].map(|()| b.given("3333", TASK, &codes, 1)), [Given::Wrong, Given::Wrong, Given::Dropped]);
-        assert_eq!(a.given("1111", SESSION, &codes, CONFIRM_MS + 1), Given::Dropped, "too late");
+        assert_eq!(a.given("1111", SESSION, &codes, confirm_ms() + 1), Given::Dropped, "too late");
     }
 
     #[test]

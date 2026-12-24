@@ -25,8 +25,6 @@ const END_CHARS: usize = 120;
 const TOPIC_CHARS: usize = 150;
 const MIN_TALK: usize = 2;
 const MAX_TALK: usize = 5;
-/// The newest of what earlier huddles ended in, for the model. Pulse looks at all of them.
-const EARLIER: usize = 20;
 /// This much of an idea in an earlier one makes it the same.
 const SAME: f64 = 0.6;
 
@@ -352,7 +350,7 @@ impl Basis {
             return Err("there is no note to build on");
         }
         let earlier = past.all_from(&ENDS);
-        let newest = &earlier[earlier.len().saturating_sub(EARLIER)..];
+        let newest = &earlier[earlier.len().saturating_sub(system::get().huddle.earlier)..];
         let bets = match can.bets.is_empty() {
             true => String::new(),
             false => format!("<bets>{}</bets><pace>{}</pace>", quoted(json!(bet::list(&can.bets))), can.pace),

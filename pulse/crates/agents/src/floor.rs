@@ -2,17 +2,24 @@
 //! first. What a huddle ends in can stand alone, so it is still said after an interruption, and the
 //! talk before it is not. It reads no clock.
 
+use pulse_core::system;
 use pulse_wire::persona::Outcome;
 use std::collections::VecDeque;
 
-/// How long nobody must have talked before the first line.
-pub const START_MS: u64 = 3_000;
 /// Between two lines.
 const PAUSE_MS: u64 = 400;
-/// What found no quiet moment by then is not said.
-pub const HOLD_MS: u64 = 5 * 60_000;
 /// The mouth takes up an offer at once, or never.
 const OFFER_MS: u64 = 2_000;
+/// How long nobody must have talked before the first line.
+pub fn start_ms() -> u64 {
+    system::get().huddle.quiet_seconds * 1_000
+}
+
+/// What found no quiet moment by then is not said.
+pub fn hold_ms() -> u64 {
+    system::get().huddle.holds_minutes * 60_000
+}
+
 /// How often the mouth may refuse in a row.
 const TRIES: u8 = 3;
 
@@ -71,7 +78,7 @@ impl<T: Clone> Floor<T> {
     pub fn begin(&mut self, lines: impl IntoIterator<Item = T>, now: u64) {
         self.end();
         self.lines = lines.into_iter().collect();
-        self.stale_at = now.saturating_add(HOLD_MS);
+        self.stale_at = now.saturating_add(hold_ms());
     }
 
     /// Somebody else speaks, so the talk is over. Its end waits for the next quiet moment.
@@ -79,7 +86,7 @@ impl<T: Clone> Floor<T> {
         if self.begun {
             self.lines.drain(..self.lines.len().saturating_sub(1));
             self.begun = false;
-            self.stale_at = now.saturating_add(HOLD_MS);
+            self.stale_at = now.saturating_add(hold_ms());
         }
     }
 
@@ -104,7 +111,7 @@ impl<T: Clone> Floor<T> {
             self.end();
         }
         let line = self.lines.front()?.clone();
-        if !self.quiet(now, if self.begun { PAUSE_MS } else { START_MS }) {
+        if !self.quiet(now, if self.begun { PAUSE_MS } else { start_ms() }) {
             return None;
         }
         self.made += 1;
