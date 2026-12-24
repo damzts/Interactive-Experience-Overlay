@@ -11,8 +11,12 @@ use pulse_link::{Node, Out, steady_ms};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeSet,
     path::Path,
-    sync::atomic::{AtomicU64, Ordering::Relaxed},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
 };
 
 fn table() -> SessionTable {
@@ -520,6 +524,175 @@ async fn a_session_from_an_older_file_is_followed_and_counted() {
     assert_eq!((&kept["jobs"], kept.get("job"), spent(&home)), (&json!([]), None, 0.3));
 }
 
+/// Answers for any number of sessions by the address that is asked, because nobody knows which is asked for first.
+/// `done` are those that have ended well.
+#[derive(Clone, Default)]
+struct Cloud {
+    done: Arc<Mutex<Vec<String>>>,
+    begun: Arc<AtomicU64>,
+}
+
+impl Cloud {
+    fn on(api: &MockHttpClient) -> Self {
+        let cloud = Self::default();
+        for _ in 0..200 {
+            let cloud = cloud.clone();
+            api.push_handler(move |request, _| {
+                let body = cloud.answer(request.method().as_str(), request.uri().path());
+                async move {
+                    Ok(http::Response::builder().header("content-type", "application/json").body(body.into()).unwrap())
+                }
+            });
+        }
+        cloud
+    }
+
+    fn answer(&self, method: &str, path: &str) -> String {
+        let path = path.trim_start_matches("/v1/");
+        let parts: Vec<&str> = path.split('/').collect();
+        match parts[..] {
+            ["environments"] => environment(),
+            ["vaults"] => vault(),
+            ["skills"] => skill(),
+            ["agents"] => agent("agent_1"),
+            ["vaults", ..] => {
+                let auth = json!({"type": "static_bearer", "mcp_server_url": "u"});
+                json!({"id": "vcrd_1", "type": "vault_credential", "vault_id": "vlt_1", "metadata": {}, "auth": auth,
+                    "created_at": AT, "updated_at": AT})
+                .to_string()
+            }
+            ["sessions"] => session(&format!("sesn_{}", self.begun.fetch_add(1, Relaxed) + 1), "0"),
+            ["sessions", _, "events"] if method == "POST" => json!({"data": []}).to_string(),
+            ["sessions", id, "events"] if self.done.lock().unwrap().iter().any(|done| done == id) => {
+                events(json!([idle(json!({"type": "end_turn"}))]))
+            }
+            ["sessions", _, "events"] => events(json!([])),
+            ["sessions", id] => session(id, "10"),
+            _ => panic!("nobody answers {path}"),
+        }
+    }
+
+    fn ends(&self, id: &str) {
+        self.done.lock().unwrap().push(id.into());
+    }
+
+    fn begun(&self) -> u64 {
+        self.begun.load(Relaxed)
+    }
+}
+
+/// One for each agent, both under way.
+async fn two(api: &MockHttpClient, home: &Path) -> (SessionRunner, Out, Cloud) {
+    let cloud = Cloud::on(api);
+    let (mut runner, mut out) = (node(api, "ghp_x", home), Out::new(None));
+    for goal in ["coder, fix the readme", "reviewer, look for bugs"] {
+        cmd(&mut runner, &mut out, "session", goal);
+        cmd(&mut runner, &mut out, "confirm", "4711");
+    }
+    (runner, out, cloud)
+}
+
+#[tokio::test]
+async fn two_sessions_run_at_once_and_each_has_its_own_card_money_and_end() {
+    let (api, home) = (MockHttpClient::new(), home("two"));
+    let (mut runner, mut out, cloud) = two(&api, &home).await;
+    let now = steady_ms();
+    run(&mut runner, &mut out, now).await;
+    let all = out.drain();
+    let cards: BTreeSet<String> = all
+        .iter()
+        .filter(|(topic, ..)| topic == "stage.put")
+        .map(|(_, body, _)| format!("{} {}", body["id"].as_str().unwrap().len() > 8, body["props"]["who"]))
+        .collect();
+    assert_eq!(cards.into_iter().collect::<Vec<_>>(), ["true \"coder\"", "true \"reviewer\""]);
+    let asked = paths(&api, 0);
+    let made = |what: &str| asked.iter().filter(|path| *path == what).count();
+    assert_eq!((made("POST environments"), made("POST vaults"), cloud.begun()), (1, 1, 2), "{asked:?}");
+    // The second gets what the first leaves of the day's 6 dollars.
+    let begun = api.requests().into_iter().filter(|r| r.method == "POST" && r.uri.path().ends_with("/sessions"));
+    let caps: Vec<Value> = begun.map(|r| r.json()["budget"]["max_list_cost"]["amount"].clone()).collect();
+    assert_eq!(caps, ["500", "100"]);
+
+    cmd(&mut runner, &mut out, "session", "coder, one more");
+    assert_eq!(said(&mut out), ["I'm still on the last session."]);
+
+    // A restart follows both.
+    drop(runner);
+    let (mut runner, mut out) = (node(&api, "ghp_x", &home), Out::new(None));
+    cloud.ends("sesn_2");
+    run(&mut runner, &mut out, now + 20_000).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"Reviewer is done. Check the console.".into()), "{lines:?}");
+    assert!(!lines.iter().any(|line| line.starts_with("Coder is done")), "{lines:?}");
+    assert_eq!((kept(&home, "session")["jobs"].as_array().unwrap().len(), spent(&home)), (1, 0.1));
+    cloud.ends("sesn_1");
+    run(&mut runner, &mut out, now + 40_000).await;
+    assert_eq!(said(&mut out).last().unwrap(), "Coder is done. Check the console.");
+}
+
+#[tokio::test]
+async fn cancel_stops_the_one_that_is_meant_and_asks_if_it_could_be_two() {
+    const WHICH: &str = "Under way: coder (fix the readme), reviewer (look for bugs). Say cancel and which one, or cancel all sessions.";
+    let started = "Cancelling the session.";
+    for (n, (args, answer, stopped)) in [
+        ("session", WHICH, vec![]),
+        ("session coder", started, vec!["coder"]),
+        ("session the readme", started, vec!["coder"]),
+        ("session about the bugs", started, vec!["reviewer"]),
+        ("all sessions", started, vec!["coder", "reviewer"]),
+        ("", started, vec!["coder", "reviewer"]),
+        ("task", "", vec![]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let api = MockHttpClient::new();
+        let (mut runner, mut out, _) = two(&api, &home(&format!("which-{n}"))).await;
+        let now = steady_ms();
+        run(&mut runner, &mut out, now).await;
+        out.drain();
+        cmd(&mut runner, &mut out, "cancel", args);
+        assert_eq!(said(&mut out).first().map(String::as_str).unwrap_or_default(), answer, "{args:?}");
+        run(&mut runner, &mut out, now + 20_000).await;
+        let over = out.drain().into_iter().filter(|(_, body, _)| body["props"]["state"] == "failed");
+        let mut over: Vec<String> = over.map(|(_, body, _)| body["props"]["who"].as_str().unwrap().into()).collect();
+        over.sort();
+        assert_eq!(over, stopped, "{args:?}");
+    }
+}
+
+#[tokio::test]
+async fn what_is_talked_about_is_cancelled_before_what_was_handed_over() {
+    let api = MockHttpClient::new();
+    Cloud::on(&api);
+    let (mut runner, mut out) = (node(&api, "ghp_x", &home("talk")), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let now = steady_ms();
+    run(&mut runner, &mut out, now).await;
+    cmd(&mut runner, &mut out, "session", "reviewer, look for bugs");
+    cmd(&mut runner, &mut out, "cancel", "session");
+    out.drain();
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    run(&mut runner, &mut out, now + 20_000).await;
+    assert_eq!(said(&mut out), ["[working] fix the readme / working"], "only the talk was dropped");
+    cmd(&mut runner, &mut out, "cancel", "session");
+    run(&mut runner, &mut out, now + 40_000).await;
+    assert_eq!(said(&mut out).last().unwrap(), "The session is cancelled.", "it is the only one now");
+}
+
+/// The first is still being started when the host thinks better of the second.
+#[tokio::test]
+async fn one_that_was_not_sent_yet_is_cancelled_for_nothing() {
+    let (api, home) = (MockHttpClient::new(), home("unsent"));
+    let (mut runner, mut out, cloud) = two(&api, &home).await;
+    cmd(&mut runner, &mut out, "cancel", "session reviewer");
+    run(&mut runner, &mut out, steady_ms()).await;
+    let lines = said(&mut out);
+    assert!(lines.contains(&"The session is cancelled.".into()), "{lines:?}");
+    assert_eq!((cloud.begun(), spent(&home)), (1, 0.0));
+}
+
 #[tokio::test]
 async fn choosing_an_agent_is_counted_before_the_answer_comes() {
     let api = MockHttpClient::new();
@@ -638,8 +811,7 @@ async fn a_session_says_when_it_is_away_and_how_much_of_its_limit_it_used() {
     let (mut runner, mut out) = running(&api, "away", true);
     let last = |all: Vec<(String, Value, Option<u64>)>| {
         let put = all.into_iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap().1;
-        ["id", "kind"]
-            .map(|key| put[key].clone())
+        [put["kind"].clone()]
             .into_iter()
             .chain(["state", "used"].map(|key| put["props"][key].clone()))
             .collect::<Vec<_>>()
@@ -647,10 +819,10 @@ async fn a_session_says_when_it_is_away_and_how_much_of_its_limit_it_used() {
     let now = steady_ms();
     api.push_json(200, events(json!([does("agent.tool_use", "bash")]))).push_json(200, used(Some("250")));
     run(&mut runner, &mut out, now).await;
-    assert_eq!(last(out.drain()), [json!("session"), json!("job"), json!("working"), json!(0.5)]);
+    assert_eq!(last(out.drain()), [json!("job"), json!("working"), json!(0.5)]);
     api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))]))).push_json(200, used(Some("500")));
     run(&mut runner, &mut out, now + 20_000).await;
-    assert_ne!(last(out.drain())[2], "working", "it is back");
+    assert_ne!(last(out.drain())[1], "working", "it is back");
 }
 
 #[tokio::test]

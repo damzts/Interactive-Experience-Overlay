@@ -33,8 +33,9 @@ const FACTS = {
     const stay = signs.filter((/** @type {any} */ _, /** @type {number} */ i) => state === "open" || answers[i].won);
     return [{ ...one, props: { on: "line", title: question, text, note, of, tone: state } }, ...stay];
   },
-  job: ({ who, what, note, state, used, read_seconds }) => [{
-    kind: state === "working" ? "tag" : "card", part: "board",
+  // The styles know a job by its id, because a thought and a hint are cards too.
+  job: ({ who, what, note, state, used, read_seconds }, id) => [{
+    id: `job-${id}`, kind: state === "working" ? "tag" : "card", part: "board",
     props: { on: "pole", title: who, text: what, note, used, tone: state === "starting" ? "working" : state, scroll_seconds: read_seconds },
   }],
   work: ({ work, title, text, note }) => [

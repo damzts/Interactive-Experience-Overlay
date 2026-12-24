@@ -175,6 +175,11 @@ const PHRASES: &[(Command, Rest, &[&str])] = &[
         "cancela encargo", "cancela el encargo", "cancel el encargo", "cancela en cargo", "cancela el en cargo",
         "cancela recado", "cancela el recado",
     ]),
+    (Command::Cancel, Fixed("all sessions"), &[
+        "cancel all sessions", "cancel all the sessions", "cancel every session", "cancel all jobs", "cancel all the jobs",
+        "cancela todas las sesiones", "cancela todas las cesiones", "cancela todos los encargos",
+        "cancela todos los recados",
+    ]),
     (Command::Cancel, Fixed("task"), &[
         "cancel task", "cancel the task", "cancela tarea", "cancela la tarea", "cancel la tarea", "cancel a la tarea",
     ]),
@@ -225,6 +230,29 @@ fn session_for(words: &[&str], heard: &[&str], agents: &[String]) -> Option<Stri
         }
     }
     None
+}
+
+/// "Cancel the coder's job", "cancela la sesión sobre el readme": one session of several. It has to name an agent, or say what the
+/// session is about, and nothing else may be in it.
+fn cancel_one(heard: &[&str], agents: &[String]) -> Option<String> {
+    let said = politely(heard);
+    let said = said.strip_prefix(&["cancel"]).or(said.strip_prefix(&["cancela"]))?;
+    let about = said.iter().position(|word| ["about", "sobre"].contains(word)).unwrap_or(said.len());
+    let (mut who, mut is_session) = (None, false);
+    for word in &said[..about] {
+        if SESSION_WORDS.contains(word) || JOB_WORDS.contains(word) || *word == "cesion" {
+            is_session = true;
+        } else if !ARTICLES.contains(word) && !["for", "para", "de", "del"].contains(word) {
+            // "The coder's" has lost its mark here.
+            who = Some(agent(word, agents)?);
+        }
+    }
+    let goal = said.get(about + 1..).unwrap_or_default();
+    if who.is_none() && (!is_session || goal.is_empty()) {
+        return None;
+    }
+    let words = ["session"].into_iter().chain(who.map(String::as_str)).chain(goal.iter().copied());
+    Some(words.collect::<Vec<_>>().join(" "))
 }
 
 /// A line that is nothing but the name of an agent, which answers who should do it.
@@ -296,6 +324,9 @@ fn spoken(text: &str, names: &Names) -> Option<Cmd> {
     }
     if let Some(args) = session_for(&words, &heard, &names.agents) {
         return Some(Cmd { cmd: Command::Session, args, to: None });
+    }
+    if let Some(args) = cancel_one(&heard, &names.agents) {
+        return Some(Cmd { cmd: Command::Cancel, args, to: None });
     }
     let mut best: Option<((bool, usize), Cmd)> = None;
     for (cmd, rest, phrases) in PHRASES.iter().filter(|(cmd, ..)| *cmd != Command::Huddle || names.huddle) {
@@ -408,6 +439,10 @@ impl Node for HostGate {
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
             typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
                 Some(Meant { to, text }) if cmd.cmd == Command::Talk => Cmd { args: text, to, ..cmd },
+                // `!cancel coder` is about a session, and leaves a task alone.
+                _ if cmd.cmd == Command::Cancel && self.names.agents.contains(&cmd.args.to_lowercase()) => {
+                    Cmd { args: format!("session {}", cmd.args), ..cmd }
+                }
                 _ => cmd,
             })
         };
@@ -646,6 +681,36 @@ mod tests {
         }
         assert_eq!(super::effect("", effects::all()), None);
         assert_eq!(super::effect("rain tomorrow", effects::all()), None);
+    }
+
+    #[test]
+    fn one_session_of_several_is_cancelled_by_its_agent_or_by_what_it_is_about() {
+        let names = names(&["coder", "reviewer"]);
+        let args = |text: &str| {
+            let Cmd { cmd, args, .. } = super::spoken(text, &names).unwrap();
+            (cmd == Command::Cancel).then_some(args)
+        };
+        for (text, means) in [
+            ("Cancel the coder's job.", "session coder"),
+            ("Cancel the session for the reviewer, please.", "session reviewer"),
+            ("Cancel the coder.", "session coder"),
+            ("Cancela la sesión del coder.", "session coder"),
+            ("Cancela al coder.", "session coder"),
+            ("Cancel the session about the readme.", "session the readme"),
+            ("Cancel the coder's job about the start button.", "session coder the start button"),
+            ("Cancela el encargo sobre el léeme.", "session el leeme"),
+            ("Cancel the session.", "session"),
+            ("Cancel all sessions.", "all sessions"),
+            ("Cancela todas las sesiones.", "all sessions"),
+            ("Cancel the task.", "task"),
+        ] {
+            assert_eq!(args(text).as_deref(), Some(means), "{text:?}");
+        }
+        for text in
+            ["cancel the job I gave you", "cancel my order", "cancel the coder and the party", "cancel about ten"]
+        {
+            assert_eq!(args(text), None, "{text:?}");
+        }
     }
 
     /// Most of them as whisper wrote them for ten voices.

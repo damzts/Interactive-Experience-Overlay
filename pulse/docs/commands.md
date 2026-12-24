@@ -39,9 +39,11 @@ does nothing.
 | `!round <goal>` | "on the task, make it smaller" | "en la tarea, hazla más pequeña" | Prepares [another round](features/task.md#more-rounds) on the pull request of your newest task | `[task]` |
 | `!confirm <code>` | "confirm 1 2 3 4" | "confirma 1 2 3 4" | Starts the one with this code | `[session]` or `[task]` |
 | `!session <agent>` | "the coder" | "el coder" | Answers "Who should do it?" | `[session]` |
-| `!cancel session` | "cancel the session", "cancel the job" | "cancela la sesión", "cancela el encargo" | Stops it | `[session]` |
+| `!cancel session` | "cancel the session", "cancel the job" | "cancela la sesión", "cancela el encargo" | Stops it. If several run, she asks [which one](features/session.md#several-at-once) | `[session]` |
+| `!cancel <agent>` | "cancel the coder's job", "cancel the session about the readme" | "cancela la sesión del coder", "cancela la sesión sobre el readme" | Stops that session | `[session]` |
+| `!cancel all sessions` | "cancel all sessions" | "cancela todas las sesiones" | Stops every session | `[session]` |
 | `!cancel task` | "cancel the task" | "cancela la tarea" | Stops following it | `[task]` |
-| `!cancel` | | | Both of these | `[session]` or `[task]` |
+| `!cancel` | | | All sessions and the task | `[session]` or `[task]` |
 
 `!shush`, `!clear` and the others without a text work only if the phrase is all that you say. "Shush, that was loud" is talk, and
 gets an answer.

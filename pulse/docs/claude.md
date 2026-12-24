@@ -35,7 +35,7 @@ It counts recaps, tidying up, answers, huddles and sessions in the last 24 hours
 since. The limit of each feature holds too, so what is reached first stops it. When this one stops something,
 `cache/pulse.log` says `max_usd_per_day` in the reason, and each `spend` line there has what all of them spent.
 
-- **A session sets aside all that it may use** until it ends. A session of 5 dollars under a limit of 5 leaves nothing for answers
+- **Each session sets aside all that it may use** until it ends. A session of 5 dollars under a limit of 5 leaves nothing for answers
   meanwhile. Give sessions a lower `max_usd`, or the day a higher limit. If less than a session's `max_usd` is left, it gets that.
 - [Tasks](features/task.md) do not count, because they use your subscription.
 - Sessions can end a little over, by one request.

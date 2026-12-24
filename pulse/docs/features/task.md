@@ -5,7 +5,7 @@ say what you want done. A persona says when it starts and what came of it, and a
 With [the wires](world.md#the-wires) a small tag on the pole says that it is under way, until it comes back with its result.
 
 Claude never asks you anything. It decides, and says in the pull request what it chose. For jobs on your API key, by your own
-agents, there are [sessions](session.md). You can have both, and one of each can run at the same time.
+agents, there are [sessions](session.md). You can have both. One task runs at a time, beside any sessions.
 
 ## What runs it
 

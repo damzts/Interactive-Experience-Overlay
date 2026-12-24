@@ -61,7 +61,16 @@ pub(crate) enum Act {
     RecapBegins,
     Recap(Text),
     Thinks(Work, Text),
-    Job(JobStage),
+    Job(&'static Errand, JobStage),
+}
+
+/// A session of the demo.
+pub(crate) struct Errand {
+    pub agent: &'static str,
+    pub goal: Text,
+    pub result: Text,
+    pub report: Text,
+    pub used_usd: f64,
 }
 
 pub(crate) enum JobStage {
@@ -71,25 +80,41 @@ pub(crate) enum JobStage {
     Ends,
 }
 
-pub(crate) const AGENT: &str = "coder";
 pub(crate) const JOB_MAX_USD: f64 = 1.0;
-pub(crate) const JOB_USD: f64 = 0.42;
-pub(crate) const GOAL: Text =
-    Text("make the start button easier to find", "haz que el botón de inicio sea más fácil de encontrar");
-pub(crate) const RESULT: Text =
-    Text("The start button is bigger now, and it comes first.", "El botón de inicio ahora es más grande y va primero.");
-pub(crate) const REPORT: Text = Text(
-    "It was the last of six buttons, in the colour of the background. Now it is on top, twice as high, and Enter presses it. \
-     The other five did not move.",
-    "Era el último de seis botones, del color del fondo. Ahora está arriba, mide el doble y se activa con Enter. Los otros \
-     cinco no se movieron.",
-);
+static CODER: Errand = Errand {
+    agent: "coder",
+    goal: Text("make the start button easier to find", "haz que el botón de inicio sea más fácil de encontrar"),
+    result: Text(
+        "The start button is bigger now, and it comes first.",
+        "El botón de inicio ahora es más grande y va primero.",
+    ),
+    report: Text(
+        "It was the last of six buttons, in the colour of the background. Now it is on top, twice as high, and Enter presses \
+         it. The other five did not move.",
+        "Era el último de seis botones, del color del fondo. Ahora está arriba, mide el doble y se activa con Enter. Los \
+         otros cinco no se movieron.",
+    ),
+    used_usd: 0.42,
+};
+static REVIEWER: Errand = Errand {
+    agent: "reviewer",
+    goal: Text("look for typos in the menus", "busca errores de escritura en los menús"),
+    result: Text(
+        "Two typos in the menus, and both are in an issue.",
+        "Hay dos errores en los menús, y ambos están en un issue.",
+    ),
+    report: Text(
+        "One is in the options and one in the credits. Nothing else was changed.",
+        "Uno está en las opciones y otro en los créditos. No se cambió nada más.",
+    ),
+    used_usd: 0.17,
+};
 
 use Act::*;
 
 /// The milliseconds are from the start of the round.
 ///
-/// What needs the room for itself has it: a hint comes at 0 and 60 seconds and is not shown beside the job, an effect waits
+/// What needs the room for itself has it: a hint comes at 0 and 60 seconds and is not shown beside a job, an effect waits
 /// for the end of the one before, and a persona has said one line before the next is due.
 #[rustfmt::skip]
 pub(crate) const SCRIPT: &[(u64, Act)] = &[
@@ -148,17 +173,22 @@ pub(crate) const SCRIPT: &[(u64, Act)] = &[
     (83_500, Chat(KETTLE, Text("next to the tea", "junto al té"))),
 
     (88_000, StreamerTypes(Text("!session coder, make the start button easier to find", "!session coder, haz que el botón de inicio sea más fácil de encontrar"))),
-    (88_300, Job(JobStage::Starts)),
-    (90_500, Job(JobStage::Leaves)),
-    (93_000, Job(JobStage::Is { on: Step::Reading, used_usd: 0.08 })),
+    (88_300, Job(&CODER, JobStage::Starts)),
+    (90_500, Job(&CODER, JobStage::Leaves)),
+    (91_800, StreamerTypes(Text("!session reviewer, look for typos in the menus", "!session reviewer, busca errores de escritura en los menús"))),
+    (92_100, Job(&REVIEWER, JobStage::Starts)),
+    (93_000, Job(&CODER, JobStage::Is { on: Step::Reading, used_usd: 0.08 })),
+    (94_800, Job(&REVIEWER, JobStage::Leaves)),
     (96_000, Asks(SNAIL, Text("{name}, we lost to the boss again", "{name}, volvimos a perder contra el jefe"))),
-    (97_000, Job(JobStage::Is { on: Step::Editing, used_usd: 0.21 })),
+    (97_000, Job(&CODER, JobStage::Is { on: Step::Editing, used_usd: 0.21 })),
     (97_500, Thinks(Work::Reply, Text("Looking for something kind to say", "Buscando algo amable que decir"))),
     (99_500, Answers(Mood::Sad, Text("that was so close. I could not look.", "estuvo tan cerca. No pude ni mirar."))),
-    (101_500, Job(JobStage::Is { on: Step::Command, used_usd: 0.35 })),
+    (100_500, Job(&REVIEWER, JobStage::Is { on: Step::Reading, used_usd: 0.09 })),
+    (101_500, Job(&CODER, JobStage::Is { on: Step::Command, used_usd: 0.35 })),
     (103_000, Chat(FOX, Text("one more try!", "¡un intento más!"))),
     (105_000, StreamerBringsWeather),
-    (107_000, Job(JobStage::Ends)),
+    (103_500, Job(&REVIEWER, JobStage::Ends)),
+    (107_500, Job(&CODER, JobStage::Ends)),
     (110_000, Chat(WAFFLE, Text("that was fast", "qué rápido"))),
     (112_500, Chat(CLOUD, Text("good job, coder", "bien hecho, coder"))),
     (116_000, Chat(BOAT, Text("I am staying, this is fun", "me quedo, esto es divertido"))),

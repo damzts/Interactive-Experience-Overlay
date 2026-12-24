@@ -333,7 +333,7 @@ test("what cannot be read is told once, what is for others is left to them, and 
 test("what is drawn has its order from what it is", async () => {
   const order = (all) => [...shown(wires(), all).keys()].slice(2);
   const { default: caption } = await import("./components/caption/caption.js");
-  assert.deepEqual(order({ notice: {}, usage: {}, work: { work: "reply", title: "x" }, job: { state: "done" } }), ["job", "lamp-reply", "thinking-reply", "usage", "notice"]);
+  assert.deepEqual(order({ notice: {}, usage: {}, work: { work: "reply", title: "x" }, job: { state: "done" } }), ["job-job", "lamp-reply", "thinking-reply", "usage", "notice"]);
   assert.deepEqual(order({ work: { work: "session", title: "" } }), ["lamp-session"], "a light, and no card");
   const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
   const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];

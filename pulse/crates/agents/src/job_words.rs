@@ -44,6 +44,8 @@ pub(crate) enum Line {
     NotStarted,
     Unseen,
     Cancelling,
+    /// Nobody knows which of these to cancel: who does it, and what.
+    WhichOne(Vec<(String, Option<String>)>),
     Done {
         agent: Option<String>,
         came: Came,
@@ -93,6 +95,15 @@ fn repeated(goal: &Option<String>) -> String {
         Some(goal) => format!(": {goal}."),
         None => ".".into(),
     }
+}
+
+/// "coder (fix the readme), reviewer"
+fn named(all: &[(String, Option<String>)]) -> String {
+    let one = |(agent, goal): &(String, Option<String>)| match goal {
+        Some(goal) => format!("{agent} ({})", goal.trim_end_matches(['.', ' '])),
+        None => agent.clone(),
+    };
+    all.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
 impl Line {
@@ -195,6 +206,12 @@ impl Line {
             (Spanish, Self::Unseen) => format!("No puedo ver cómo va la {job}. Revisa la consola."),
             (English, Self::Cancelling) => format!("Cancelling the {job}."),
             (Spanish, Self::Cancelling) => format!("Cancelo la {job}."),
+            (English, Self::WhichOne(all)) => {
+                format!("Under way: {}. Say cancel and which one, or cancel all {job}s.", named(all))
+            }
+            (Spanish, Self::WhichOne(all)) => {
+                format!("En marcha: {}. Di cancela y cuál, o cancela todas.", named(all))
+            }
             (English, Self::Done { agent, came }) => {
                 let came = match came {
                     Came::Result(result) => result.clone(),

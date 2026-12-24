@@ -64,7 +64,7 @@ This holds for sessions and tasks alike.
 - **Claude never asks**, so nothing waits for you while you stream. Only what it opened needs you.
 - **The code.** It is printed where only you see it. An idea may come from chat, so a job made from one always needs its code. A code for one
   is no wrong try for the other.
-- **`!cancel` alone stops both**, because something that goes on by mistake is worse than one more start.
+- **`!cancel` alone stops all sessions and the task**, because something that goes on by mistake is worse than one more start.
 - **Issues are strangers' text**, so Claude may read none. GitHub's ids decide whose an issue is. What GitHub does not tell counts as no.
   An issue that a helper edited stays refused, also after you edited it, because their words may still be in it.
 - **A long issue is refused and not cut.** The part that is missing could say what must not be done.
