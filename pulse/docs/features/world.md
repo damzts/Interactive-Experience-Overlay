@@ -76,6 +76,9 @@ For one effect, add a table with its name, such as `[world.effects.static]`:
 |---|---|---|
 | `on` | `true` | `false` turns this effect off for everybody |
 | `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"viewer"`, `"persona"`, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
+| `seconds` | as in the list | How long it lasts, 3 to 3600. From 30 on it is a long one, and only one of those is on at a time |
+| `rest_seconds` | as in the list | The least time from its end until it may come again, 0 to 86400 |
+| `least` | none | An event that is smaller does not bring it: viewers for `"raid"`, subs for `"gifts"`, months for `"resub"` |
 
 `by` replaces the whole list of that effect. So this makes it rain in a raid, also when you or a vote bring it, and leaves the
 fireworks to you:
@@ -88,8 +91,28 @@ by = ["vote", "host", "raid"]
 by = ["host"]
 ```
 
-An event brings every effect that names it. Its size makes no difference, and what you turn off in `[events]` still brings
-its effect. The hub's window says so at the start, and so does `--check`.
+An event brings every effect that names it. What you turn off in `[events]` still brings its effect. The hub's window says so at
+the start, and so does `--check`.
+
+### Only for big events
+
+With `least` a raid of fewer than five viewers launches no fireworks. Its birds still come:
+
+```toml
+[world.effects.fireworks]
+least = 5
+```
+
+A follow, a sub and a single gift have no size, and neither has what you, a vote or a persona bring. So `least` does not hold them
+back. To have lanterns for five gifts or more and for nothing else, leave the rest out of `by`:
+
+```toml
+[world.effects.lanterns]
+by = ["gifts"]
+least = 5
+```
+
+What a persona says about the event has [a `least` of its own](events.md#each-kind-by-itself).
 
 ### Open an effect to viewers
 

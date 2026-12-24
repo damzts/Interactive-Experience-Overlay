@@ -22,6 +22,9 @@ pub struct Effect {
     /// The least time from its end until it may come again.
     pub rest_seconds: u64,
     pub by: Vec<By>,
+    /// Only the owner sets it.
+    #[serde(skip)]
+    pub least: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -44,6 +47,11 @@ impl Effect {
     /// Everything that the host can say for it, in both languages.
     pub fn phrases(&self) -> impl Iterator<Item = &str> {
         self.english.say.iter().chain(&self.spanish.say).map(String::as_str)
+    }
+
+    /// Whether an event of this size may bring it.
+    pub fn is_for(&self, size: Option<u32>) -> bool {
+        size.zip(self.least).is_none_or(|(size, least)| size >= least)
     }
 
     pub fn is_long(&self) -> bool {

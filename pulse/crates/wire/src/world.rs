@@ -31,6 +31,13 @@ pub enum By {
     Raid,
 }
 
+impl By {
+    /// Whether it can be big or small: months, subs or viewers.
+    pub fn has_size(self) -> bool {
+        matches!(self, Self::Resub | Self::Gifts | Self::Raid)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Ask {
     /// Its name in `world/effects.toml`.

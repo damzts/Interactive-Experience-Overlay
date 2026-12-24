@@ -1,13 +1,13 @@
 # Every effect of the world. To add one, add an entry here and a file with its name in effects/. Nothing else
-# has to know it.
+# has to know it. The owner may set the last three otherwise, in [world.effects.<name>] of pulse.toml.
 #
 # name          one word in small letters. The file is effects/<name>.js
 # english       `called` is its name for viewers, such as an answer of a vote. `say` is what the host can say to
 # spanish       the mic to bring it. Capitals, accents and punctuation make no difference
 # seconds       how long it lasts. From 30 on it is a long one, and only one of those is on at a time
 # rest_seconds  the least time from its end until it may come again
-# by            who may bring it, unless [world.effects.<name>] in pulse.toml says otherwise. "vote" and "host", and what
-#               happens on Twitch: "follow", "sub", "resub", "gift", "gifts" (several at once) and "raid".
+# by            who may bring it: "vote" and "host", and what happens on Twitch: "follow", "sub", "resub", "gift", "gifts"
+#               (several at once) and "raid".
 #               "persona" is a line of phrasebook.toml that names the effect.
 #               "viewer" is anybody in chat who types !effect and the name. None here has it: only the owner
 #               opens an effect to viewers.
