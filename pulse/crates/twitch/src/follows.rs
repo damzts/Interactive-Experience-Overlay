@@ -152,7 +152,7 @@ async fn session(
 
     // Fails only when the other side is gone, and `run` holds both.
     let mut follow = |(id, who): Follow| {
-        if seen.first_time(&id) {
+        if seen.first_time(&id) && !cfg.ignored.has(&who.login, &who.user_id) {
             let _ = came.send((id, who));
         }
     };

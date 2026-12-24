@@ -83,7 +83,8 @@ async fn fake_twitch() -> (String, mpsc::Sender<Irc>, mpsc::Receiver<()>) {
 }
 
 async fn read(hub: &Arc<Hub>, channel: &str, irc_url: String, timing: Timing) {
-    let reader = Reader::new(Config { channel: channel.into(), irc_url, follows: None, timing });
+    let reader =
+        Reader::new(Config { channel: channel.into(), irc_url, ignored: Default::default(), follows: None, timing });
     host(hub.clone(), move || Ok(TwitchNode::start(reader.clone()))).await.unwrap();
 }
 

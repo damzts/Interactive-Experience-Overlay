@@ -39,9 +39,25 @@ pub struct Config {
     /// Channel login, without `#`.
     pub channel: String,
     pub irc_url: String,
+    pub ignored: Ignored,
     /// Without it there is no login, and nobody hears of follows.
     pub follows: Option<follows::Config>,
     pub timing: Timing,
+}
+
+/// Accounts, like bots, that no feature shall read, answer or count.
+#[derive(Default)]
+pub struct Ignored {
+    /// In small letters.
+    pub logins: Vec<String>,
+    /// The other account of the host, who is never ignored.
+    pub host_id: Option<String>,
+}
+
+impl Ignored {
+    fn has(&self, login: &str, user_id: &str) -> bool {
+        self.host_id.as_deref() != Some(user_id) && self.logins.iter().any(|name| name == login)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -278,10 +294,16 @@ async fn chat_session(
                     tracing::info!(%channel, "joined twitch chat");
                 }
                 Line::Chat(message) if seen.first_time(&message.id) => {
+                    let ignored = cfg.ignored.has(&message.login, &message.user_id);
+                    // On a topic of its own, so that nobody has to look for it in the others' chat.
+                    let topic = if ignored { twitch::IGNORED } else { twitch::CHAT };
                     // Fails only when the node is gone, and then this ends too.
-                    let _ = chat.send((twitch::CHAT, serde_json::to_value(message)?));
+                    let _ = chat.send((topic, serde_json::to_value(message)?));
                 }
                 Line::Event(event) if seen.first_time(&event.id) => {
+                    if event.what.by().is_some_and(|user| cfg.ignored.has(&user.login, &user.user_id)) {
+                        continue;
+                    }
                     let _ = chat.send((twitch::EVENT, serde_json::to_value(event)?));
                 }
                 Line::Removed(removed) => {
@@ -315,7 +337,13 @@ mod tests {
     #[tokio::test]
     async fn a_node_whose_reading_ended_fails_so_that_the_hub_starts_another() {
         let nowhere = "ws://127.0.0.1:9".into();
-        let cfg = Config { channel: "chan".into(), irc_url: nowhere, follows: None, timing: Timing::default() };
+        let cfg = Config {
+            channel: "chan".into(),
+            irc_url: nowhere,
+            ignored: Ignored::default(),
+            follows: None,
+            timing: Timing::default(),
+        };
         let mut node = TwitchNode::start(Reader::new(cfg));
         node.reading.abort();
         let (link, _hub) = Link::local(Join::default()).await.unwrap();

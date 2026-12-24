@@ -72,7 +72,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `theme` | Mind | `stage.put` | `host.cmd`, `vote.result` | the plain look | (built) |
 | `session-runner` | Agent | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` | `host.cmd`, `persona.speak`, `host.heard` (peek) | no jobs on the key | (built) |
 | `task-runner` | Agent | `persona.offer.attention`, `task.*`, `stage.put` | `host.cmd`, `persona.speak`, `host.heard` (peek) | no jobs on the subscription | (built) |
-| `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.removed`, `host.cmd` | no wall | (built) |
+| `chat-wall` | Mind | `stage.put`, `stage.remove`, `stage.clear` | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `host.cmd` | no wall | (built) |
 | `backstage` | Mind | `stage.put`, `stage.remove` | `claude.start`, `claude.thinking`, `claude.done` | viewers do not see what Claude thinks about or uses | (built) |
 | `desk` | Mind | `stage.put`, `stage.remove` | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | a viewer's question has no window | (built) |
 | `overlay` | World | none | `stage.**`, `cue.**` | nothing visible | (built) |
@@ -85,6 +85,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | Topic | Published by | Consumed by | Status |
 |---|---|---|---|
 | `twitch.chat` | twitch | host-gate, viewer-gate, chat-digest, responder, chat-reader, chat-asker, chat-wall, vote, hints, world-keeper and huddle (metadata) | (built) |
+| `twitch.ignored` | twitch | chat-wall | (built) |
 | `twitch.event` | twitch | thanks, chat-digest, herald, huddle | (built) |
 | `twitch.removed` | twitch | chat-digest, responder, chat-reader, chat-asker, chat-wall, mouth, desk | (built) |
 | `stage.put/remove/clear` | minds | overlay | (built) |
@@ -292,6 +293,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - The owner approves the login on Twitch's page, and only the channel's own account counts, because viewers may see the code.
 - Twitch takes a refresh token once. So the file first says that a renewal has begun, then the old token is spent, and the new
   login is written before anything uses it. A crash in between may lose the login. The hub then says why and asks for a new one.
+- What an account under `ignore` writes is said as `twitch.ignored`, which only `chat-wall` hears, and what else it does is not said
+  at all. So `twitch` is the only node that knows the list, and a new node cannot forget to look at it. The host is never ignored.
 - Twitch may send a message twice, so its id counts once. Whoever follows again in the same run of the hub is not told again.
 - More than 5 followers in a second are a crowd, as follow bots bring. It is one `twitch.event` with a number, said when
   nobody has come for 5 seconds, or after a minute. So it is one line, and chat keeps its place in the queue.

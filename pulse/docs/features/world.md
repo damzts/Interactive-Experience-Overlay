@@ -3,9 +3,9 @@
 `[world]` puts a telephone line over the top of the picture, with a pole at the right edge. It stays on screen, and the game shows
 through everywhere else.
 
-Each message in chat is a bird. It lands on the line, the line shakes, and it flies off after 45 seconds. There are 12 birds for
-messages at most. When the line is full, the bird that has sat longest hops for a new message and stays. In a [vote](vote.md)
-the bird of a vote sits on the sign of its answer.
+Each message in chat is a bird, except those of [accounts that you ignore](twitch.md#ignore-bots). It lands on the line, the line
+shakes, and it flies off after 45 seconds. There are 12 birds for messages at most. When the line is full, the bird that has sat
+longest hops for a new message and stays. In a [vote](vote.md) the bird of a vote sits on the sign of its answer.
 
 When a persona talks, her voice runs along the line, and the birds turn to her. The line shakes as loud as she is. In a browser
 without sound, and before her first voice, it goes by the letters.

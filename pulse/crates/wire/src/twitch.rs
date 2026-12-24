@@ -4,6 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const CHAT: &str = "twitch.chat";
+/// Chat of an account that the owner ignores, to be shown and nothing else.
+pub const IGNORED: &str = "twitch.ignored";
 pub const EVENT: &str = "twitch.event";
 pub const REMOVED: &str = "twitch.removed";
 
@@ -40,6 +42,11 @@ pub struct Chat {
 impl Chat {
     pub fn origin(&self) -> Origin {
         Origin { id: self.id.clone(), user_id: self.user_id.clone() }
+    }
+
+    /// Whether it is for Pulse or for a bot, like `!vote`, `!1` and `!so @name`. "!!!" is not.
+    pub fn is_command(&self) -> bool {
+        self.text.strip_prefix('!').is_some_and(|rest| rest.starts_with(char::is_alphanumeric))
     }
 
     /// The text without its emotes, for whoever says it or reads it.
@@ -132,6 +139,18 @@ pub enum Happening {
     Follows {
         count: u32,
     },
+}
+
+impl Happening {
+    /// Who did it. Nothing for an anonymous giver, and for a crowd.
+    pub fn by(&self) -> Option<&User> {
+        match self {
+            Self::Sub { who } | Self::Resub { who, .. } | Self::Follow { who } => Some(who),
+            Self::Gift { from, .. } | Self::GiftBomb { from, .. } => from.as_ref(),
+            Self::Raid { from, .. } => Some(from),
+            Self::Follows { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]

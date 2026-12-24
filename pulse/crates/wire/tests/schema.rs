@@ -11,6 +11,7 @@ fn current() -> Value {
     json!({
         "topics": {
             "twitch.chat": schema_for!(twitch::Chat),
+            "twitch.ignored": schema_for!(twitch::Chat),
             "twitch.event": schema_for!(twitch::Event),
             "twitch.removed": schema_for!(twitch::Removed),
             "host.cmd": schema_for!(host::Cmd),

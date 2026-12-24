@@ -13,6 +13,7 @@
 [twitch]
 channel = "your_channel"
 #client_id = ""              # of your app on dev.twitch.tv, to thank new followers
+#ignore = []                 # like ["nightbot"]. Their chat is shown, and nothing else comes of it
 
 [host]
 #user_id = "number-of-your-other-account"   # example. Another Twitch account that may command
@@ -20,6 +21,7 @@ channel = "your_channel"
 [chat]                       # chat on screen
 #lines = 8                   # 1 to 8
 #seconds = 8
+#commands = true             # false hides lines like !vote and !1. They still work
 
 [world]                      # a telephone line over the picture. Each message lands on it as a bird
 #viewers_rest_seconds = 120  # after an effect that a viewer brought

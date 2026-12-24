@@ -81,11 +81,16 @@ impl Column {
 pub struct ChatWall {
     column: Column,
     shown_ms: u64,
+    commands: bool,
 }
 
 impl ChatWall {
     pub fn new(config: &Chat) -> Self {
-        Self { column: Column::new(config.lines), shown_ms: config.seconds.saturating_mul(1_000) }
+        Self {
+            column: Column::new(config.lines),
+            shown_ms: config.seconds.saturating_mul(1_000),
+            commands: config.commands,
+        }
     }
 }
 
@@ -99,7 +104,7 @@ impl Node for ChatWall {
     const WHO: &str = "chat-wall";
     const MAY: Grant = Grant {
         say: &[stage::PUT, stage::REMOVE, stage::CLEAR],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD],
+        hear: &[twitch::CHAT, twitch::IGNORED, twitch::REMOVED, host::CMD],
         ..Grant::NONE
     };
 
@@ -125,6 +130,9 @@ impl Node for ChatWall {
             return;
         }
         let Some(chat) = sig.read::<twitch::Chat>() else { return };
+        if !self.commands && chat.is_command() {
+            return;
+        }
         let from = chat.origin();
         let mut text = format!("{}: {}", chat.display, chat.text);
         if let Some((cut, _)) = text.char_indices().nth(MAX_SHOWN) {
@@ -222,7 +230,8 @@ mod tests {
 
     #[test]
     fn a_wall_of_one_line_shows_the_newest_for_as_long_as_the_owner_says() {
-        let (mut wall, mut out) = (ChatWall::new(&Chat { lines: 1, seconds: 30 }), Out::new(Some(1)));
+        let (mut wall, mut out) =
+            (ChatWall::new(&Chat { lines: 1, seconds: 30, ..Chat::default() }), Out::new(Some(1)));
         for text in ["a", "b", "c"] {
             let chat = json!({"id":text,"room":"r","login":"v","user_id":"1","display":"V","text":text});
             wall.on_signal(&signal(twitch::CHAT, chat), &mut out);
@@ -235,6 +244,26 @@ mod tests {
         assert_eq!(shown, ["V: a", "V: c"]);
         assert_eq!(said[1], (stage::REMOVE.to_string(), json!({"id": "chat-0"})));
         assert_eq!(said[2].1["ttl_ms"], 30_000);
+    }
+
+    /// What is drawn of these messages.
+    fn drawn(mut wall: ChatWall, topic: &str, texts: &[&str]) -> Vec<String> {
+        let mut out = Out::new(Some(1));
+        for text in texts {
+            let chat = json!({"id":text,"room":"r","login":"v","user_id":"1","display":"V","text":text});
+            wall.on_signal(&signal(topic, chat), &mut out);
+            wall.on_tick(0, &mut out);
+        }
+        out.drain().into_iter().map(|(_, put, _)| put["props"]["text"].as_str().unwrap().into()).collect()
+    }
+
+    #[test]
+    fn commands_are_shown_unless_the_owner_hides_them() {
+        let all = ["!vote", "!1", "!so @cy", "!!!", "! no", "hi !1"];
+        assert_eq!(drawn(ChatWall::default(), twitch::CHAT, &all), all.map(|text| format!("V: {text}")));
+        let hides = || ChatWall::new(&Chat { commands: false, ..Chat::default() });
+        assert_eq!(drawn(hides(), twitch::CHAT, &all), ["V: !!!", "V: ! no", "V: hi !1"]);
+        assert_eq!(drawn(hides(), twitch::IGNORED, &["!1", "Welcome!"]), ["V: Welcome!"], "a bot has chat like others");
     }
 
     #[test]
