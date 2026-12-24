@@ -6,7 +6,7 @@ use crate::{
     demo_script::{
         AGENT, Act, GOAL, JOB_MAX_USD, JOB_USD, JobStage, REPORT, RESULT, ROUND_MS, SCRIPT, STREAMER, Viewer,
     },
-    job::{Finished, Manner, News, SESSION, Subject},
+    job::{Finished, Manner, News, SESSION, Shown, Subject},
     job_words::Note,
     known::Told,
 };
@@ -43,7 +43,8 @@ pub struct DemoNode {
     /// Apart from `answers`, so that two personas both answer in each round.
     sums_up: Who,
     unvoted_weathers: Vec<String>,
-    job: News,
+    news: News,
+    job: Option<Shown>,
     asked: Option<Question>,
     round_began: Option<u64>,
     next_act: usize,
@@ -65,7 +66,8 @@ impl DemoNode {
             answers: who.clone(),
             sums_up: who,
             unvoted_weathers: long.map(|effect| effect.name).collect(),
-            job: News::new(SESSION, manner, &nowhere, &[], cast),
+            news: News::new(SESSION, manner, &nowhere, &[], cast),
+            job: None,
             asked: None,
             round_began: None,
             next_act: 0,
@@ -158,26 +160,28 @@ impl DemoNode {
     /// Says the card on the stage itself, because the runner that says it would start a real job.
     fn job(&mut self, stage: &JobStage, out: &mut Out) {
         let language = self.language();
-        let of = Subject { id: ROOM.into(), agent: Some(AGENT.into()), goal: GOAL.of(language).into() };
-        match stage {
-            JobStage::Starts => {
-                self.job.told_by(None);
-                self.job.working(&of, Note::Starting, Told::default(), out);
-            }
-            JobStage::Leaves => {
-                self.job.working(&of, Note::Working, Told::default(), out);
-                self.job.started(&of, None, out);
-            }
-            JobStage::Is { on, used_usd } => {
-                self.job.working(&of, Note::At(*on, Some((*used_usd, JOB_MAX_USD))), Told::default(), out);
-            }
+        if let JobStage::Starts = stage {
+            let of = Subject { id: ROOM.into(), agent: Some(AGENT.into()), goal: GOAL.of(language).into() };
+            self.news.told_by(None);
+            self.job = Some(self.news.show(of));
+        }
+        let Some(mut job) = self.job.take() else { return };
+        let note = match stage {
+            JobStage::Starts => Note::Starting,
+            JobStage::Leaves => Note::Working,
+            JobStage::Is { on, used_usd } => Note::At(*on, Some((*used_usd, JOB_MAX_USD))),
             JobStage::Ends => {
                 let (report, on_stream) = (REPORT.of(language).into(), RESULT.of(language).into());
-                let end = self.job.finished(of.agent.clone(), &Finished { report, on_stream, pull: None });
-                self.job.end(&of, end, Told::default(), None, out);
-                used(Work::Session, [182_000, 6_400, 0], JOB_USD, out);
+                let end = self.news.finished(Some(AGENT.into()), &Finished { report, on_stream, pull: None });
+                self.news.end(job, end, Told::default(), None, out);
+                return used(Work::Session, [182_000, 6_400, 0], JOB_USD, out);
             }
+        };
+        self.news.working(&mut job, note, Told::default(), out);
+        if let JobStage::Leaves = stage {
+            self.news.started(&job, None, out);
         }
+        self.job = Some(job);
     }
 }
 

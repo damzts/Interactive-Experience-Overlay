@@ -222,7 +222,7 @@ impl<T: Clone + AsRef<Goal>> Waiting<T> {
     }
 }
 
-/// The one call that a job has in flight, and the host's command that it is for.
+/// The one call that a job, or the wish for one, has in flight, and the host's command that it is for.
 pub(crate) struct Call<T>(Option<(Receiver<T>, Option<u64>)>);
 
 pub(crate) enum Came<T> {
@@ -244,6 +244,10 @@ impl<T: Send + 'static> Call<T> {
             let _ = send.send(call.await);
         });
         self.0 = Some((reply, re));
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.0.is_none()
     }
 
     pub fn came(&mut self) -> Came<T> {
@@ -300,6 +304,16 @@ pub(crate) struct Subject {
     pub goal: String,
 }
 
+/// What everybody sees and hears of one job, from its start to its end. [`News::show`] makes one.
+pub(crate) struct Shown {
+    of: Subject,
+    /// Who tells about it.
+    by: Option<String>,
+    card: JobProps,
+    /// How many looks in a row have failed.
+    unseen: u8,
+}
+
 pub(crate) struct End {
     done: bool,
     line: Line,
@@ -316,19 +330,16 @@ impl End {
     }
 }
 
-/// What the host, viewers and the personas get to know of the jobs of one kind.
+/// What the host, viewers and the personas get to know of the jobs of one kind. What belongs to one job is in its [`Shown`].
 pub(crate) struct News {
     kind: Kind,
     manner: Manner,
     private: Private,
     cast: Cast,
     known: Known,
-    /// Who tells about the job of the moment.
+    /// Who talks with the host about the job that they ask for, and tells about it once it starts.
     by: Option<String>,
     said: u64,
-    card: JobProps,
-    /// How many looks in a row have failed.
-    unseen: u8,
     /// What personas said last, besides about jobs. The mic may hear it and take it for the host.
     lines: VecDeque<String>,
     /// The newest signals that say that the mic heard something. One may come before the command of the last.
@@ -353,8 +364,6 @@ impl News {
             known: Known::default(),
             by: None,
             said: 0,
-            card: JobProps::default(),
-            unseen: 0,
             lines: VecDeque::new(),
             mic: VecDeque::new(),
             is_spoken: false,
@@ -529,22 +538,30 @@ impl News {
         self.manner.on_stream.then(|| self.private.line(text, PUBLIC_CHARS)).flatten()
     }
 
-    /// Of whoever tells about the job of the moment.
+    /// Of whoever talks with the host about the next job.
     pub fn language(&self) -> Language {
-        self.cast.get(self.by.as_deref()).language()
+        self.language_of(self.by.as_deref())
+    }
+
+    fn language_of(&self, by: Option<&str>) -> Language {
+        self.cast.get(by).language()
     }
 
     /// Something for a persona to say. It is public, so what others wrote comes here through
     /// [`Self::public`]. `re` is the command that it answers. Without one the mouth may drop it, as
     /// too much at once.
     pub fn say(&mut self, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
+        self.say_by(self.by.clone(), line, mood, re, out);
+    }
+
+    fn say_by(&mut self, by: Option<String>, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
         let offer = Offer {
             line_id: format!("{}-{}-{}", self.kind.name, unix_ms(), self.said),
-            text: line.text(self.language(), self.kind),
+            text: line.text(self.language_of(by.as_deref()), self.kind),
             mood,
             about: None,
-            persona: self.by.clone(),
+            persona: by,
         };
         match re {
             Some(re) => out.answer(re, persona::OFFER_ATTENTION, json!(offer)),
@@ -585,39 +602,41 @@ impl News {
         self.say(&Line::CannotStart, Mood::Sad, Some(re), out);
     }
 
-    /// Shows a job that starts or is under way, and has the personas know of it.
-    pub fn working(&mut self, of: &Subject, note: Note, told: Told, out: &mut Out) {
-        self.unseen = 0;
-        let state = if note == Note::Starting { JobState::Starting } else { JobState::Working };
-        self.set_card(of, state, "", &note);
-        self.know(of, told);
-        self.show_card(system::get().job_card_ms(), out);
+    /// A job that begins, or one from before a restart. Whoever talked with the host about it tells of it to its end.
+    /// Its card comes with the first news.
+    pub fn show(&self, of: Subject) -> Shown {
+        let card = self.card(&of, JobState::Working, "", &Note::Working);
+        Shown { of, by: self.by.clone(), card, unseen: 0 }
     }
 
-    /// As [`Self::working`], for one from before a restart, whose card comes with the first look.
-    pub fn resumes(&mut self, of: &Subject, told: Told) {
-        self.set_card(of, JobState::Working, "", &Note::Working);
-        self.know(of, told);
+    /// Shows a job that starts or is under way, and has the personas know of it.
+    pub fn working(&self, job: &mut Shown, note: Note, told: Told, out: &mut Out) {
+        job.unseen = 0;
+        let state = if note == Note::Starting { JobState::Starting } else { JobState::Working };
+        job.card = self.card(&job.of, state, "", &note);
+        self.know(job, told);
+        self.put(job, system::get().job_card_ms(), out);
     }
 
     /// Says on the bus and aloud that a job began.
-    pub fn started(&mut self, of: &Subject, re: Option<u64>, out: &mut Out) {
-        out.say(self.kind.start, json!(Job { id: of.id.clone() }));
-        let goal = self.manner.on_stream.then(|| self.private.line(&of.goal, REPEATED_CHARS)).flatten();
-        self.say(&Line::Started { agent: of.agent.clone(), goal }, Mood::Happy, re, out);
+    pub fn started(&mut self, job: &Shown, re: Option<u64>, out: &mut Out) {
+        out.say(self.kind.start, json!(Job { id: job.of.id.clone() }));
+        let goal = self.manner.on_stream.then(|| self.private.line(&job.of.goal, REPEATED_CHARS)).flatten();
+        let line = Line::Started { agent: job.of.agent.clone(), goal };
+        self.say_by(job.by.clone(), &line, Mood::Happy, re, out);
     }
 
     /// A look at the job failed. The next one tries again, because the job carries on without us.
-    pub fn unseen(&mut self, of: &Subject, told: Told, re: Option<u64>, out: &mut Out) {
-        self.unseen = self.unseen.saturating_add(1);
-        if self.unseen >= system::get().jobs.lost_looks {
-            self.card.note = Note::Unknown.text(self.cast.main().language());
+    pub fn unseen(&mut self, job: &mut Shown, told: Told, re: Option<u64>, out: &mut Out) {
+        job.unseen = job.unseen.saturating_add(1);
+        if job.unseen >= system::get().jobs.lost_looks {
+            job.card.note = Note::Unknown.text(self.cast.main().language());
         }
-        self.know(of, told);
-        if self.unseen == system::get().jobs.lost_looks {
-            self.say(&Line::Unseen, Mood::Sad, re, out);
+        self.know(job, told);
+        if job.unseen == system::get().jobs.lost_looks {
+            self.say_by(job.by.clone(), &Line::Unseen, Mood::Sad, re, out);
         }
-        self.show_card(system::get().job_card_ms(), out);
+        self.put(job, system::get().job_card_ms(), out);
     }
 
     pub fn finished(&self, agent: Option<String>, came: &Finished) -> End {
@@ -646,47 +665,49 @@ impl News {
     }
 
     /// Tells everybody how a job ended, and keeps that for later streams.
-    pub fn end(&mut self, of: &Subject, end: End, told: Told, re: Option<u64>, out: &mut Out) {
+    pub fn end(&mut self, mut job: Shown, end: End, told: Told, re: Option<u64>, out: &mut Out) {
         let End { done, line, note, text, report, may_run } = end;
         let (state, topic, mood) = match done {
             true => (JobState::Done, self.kind.done, Mood::Happy),
             false => (JobState::Failed, self.kind.failed, Mood::Sad),
         };
-        self.set_card(of, state, &text, &note);
+        job.card = self.card(&job.of, state, &text, &note);
         if let Some(report) = &report {
-            self.card.what = format!("{}\n{report}", self.card.what).trim_start().into();
-            self.card.read_seconds = Some(self.card.what.chars().count() as u64 / READ_CHARS_PER_SECOND + 10);
+            job.card.what = format!("{}\n{report}", job.card.what).trim_start().into();
+            job.card.read_seconds = Some(job.card.what.chars().count() as u64 / READ_CHARS_PER_SECOND + 10);
         }
-        let seconds = self.manner.show_seconds.max(self.card.read_seconds.unwrap_or(0));
-        self.show_card(seconds.saturating_mul(1_000), out);
-        let (language, said) = (self.language(), line.text(self.language(), self.kind));
+        let seconds = self.manner.show_seconds.max(job.card.read_seconds.unwrap_or(0));
+        self.put(&job, seconds.saturating_mul(1_000), out);
+        let language = self.language_of(job.by.as_deref());
+        let said = line.text(language, self.kind);
         let told = Told { state: said.clone(), ended: Some(unix_ms()), may_run, report, ..told };
-        self.know(of, told);
-        out.say(topic, json!(Job { id: of.id.clone() }));
+        self.know(&job, told);
+        let Shown { of, by, .. } = job;
+        out.say(topic, json!(Job { id: of.id }));
         // Only what viewers got, because it may be repeated. What came of it goes first, as a long text is cut.
         if let Some(goal) = self.public(&of.goal) {
             let text = remembered(language, self.kind, of.agent.as_deref(), &said, &goal);
             self.known.remember(self.kind.name, &text);
         }
-        self.say(&line, mood, re, out);
-        self.unseen = 0;
+        self.say_by(by, &line, mood, re, out);
     }
 
-    fn know(&self, of: &Subject, told: Told) {
-        self.known.set(self.kind.name, Some(Told { asked: self.public(&of.goal), ..told }));
+    /// Has the personas know where a job stands.
+    pub fn know(&self, job: &Shown, told: Told) {
+        self.known.set(self.kind.name, Some(Told { asked: self.public(&job.of.goal), ..told }));
     }
 
     /// Without `text` it shows the goal.
-    fn set_card(&mut self, of: &Subject, state: JobState, text: &str, note: &Note) {
+    fn card(&self, of: &Subject, state: JobState, text: &str, note: &Note) -> JobProps {
         let what = self.public(if text.is_empty() { &of.goal } else { text }).unwrap_or_default();
         // The card is for everybody, whoever tells of the job.
         let language = self.cast.main().language();
         let who = of.agent.clone().unwrap_or(self.kind.called(language).into());
-        self.card = JobProps { who, what, note: note.text(language), state, used: note.used(), read_seconds: None };
+        JobProps { who, what, note: note.text(language), state, used: note.used(), read_seconds: None }
     }
 
-    fn show_card(&self, ttl_ms: u64, out: &mut Out) {
-        let (id, props) = (self.kind.name, &self.card);
+    fn put(&self, job: &Shown, ttl_ms: u64, out: &mut Out) {
+        let (id, props) = (self.kind.name, &job.card);
         out.say(stage::PUT, json!({"id": id, "kind": "job", "props": props, "ttl_ms": ttl_ms}));
     }
 }

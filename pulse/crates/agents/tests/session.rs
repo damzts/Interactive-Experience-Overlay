@@ -501,6 +501,25 @@ async fn a_session_gets_what_the_day_has_left_and_nobody_else_spends_that_meanwh
     assert_eq!((said(&mut out), api.requests().len()), (vec![nothing.to_string()], asked));
 }
 
+/// Before there could be several, the file held one `job`.
+#[tokio::test]
+async fn a_session_from_an_older_file_is_followed_and_counted() {
+    let (api, home) = (MockHttpClient::new(), home("older"));
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "session": "sesn_1", "agent": "coder", "goal": "fix it", "max_usd": 5.0, "began": pulse_link::unix_ms()});
+    std::fs::write(home.join("cache/session.json"), json!({"job": job}).to_string()).unwrap();
+    let day = Day::open(Some(5.0), &home);
+    let mut runner = node(&api, "ghp_x", &home);
+    let full = Err("`max_usd_per_day` under [claude] is reached");
+    assert_eq!(day.budget(9.0, &home, "responder").reserve(1), full, "before the runner says so");
+    api.push_json(200, events(json!([idle(json!({"type": "end_turn"}))]))).push_json(200, session("sesn_1", "30"));
+    let mut out = Out::new(None);
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert_eq!(said(&mut out).last().unwrap(), "Coder is done. Check the console.");
+    let kept = kept(&home, "session");
+    assert_eq!((&kept["jobs"], kept.get("job"), spent(&home)), (&json!([]), None, 0.3));
+}
+
 #[tokio::test]
 async fn choosing_an_agent_is_counted_before_the_answer_comes() {
     let api = MockHttpClient::new();
