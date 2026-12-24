@@ -189,7 +189,7 @@ impl Start<'_> {
         let Self { setup, config, .. } = self;
         let watched = config.backstage.is_some();
         let remembers = config.digest.as_ref().filter(|digest| digest.remember);
-        let past = remembers.map(|_| Past::open(&setup.home, &cast.deny));
+        let past = remembers.map(|digest| Past::open(&setup.home, &cast.deny).ending_at(digest.day_ends));
         let known = Known::new(past.clone());
         if let Some(digest) = &config.digest {
             if digest.ask {

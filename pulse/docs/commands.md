@@ -28,6 +28,7 @@ does nothing.
 | `!forget` | "forget everything" | "olvida todo" | They forget all earlier streams, for good | [`[digest]`](features/digest.md) |
 | `!forget <day>` | "forget yesterday", "forget last Tuesday" | "olvida lo de ayer", "olvida el martes" | They forget that one day, for good | `[digest]` |
 | `!remember <text>` | "remember that ..." | "recuerda que ..." | They keep it for all later streams | `[digest]` |
+| `!tidy` | "tidy up your notes" | "ordena tus notas" | [Tidies up their notes of today](features/digest.md#what-they-remember), which goes on after it | `[digest]` |
 | `!talk <text>` | anything else | anything else | A persona answers | [`[responder]`](features/responder.md) |
 | `!huddle`, `!huddle <topic>` | "what do you all think", "what do you all think about ..." | "qué opinan", "qué opinan de ..." | They put their heads together | [`[huddle]`](features/huddle.md) |
 | `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and use it in replies and recaps. `!now` alone, or "now playing nothing", clears it | |

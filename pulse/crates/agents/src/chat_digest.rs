@@ -3,9 +3,9 @@ use crate::{
     budget::Budget,
     claude::on_now,
     day::{CHAT, named},
-    past::{Forget, Kept, Past},
+    past::{Forget, Kept, Past, read},
     summarize::{Noted, Reply, request, summarize, system},
-    tidy::Missed,
+    tidy::{Job, Missed},
     watch::Watch,
     window::{MAX_MESSAGES, Talk, Window},
 };
@@ -37,6 +37,19 @@ const AGAIN_MS: u64 = 60 * 60_000;
 
 /// A day that is tidied, and whether it was over.
 type Turn = (NaiveDate, bool);
+
+/// Who was told to by `!tidy`, and the number of that signal.
+type Asker = (Option<String>, u64);
+
+struct Tidying {
+    turn: Turn,
+    /// Why it was not tidied, if it was not.
+    end: Receiver<Result<(), Missed>>,
+    asked: Option<Asker>,
+}
+
+const NOT_TIDIED: [&str; 2] =
+    ["I could not tidy up my notes. Check the console.", "No pude ordenar mis notas. Revisa la consola."];
 
 /// The most notes of one recap.
 const MAX_NOTES: usize = 3;
@@ -79,8 +92,9 @@ pub struct DigestNode {
     talk: Talk,
     /// Whether viewers can read what the host says. If not, it goes in no recap.
     host_is_public: bool,
-    /// The end of a day that is being tidied, and why it was not.
-    tidying: Option<(Turn, Receiver<Result<(), Missed>>)>,
+    tidying: Option<Tidying>,
+    /// The file of today, as it was after it was last tidied or paid for in vain.
+    tidied: String,
     /// What is not paid for again while the hub runs.
     given_up: Vec<Turn>,
     next_look: u64,
@@ -119,6 +133,7 @@ impl DigestNode {
             talk: Talk::default(),
             host_is_public: false,
             tidying: None,
+            tidied: String::new(),
             given_up: vec![],
             next_look: 0,
             tidy_watch: Watch::new(Work::Digest, &cast.deny, false),
@@ -218,20 +233,16 @@ impl DigestNode {
     /// Tidies a day of the memory that is over or full, one at a time.
     fn tidy(&mut self, now: u64, out: &mut Out) {
         self.tidy_watch.pass_on(out);
-        if let Some((turn, end)) = &self.tidying {
-            let end = match end.try_recv() {
+        if let Some(tidying) = &self.tidying {
+            let end = match tidying.end.try_recv() {
                 Err(TryRecvError::Empty) => return,
                 // Nobody knows what it cost.
                 Err(TryRecvError::Disconnected) => Err(Missed::Never("the call broke off".into())),
                 Ok(end) => end,
             };
-            let turn = *turn;
-            self.tidying = None;
-            if let Err(why) = end {
-                self.missed(turn, why, now);
-            }
+            self.end_tidying(end, now, out);
         }
-        let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else { return };
+        let (Some(past), true) = (self.past.clone(), self.client.is_some()) else { return };
         if now < self.next_look {
             return;
         }
@@ -243,11 +254,20 @@ impl DigestNode {
             }
             return;
         }
+        let turn = job.turn();
+        if let Err(why) = self.start_tidying(job, None, out) {
+            self.missed(turn, Missed::Later(why.into()), now);
+        }
+    }
+
+    /// The error says why no call was made.
+    fn start_tidying(&mut self, job: Job, asked: Option<Asker>, out: &mut Out) -> Result<(), &'static str> {
+        let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else {
+            return Err("no API key under [digest]");
+        };
         let (budget, model) = (self.budget.clone(), self.config.tidy_model);
         let worst = job.worst_case(model);
-        if let Err(why) = budget.reserve(worst) {
-            return self.missed(job.turn(), Missed::Later(why.into()), now);
-        }
+        budget.reserve(worst)?;
         let teller = self.tidy_watch.start(out);
         let (turn, (send, end)) = (job.turn(), channel());
         tokio::spawn(async move {
@@ -256,7 +276,49 @@ impl DigestNode {
             // The node may be gone by now, and then nobody asks.
             let _ = send.send(tidied);
         });
-        self.tidying = Some((turn, end));
+        self.tidying = Some(Tidying { turn, end, asked });
+        Ok(())
+    }
+
+    /// `!tidy`: today, which goes on. When it is over it is tidied like any other day.
+    fn tidy_now(&mut self, by: Option<String>, re: u64, out: &mut Out) {
+        let Some(past) = &self.past else { return };
+        let text = if self.tidying.is_some() {
+            ["I am tidying up already.", "Ya estoy ordenando."]
+        } else if let Some(job) = past.so_far(&self.tidied) {
+            let Err(why) = self.start_tidying(job, Some((by.clone(), re)), out) else { return };
+            tracing::warn!(%why, "`!tidy` did nothing");
+            NOT_TIDIED
+        } else {
+            ["There is nothing new to tidy up.", "No hay nada nuevo que ordenar."]
+        };
+        self.reply(text.map(String::from), by, re, out);
+    }
+
+    fn end_tidying(&mut self, end: Result<(), Missed>, now: u64, out: &mut Out) {
+        let Some(Tidying { turn, asked, .. }) = self.tidying.take() else { return };
+        let (day, is_over) = turn;
+        if let Some(past) = &self.past
+            && !is_over
+            && !matches!(end, Err(Missed::Later(_)))
+        {
+            self.tidied = read(&past.file(day));
+        }
+        let Some((by, re)) = asked else {
+            if let Err(why) = end {
+                self.missed(turn, why, now);
+            }
+            return;
+        };
+        let text = match end {
+            Ok(()) => ["Done. My notes of today are tidy.", "Listo. Ordené mis notas de hoy."],
+            // What Pulse does by itself goes on as if nobody had asked.
+            Err(Missed::Later(why) | Missed::Never(why)) => {
+                tracing::warn!(%why, "`!tidy` did nothing");
+                NOT_TIDIED
+            }
+        };
+        self.reply(text.map(String::from), by, re, out);
     }
 
     fn missed(&mut self, turn: Turn, missed: Missed, now: u64) {
@@ -471,6 +533,7 @@ impl Node for DigestNode {
                 Command::Talk if self.host_is_public => self.talk.host(&args, &self.cast.deny),
                 Command::Forget => self.forget(&args, to, sig.n, out),
                 Command::Remember => self.keep(&args, to, sig.n, out),
+                Command::Tidy => self.tidy_now(to, sig.n, out),
                 Command::Digest => {
                     let now = steady_ms();
                     if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {

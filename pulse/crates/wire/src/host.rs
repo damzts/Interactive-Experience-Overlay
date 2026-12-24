@@ -53,6 +53,7 @@ pub enum Command {
     Digest,
     Forget,
     Remember,
+    Tidy,
     Talk,
     Huddle,
     Now,

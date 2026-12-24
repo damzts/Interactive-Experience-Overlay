@@ -30,6 +30,7 @@
 | `ask` | `true` | `false` turns chat's questions off |
 | `ask_every_minutes` | `4` | The least time between two questions, 1 or more |
 | `remember` | `true` | `false` turns the memory of earlier streams off |
+| `day_ends` | `5` | The hour at which [a day](#when-a-day-ends) of the memory ends, `0` to `23` |
 | `tidy_model` | `"sonnet"` | Who tidies up a day of the memory, once for each stream. The same names as `model` |
 | `max_usd` | `0.5` | The most to spend in any 24 hours |
 
@@ -70,7 +71,7 @@ all the files, also those from months ago, before Claude is asked. For other que
 a second call to Claude, and the answer takes about twice as long. The search is by words and dates, so a file with many plain words
 is found best. If nothing is there, they say that they do not remember.
 
-**Tidying up.** At 5 in the morning, or when you next start the hub, Claude goes over the day before. It joins what repeats, drops
+**Tidying up.** When a day [ends](#when-a-day-ends), or when you next start the hub, Claude goes over it. It joins what repeats, drops
 what was about a moment only, and puts a headline above it that starts with `#`. What came up on several days moves to
 `always.md`, and what is done leaves it. This is one call for each day with streams, and one or two cents with Sonnet (calculated). A day with
 fewer than four notes needs no call. A day with 40 notes is tidied before it is over.
@@ -78,6 +79,11 @@ fewer than four notes needs no call. A day with 40 notes is tidied before it is 
 Your own lines are never changed by it. When Claude cannot be reached, Pulse tries again an hour later. A call that was paid for
 and brought nothing is not repeated: the notes stay as they are, and the headline is made of them. To have a day tidied once
 more, delete its headline.
+
+**To tidy up sooner,** say "tidy up your notes", or type `!tidy`. Claude goes over the notes of today, and they tell you when it is
+done. The day goes on: it still ends at its hour, gets its headline then and is tidied once more. Each time costs one or two cents
+(calculated) out of `max_usd`, and joins and drops some more. So it takes at least four notes that came since the last time. If a
+note is added while Claude works, the notes stay as they are and you can ask again.
 
 **To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
 word in brackets is your own words, and stays. `!forget` deletes all of it, for good.
@@ -89,9 +95,22 @@ may have 200 characters, and all of them together about 1,500. When there is no 
 day it was. If it is not clear which one you mean, like "last week", they forget nothing. What had already moved from that day to
 `always.md` stays there, and you can delete the line.
 
-A day begins at 5 in the morning, so a stream that goes on after midnight is in one file. The memory of older versions,
-`cache/memory.json`, is read once and then called `memory.old.json`.
+The memory of older versions, `cache/memory.json`, is read once and then called `memory.old.json`.
+
+### When a day ends
+
+A day ends at 5 in the morning by the clock of your PC, so a stream that goes on after midnight is in one file. Set `day_ends` to
+an hour at which you never stream. "Yesterday" and `!forget <day>` go by it too.
+
+```toml
+[digest]
+day_ends = 10    # for streams that go on until the morning
+```
+
+`0` is midnight. Up to `12` a day has the date on which it began: with `10`, 9 in the morning still belongs to the day before.
+From `13` on it has the date on which it ends: with `18`, the stream that begins at 8 in the evening has the date of the next day.
 
 ## If it does not work
 
 `no digest` in `cache/pulse.log` has the reason on the same line, such as a limit that is used up.
+After `!tidy`, look there for `did nothing`, which has the reason too.

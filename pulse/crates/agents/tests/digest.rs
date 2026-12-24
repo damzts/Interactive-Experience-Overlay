@@ -622,6 +622,93 @@ async fn a_short_day_costs_nothing_and_a_full_one_does_not_wait_for_its_end() {
     assert_eq!(file(&home, "2026-12-22"), "20:05 [host] Forty notes.\n", "no headline, as the day goes on");
 }
 
+/// `!tidy`, and what she says to it at once or at the end of the call.
+async fn tidy_now(node: &mut DigestNode) -> String {
+    let mut said = cmd(node, "tidy", "");
+    for _ in 0..10 {
+        let mut out = Out::new(None);
+        node.on_tick(1, &mut out);
+        for (_, body, re) in out.drain() {
+            assert_eq!(re, Some(9), "it answers the command");
+            said += body["text"].as_str().unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    said
+}
+
+const NOTHING_NEW: &str = "There is nothing new to tidy up.";
+
+#[tokio::test]
+async fn today_is_tidied_when_the_host_asks_and_once_more_when_it_is_over() {
+    let home = written("tidy-now", &[("2026-12-22", DAY)]);
+    let api = MockHttpClient::new();
+    let mut node = remembering(&api, &past(&home), true);
+    api.push_json(200, tidied(line("Celeste.", &[4]), &[line("Celeste was finished.", &[1, 4])], &[]));
+    assert_eq!(tidy_now(&mut node).await, "Done. My notes of today are tidy.");
+    let tidy = "My own line, untouched.\n## mine too\n20:05 [now] Celeste was finished.\n";
+    assert_eq!(file(&home, "2026-12-22"), tidy, "without a headline, which would mark it as over");
+
+    // The same notes are not paid for twice, nor a few new ones.
+    assert_eq!(tidy_now(&mut node).await, NOTHING_NEW);
+    let more = |to: u32| (1..=to).map(|i| format!("21:0{i} [host] Room {i}.\n")).collect::<String>();
+    std::fs::write(home.join("cache/memory/2026-12-22.md"), format!("{tidy}{}", more(3))).unwrap();
+    assert_eq!((tidy_now(&mut node).await.as_str(), api.requests().len()), (NOTHING_NEW, 1));
+    let day = format!("{tidy}{}", more(4));
+    std::fs::write(home.join("cache/memory/2026-12-22.md"), &day).unwrap();
+    // One that was paid for in vain is not repeated either.
+    api.push_json(200, tidied(line("", &[]), &[], &[]));
+    assert_eq!(tidy_now(&mut node).await, "I could not tidy up my notes. Check the console.");
+    assert_eq!((tidy_now(&mut node).await.as_str(), api.requests().len()), (NOTHING_NEW, 2));
+
+    // The next morning.
+    let morning = Past::open(&home, &[]).at("2026-12-23 05:00");
+    api.push_json(200, tidied(line("Celeste.", &[1]), &[line("Four rooms.", &[2, 5])], &[]));
+    look(&mut remembering(&api, &morning, true), 1).await;
+    assert!(file(&home, "2026-12-22").starts_with("# Celeste.\n"), "{}", file(&home, "2026-12-22"));
+}
+
+#[tokio::test]
+async fn what_costs_nothing_may_be_asked_again_and_keeps_no_other_day_waiting() {
+    let home = written("tidy-again", &[("2026-12-22", DAY)]);
+    let api = MockHttpClient::new();
+    let busy = json!({"type": "error", "error": {"type": "overloaded_error", "message": "busy"}});
+    api.push_json(529, busy.to_string());
+    let mut node = remembering(&api, &past(&home), true);
+    assert_eq!(tidy_now(&mut node).await, "I could not tidy up my notes. Check the console.");
+    api.push_json(200, tidied(line("Celeste.", &[4]), &[line("Celeste was finished.", &[4])], &[]));
+    std::fs::write(home.join("cache/memory/2026-12-15.md"), "20:05 [now] On stream: Celeste\n").unwrap();
+    look(&mut node, 60_000).await;
+    assert!(file(&home, "2026-12-15").starts_with("# "), "not an hour later");
+    assert_eq!(tidy_now(&mut node).await, "Done. My notes of today are tidy.");
+}
+
+#[tokio::test]
+async fn a_day_is_not_tidied_past_the_limit_or_without_a_memory() {
+    let home = written("tidy-poor", &[("2026-12-22", DAY)]);
+    let api = MockHttpClient::new();
+    let poor = || DigestNode::new(Digest::default(), &cast(), Some(api.client()), budget(0.01));
+    let mut node = poor().remembering(Some(past(&home)), true);
+    assert_eq!(tidy_now(&mut node).await, "I could not tidy up my notes. Check the console.");
+    assert_eq!(tidy_now(&mut poor()).await, "");
+    assert!(api.requests().is_empty());
+}
+
+#[tokio::test]
+async fn a_day_ends_at_the_hour_that_the_owner_sets() {
+    let short = "20:05 [now] On stream: Celeste\n";
+    for (ends, is_over) in [(None, false), (Some(2), true), (Some(3), false), (Some(0), true)] {
+        let home = written("day-ends", &[("2026-12-22", short)]);
+        let past = Past::open(&home, &[]).at("2026-12-23 02:30");
+        let past = ends.into_iter().fold(past, Past::ending_at);
+        let mut node = remembering(&MockHttpClient::new(), &past, true);
+        node.on_signal(&signal(1, "host.now", json!({"text": "Hollow Knight"})), &mut Out::new(None));
+        let (before, after) = (file(&home, "2026-12-22"), file(&home, "2026-12-23"));
+        assert_eq!((before.starts_with("# "), before.contains("Hollow")), (is_over, !is_over), "{ends:?}: {before}");
+        assert_eq!(after.contains("02:30 [now] On stream: Hollow Knight"), is_over, "{ends:?}: {after}");
+    }
+}
+
 #[tokio::test]
 async fn what_a_moderator_removes_goes_from_a_tidied_day_too() {
     let (api, home) = (MockHttpClient::new(), written("tidy-removed", &[]));

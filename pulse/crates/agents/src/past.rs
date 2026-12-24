@@ -10,6 +10,7 @@ use crate::{
 };
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use pulse_core::{
+    config::Digest,
     text::{clean, shortened},
     when::one_day,
     words::fold,
@@ -132,6 +133,8 @@ impl Forget {
 pub struct Past {
     dir: PathBuf,
     deny: Vec<String>,
+    /// The hour at which a day ends.
+    ends: u32,
     /// Instead of the PC's clock.
     now: Option<NaiveDateTime>,
     /// Held while a file is changed.
@@ -215,12 +218,19 @@ impl Past {
         let past = Self {
             dir: cache.join("memory"),
             deny: deny.to_vec(),
+            ends: Digest::default().day_ends,
             now: None,
             behind: Default::default(),
             recalled: Default::default(),
         };
         past.take_over(&cache.join("memory.json"));
         past
+    }
+
+    /// Days end at this hour, 0 to 23.
+    pub fn ending_at(mut self, hour: u32) -> Self {
+        self.ends = hour;
+        self
     }
 
     /// Always this moment, as `2026-12-22 21:30`, for a test or a measurement.
@@ -235,7 +245,11 @@ impl Past {
 
     /// The day that is not over yet.
     pub(crate) fn today(&self) -> NaiveDate {
-        day_of(self.now())
+        self.day_at(self.now())
+    }
+
+    pub(crate) fn day_at(&self, at: NaiveDateTime) -> NaiveDate {
+        day_of(at, self.ends)
     }
 
     pub(crate) fn file(&self, day: NaiveDate) -> PathBuf {
@@ -302,7 +316,7 @@ impl Past {
         }
         let mut behind = self.lock();
         let now = self.now();
-        let file = self.file(day_of(now));
+        let file = self.file(self.day_at(now));
         let is = read(&file);
         if is.lines().filter_map(Note::read).any(|note| alike(note.text, &text)) {
             return;
@@ -463,7 +477,7 @@ impl Past {
 
     pub(crate) fn parts(&self) -> Parts {
         let now = self.now();
-        let today = day_of(now);
+        let today = self.day_at(now);
         let (asked, learned) = self.kept();
         let newest_first = |mut lines: Vec<String>, room| {
             lines.reverse();

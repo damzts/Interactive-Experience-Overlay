@@ -146,6 +146,10 @@ pub(crate) fn has_headline(text: &str) -> bool {
     text.lines().any(|line| line.trim_start_matches('\u{feff}').starts_with("# "))
 }
 
+fn is_pulses(line: &str) -> bool {
+    Note::read(line).is_some_and(|note| !note.from.is_empty())
+}
+
 fn schema() -> Value {
     let line = json!({
         "type": "object",
@@ -173,10 +177,23 @@ impl Past {
         let mut days = self.days().into_iter().filter(|day| *day <= today && !given_up.contains(&(*day, *day < today)));
         let (day, is) = days.find_map(|day| {
             let is = read(&self.file(day));
-            let notes = is.lines().filter_map(Note::read).filter(|note| !note.from.is_empty()).count();
-            let due = if day < today { !is.trim().is_empty() && !has_headline(&is) } else { notes >= FULL };
+            let is_full = || is.lines().filter(|line| is_pulses(line)).count() >= FULL;
+            let due = if day < today { !is.trim().is_empty() && !has_headline(&is) } else { is_full() };
             due.then_some((day, is))
         })?;
+        Some(self.job(day, is))
+    }
+
+    /// Today so far, if it is worth it. `tidied` is what its file was when it was last tidied, so that the same notes are
+    /// not paid for again and again.
+    pub(crate) fn so_far(&self, tidied: &str) -> Option<Job> {
+        let is = read(&self.file(self.today()));
+        let is_new = |line: &&str| is_pulses(line) && !tidied.lines().any(|old| old == *line);
+        let enough = is.lines().filter(is_new).count() >= WORTH_IT;
+        enough.then(|| self.job(self.today(), is)).filter(Job::is_worth_it)
+    }
+
+    fn job(&self, day: NaiveDate, is: String) -> Job {
         let always = read(&self.always());
         let entry = |of: Of, line: &str| {
             let note = Note::read(line).filter(|note| !note.from.is_empty())?;
@@ -200,7 +217,7 @@ impl Past {
         let data = json!({"day": named(day), "notes": numbered(Of::Day), "always": numbered(Of::Always),
             "recalled": numbered(Of::Recalled), "days": before, "wrote": wrote});
         let data = format!("<day>{}</day>", quoted(data));
-        Some(Job { day, is_over: day < today, is, always, entries, data })
+        Job { day, is_over: day < self.today(), is, always, entries, data }
     }
 
     /// Tidies a day. When it fails the notes stay as they are.

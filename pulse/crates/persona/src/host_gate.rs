@@ -134,6 +134,10 @@ const PHRASES: &[(Command, Rest, &[&str])] = &[
     (Command::Forget, Fixed(""), &["forget everything", "olvida todo", "olvidalo todo"]),
     (Command::Forget, Told(day), &["forget", "olvida", "olvidate"]),
     (Command::Remember, Told(fact), &["remember that", "recuerda que", "acuerdate de que", "acuerdate que"]),
+    (Command::Tidy, Fixed(""), &[
+        "tidy up", "tidy your notes", "tidy up your notes",
+        "ordena tus notas", "ordena las notas", "ordena tus recuerdos",
+    ]),
     (Command::Huddle, Fixed(""), &[
         "what do you all think", "what do yall think", "what do you guys think", "put your heads together",
         "talk to each other",
@@ -493,6 +497,8 @@ mod tests {
         assert_eq!(heard("Clear chat."), is("clear", ""));
         assert_eq!(heard("chat recap"), is("digest", ""));
         assert_eq!(heard("Forget everything."), is("forget", ""));
+        assert_eq!(heard("Tidy up your notes."), is("tidy", ""));
+        assert_eq!(heard("tidy up the kitchen"), is("talk", "tidy up the kitchen"));
         assert_eq!(heard("forget everything I said about him"), is("talk", "forget everything I said about him"));
         assert_eq!(heard("Forget about yesterday."), is("forget", "about yesterday."));
         assert_eq!(heard("Forget the boss."), is("talk", "Forget the boss."));
@@ -577,6 +583,7 @@ mod tests {
             ("Olvídalo todo.", "forget", ""),
             ("Olvida lo de ayer.", "forget", "lo de ayer."),
             ("Olvídate del martes pasado", "forget", "del martes pasado"),
+            ("Ordena tus notas.", "tidy", ""),
             ("Recuerda que mañana no hay stream.", "remember", "mañana no hay stream."),
             ("Acuérdate de que mi gato es Tofu", "remember", "mi gato es Tofu"),
             ("Hablen entre ustedes.", "huddle", ""),
