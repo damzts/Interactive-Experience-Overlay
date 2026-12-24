@@ -1,11 +1,18 @@
 use super::Table;
+use crate::engine::Hears;
 use serde::Deserialize;
 
-/// The programs that listen to the host. Each is a program and its arguments. Either `listen` does
-/// all of it, or `record` and `transcribe` do it together.
+/// What listens to the host. Each program comes with its arguments. Either `listen` does all of it, or
+/// `record` and `transcribe` do it together. `engine::fit_mic` fills in those that nobody wrote.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mic {
+    pub engine: Hears,
+    /// The keys of our own programs. An empty one is no key.
+    pub hold_key: String,
+    pub open_key: String,
+    /// What whisper listens for, like `es`. `auto` works it out each time.
+    pub language: String,
     /// Prints what was said. With it, `record` and `transcribe` are not used.
     pub listen: Vec<String>,
     /// Prints the path of a WAV file for each thing said.
@@ -21,15 +28,16 @@ pub struct Mic {
 }
 
 impl Default for Mic {
-    /// Our own scripts, from the folder of `pulse.toml`. They need Windows and no download.
     fn default() -> Self {
-        let script = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
-        let run = |args: &[&str]| script.iter().chain(args).map(|arg| arg.to_string()).collect();
         Self {
+            engine: Hears::default(),
+            hold_key: "F9".into(),
+            open_key: "F10".into(),
+            language: "auto".into(),
             listen: vec![],
-            record: run(&["listen.ps1", "-HoldKey", "F9", "-OpenKey", "F10"]),
+            record: vec![],
             server: vec![],
-            transcribe: run(&["transcribe.ps1"]),
+            transcribe: vec![],
             needs_name: true,
             captions: true,
         }
@@ -47,7 +55,6 @@ mod tests {
     #[test]
     fn one_program_can_listen_in_place_of_two() {
         let mic = |more: &str| Config::parse(&format!("{ENE}[mic]\n{more}")).unwrap().mic.unwrap();
-        assert!(mic("").listen.is_empty(), "the two that need no download");
         assert_eq!(mic("listen = ['hear', '-x']").listen, ["hear", "-x"]);
     }
 

@@ -10,6 +10,7 @@ pub mod clock;
 pub mod components;
 pub mod config;
 pub mod effects;
+pub mod engine;
 pub mod jobs;
 pub mod language;
 pub mod lint;

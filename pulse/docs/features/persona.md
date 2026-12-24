@@ -138,10 +138,8 @@ about come in English.
 
 ### A new name
 
-With `[mic]` on, also do these:
-
-1. Change `names` to spellings of the new name.
-2. Add `"-Prompt", "Hey Kaz, how are you?"` to the `whisper-server.ps1` line, so that the name is written correctly.
+With `[mic]` on, also change `names` to spellings of the new name. `engine = "whisper"` learns the name by itself. If you wrote out
+the line of `whisper-server.ps1`, add `"-Prompt", "Hey Kaz, how are you?"` to it.
 
 ### Words they never say
 

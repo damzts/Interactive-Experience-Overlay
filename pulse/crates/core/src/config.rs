@@ -38,6 +38,7 @@ pub use world::{Shown, World};
 use crate::{
     cast::{Cast, Persona, Shared, Who, by_id},
     effects::{self, Effect},
+    engine,
     jobs::{GitHub, SessionTable, TaskTable},
     lint::lint,
     pass::{Pass, Passes},
@@ -170,6 +171,10 @@ impl Config {
             Some(text) => World::parse(text).map_err(|why| format!("world.toml: {why}"))?,
             None => World::shipped(),
         };
+        if let Some(mic) = &mut config.mic {
+            engine::fit_mic(mic, &config.persona)?;
+        }
+        engine::fit_voices(&mut config.persona)?;
         config.check()?;
         Ok(config)
     }

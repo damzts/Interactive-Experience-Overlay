@@ -44,8 +44,13 @@ names = ["eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also happy and sad
 
 [persona.ene.voice]
-command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}", "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
-#server = []                 # for a natural voice, see docs/features/voice.md
+engine = "windows"           # or "natural", which sounds like a person and needs setup-voice.ps1 once
+#voice = "Microsoft Zira Desktop"   # example. With "natural" a number, 0 to 9
+#pitch = 0.0                 # -12 to 12, higher is higher. This and the next two are only for "natural"
+#robot = 0.0                 # 0 to 1. 0 is a person
+#speed = 1.05                # 0.5 to 2
+#command = []                # in place of `engine`, a program of your own, see docs/features/voice.md
+#server = []                 # goes with it
 #volume = 1.0                # 0 to 1. 1 is as loud as the voice is
 
 #[persona.shintaro]          # an example of one more persona
@@ -54,12 +59,17 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 #names = ["shin taro", "sintaro", "sin taro", "chintaro"]
 #avatar = { neutral = "shintaro/Shintaro_2.webp" }
 #[persona.shintaro.voice]    # example. Without it he sounds like `main`
-#command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}", "-Voice", "Microsoft David Desktop", "-Rate", "0"]
+#engine = "natural"
+#voice = 7
 
 #[mic]                       # hold F9 to talk, or start with a name. F10 closes and opens the mic
+#engine = "windows"          # or "whisper", which hears far better and needs setup-whisper.ps1 once
+#hold_key = "F9"             # "" is no key
+#open_key = "F10"
+#language = "auto"           # only for "whisper". The one you speak, like "es", if it often takes one for another
 #record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-HoldKey", "F9", "-OpenKey", "F10"]
 #transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
-#listen = []                 # in place of both, for whisper.cpp, which hears far better, see docs/features/mic.md
+#listen = []                 # a program of your own in place of those two, see docs/features/mic.md
 #server = []                 # goes with it
 #needs_name = true           # false: `main` also acts on what you say without a name
 #captions = true             # false hides your words from viewers

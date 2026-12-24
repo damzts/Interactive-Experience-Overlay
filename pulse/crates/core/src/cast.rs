@@ -1,15 +1,30 @@
 //! Who is on stream, what they share, which of them somebody called, and whose turn a job is.
 
-use crate::language::Language;
+use crate::{
+    engine::{SPEED, Speaks, Which},
+    language::Language,
+};
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::Error};
 use std::collections::{BTreeMap, HashMap};
 
-/// The program that speaks a persona's lines.
+/// What speaks a persona's lines. `engine::fit_voices` fills in the programs of an `engine`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Voice {
+    /// One that comes with Pulse, in place of `command` and `server`.
+    pub engine: Option<Speaks>,
+    /// Which voice of the engine.
+    pub voice: Option<Which>,
+    /// Semitones. This and the next two are for the natural voice.
+    #[serde(default)]
+    pub pitch: f64,
+    #[serde(default)]
+    pub robot: f64,
+    #[serde(default = "speed")]
+    pub speed: f64,
     /// Program and arguments; `{out}` becomes the WAV file to write. The line is on stdin.
+    #[serde(default)]
     pub command: Vec<String>,
     /// A program to keep running for `command` to ask. Its input closes when the hub ends.
     #[serde(default)]
@@ -21,6 +36,10 @@ pub struct Voice {
 
 fn full() -> f64 {
     1.0
+}
+
+fn speed() -> f64 {
+    SPEED
 }
 
 /// Somebody on stream. Each has a table `[persona.<id>]`, all with the same keys.
