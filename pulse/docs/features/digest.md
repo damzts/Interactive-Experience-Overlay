@@ -80,6 +80,11 @@ Your own lines are never changed by it. When Claude cannot be reached, Pulse tri
 and brought nothing is not repeated: the notes stay as they are, and the headline is made of them. To have a day tidied once
 more, delete its headline.
 
+**To tidy up sooner,** say "tidy up your notes", or type `!tidy`. Claude goes over the notes of today, and they tell you when it is
+done. The day goes on: it still ends at its hour, gets its headline then and is tidied once more. Each time costs one or two cents
+(calculated) out of `max_usd`, and joins and drops some more. So it takes at least four notes that came since the last time. If a
+note is added while Claude works, the notes stay as they are and you can ask again.
+
 **To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
 word in brackets is your own words, and stays. `!forget` deletes all of it, for good.
 
@@ -108,3 +113,4 @@ From `13` on it has the date on which it ends: with `18`, the stream that begins
 ## If it does not work
 
 `no digest` in `cache/pulse.log` has the reason on the same line, such as a limit that is used up.
+After `!tidy`, look there for `did nothing`, which has the reason too.

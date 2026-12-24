@@ -267,6 +267,9 @@ One line each: question, choice, why.
 - Memory, which raids are kept? From 5 viewers on. Nobody asks later about a smaller one.
 - Memory, when is a day tidied up? When it ends or at the next start, not after some hours without a note, because a
   pause is not the end of a stream. A full day is tidied at 40 notes, and gets its headline later.
+- Memory, does `!tidy` end the day? No. Notes of a stream that goes on belong to the same day, and a day has one headline.
+- Memory, can `!tidy` be repeated? Only after four new notes, because each time is paid for and makes the notes shorter. After a
+  restart once more. A call that cost nothing, or that met a file that changed, may be asked for again at once.
 - Memory, who tidies up? Sonnet, because what it drops is gone. It is one call for each day with streams.
 - Memory, what if a day was paid for and the answer is no use? It gets its own notes as a headline, and is not paid for again. A
   day of small talk may end like this. A full day has one more turn when it is over.

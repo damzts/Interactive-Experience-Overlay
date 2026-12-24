@@ -403,6 +403,8 @@ The project before Pulse had a desktop of windows, and it is the part that went 
 - A day that is over is tidied up by one call, and its headline marks it as done. The model says from which notes each line is made.
   Pulse works out the source from them, so a line with chat behind it stays `chat`, and a headline with chat behind it is not
   used. The owner's lines are kept word for word, and an answer that comes after somebody changed the files is thrown away.
+  A full day and `!tidy` take the day so far in the same way, but give it no headline, so it still ends at its hour. `!tidy` needs
+  four notes that were not there after the last call for that day.
 - Notes of earlier days are found by words and dates, without a model or an index. A question that clearly asks about before gets at
   most 20 of them, or 4,000 bytes, with the request. For the others `responder` gives the model one tool, `recall`, which may
   be used once and only reads. The time limit covers both calls, and so does the worst case.
