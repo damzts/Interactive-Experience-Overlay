@@ -137,6 +137,8 @@ fn missing(example: &str) -> Vec<String> {
     add_settings("Config", "", &mut settings);
     // Only for a program outside the hub.
     settings.remove(&("Config".into(), "pass".into())).unwrap();
+    // The old word for `heard_as`.
+    settings.remove(&("Persona".into(), "names".into())).unwrap();
     let is_shown = |place: &String| has(&example, &place.split('.').collect::<Vec<_>>());
     settings.into_values().filter(|places| !places.iter().any(is_shown)).map(|places| places.join(" or ")).collect()
 }

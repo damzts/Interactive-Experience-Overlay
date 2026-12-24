@@ -50,6 +50,11 @@ If the mic and the voices use `"nemo"` on the same device, one server does it al
 |---|---|---|
 | `engine` | none, set this or `listen` | What hears you, `"whisper"` or `"nemo"`. It stands for the programs below, which only a program of your own needs |
 | `device` | the card if it is set up | `"gpu"` or `"cpu"`, [where the engine runs](#graphics-card-or-processor) |
+| `model` | `"turbo"` on the card, `"base"` on the processor | Whisper only. `"turbo"`, `"small"` or `"base"`. Get another one with `setup-whisper.ps1 -Model small` |
+| `threads` | `4` | Whisper only, on the processor. `8` is faster, and `2` leaves more for a game |
+| `name_boost` | `2.0` | NeMo only. 0 to 5, how strongly it is [taught the names](#the-names). From 3 up it writes them where nobody said them |
+| `open` | `true` | `false` starts with the mic closed |
+| `min_level` | `250` | 1 to 32767. Higher ignores more noise |
 | `hold_key` | `"F9"` | Hold it to talk without saying a name, also while the mic is closed. Without a name it is for `main` |
 | `open_key` | `"F10"` | Opens or closes the mic, with a high or a low beep |
 | `language` | `"auto"` | The language you speak, like `"es"`, if it often takes one for another |
@@ -60,7 +65,21 @@ If the mic and the voices use `"nemo"` on the same device, one server does it al
 | `needs_name` | `true` | An open mic acts only on a line that names a persona. With `false`, a line without a name is for `main` |
 | `captions` | `true` | `false` hides your words from viewers |
 
-If the recognizer writes a name in another way, add that to `names` of [the persona](persona.md#settings).
+### The names
+
+Everything about a name is in the table of [the persona](persona.md#settings):
+
+```toml
+[persona.ene]
+name = "Ene"
+nicknames = ["Enecita"]          # you and viewers can use these too
+heard_as = ["eni", "inn"]        # what the mic writes when you say one of them
+```
+
+- Both engines are taught `name` and `nicknames`.
+- What sounds like one of those is known without a setting: "Cas" is Kaz, and "con oa" is Konoha. This needs a name of three sounds or more.
+- For the rest, say the name a few times, look for `mic heard` in the hub's window, and put what it wrote into `heard_as`. Leave out
+  words that you often start or end a sentence with.
 
 ### The keys and the pauses
 
@@ -86,9 +105,8 @@ listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "li
 
 | Add | To | Does |
 |---|---|---|
-| `"-Closed"` | `listen.ps1` | Starts with the mic closed |
-| `"-MinLevel", "500"` | `listen.ps1` | Ignores more noise. It is 250 at first |
-| `"-Threads", "8"` | `whisper-server.ps1` | On the processor, is faster than the usual 4. `"2"` leaves more for a game |
+| `"-OverRoom", "5"` | `listen.ps1` | Takes only what is this many times louder than the room for speech. It is 3 at first |
+| `"-ServerSeconds", "20"` | `listen.ps1` | Waits longer than 10 seconds for the words of a recording |
 
 `record.ps1` can take the place of `listen.ps1` in `record`. It has no open mic, only a key to hold (`-Key`).
 
@@ -96,9 +114,9 @@ listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "li
 
 | What you see | What to do |
 |---|---|
-| A persona does not react to its name | Look for `mic heard` in the hub's window, and add that spelling to `names` of [the persona](persona.md#settings) |
-| NeMo often misses the name | Use the hold key, add what it writes to `names`, or use `engine = "whisper"`, which learns the names |
-| Noise becomes words | Add `"-MinLevel", "500"` to the line of `listen` or `record`, [written out](#programs-of-your-own) |
+| A persona does not react to its name | Look for `mic heard` in the hub's window, and add that spelling to [`heard_as`](#the-names) |
+| NeMo often misses the name | Run `setup-nemo.ps1` again if you did before 24 December 2026, because the older model cannot be taught names. Then use `heard_as`, the hold key, or `engine = "whisper"` |
+| Noise becomes words | Set `min_level = 500` |
 | `run setup-whisper.ps1` or `run setup-nemo.ps1` | The engine is not installed, or not for that `device`. [Run it](#set-it-up) |
 | `NeMo stopped` | The line above it says why. If it cannot use the card, update the driver, or set `device = "cpu"` |
 | `--check` finds `no program powershell` | The scripts need Windows. Set `listen` to a program of your own |
@@ -115,8 +133,9 @@ listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "li
 - **No engine is the default**, because each one needs a setup script. The recognizer of Windows needed none, but it knew only English and
   heard far worse, so it is gone.
 - **NeMo is quicker and whisper knows the names.** On an RTX 5070, with ten made-up recordings, NeMo took 15 to 60 ms for each and whisper
-  120 to 190 ms. NeMo had the long sentences right, but wrote "Ennek Lerchat" for "Ene, clear chat". Whisper is taught the names. NeMo has
-  something like it, which does nothing with the model that NVIDIA publishes for version 0.4.0. With the hold key you need no name.
+  120 to 190 ms. NeMo had the long sentences right, but wrote "Ennek Lerchat" for "Ene, clear chat". Taught the
+  names, it had 2 of 5 right in place of none, and still lost short commands like "clear chat". Whisper had all of them right.
+- **`name_boost` is 2.** At 3 NeMo wrote "Ene Kaz" for "Ene, ¿qué hora es?". Taught whole phrases, it put those into other sentences.
 - **NeMo gets whole clips too**, although it can hear a stream. In version 0.4.0 its live connection has open problems: it can cut in the
   middle of a sentence and go deaf after silence. `listen.ps1` finds the pauses for every engine.
 - **An open mic needs a name.** Each answer costs money, and "say" is an ordinary word.

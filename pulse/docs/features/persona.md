@@ -94,7 +94,8 @@ Under `[persona.<id>]`, for each persona:
 | `name` | none, you must set it | What the persona calls itself, and what viewers and you call it |
 | `character` | none, you must set it | The personality: how the replies, the recap and the huddles sound. It finishes "You are Ene, ...", and more sentences may follow |
 | `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language the persona is spoken to in. What it says without a model is in [English or Spanish](#the-languages) |
-| `names` | `[]` | Other spellings of the name that your mic's recognizer writes |
+| `nicknames` | `[]` | More names, for you and for viewers. The mic is taught them |
+| `heard_as` | `[]` | What the mic writes in place of [a name](mic.md#the-names). `names` is the old word for it and still works |
 | `avatar` | `{}` | A picture in `media` for each mood: `neutral`, `happy`, `sad` and `excited`. A mood without one uses `neutral`'s |
 | `voice` | the voice of `main` | A table `[persona.<id>.voice]`, see [voices](voice.md) |
 
@@ -138,7 +139,7 @@ about come in English.
 
 ### A new name
 
-With `[mic]` on, also change `names` to spellings of the new name. `engine = "whisper"` learns the name by itself, and `"nemo"` does not. If you wrote out
+With `[mic]` on, also change [`heard_as`](mic.md#the-names). Both engines are taught the new name by themselves. If you wrote out
 the line of `whisper-server.ps1`, add `"-Prompt", "Hey Kaz, how are you?"` to it.
 
 ### Words they never say
@@ -154,11 +155,11 @@ of slurs and threats to start from.
 | ``[cast] `main` must be one of these`` | Set `main` to the id of the persona who gets what you say without a name |
 | ``number 1 is not on stream`` | An id in `who` has no `[persona.<id>]` table. The message lists the ids that you have |
 | `use one word in small letters` | The id has a capital, a number or a space |
-| `is called ..., and so is ...` | Two personas have the same name, or one of the `names`. Change one |
+| `is called ..., and so is ...` | Two personas have the same name, or one of the `nicknames` or `heard_as`. Change one |
 | ``avatar needs `media` `` | Set `media` under `[cast]` to the folder that the pictures are in |
 | The drawn face, and not your picture | Run `--check`. It names each picture that is not there |
 | `a line was dropped` in the hub's window | The reason is on the same line |
-| A persona does not react when you say its name | Look for `mic heard` in the hub's window, and add that spelling to its `names` |
+| A persona does not react when you say its name | Look for `mic heard` in the hub's window, and add that spelling to its [`heard_as`](mic.md#the-names) |
 
 ## Why
 

@@ -16,6 +16,15 @@ pub enum Hears {
     Whisper,
 }
 
+/// The models of whisper that `setup-whisper.ps1` knows.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hearing {
+    Turbo,
+    Small,
+    Base,
+}
+
 /// What speaks for a persona.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -116,8 +125,16 @@ impl Nemo {
 pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), String> {
     let ours = Mic::default();
     let Some(engine) = mic.engine else {
-        if mic.device.is_some() {
-            return Err("[mic] `device` needs an `engine`. With programs of your own, put it into their lines".into());
+        let set = [
+            ("device", mic.device.is_some()),
+            ("model", mic.model.is_some()),
+            ("threads", mic.threads.is_some()),
+            ("name_boost", mic.name_boost != ours.name_boost),
+        ];
+        if let Some((name, _)) = set.iter().find(|(_, is)| *is) {
+            return Err(format!(
+                "[mic] `{name}` needs an `engine`. With programs of your own, put it into their lines"
+            ));
         }
         if mic.listen.is_empty() && mic.transcribe.is_empty() {
             return Err("[mic] needs an `engine`, \"nemo\" or \"whisper\", or a program of your own in `listen` \
@@ -125,16 +142,19 @@ pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), S
                 .into());
         }
         if !(mic.listen.is_empty() && mic.record.is_empty()) {
-            for (name, moved) in
-                [("hold_key", mic.hold_key != ours.hold_key), ("open_key", mic.open_key != ours.open_key)]
-            {
+            for (name, moved) in [
+                ("hold_key", mic.hold_key != ours.hold_key),
+                ("open_key", mic.open_key != ours.open_key),
+                ("open", mic.open != ours.open),
+                ("min_level", mic.min_level != ours.min_level),
+            ] {
                 if moved {
-                    return Err(format!("[mic] `{name}` is for our own programs. Put the key into the line of yours"));
+                    return Err(format!("[mic] `{name}` is for our own programs. Put it into the line of yours"));
                 }
             }
         }
         if mic.listen.is_empty() && mic.record.is_empty() {
-            mic.record = with(script("listen.ps1"), &keys(mic));
+            mic.record = ears(mic, &[]);
         }
         return Ok(());
     };
@@ -142,17 +162,41 @@ pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), S
     if let Some((name, _)) = written.iter().find(|(_, program)| !program.is_empty()) {
         return Err(format!("[mic] `engine` brings its own programs, so delete that or `{name}`"));
     }
+    if !(0.0..=5.0).contains(&mic.name_boost) {
+        return Err("[mic] `name_boost` must be 0 to 5".into());
+    }
     let (server, ask) = match engine {
         Hears::Nemo => {
+            let set = [("model", mic.model.is_some()), ("threads", mic.threads.is_some())];
+            if let Some((name, _)) = set.iter().find(|(_, is)| *is) {
+                return Err(format!("[mic] `{name}` needs `engine = \"whisper\"`"));
+            }
             let address = format!("http://127.0.0.1:{}/v1/audio/transcriptions", nemo.port(mic.device));
-            (nemo.server(mic.device), vec![("-Server", address), ("-Language", locale(&mic.language).into())])
+            let mut ask = vec![("-Server", address), ("-Language", locale(&mic.language).into())];
+            if mic.name_boost > 0.0 {
+                // Only names. Taught whole phrases, it put them into what was said.
+                let names: Vec<_> =
+                    personas.iter().flat_map(Persona::named).map(|name| name.replace(',', " ")).collect();
+                ask.extend([("-Names", names.join(",")), ("-NameBoost", mic.name_boost.to_string())]);
+            }
+            (nemo.server(mic.device), ask)
         }
         Hears::Whisper => {
-            let args = [
+            if mic.name_boost != ours.name_boost {
+                return Err("[mic] `name_boost` needs `engine = \"nemo\"`. Whisper always learns the names".into());
+            }
+            let mut args = vec![
                 ("-Device", Device::arg(mic.device)),
                 ("-Language", mic.language.clone()),
                 ("-Prompt", spelling(personas)),
             ];
+            let model = |model| match model {
+                Hearing::Turbo => "turbo",
+                Hearing::Small => "small",
+                Hearing::Base => "base",
+            };
+            args.extend(mic.model.map(|which| ("-Model", model(which).to_string())));
+            args.extend(mic.threads.map(|threads| ("-Threads", threads.to_string())));
             let address = "http://127.0.0.1:7790/inference".to_string();
             (with(script("whisper-server.ps1"), &args), vec![("-Server", address)])
         }
@@ -160,12 +204,17 @@ pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), S
     if mic.server.is_empty() {
         mic.server = server;
     }
-    mic.listen = with(with(script("listen.ps1"), &ask), &keys(mic));
+    mic.listen = ears(mic, &ask);
     Ok(())
 }
 
-fn keys(mic: &Mic) -> [(&'static str, String); 2] {
-    [("-HoldKey", mic.hold_key.clone()), ("-OpenKey", mic.open_key.clone())]
+/// Our program that listens, with whom it asks.
+fn ears(mic: &Mic, ask: &[(&str, String)]) -> Vec<String> {
+    let mut args = vec![("-HoldKey", mic.hold_key.clone()), ("-OpenKey", mic.open_key.clone())];
+    args.extend((mic.min_level != Mic::default().min_level).then(|| ("-MinLevel", mic.min_level.to_string())));
+    let mut line = with(with(script("listen.ps1"), ask), &args);
+    line.extend((!mic.open).then(|| "-Closed".to_string()));
+    line
 }
 
 /// NeMo names a language with its country. Its two kinds of Spanish and of English are measured as one.
@@ -179,7 +228,7 @@ fn locale(language: &str) -> &str {
 
 /// Phrases that teach whisper how the names are written.
 fn spelling(personas: &[Persona]) -> String {
-    let greet = personas.iter().map(|persona| format!("Hey {}, how are you?", persona.name));
+    let greet = personas.iter().flat_map(Persona::named).map(|name| format!("Hey {name}, how are you?"));
     let command = personas.first().map(|persona| format!("{}, clear chat.", persona.name));
     greet.chain(command).collect::<Vec<_>>().join(" ")
 }
@@ -218,7 +267,12 @@ fn fit_voice(
         if voice.command.is_empty() {
             return Err("needs an `engine`, \"nemo\" or \"supertonic\", or a `command` of your own".into());
         }
-        let set = [("voice", voice.voice.is_some()), ("device", voice.device.is_some())];
+        let set = [
+            ("voice", voice.voice.is_some()),
+            ("device", voice.device.is_some()),
+            ("steps", voice.steps.is_some()),
+            ("threads", voice.threads.is_some()),
+        ];
         if let Some((name, _)) = set.iter().find(|(_, is)| *is) {
             return Err(format!("`{name}` needs an `engine`. With a `command`, put it into that line"));
         }
@@ -236,7 +290,13 @@ fn fit_voice(
     match engine {
         Speaks::Nemo => {
             // Its server takes no speed, and our way to a higher voice needs one.
-            if let Some(name) = ["pitch", "speed"].into_iter().find(|name| changed(name)) {
+            let set = [
+                ("pitch", changed("pitch")),
+                ("speed", changed("speed")),
+                ("steps", voice.steps.is_some()),
+                ("threads", voice.threads.is_some()),
+            ];
+            if let Some((name, _)) = set.iter().find(|(_, is)| *is) {
                 return Err(format!("`{name}` needs `engine = \"supertonic\"`"));
             }
             let mut address = format!("http://localhost:{}/?robot={}", nemo.port(voice.device) + 1, voice.robot);
@@ -272,6 +332,15 @@ fn fit_voice(
                 ("-Speed", voice.speed.to_string()),
             ];
             args.extend(language.map(|code| ("-Language", code.to_string())));
+            for (name, arg, value, most) in
+                [("steps", "-Steps", voice.steps, 50), ("threads", "-Threads", voice.threads, 64)]
+            {
+                let Some(value) = value else { continue };
+                if !(1..=most).contains(&value) {
+                    return Err(format!("`{name}` must be 1 to {most}"));
+                }
+                args.push((arg, value.to_string()));
+            }
             let port = free.next().ok_or("has no port left")?;
             args.push(("-Port", port.to_string()));
             voice.server = with(script("neural-voice.ps1"), &args);
@@ -326,6 +395,27 @@ mod tests {
     }
 
     #[test]
+    fn the_names_are_taught_and_what_is_misheard_is_not() {
+        let mic = |more: &str| {
+            let ene = ENE.replace("name = 'Ene'", "name = 'Ene'\nnicknames = ['Enecita']\nheard_as = ['yeni']");
+            Config::parse(&format!("{ene}[mic]\n{more}")).unwrap().mic.unwrap()
+        };
+        let listen = mic("engine = 'nemo'\nname_boost = 1.5").listen.join(" ");
+        assert!(listen.contains("-Names Ene,Enecita -NameBoost 1.5 "), "{listen}");
+        assert!(!mic("engine = 'nemo'\nname_boost = 0").listen.join(" ").contains("-Names"));
+        let server = mic("engine = 'whisper'").server.join(" ");
+        assert!(server.contains("Hey Enecita, how are you?") && !server.contains("yeni"), "{server}");
+    }
+
+    #[test]
+    fn the_mic_can_start_closed_and_whisper_has_its_model() {
+        let more = "engine = 'whisper'\nmodel = 'small'\nthreads = 8\nopen = false\nmin_level = 500";
+        let [listen, .., server] = mic(more).unwrap();
+        assert!(listen.ends_with("-OpenKey F10 -MinLevel 500 -Closed"), "{listen}");
+        assert!(server.ends_with("-Model small -Threads 8"), "{server}");
+    }
+
+    #[test]
     fn a_device_reaches_the_engine() {
         for (device, arg) in [("gpu", "-Device gpu"), ("cpu", "-Device cpu")] {
             for engine in ["whisper", "nemo"] {
@@ -338,7 +428,8 @@ mod tests {
     #[test]
     fn nemo_hears_in_a_language_with_its_country() {
         let [listen, .., server] = mic("engine = 'nemo'\nlanguage = 'es'").unwrap();
-        let asks = "listen.ps1 -Server http://127.0.0.1:7780/v1/audio/transcriptions -Language es-ES -HoldKey F9";
+        let asks = "listen.ps1 -Server http://127.0.0.1:7780/v1/audio/transcriptions -Language es-ES -Names Ene,Kaz \
+                    -NameBoost 2 -HoldKey F9";
         assert!(listen.contains(asks), "{listen}");
         assert!(server.ends_with("nemo-server.ps1 -Device auto -Port 7780 -Hear"), "{server}");
         assert!(mic("engine = 'nemo'").unwrap()[0].contains("-Language auto "));
@@ -391,6 +482,10 @@ mod tests {
             ("", "[mic] needs an `engine`, \"nemo\" or \"whisper\""),
             ("record = ['x']", "[mic] needs an `engine`"),
             ("listen = ['x']\ndevice = 'gpu'", "`device` needs an `engine`"),
+            ("engine = 'nemo'\nmodel = 'turbo'", "`model` needs `engine = \"whisper\"`"),
+            ("engine = 'nemo'\nname_boost = 9", "`name_boost` must be 0 to 5"),
+            ("engine = 'whisper'\nname_boost = 3", "`name_boost` needs `engine = \"nemo\"`"),
+            ("listen = ['x']\nopen = false", "`open` is for our own programs"),
             ("engine = 'nemo'\ndevice = 'npu'", "expected `gpu` or `cpu`"),
             ("engine = 'vosk'", "expected `nemo` or `whisper`"),
         ] {
@@ -436,6 +531,9 @@ mod tests {
             ("command = ['x'], device = 'cpu'", "`device` needs an `engine`"),
             ("engine = 'nemo', speed = 1.2", "`speed` needs `engine = \"supertonic\"`"),
             ("engine = 'nemo', pitch = 2", "`pitch` needs `engine = \"supertonic\"`"),
+            ("engine = 'nemo', steps = 5", "`steps` needs `engine = \"supertonic\"`"),
+            ("engine = 'supertonic', steps = 0", "`steps` must be 1 to 50"),
+            ("command = ['x'], threads = 2", "`threads` needs an `engine`"),
             ("engine = 'nemo', robot = 2", "`robot` must be 0 to 1"),
             ("engine = 'nemo', voice = 1", "the name of a voice of NeMo"),
             ("engine = 'nemo', voice = 'a&b'", "the name of a voice of NeMo"),

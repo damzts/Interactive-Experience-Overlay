@@ -1,111 +1,127 @@
-# Copy this file to pulse.toml, and restart the hub after a change. A [table] turns its feature on. To turn it
-# off, delete it or put a # before each of its lines. Each feature has a page in docs/features/.
-# What is on screen, and how it looks, is in world.toml.
-#
-# `#key = value`, without a space, is a setting at its default. Delete the # to change it. Where the line
-# or its table says "example", the value is not a default.
+# Copy this file to pulse.toml. Restart the hub after a change. Each feature has a page in docs/features/.
+# A [table] turns its feature on. `#key = value` is a setting at its default: delete the # to change it.
+# An "example" is not a default. What is on screen is in world.toml.
 
-#bind = "127.0.0.1:7777"     # the address of the overlay
-#origins = []                # other addresses that may open it, only for OBS on another PC
+#bind = "127.0.0.1:7777"
+#origins = []                # other addresses that may open the overlay, for OBS on another PC
 
-# ---- 1. Your channel and the picture. Free ----
+# ---- 1. Your personas ----
+
+[cast]
+main = "ene"                 # gets what you say without a name, and every job without a `who`
+media = "persona"            # the folder with the pictures
+# Never said, answered or remembered. A whole word, or part of one with "*word*". Yours to change.
+deny = [
+  "*nigger*", "*nigga*", "*faggot*", "fag", "fags", "*tranny*", "trannies", "retard", "retards", "retarded",
+  "chink", "chinks", "spic", "spics", "wetback*", "kill yourself", "kys", "heil hitler", "white power",
+  "*maricon*", "*maricón*", "marica", "maricas", "joto", "jotos", "travelo", "travelos", "sudaca*",
+  "mongolic*", "mongólic*", "matate", "mátate", "suicidate", "suicídate",
+]
+
+[persona.ene]                # you choose the id after the dot
+name = "Ene"
+#nicknames = []              # more names, like ["Enecita"]
+heard_as = ["eni", "eenie", "ee", "e and e", "yeni", "annie"]   # how the mic misspells the name. See `mic heard` in the hub's window
+character = "a cheerful, slightly teasing companion on screen during a livestream."
+#languages = []              # like ["Spanish", "English"], best first
+avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral | happy | sad | excited
+
+#[persona.ene.voice]
+#engine = "supertonic"       # example. supertonic (setup-voice.ps1) | nemo (setup-nemo.ps1)
+#voice = 1                   # example. supertonic: 0 to 9 | nemo: "Aria", "Jason", "John", "Leo", "Sofia"
+#volume = 1.0                # 0 to 1
+#robot = 0.0                 # 0 to 1
+#pitch = 0.0                 # -12 to 12, supertonic
+#speed = 1.05                # 0.5 to 2, supertonic
+#steps = 3                   # example. 1 to 50, supertonic. More is cleaner and slower
+#threads = 4                 # example. 1 to 64, supertonic
+#command = []                # a program of your own in place of `engine`
+#server = []
+
+#[persona.shintaro]          # example of a second persona, with the other engine
+#name = "Shintaro"
+#heard_as = ["shin taro", "sin taro"]
+#character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
+#avatar = { neutral = "shintaro/Shintaro_2.webp" }
+#[persona.shintaro.voice]    # example
+#engine = "nemo"
+#device = "gpu"              # gpu | cpu, nemo
+#voice = "Leo"
+
+# ---- 2. Your channel. Free ----
 
 [twitch]
 channel = "your_channel"
 #client_id = ""              # of your app on dev.twitch.tv, to thank new followers
-#ignore = []                 # like ["nightbot"]. Their chat is shown, and nothing else comes of it
+#ignore = []                 # like ["nightbot"]
 
 [host]
-#user_id = "number-of-your-other-account"   # example. Another Twitch account that may command
+#user_id = "number-of-your-other-account"   # example. Another account that may command
 
-[chat]                       # chat on screen
+[chat]
 #lines = 8                   # 1 to 8
 #seconds = 8
-#commands = true             # false hides lines like !vote and !1. They still work
+#commands = true             # false hides lines like !vote
 
-[vote]                       # chat votes on the weather or the theme
-#who = []                    # ids of personas who take turns. Empty is `main`, here and in every other table
+#[mic]
+#engine = "whisper"          # example. whisper (setup-whisper.ps1), best with names | nemo (setup-nemo.ps1), fastest
+#device = "gpu"              # example. gpu | cpu
+#language = "auto"           # auto | es | en | another code
+#model = "turbo"             # example. turbo | small | base, whisper. Get it with setup-whisper.ps1 -Model
+#threads = 4                 # example. 1 to 64, whisper
+#name_boost = 2.0            # 0 to 5, nemo. How strongly it is taught the names. From 3 it invents them
+#hold_key = "F9"             # hold to talk without a name. "" is no key
+#open_key = "F10"            # opens and closes the mic
+#open = true                 # false starts with the mic closed
+#min_level = 250             # 1 to 32767. Higher ignores more noise
+#needs_name = true           # false: `main` also acts on what names nobody
+#captions = true             # false hides your words from viewers
+#listen = []                 # programs of your own in place of `engine`
+#record = []
+#transcribe = []
+#server = []
+
+[reader]                     # reads chat aloud
+#who = []                    # ids of personas who take turns. Empty is `main`, in every table
+#every = 1                   # messages. 0 is only on !read
+#gap_seconds = 10            # 10 or more
+#viewer_gap_seconds = 20
+
+[idle]                       # talks when it is quiet
+#who = []
+#seconds = 90
+#phrasebook = "phrasebook.toml"
+
+[events]                     # thanks people
+#who = []
+#phrasebook = "phrasebook.toml"
+#[events.raid]               # follow | sub | resub | gift | gifts | raid
+#on = true
+#who = ["ene"]               # example
+#least = 5                   # example. For raid, gifts and resub
+
+[vote]
+#who = []
 #about = ["weather", "theme"]
 #every_minutes = 15          # 0 is only on !vote
 #seconds = 60
 #min_voters = 3
 #show_seconds = 12
 
-[hints]                      # a card now and then with one thing that viewers can do
+[hints]                      # a card with one thing that viewers can do
 #every_minutes = 10
-
-# ---- 2. Your personas. Free ----
-
-[persona.ene]                # you choose the word after the dot. `main` and `who` use it
-name = "Ene"
-character = "a cheerful, slightly teasing companion on screen during a livestream."
-#languages = []              # like ["Spanish", "English"], best first
-names = ["eni", "eny", "eene", "eenie", "ee", "e and e", "yeni", "yenny", "annie"]   # how the mic may misspell it
-avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also happy and sad
-
-#[persona.ene.voice]         # says the captions aloud
-#engine = "supertonic"       # example. Needs setup-voice.ps1 once. "nemo" needs setup-nemo.ps1, and is fast on an NVIDIA card
-#device = "cpu"              # example. Or "gpu", only for "nemo"
-#voice = 1                   # example. 0 to 9. With "nemo" a name, like "Sofia"
-#robot = 0.0                 # 0 to 1. 0 is a person
-#pitch = 0.0                 # -12 to 12, higher is higher. This and the next one are only for "supertonic"
-#speed = 1.05                # 0.5 to 2
-#command = []                # in place of `engine`, a program of your own, see docs/features/voice.md
-#server = []                 # goes with it
-#volume = 1.0                # 0 to 1. 1 is as loud as the voice is
-
-#[persona.shintaro]          # an example of one more persona
-#name = "Shintaro"
-#character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
-#names = ["shin taro", "sintaro", "sin taro", "chintaro"]
-#avatar = { neutral = "shintaro/Shintaro_2.webp" }
-#[persona.shintaro.voice]    # example. Without it he sounds like `main`
-#engine = "supertonic"
-#voice = 7
-
-#[mic]                       # hold F9 to talk, or start with a name. F10 closes and opens the mic
-#engine = "whisper"          # example. Needs setup-whisper.ps1 once. Or "nemo", which needs setup-nemo.ps1
-#device = "gpu"              # example. Or "cpu". Without it, the graphics card if the setup got the build for that
-#hold_key = "F9"             # "" is no key
-#open_key = "F10"
-#language = "auto"           # the one you speak, like "es", if it often takes one for another
-#listen = []                 # in place of `engine`, a program of your own, see docs/features/mic.md
-#record = []                 # or two of them, one that records
-#transcribe = []             # and one that turns a recording into text
-#server = []                 # goes with either
-#needs_name = true           # false: `main` also acts on what you say without a name
-#captions = true             # false hides your words from viewers
-
-[reader]                     # reads chat aloud when nobody is talking
-#who = []
-#every = 1                   # after this many messages. 0 is only on !read
-#gap_seconds = 10            # 10 or more
-#viewer_gap_seconds = 20     # before the same viewer is read again
-
-[idle]                       # says a line from phrasebook.toml when it is quiet
-#who = []
-#seconds = 90
-#phrasebook = "phrasebook.toml"
-
-[events]                     # thanks people for subs, gift subs, raids and follows
-#who = []
-#phrasebook = "phrasebook.toml"
-#[events.raid]               # also follow, sub, resub, gift and gifts
-#on = true
-#who = ["ene"]               # example. Without it, as in [events]
-#least = 5                   # example. A smaller one is passed over. Only for raid, gifts and resub
 
 # ---- 3. Claude on your API key. It costs money ----
 
 #[claude]
 #api_key = "paste-your-key-here"   # example, see docs/claude.md
-#max_usd_per_day = 3.0       # example. For all below that uses the key, in any 24 hours. The limits of each hold too
+#max_usd_per_day = 3.0       # example. For everything on this key
 
-#[responder]                 # answers you, and viewers who say the name of a persona
-#model = "haiku"             # haiku, sonnet or opus, here and in every other table
+#[responder]                 # answers you, and viewers who name a persona
+#model = "haiku"             # haiku | sonnet | opus, in every table
 #gap_seconds = 30
 #viewer_gap_seconds = 120
-#max_usd = 0.5               # in any 24 hours
+#max_usd = 0.5               # in 24 hours
 
 #[digest]                    # recaps chat, and remembers earlier streams
 #who = []
@@ -115,18 +131,18 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also hap
 #ask = true                  # puts chat's open questions to you
 #ask_every_minutes = 4
 #remember = true
-#day_ends = 5                # the hour, 0 to 23, at which a day of the memory ends
-#tidy_model = "sonnet"       # goes over the notes of a day when it is over
+#day_ends = 5                # the hour, 0 to 23
+#tidy_model = "sonnet"
 #max_usd = 0.5
 
-#[huddle]                    # your personas talk over what happened. Needs two of them, and [digest] with `remember`
+#[huddle]                    # personas talk to each other. Needs two, and [digest]
 #model = "sonnet"
 #gap_minutes = 15
 #max_usd = 0.5
 
-#[backstage]                 # viewers see what Claude thinks about, and what it used
+#[backstage]                 # shows what Claude thinks about, and what it used
 
-#[desk]                      # shows a viewer's question while a persona works on it. Needs [responder]
+#[desk]                      # shows the question a persona works on. Needs [responder]
 #cooldown_seconds = 0
 
 # ---- 4. Jobs for Claude on your GitHub repository ----
@@ -140,14 +156,14 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also hap
 #who = []
 #confirm = true              # false starts one without a code
 #model = "opus"
-#effort = "high"             # example. Without it the model decides. low, medium, high, xhigh or max
-#at_once = 2                 # how many may run at once, up to 4. The others wait
+#effort = "high"             # example. Without it the model decides. low | medium | high | xhigh | max
+#at_once = 2                 # 1 to 4
 #max_usd = 5.0               # for one session
-#max_usd_per_day = 10.0      # for all of them in 24 hours
+#max_usd_per_day = 10.0
 #on_stream = true            # false shows viewers nothing
-#full_report = true          # false hides the agent's report from viewers
+#full_report = true          # false hides the report from viewers
 #show_seconds = 60
-#[session.agents.coder]      # an example of an agent. There are more in docs/features/session.md
+#[session.agents.coder]      # example, see docs/features/session.md
 #description = "Builds features and fixes bugs. Changes code and opens a pull request."
 #instructions = "Make the smallest change that does the job, with tests."
 #skills = ["skills/pulse-dev"]
@@ -165,18 +181,3 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also hap
 #on_stream = true
 #full_report = true
 #show_seconds = 60
-
-# ---- 5. What all your personas share ----
-
-[cast]
-main = "ene"                 # gets what you say without a name, and every job without a `who`
-media = "persona"            # the folder with the pictures
-# Never said, answered or remembered. The list has slurs and threats, not swearing, and is yours to change. An
-# entry is a whole word, and "*word*" is also found inside longer ones. See docs/features/persona.md.
-# "kike" is left out, because it is a common nickname in Spanish.
-deny = [
-  "*nigger*", "*nigga*", "*faggot*", "fag", "fags", "*tranny*", "trannies", "retard", "retards", "retarded",
-  "chink", "chinks", "spic", "spics", "wetback*", "kill yourself", "kys", "heil hitler", "white power",
-  "*maricon*", "*maricón*", "marica", "maricas", "joto", "jotos", "travelo", "travelos", "sudaca*",
-  "mongolic*", "mongólic*", "matate", "mátate", "suicidate", "suicídate",
-]

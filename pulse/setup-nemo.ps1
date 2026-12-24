@@ -36,15 +36,19 @@ function Get-Checked([string]$url, [string]$hash) {
 
 $version = "0.4.0"
 $build, $hash = if ($Device -eq "gpu") { "cuda", "9f0bea4b64151d06b6205794abd1b57892a1ec1e2faefabc65e712c109bbcf8a" } else { "cpu", "4b63d229e79ac286db87f9363e319eba04054011c8b6b03db7efbfcaf2634918" }
-$zip = Get-Checked "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v$version/nemo-speech-$version-windows-x86_64-$build.zip" $hash
-# Each build has its own folder, because nemo-server.ps1 takes the one for the card if it is there.
+$name = "nemo-speech-$version-windows-x86_64-$build"
 $programs = Join-Path $dir $Device
-if (Test-Path $programs) { Remove-Item -Recurse -Force $programs }
-Expand-Archive $zip -DestinationPath $programs
-Remove-Item $zip
+if (-not (Test-Path (Join-Path $programs "$name\bin\nemo-speech.exe"))) {
+    $zip = Get-Checked "https://github.com/NVIDIA/NeMo-Speech.cpp/releases/download/v$version/$name.zip" $hash
+    # Each build has its own folder, because nemo-server.ps1 takes the one for the card if it is there.
+    if (Test-Path $programs) { Remove-Item -Recurse -Force $programs }
+    Expand-Archive $zip -DestinationPath $programs
+    Remove-Item $zip
+}
 
 $models = "https://huggingface.co/nvidia"
-Get-Checked "$models/nemotron-3.5-asr-streaming-0.6b/resolve/1c8deaecc64b91f034d73e08dd8b64625eb3395d/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf" "a5c435f294eea8f88ce68dd27b8c3bfea7f777cb2fbba04fcd30eaa555f429ae" | Out-Null
+# Not the older one that NeMo itself would download, which cannot be taught names.
+Get-Checked "$models/nemotron-3.5-asr-streaming-0.6b/resolve/ea30d66debe3740a08b573244286791d423d6b3e/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf" "3fc991d3badad7277c11030a7519832cddaf2057aafed6d4b25147e953a070b1" | Out-Null
 $magpie = "$models/magpie_tts_multilingual_357m/resolve/446bff55e1fe3d3aa29c771574e7d2b0fa322990"
 Get-Checked "$magpie/magpie_tts_multilingual_357m.v2607.q8_0.gguf" "318c8f8376a28d8fdf3ce99b67b268af843c5128367000245ae30a1398c50cf9" | Out-Null
 Get-Checked "$models/nemo-nano-codec-22khz-1.89kbps-21.5fps/resolve/fc00890b604aa2de298d2641ffc6c5f6caf8c4d7/nemo_nano_codec_22khz_1.89kbps_21.5fps.decoder.f16.gguf" "cc86d36d821a27cdc1d4ef600a3e2b0dabe76e88fcc2a8652d9543134c07ef2d" | Out-Null

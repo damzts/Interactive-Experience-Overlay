@@ -57,6 +57,8 @@ write it in your channel's description.
 | `pitch` | `0` | Supertonic only. -12 to 12, higher is higher. Spanish gets hard to follow from 5 up |
 | `robot` | `0` | 0 to 1, how much it sounds like a machine. 0 is a person |
 | `speed` | `1.05` | Supertonic only. 0.5 to 2, higher is faster |
+| `steps` | `3` | Supertonic only. 1 to 50. 5 is cleaner and takes half as long again. With 2 it loses words |
+| `threads` | `4` | Supertonic only. 2 takes half as much of the processor, and up to a third longer. More than 4 was not faster |
 | `command` | none | In place of `engine`, a program that speaks a line, and its arguments. `{out}` becomes the file to write |
 | `server` | none | A program that stays running for `command` to ask. The hub starts it again if it stops, or if three lines in a row get no clip |
 | `volume` | `1.0` | How loud the overlay plays it, from `0`, which is silent, to `1`, which is as loud as the voice is |
@@ -79,8 +81,9 @@ mixer of OBS. A new `volume` also holds for the clips that are kept already. A p
 
 ### Several voices
 
-Give each persona its own table, like `[persona.shintaro.voice]`. Each voice of Supertonic loads the model again, which takes 400 MB of
-memory. NeMo speaks for all of them with one.
+Give each persona its own table, like `[persona.shintaro.voice]`. Each of these tables with Supertonic starts a program
+of its own, on its own port from 7791 up, which loads the model again and takes 400 MB of memory. A persona without a table uses the
+program of `main`. NeMo speaks for all of them with one.
 
 ### A program of your own
 
@@ -95,8 +98,6 @@ command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused"
 
 | Add to `neural-voice.ps1` | Does |
 |---|---|
-| `"-Steps", "5"` | Is cleaner than the usual 3 and takes half as long again. With 2 it loses words |
-| `"-Threads", "2"` | Takes half as much of the processor as the usual 4, and up to a third longer. More than 4 was not faster |
 | `"-Language", "en"` | For lines too short to tell. An `engine` takes it from `languages` of the persona |
 | `"-Port", "7792"` | Each voice needs its own, also in `command` |
 

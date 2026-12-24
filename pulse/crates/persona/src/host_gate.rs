@@ -6,7 +6,7 @@ use pulse_core::{
     effects::Effect,
     themes,
     when::one_day,
-    words::{THAT_ONE, fold, politely},
+    words::{THAT_ONE, fold, politely, sound},
 };
 use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
@@ -56,28 +56,49 @@ fn meant_for(text: &str, free: bool, cast: &Cast) -> Option<Meant> {
 /// Who is named, and whether the name came first.
 fn called(text: &str, cast: &Cast) -> Option<(Meant, bool)> {
     let words: Vec<&str> = text.split_whitespace().collect();
-    let fold = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
-    let heard: Vec<String> = words.iter().map(|w| fold(w)).collect();
+    let heard: Vec<String> = words.iter().map(|word| fold(word)).collect();
+    // As it is written, and only then as it sounds, so that Cas is not taken for Kaz if both are here.
+    named(&words, &heard, cast, false).or_else(|| named(&words, &heard, cast, true))
+}
+
+/// A name may be heard as this many words more than it has, like "con oa".
+const SPLIT: usize = 2;
+/// A shorter name sounds like too many other words.
+const LEAST_SOUND: usize = 3;
+
+fn named(words: &[&str], heard: &[String], cast: &Cast, by_sound: bool) -> Option<(Meant, bool)> {
+    let how = |word: &str| if by_sound { sound(word) } else { word.to_string() };
     let hello = heard.iter().take_while(|w| GREETINGS.contains(&w.as_str())).count();
-    let mut names: Vec<(&str, Vec<String>)> = cast
-        .personas()
-        .iter()
-        .flat_map(|who| who.called().map(|name| (who.id.as_str(), name.split_whitespace().map(fold).collect())))
-        .filter(|(_, name): &(_, Vec<String>)| !name.is_empty())
-        .collect();
+    let of = |name: &str| (name.split_whitespace().count(), how(&fold(name)));
+    let mut names: Vec<(&str, (usize, String))> =
+        cast.personas().iter().flat_map(|who| who.called().map(move |name| (who.id.as_str(), of(name)))).collect();
+    if by_sound {
+        // What was misheard is no name: "ee" for Ene would make "eh" one.
+        names =
+            cast.personas().iter().flat_map(|who| who.named().map(move |name| (who.id.as_str(), of(name)))).collect();
+        names.retain(|(_, (_, name))| name.chars().count() >= LEAST_SOUND);
+    }
+    names.retain(|(_, (_, name))| !name.is_empty());
     // The longest first, so that "Ana María" is not taken for "Ana".
-    names.sort_by_key(|(_, name)| std::cmp::Reverse(name.len()));
-    // From each greeting on, because a name can start like one: "e and e".
-    let starts = |name: &Vec<String>| (0..=hello).find(|at| heard[*at..].starts_with(name));
+    names.sort_by_key(|(_, (count, _))| std::cmp::Reverse(*count));
+    let is = |part: Option<&[String]>, name: &str| part.is_some_and(|part| how(&part.concat()) == name);
+    // From each greeting on, because a name can start like one: "e and e". Gives where the rest starts.
+    let starts = |(count, name): &(usize, String)| {
+        let lengths = || (1..=count + SPLIT).rev();
+        (0..=hello).find_map(|at| lengths().map(|n| at + n).find(|end| is(heard.get(at..*end), name)))
+    };
     // Everybody's name at the start comes before anybody's at the end: "Ana, do you like Kaz?"
-    if let Some((to, name, at)) = names.iter().find_map(|(to, name)| Some((to, name, starts(name)?))) {
-        let rest = words[at + name.len()..].join(" ");
+    if let Some((to, end)) = names.iter().find_map(|(to, name)| Some((to, starts(name)?))) {
+        let rest = words[end..].join(" ");
         // Only a name is still something to answer.
-        let text = if rest.is_empty() { text.into() } else { rest };
+        let text = if rest.is_empty() { words.join(" ") } else { rest };
         return Some((Meant { to: Some(to.to_string()), text }, true));
     }
-    let (to, _) = names.iter().find(|(_, name)| heard.ends_with(name))?;
-    Some((Meant { to: Some(to.to_string()), text: text.into() }, false))
+    let ends = |(count, name): &(usize, String)| {
+        (1..=count + SPLIT).any(|n| is(heard.len().checked_sub(n).and_then(|at| heard.get(at..)), name))
+    };
+    let (to, _) = names.iter().find(|(_, name)| ends(name))?;
+    Some((Meant { to: Some(to.to_string()), text: words.join(" ") }, false))
 }
 
 /// What becomes of the words after a phrase.
@@ -489,7 +510,7 @@ mod tests {
     fn cast(of: &[(&str, &[&str])]) -> Cast {
         let main = Some(of[0].0.to_string());
         let personas = of.iter().map(|(id, called)| Persona {
-            names: called[1..].iter().map(|name| name.to_string()).collect(),
+            heard_as: called[1..].iter().map(|name| name.to_string()).collect(),
             ..Persona::new(id, called[0], "a tease")
         });
         Cast::new(Shared { main, ..Default::default() }, personas.collect()).unwrap()
@@ -503,6 +524,28 @@ mod tests {
             text: text.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_name_is_known_by_its_sound_and_what_is_written_goes_first() {
+        let cast = cast(&[("ene", &["Ene", "ee"]), ("kaz", &["Kaz"]), ("konoha", &["Konoha"])]);
+        let meant = |text| meant_for(text, false, &cast).map(|m| (m.to.unwrap(), m.text));
+        let found = |to: &str, text: &str| Some((to.to_string(), text.to_string()));
+        assert_eq!(meant("Cas, what do you think?"), found("kaz", "what do you think?"));
+        assert_eq!(meant("Oye con oa, ven"), found("konoha", "ven"));
+        assert_eq!(meant("what about you, Caz?"), found("kaz", "what about you, Caz?"));
+        for text in [
+            "Casa Blanca is a film",
+            "En el juego no",
+            "any idea?",
+            "so that is the case",
+            "the cast is big",
+            "Eh, wait",
+        ] {
+            assert_eq!(meant(text), None, "{text}");
+        }
+        let both = self::cast(&[("kaz", &["Kaz"]), ("cas", &["Cas"])]);
+        assert_eq!(meant_for("Cas, hi", false, &both).unwrap().to.as_deref(), Some("cas"));
     }
 
     #[test]
