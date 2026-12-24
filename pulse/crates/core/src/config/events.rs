@@ -103,10 +103,10 @@ impl Table for Events {
     }
 
     fn check(&self, _config: &Config) -> Result<(), String> {
-        let sized = ["events.resub", "events.gifts", "events.raid"];
-        match self.kinds().into_iter().find(|(kind, _, set)| set.least.is_some() && !sized.contains(kind)) {
+        match self.kinds().into_iter().find(|(_, by, set)| set.least.is_some() && !by.has_size()) {
             Some((kind, ..)) => {
-                Err(format!("[{kind}] has no size, so delete its `least`. Only [{}] can have one", sized.join("], [")))
+                let sized = "[events.resub], [events.gifts], [events.raid]";
+                Err(format!("[{kind}] has no size, so delete its `least`. Only {sized} can have one"))
             }
             None => Ok(()),
         }

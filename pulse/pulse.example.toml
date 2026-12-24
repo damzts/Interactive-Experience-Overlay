@@ -30,6 +30,7 @@ channel = "your_channel"
 #by = ["raid"]               # example. Without it, as in that file, and so for the next two
 #seconds = 20                # example, 3 to 3600
 #rest_seconds = 60           # example
+#least = 10                  # example. A smaller raid brings none. Only for raid, gifts and resub
 
 [vote]                       # chat votes on the weather or the theme
 #who = []                    # ids of personas who take turns. Empty is `main`, here and in every other table

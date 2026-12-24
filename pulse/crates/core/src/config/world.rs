@@ -29,11 +29,13 @@ struct Allowed {
     by: Option<Vec<By>>,
     seconds: Option<u64>,
     rest_seconds: Option<u64>,
+    /// A smaller event does not bring it.
+    least: Option<u32>,
 }
 
 impl Default for Allowed {
     fn default() -> Self {
-        Self { on: true, by: None, seconds: None, rest_seconds: None }
+        Self { on: true, by: None, seconds: None, rest_seconds: None, least: None }
     }
 }
 
@@ -42,12 +44,16 @@ impl Allowed {
     const SECONDS: RangeInclusive<u64> = 3..=3_600;
     const MOST_REST: u64 = 24 * 60 * 60;
 
-    fn check(&self) -> Result<(), String> {
+    fn check(&self, effect: &Effect) -> Result<(), String> {
         if self.seconds.is_some_and(|seconds| !Self::SECONDS.contains(&seconds)) {
             return Err(format!("`seconds` must be {} to {}", Self::SECONDS.start(), Self::SECONDS.end()));
         }
         if self.rest_seconds.is_some_and(|seconds| seconds > Self::MOST_REST) {
             return Err(format!("`rest_seconds` must be at most {}, which is a day", Self::MOST_REST));
+        }
+        if self.least.is_some() && !self.by.as_ref().unwrap_or(&effect.by).iter().any(|by| by.has_size()) {
+            let sized = "\"resub\", \"gifts\" and \"raid\"";
+            return Err(format!("nothing in its `by` has a size, so delete its `least`. Only {sized} have one"));
         }
         Ok(())
     }
@@ -69,6 +75,7 @@ impl World {
             effect.by = set.by.clone().unwrap_or(std::mem::take(&mut effect.by));
             effect.seconds = set.seconds.unwrap_or(effect.seconds);
             effect.rest_seconds = set.rest_seconds.unwrap_or(effect.rest_seconds);
+            effect.least = set.least;
             set.on
         });
         effects
@@ -78,11 +85,11 @@ impl World {
 impl Table for World {
     fn check(&self, _config: &Config) -> Result<(), String> {
         for (name, set) in &self.effects {
-            if !effects::all().iter().any(|effect| effect.name == *name) {
+            let Some(effect) = effects::all().iter().find(|effect| effect.name == *name) else {
                 let names: Vec<&str> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
                 return Err(format!("[world.effects.{name}] is no effect. There are: {}", names.join(", ")));
-            }
-            set.check().map_err(|why| format!("[world.effects.{name}] {why}"))?;
+            };
+            set.check(effect).map_err(|why| format!("[world.effects.{name}] {why}"))?;
         }
         Ok(())
     }
@@ -118,23 +125,25 @@ mod tests {
     }
 
     #[test]
-    fn the_owner_decides_how_long_an_effect_lasts_and_rests() {
+    fn the_owner_decides_how_long_an_effect_lasts_and_rests_and_how_big_an_event_must_be() {
         let set = |more: &str| Config::parse(&format!("[world.effects.fireworks]\n{more}"));
         let fireworks = |more: &str| {
             let effect = set(more).unwrap().effects().into_iter().find(|effect| effect.name == "fireworks").unwrap();
-            (effect.seconds, effect.rest_seconds)
+            (effect.seconds, effect.rest_seconds, effect.least)
         };
         let listed = effects::all().iter().find(|effect| effect.name == "fireworks").unwrap();
-        assert_eq!(fireworks(""), (listed.seconds, listed.rest_seconds));
-        assert_eq!(fireworks("seconds = 25\nrest_seconds = 0"), (25, 0));
+        assert_eq!(fireworks(""), (listed.seconds, listed.rest_seconds, None));
+        assert_eq!(fireworks("seconds = 25\nrest_seconds = 0\nleast = 5"), (25, 0, Some(5)));
         for (wrong, says) in [
             ("seconds = 2", "[world.effects.fireworks] `seconds` must be 3 to 3600"),
             ("seconds = 3601", "3 to 3600"),
             ("rest_seconds = 86401", "`rest_seconds` must be at most 86400"),
+            ("by = ['follow', 'sub', 'gift', 'host']\nleast = 5", "delete its `least`. Only \"resub\""),
         ] {
             let why = set(wrong).unwrap_err();
             assert!(why.contains(says), "{why}");
         }
+        assert!(set("by = ['sub', 'gifts']\nleast = 5").is_ok());
     }
 
     #[test]

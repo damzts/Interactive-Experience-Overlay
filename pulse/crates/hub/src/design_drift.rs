@@ -15,8 +15,8 @@ fn everything() -> String {
         Some(program @ ("record" | "transcribe")) => format!("{program} = {does_nothing}"),
         // There is no such folder where the test runs.
         Some("skills") => "skills = []".into(),
-        // For `viewer-gate`, which is there only if viewers may bring an effect.
-        Some("by") => "by = ['viewer']".into(),
+        // For `viewer-gate`, which is there only if viewers may bring an effect. A raid has a size, for `least`.
+        Some("by") => "by = ['viewer', 'raid']".into(),
         _ => line.into(),
     });
     lines.collect::<Vec<String>>().join("\n")

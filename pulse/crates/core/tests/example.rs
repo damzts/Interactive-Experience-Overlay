@@ -140,10 +140,11 @@ fn a_setting_that_is_not_in_the_example_is_caught() {
         ("#[backstage]", "backstage"),
         ("#needs_name", "mic.needs_name"),
         ("#by", "world.effects.\"*\".by"),
+        ("#least = 10", "world.effects.\"*\".least"),
         ("#languages", "persona.\"*\".languages"),
         ("#skills", "session.agents.\"*\".skills"),
         (
-            "#least",
+            "#least = 5",
             "events.follow.least or events.sub.least or events.resub.least or events.gift.least or \
              events.gifts.least or events.raid.least",
         ),

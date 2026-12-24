@@ -11,16 +11,16 @@ use pulse_wire::{
 };
 use serde_json::json;
 
-/// What it is as a trigger, without who did it. A first month and a single gift are named as
-/// in `[events]`.
-fn trigger(what: &Happening) -> By {
+/// What it is as a trigger, without who did it, and its size if it has one. A first month and a single
+/// gift are named as in `[events]`.
+fn trigger(what: &Happening) -> (By, Option<u32>) {
     match what {
-        Happening::Follow { .. } | Happening::Follows { .. } => By::Follow,
-        Happening::Resub { months, .. } if *months > 1 => By::Resub,
-        Happening::Sub { .. } | Happening::Resub { .. } => By::Sub,
-        Happening::Gift { .. } | Happening::GiftBomb { count: 1, .. } => By::Gift,
-        Happening::GiftBomb { .. } => By::Gifts,
-        Happening::Raid { .. } => By::Raid,
+        Happening::Follow { .. } | Happening::Follows { .. } => (By::Follow, None),
+        Happening::Resub { months, .. } if *months > 1 => (By::Resub, Some(*months)),
+        Happening::Sub { .. } | Happening::Resub { .. } => (By::Sub, None),
+        Happening::Gift { .. } | Happening::GiftBomb { count: 1, .. } => (By::Gift, None),
+        Happening::GiftBomb { count, .. } => (By::Gifts, Some(*count)),
+        Happening::Raid { viewers, .. } => (By::Raid, Some(*viewers)),
     }
 }
 
@@ -44,8 +44,8 @@ impl Node for Herald {
         if let Happening::Raid { viewers, .. } = event.what {
             out.say(world::FLOCK, json!(Flock { birds: viewers }));
         }
-        let by = trigger(&event.what);
-        for effect in self.effects.iter().filter(|effect| effect.by.contains(&by)) {
+        let (by, size) = trigger(&event.what);
+        for effect in self.effects.iter().filter(|effect| effect.by.contains(&by) && effect.is_for(size)) {
             out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by }));
         }
     }
@@ -84,11 +84,12 @@ mod tests {
             (Happening::GiftBomb { from: None, count: 20 }, "gifts"),
             (Happening::Raid { from: vee(), viewers: 42 }, "raid"),
         ] {
-            let said = asks(effects::all(), what);
+            let said = asks(effects::all(), what.clone());
             assert!(!said.is_empty(), "nothing for {by}");
             for ask in said {
                 assert_eq!(ask, json!({"effect": ask["effect"], "by": by}));
             }
+            assert_eq!(trigger(&what).1.is_some(), trigger(&what).0.has_size(), "{by}");
         }
     }
 
@@ -108,5 +109,18 @@ mod tests {
         let config = Config::parse("[world.effects.rain]\nby = ['raid']\n[world.effects.fireworks]\nby = ['host']");
         let raid = Happening::Raid { from: vee(), viewers: 42 };
         assert_eq!(asks(&config.unwrap().effects(), raid), [json!({"effect": "rain", "by": "raid"})]);
+    }
+
+    #[test]
+    fn a_small_event_brings_nothing_if_the_owner_says_so_and_one_without_a_size_always_does() {
+        let config = Config::parse("[world.effects.fireworks]\nleast = 5\n[world.effects.lanterns]\nleast = 5");
+        let effects = config.unwrap().effects();
+        let brings = |what: Happening| !asks(&effects, what).is_empty();
+        for (size, does) in [(1, false), (4, false), (5, true), (300, true)] {
+            assert_eq!(brings(Happening::Raid { from: vee(), viewers: size }), does, "a raid of {size}");
+            assert_eq!(brings(Happening::Resub { who: vee(), months: size.max(2) }), does, "{size} months");
+            assert_eq!(brings(Happening::GiftBomb { from: None, count: size.max(2) }), does, "{size} gifts");
+        }
+        assert!(brings(Happening::Sub { who: vee() }) && brings(Happening::GiftBomb { from: None, count: 1 }));
     }
 }

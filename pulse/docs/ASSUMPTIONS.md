@@ -35,8 +35,9 @@ One line each: question, choice, why.
 - World, which effects are long? Those of 30 seconds or more. The length says it, so the list needs no setting for it.
 - World, why are the effects of follows, subs and raids short? A short one passes over a weather that chat chose, so neither is lost.
 - World, what if ten people follow at once? One spark. It rests for two seconds, and more would only flicker.
-- World, does the size of a raid matter? Only for its flock, up to 24 birds. The fireworks are the same for all, and the line that
-  thanks for it has the name and the number.
+- World, does the size of a raid matter? For its flock, up to 24 birds, and for the fireworks if the owner sets `least`. Those that
+  come are the same for all, and the line that thanks for it has the name and the number.
+- World, does `least` also hold back the birds of a small raid? No. They are as many as came, so a raid of one is one bird.
 - World, how short or long may the owner make an effect? From 3 seconds, the time to cross the picture and leave, to an hour, because
   the host cannot end one.
 - World, may a model choose an effect? Not yet, the owner decides. What it reads has words of chat in it, even when it answers the host.
