@@ -1,6 +1,7 @@
 //! The bus: who is connected, what each of them is still owed, and the log they share.
 //! Frames go in as text and come out as text, so every rule is testable without a socket.
 
+use crate::system;
 use crate::{
     clock::Now,
     log::HUB,
@@ -57,26 +58,37 @@ pub struct Limits {
     pub restart_ms: u64,
     /// Also how long a node must run before its next stop counts as a first one.
     pub restart_max_ms: u64,
+    /// Signals that are kept for whoever joins again.
+    pub log: usize,
+    /// Of how many signals the cause is known. Far more than bodies, because a model may take minutes to answer.
+    pub causes: usize,
+    /// Longest `re` chain allowed before the hub calls it a loop.
+    pub chain_length: u8,
+    /// Most descendants that one first cause may have within ten seconds.
+    pub chain_width: usize,
 }
 
-impl Limits {
-    pub const NONE: Self = Self {
-        queue: 1024,
-        rate: Rate(50),
-        frame: 64 * 1024,
-        join_ms: 5_000,
-        ping_ms: 10_000,
-        idle_ms: 25_000,
-        write_ms: 5_000,
-        world_key_ms: 60_000,
-        restart_ms: 1_000,
-        restart_max_ms: 30_000,
-    };
-}
-
+/// What `system.toml` says. The rest is part of how the hub and a page talk.
 impl Default for Limits {
     fn default() -> Self {
-        Self::NONE
+        let system = system::get();
+        let hub = &system.hub;
+        Self {
+            queue: hub.queue,
+            rate: Rate(hub.signals_per_second),
+            frame: 64 * 1024,
+            join_ms: 5_000,
+            ping_ms: 10_000,
+            idle_ms: 25_000,
+            write_ms: 5_000,
+            world_key_ms: 60_000,
+            restart_ms: hub.restart_seconds * 1_000,
+            restart_max_ms: hub.restart_most_seconds * 1_000,
+            log: hub.log,
+            causes: system.causes(),
+            chain_length: hub.chain_length,
+            chain_width: hub.chain_width,
+        }
     }
 }
 
@@ -151,7 +163,7 @@ impl Bus {
     /// `epoch` must differ on every boot; the shell supplies the randomness.
     pub fn new(passes: Passes, limits: Limits, epoch: String) -> Self {
         Self {
-            log: Log::default(),
+            log: Log::new(limits),
             epoch,
             passes,
             limits,

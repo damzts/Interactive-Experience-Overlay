@@ -10,7 +10,7 @@ use anthropic::{
         BetaToolInputSchema, MessageCreateParams,
     },
 };
-use pulse_core::{cast::Persona, config::Model};
+use pulse_core::{cast::Persona, config::Model, system};
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -44,7 +44,9 @@ pub(crate) struct Tool {
 }
 
 /// The limit of a call that nobody waits for.
-pub(crate) const UNHURRIED: Duration = Duration::from_secs(60);
+pub(crate) fn unhurried() -> Duration {
+    Duration::from_secs(system::get().claude.request_seconds)
+}
 
 impl Ask<'_> {
     pub fn worst_case(&self) -> u64 {

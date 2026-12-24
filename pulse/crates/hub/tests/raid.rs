@@ -138,7 +138,7 @@ async fn a_raid_reaches_every_listener_and_the_newest_message_ends_on_stage() {
     assert!(most <= LINES, "{most} lines were on the wall at once");
     assert_eq!(hub.bus().health().nodes.len(), joined + 1, "a node fell behind and was closed");
     // A node at its rate for the whole raid has been refused.
-    let rate = u64::from(Limits::NONE.rate.0) * SECONDS;
+    let rate = u64::from(Limits::default().rate.0) * SECONDS;
     said.remove(TwitchNode::WHO);
     assert!(said.values().all(|n| *n < rate), "a node said more than its rate allows: {said:?}");
 }

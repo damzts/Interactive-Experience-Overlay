@@ -270,3 +270,15 @@ fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_sta
     let (code, said) = check("own-wrong", "[chat]", &files[..3], 0);
     assert!(code == Some(2) && said.contains("my-world/components/clock/clock.css is not there"), "{said}");
 }
+
+#[test]
+fn a_value_of_the_system_out_of_range_stops_the_start() {
+    let with = |name: &str, text: &str| check(name, "[chat]", &[("system.toml", text)], 0);
+    let (code, said) = with("system", "[mouth]\nqueue = 20");
+    assert!(code == Some(0) && said.contains("system.toml") && !said.contains("is not there"), "{said}");
+    let (code, said) = with("system-wrong", "[mouth]\nqueue = 0");
+    assert!(
+        code == Some(2) && said.contains("system.toml: [mouth] `queue` must be a whole number, 1 to 100"),
+        "{said}"
+    );
+}

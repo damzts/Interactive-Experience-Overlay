@@ -5,7 +5,7 @@
 //! from, its time, and whose messages are behind it. So nothing that chat said becomes a fact on the way.
 
 use crate::{
-    claude::{Ask, UNHURRIED, ask, quoted},
+    claude::{Ask, ask, quoted, unhurried},
     day::{CHAT, Note, named},
     huddle_script::{IDEA, QUESTION},
     past::{Behind, LEARNED, Past, is_learned, read, write},
@@ -13,7 +13,7 @@ use crate::{
 };
 use anthropic::Client;
 use chrono::NaiveDate;
-use pulse_core::config::Model;
+use pulse_core::{config::Model, system};
 use pulse_wire::twitch::Origin;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -25,7 +25,6 @@ const WORTH_IT: usize = 4;
 const MOST: usize = 12;
 const LINE_CHARS: usize = 200;
 const HEADLINE_CHARS: usize = 160;
-const MAX_TOKENS: u64 = 4_000;
 
 const RULES: &str = "You look after what the characters of a livestream remember. The user message is a JSON object inside \
 <day> tags: the `notes` of one `day`, what they know `always`, what they `recalled` from earlier days because somebody asked, a line for each of the `days` before, and what the host `wrote` \
@@ -96,8 +95,8 @@ impl Job {
             system: RULES,
             data: &self.data,
             schema: schema(),
-            max_tokens: MAX_TOKENS,
-            limit: UNHURRIED,
+            max_tokens: system::get().claude.tidy_tokens,
+            limit: unhurried(),
             tool: None,
         }
     }

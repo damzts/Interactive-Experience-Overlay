@@ -1,7 +1,7 @@
 //! The request and how its reply is read.
 
 use crate::{
-    claude::{Ask, UNHURRIED, ask, mood, moods, speaking_as},
+    claude::{Ask, ask, mood, moods, speaking_as, unhurried},
     past,
     watch::Teller,
 };
@@ -9,13 +9,13 @@ use anthropic::Client;
 use pulse_core::{
     cast::Persona,
     config::Model,
+    system,
     text::{clean, shortened},
 };
 use pulse_wire::persona::Mood;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub const MAX_TOKENS: u64 = 4_000;
 /// A spoken line with its `Chat recap:` lead fits the mouth's 200.
 const SUMMARY_CHARS: usize = 180;
 const QUESTION_CHARS: usize = 150;
@@ -116,7 +116,15 @@ pub(crate) fn request<'a>(model: Model, remember: bool, system: &'a str, block: 
         schema["properties"]["notes"] = json!({"type": "array", "items": note});
         schema["required"] = json!(["summary", "questions", "mood", "notes"]);
     }
-    Ask { model, system, data: block, schema, max_tokens: MAX_TOKENS, limit: UNHURRIED, tool: None }
+    Ask {
+        model,
+        system,
+        data: block,
+        schema,
+        max_tokens: system::get().claude.recap_tokens,
+        limit: unhurried(),
+        tool: None,
+    }
 }
 
 /// Source-side filter on the way out: what the model wrote is held to the same rules

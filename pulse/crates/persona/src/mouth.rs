@@ -2,7 +2,10 @@
 //! waits in a queue or is dropped, and every line ends in exactly one `done`. `Mouth`
 //! reads no clock: the time comes in with each call.
 
-use pulse_core::text::{denied, fold};
+use pulse_core::{
+    system::{self, System},
+    text::{denied, fold},
+};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue,
@@ -17,12 +20,8 @@ use std::{
 };
 
 pub(crate) const MAX_CHARS: usize = 200;
-const MAX_QUEUED: usize = 16;
-const SOURCE_GAP_MS: u64 = 1_000;
-const REPEAT_MS: u64 = 60_000;
-/// Silence after a voiced line, and the longest a clip may hold the mouth.
+/// Silence after a voiced line.
 const VOICE_TAIL_MS: u64 = 300;
-const MAX_CLIP_MS: u64 = 30_000;
 
 /// Never waits in line: it is said into silence or not at all.
 fn is_filler(kind: Kind) -> bool {
@@ -33,7 +32,7 @@ fn is_filler(kind: Kind) -> bool {
 fn max_age_ms(kind: Kind) -> u64 {
     match kind {
         Kind::Attention | Kind::Digest => 60_000,
-        Kind::Reply => 30_000,
+        Kind::Reply => System::ANSWER_WAITS_MS,
         Kind::Read => 20_000,
         Kind::Thought | Kind::Huddle => 0,
     }
@@ -123,6 +122,7 @@ impl Mouth {
 
     /// Why this line must not be queued. It is dropped whole, never rewritten.
     fn refusal(&self, line: &Line, now: u64) -> Option<&'static str> {
+        let limits = &system::get().mouth;
         let text = fold(&line.text);
         let soon = |last: Option<&u64>, gap: u64| last.is_some_and(|at| now.saturating_sub(*at) < gap);
         let open = self.playing.iter().map(|p| &p.line).chain(self.queue.iter().map(|q| &q.line));
@@ -133,14 +133,18 @@ impl Mouth {
         } else if denied(&text, &self.deny) {
             Some("denied")
         } else if open.into_iter().any(|l| fold(&l.text) == text)
-            || (!line.asked && self.recent.iter().any(|(t, at)| *t == text && now.saturating_sub(*at) < REPEAT_MS))
+            || (!line.asked
+                && self
+                    .recent
+                    .iter()
+                    .any(|(t, at)| *t == text && now.saturating_sub(*at) < limits.repeat_seconds * 1_000))
         {
             Some("duplicate")
         } else if is_filler(line.kind) && (self.playing.is_some() || !self.queue.is_empty()) {
             Some("busy")
         } else if !line.asked
             && (soon(self.last_kind.get(&line.kind), kind_gap_ms(line.kind))
-                || soon(self.last_source.get(&line.source), SOURCE_GAP_MS))
+                || soon(self.last_source.get(&line.source), limits.gap_seconds * 1_000))
         {
             Some("rate")
         } else {
@@ -160,7 +164,8 @@ impl Mouth {
             acts.push(self.done(&line, Some(why), None));
             return acts;
         }
-        if self.queue.len() >= MAX_QUEUED {
+        let limits = &system::get().mouth;
+        if self.queue.len() >= limits.queue {
             match self.evict_below(line.kind) {
                 Some(evicted) => acts.push(self.done(&evicted, Some("full"), None)),
                 None => {
@@ -169,7 +174,7 @@ impl Mouth {
                 }
             }
         }
-        self.recent.retain(|(_, at)| now.saturating_sub(*at) < REPEAT_MS);
+        self.recent.retain(|(_, at)| now.saturating_sub(*at) < limits.repeat_seconds * 1_000);
         self.recent.push((fold(&line.text), now));
         self.last_kind.insert(line.kind, now);
         self.last_source.insert(line.source.clone(), now);
@@ -219,7 +224,7 @@ impl Mouth {
     /// The voice has the clip: pace on its real length instead of the estimate.
     pub fn voiced(&mut self, line_id: &str, now: u64, duration_ms: u64) {
         if let Some(p) = self.playing.as_mut().filter(|p| p.line.id == line_id) {
-            p.until = now.saturating_add(duration_ms.min(MAX_CLIP_MS) + VOICE_TAIL_MS);
+            p.until = now.saturating_add(duration_ms.min(system::get().longest_clip_ms()) + VOICE_TAIL_MS);
         }
     }
 

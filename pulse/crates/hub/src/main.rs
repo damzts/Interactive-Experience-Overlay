@@ -9,7 +9,7 @@ mod start;
 use pulse_core::{
     cast::Cast,
     config::{Config, Shown},
-    own,
+    own, system,
 };
 use pulse_hub::{Hub, Passes, gate};
 use pulse_persona::phrasebook::Phrasebook;
@@ -64,9 +64,13 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     let named = path.is_some();
     let path = path.unwrap_or_else(|| "pulse.toml".into());
     let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
-    // First, because everything that names a component, an effect or a theme looks in the lists that it adds to.
+    // Before everything else, which looks at its values.
+    if let Some(text) = beside(&home, system::FILE)? {
+        system::open(&text)?;
+    }
+    // Before what names a component, an effect or a theme, because it adds to the lists of them.
     own::open(&home.join(own::FOLDER))?;
-    let world = world_file(&home)?;
+    let world = beside(&home, "world.toml")?;
     let read = || {
         let text = std::fs::read_to_string(&path).map_err(|e| {
             format!("cannot read {path}: {e}\nwrite a config, or pass --dev-open for local development")
@@ -108,9 +112,9 @@ fn only_here(all: &[Shown]) -> Option<String> {
     })
 }
 
-/// The owner's `world.toml`, if there is one beside the config.
-fn world_file(home: &Path) -> Result<Option<String>, String> {
-    let path = home.join("world.toml");
+/// A file of the owner beside the config, if there is one.
+fn beside(home: &Path, file: &str) -> Result<Option<String>, String> {
+    let path = home.join(file);
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -131,8 +135,9 @@ fn phrasebook(setup: &Setup, file: &str, cast: &Cast, seed: u64) -> Result<Phras
 /// The model account, if a key was given.
 fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigError> {
     let Some(key) = setup.config.claude.api_key.reveal() else { return Ok(None) };
+    let longest = Duration::from_secs(system::get().claude.request_seconds);
     // No retries, so that one request is never billed twice.
-    let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(Duration::from_secs(60)).build()?;
+    let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(longest).build()?;
     Ok(Some(client))
 }
 

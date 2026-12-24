@@ -196,8 +196,9 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 1. Add the topics and bodies to `wire`, with a schema and a golden frame.
 2. Write a `Node` with its `Grant`. Put its decisions in a pure struct and test that. The hub makes a new one when it
    breaks, so what must outlive it goes in the closure that `start.rs` gives to `host`, or in a file.
-3. A setting is for taste. What keeps the parts safe or in step, like a time limit or a rate, is a constant. The default is
-   what most streams want.
+3. A setting is for taste, and its default is what most streams want. A time limit, a rate or a size goes in `system.toml` with
+   its range, and nowhere else. What follows from other values is worked out in `core/system.rs`. What guards a key or what
+   viewers may see is a constant.
 4. Name it twice: its table in `Config::features`, with what it needs, and its start in `start.rs`. The settings and their
    check go in a file in `config/`. If it needs a file or a program, look for that in `check.rs`.
 5. Run the tests. They name what is still missing: its row in the node table, a setting in `pulse.example.toml`, its page

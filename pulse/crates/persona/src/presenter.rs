@@ -1,5 +1,6 @@
 //! Who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer.
 
+use pulse_core::system;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue,
@@ -69,9 +70,6 @@ fn extend(persona: &str, ms: u64) -> [(&'static str, Value); 2] {
         .map(|(id, kind)| (stage::PUT, json!({"id": id, "kind": kind, "ttl_ms": ms})))
 }
 
-/// The longest an answer may be made, and then wait for the mouth.
-const THINKS_MS: u64 = 60_000;
-
 /// Somebody who works on an answer.
 struct Thought {
     line_id: String,
@@ -135,7 +133,8 @@ impl Node for Presenter {
         if sig.topic == responder::THINKING {
             if let Some(responder::Thinking { line_id, persona }) = sig.read() {
                 self.thoughts.retain(|thought| now < thought.until);
-                let thought = Thought { line_id, persona: persona.clone(), re: sig.re, until: now + THINKS_MS };
+                let thought =
+                    Thought { line_id, persona: persona.clone(), re: sig.re, until: now + system::get().question_ms() };
                 self.thoughts.push(thought);
                 self.look_in(&persona, now, out);
             }

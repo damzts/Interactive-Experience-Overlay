@@ -1,7 +1,8 @@
 //! The ordered log of signals and the stage projected from it.
 
 use crate::{
-    causal::{CausalBudget, MAX_DEPTH, MAX_FAN_OUT},
+    bus::Limits,
+    causal::CausalBudget,
     clock::Now,
     refusal::Refusal,
     stage::{By, Stage},
@@ -10,10 +11,6 @@ use pulse_wire::{Code, Signal, stage, topic};
 use serde_json::Value;
 use std::collections::VecDeque;
 
-const LOG_CAP: usize = 4096;
-/// Causes are remembered for far longer than bodies, because a model may take minutes to answer.
-/// Two calls of 60 seconds in a row, at 1,000 signals a second, fit in this and in 2 MB.
-const CAUSE_CAP: usize = 128 * 1024;
 /// The hub's own name, on the signals it publishes itself.
 pub const HUB: &str = "hub";
 
@@ -24,8 +21,8 @@ struct Cause {
     depth: u8,
 }
 
-#[derive(Default)]
 pub struct Log {
+    limits: Limits,
     n: u64,
     entries: VecDeque<Signal>,
     /// Of the newest signals, up to `n`, without a gap.
@@ -35,6 +32,17 @@ pub struct Log {
 }
 
 impl Log {
+    pub fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            n: 0,
+            entries: VecDeque::new(),
+            causes: VecDeque::new(),
+            stage: Stage::default(),
+            causal: CausalBudget::default(),
+        }
+    }
+
     pub fn n(&self) -> u64 {
         self.n
     }
@@ -70,11 +78,11 @@ impl Log {
     }
 
     fn record(&mut self, sig: Signal) -> Signal {
-        if self.entries.len() == LOG_CAP {
+        if self.entries.len() == self.limits.log {
             self.entries.pop_front();
         }
         self.entries.push_back(sig.clone());
-        if self.causes.len() == CAUSE_CAP {
+        if self.causes.len() == self.limits.causes {
             self.causes.pop_front();
         }
         self.causes.push_back(Cause { root: sig.root, depth: sig.depth });
@@ -103,11 +111,12 @@ impl Log {
             ),
         };
         let (root, depth) = cause.map_or((self.n + 1, 0), |c| (c.root, c.depth + 1));
-        if depth > MAX_DEPTH {
-            return Err(Refusal::new(Code::Loop, format!("re chain longer than {MAX_DEPTH}")));
+        let Limits { chain_length, chain_width, .. } = self.limits;
+        if depth > chain_length {
+            return Err(Refusal::new(Code::Loop, format!("re chain longer than {chain_length}")));
         }
-        if depth > 0 && !self.causal.has_room(root, now.mono_ms) {
-            return Err(Refusal::new(Code::Loop, format!("signal {root} already has {MAX_FAN_OUT} descendants")));
+        if depth > 0 && !self.causal.has_room(root, chain_width, now.mono_ms) {
+            return Err(Refusal::new(Code::Loop, format!("signal {root} already has {chain_width} descendants")));
         }
         let from = by.who.to_string();
         let body = self.stage.apply(topic, body, by, now, self.n + 1)?;
@@ -127,10 +136,10 @@ mod tests {
 
     #[test]
     fn hop_limit_stops_loops() {
-        let mut log = Log::default();
+        let mut log = Log::new(Limits::default());
         let now = Now::at(0);
         let mut last = log.push(By { who: "a", admin: false }, "x.y", json!({}), None, now).unwrap().n;
-        for _ in 0..MAX_DEPTH {
+        for _ in 0..Limits::default().chain_length {
             last = log.push(By { who: "a", admin: false }, "x.y", json!({}), Some(last), now).unwrap().n;
         }
         assert_eq!(

@@ -2,10 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-/// Longest `re` chain allowed before the hub calls it a loop.
-pub const MAX_DEPTH: u8 = 8;
-/// Most descendants one first cause may have within [`WINDOW_MS`].
-pub const MAX_FAN_OUT: usize = 64;
+/// How long a descendant counts.
 const WINDOW_MS: u64 = 10_000;
 
 #[derive(Default)]
@@ -14,10 +11,10 @@ pub struct CausalBudget {
 }
 
 impl CausalBudget {
-    /// Whether `root` may have one more descendant.
-    pub fn has_room(&self, root: u64, now: u64) -> bool {
+    /// Whether `root` may have one more descendant, if `most` are allowed.
+    pub fn has_room(&self, root: u64, most: usize, now: u64) -> bool {
         let recent = |t: &&u64| now.saturating_sub(**t) < WINDOW_MS;
-        self.by_root.get(&root).is_none_or(|s| s.iter().filter(recent).count() < MAX_FAN_OUT)
+        self.by_root.get(&root).is_none_or(|s| s.iter().filter(recent).count() < most)
     }
 
     /// Counts one more descendant of `root`.

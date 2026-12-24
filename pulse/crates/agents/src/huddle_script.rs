@@ -4,7 +4,7 @@
 
 use crate::{
     bet::{self, About, BET, Bet},
-    claude::{Ask, UNHURRIED, ask, mood, moods, quoted},
+    claude::{Ask, ask, mood, moods, quoted, unhurried},
     day::{CHAT, Note},
     known::Known,
     past::is_personal,
@@ -12,14 +12,13 @@ use crate::{
     watch::Teller,
 };
 use anthropic::Client;
-use pulse_core::{Language, cast::Cast, config::Model, text::shortened};
+use pulse_core::{Language, cast::Cast, config::Model, system, text::shortened};
 use pulse_link::unix_ms;
 use pulse_wire::{digest::Question, persona::Mood, twitch::Origin};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-const MAX_TOKENS: u64 = 2_000;
 const LINE_CHARS: usize = 150;
 /// With the words that Pulse puts around it, it fits in a line of the mouth.
 const END_CHARS: usize = 120;
@@ -373,8 +372,8 @@ impl Basis {
             system: &self.system,
             data: &self.data,
             schema: schema(cast, &self.can),
-            max_tokens: MAX_TOKENS,
-            limit: UNHURRIED,
+            max_tokens: system::get().claude.huddle_tokens,
+            limit: unhurried(),
             tool: None,
         }
     }

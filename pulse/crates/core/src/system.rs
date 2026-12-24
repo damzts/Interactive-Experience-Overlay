@@ -1,0 +1,272 @@
+//! `system.toml`: how the parts behave. The file is the only home of these values, and the program has a copy of it for
+//! whoever has none. What follows from others is worked out here and is no value of its own.
+
+use crate::{config::Model, secret::explain};
+use serde::Deserialize;
+use std::sync::OnceLock;
+use toml::{Table, Value};
+
+pub const FILE: &str = "system.toml";
+const SHIPPED: &str = include_str!("../../../system.toml");
+
+/// What each value may be, by its table and its name. The tables of all models share theirs. Every value needs one.
+const RANGES: &[(&str, &str, f64, f64)] = &[
+    ("hub", "signals_per_second", 50.0, 1_000.0),
+    ("hub", "queue", 256.0, 65_536.0),
+    ("hub", "log", 1_024.0, 65_536.0),
+    ("hub", "chain_length", 8.0, 32.0),
+    ("hub", "chain_width", 64.0, 1_024.0),
+    ("hub", "restart_seconds", 1.0, 60.0),
+    ("hub", "restart_most_seconds", 1.0, 600.0),
+    ("mouth", "queue", 1.0, 100.0),
+    ("mouth", "gap_seconds", 0.0, 60.0),
+    ("mouth", "repeat_seconds", 0.0, 3_600.0),
+    ("mouth", "longest_clip_seconds", 5.0, 120.0),
+    ("claude", "request_seconds", 20.0, 300.0),
+    ("claude", "answer_seconds", 2.0, 60.0),
+    ("claude", "answer_haiku_seconds", 2.0, 60.0),
+    ("claude", "lookup_haiku_seconds", 2.0, 60.0),
+    ("claude", "answer_tokens", 500.0, 16_000.0),
+    ("claude", "recap_tokens", 500.0, 16_000.0),
+    ("claude", "huddle_tokens", 500.0, 16_000.0),
+    ("claude", "tidy_tokens", 500.0, 16_000.0),
+    ("claude", "pick_tokens", 500.0, 16_000.0),
+    ("claude.price", "input", 0.01, 1_000.0),
+    ("claude.price", "output", 0.01, 1_000.0),
+];
+
+#[derive(Debug, Deserialize)]
+pub struct System {
+    pub hub: Hub,
+    pub mouth: Mouth,
+    pub claude: Claude,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Hub {
+    pub signals_per_second: u32,
+    pub queue: usize,
+    pub log: usize,
+    pub chain_length: u8,
+    pub chain_width: usize,
+    pub restart_seconds: u64,
+    pub restart_most_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Mouth {
+    pub queue: usize,
+    pub gap_seconds: u64,
+    pub repeat_seconds: u64,
+    pub longest_clip_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Claude {
+    pub request_seconds: u64,
+    answer_seconds: u64,
+    answer_haiku_seconds: u64,
+    lookup_haiku_seconds: u64,
+    pub answer_tokens: u64,
+    pub recap_tokens: u64,
+    pub huddle_tokens: u64,
+    pub tidy_tokens: u64,
+    pub pick_tokens: u64,
+    price: Prices,
+}
+
+#[derive(Debug, Deserialize)]
+struct Prices {
+    opus: Price,
+    sonnet: Price,
+    haiku: Price,
+    fallback: Price,
+}
+
+/// Dollars for a million tokens.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Price {
+    pub input: f64,
+    pub output: f64,
+}
+
+impl Claude {
+    /// How long an answer may take, and with a lookup, which is two calls together.
+    pub fn answer_seconds(&self, model: Model, lookup: bool) -> u64 {
+        match (model, lookup) {
+            (Model::Haiku, false) => self.answer_haiku_seconds,
+            (Model::Haiku, true) => self.lookup_haiku_seconds,
+            (Model::Sonnet | Model::Opus, _) => self.answer_seconds,
+        }
+    }
+
+    /// `None` is a model that Pulse never asks for, which took over.
+    pub fn price(&self, model: Option<Model>) -> Price {
+        match model {
+            Some(Model::Opus) => self.price.opus,
+            Some(Model::Sonnet) => self.price.sonnet,
+            Some(Model::Haiku) => self.price.haiku,
+            None => self.price.fallback,
+        }
+    }
+}
+
+impl System {
+    /// An answer that waited this long for the mouth is not said any more.
+    pub const ANSWER_WAITS_MS: u64 = 30_000;
+
+    /// The longest from a question until its answer is said: it is made, it waits for the mouth, and some more.
+    pub fn question_ms(&self) -> u64 {
+        let claude = &self.claude;
+        let made = claude.answer_seconds.max(claude.answer_haiku_seconds).max(claude.lookup_haiku_seconds);
+        (made + 10) * 1_000 + Self::ANSWER_WAITS_MS
+    }
+
+    pub fn longest_clip_ms(&self) -> u64 {
+        self.mouth.longest_clip_seconds * 1_000
+    }
+
+    /// Causes are remembered for as long as two model calls in a row take, at 1,000 signals a second.
+    pub fn causes(&self) -> usize {
+        (2 * self.claude.request_seconds as usize * 1_000).next_power_of_two()
+    }
+
+    fn parse(text: &str) -> Result<Self, String> {
+        let own: Table = toml::from_str(text).map_err(|e| explain(text, &e))?;
+        let mut all: Table = toml::from_str(SHIPPED).expect("a test reads it");
+        // A file from before an update lacks what is new, and gets it from the copy.
+        lay_over(&mut all, own, "")?;
+        in_range(&all, "")?;
+        let system: Self = Value::Table(all).try_into().map_err(|e: toml::de::Error| e.message().to_string())?;
+        system.check()?;
+        Ok(system)
+    }
+
+    /// Values that depend on each other.
+    fn check(&self) -> Result<(), String> {
+        let (hub, claude) = (&self.hub, &self.claude);
+        if hub.restart_most_seconds < hub.restart_seconds {
+            return Err("[hub] `restart_most_seconds` must be at least `restart_seconds`".into());
+        }
+        if claude.lookup_haiku_seconds < claude.answer_haiku_seconds {
+            return Err("[claude] `lookup_haiku_seconds` must be at least `answer_haiku_seconds`".into());
+        }
+        if claude.answer_seconds.max(claude.lookup_haiku_seconds) > claude.request_seconds {
+            return Err("[claude] an answer must not take longer than `request_seconds`".into());
+        }
+        let (most, price) = (claude.price.fallback, &claude.price);
+        if [price.opus, price.sonnet].iter().any(|one| one.input > most.input || one.output > most.output) {
+            return Err("[claude.price.fallback] must not be below the price of Opus or Sonnet".into());
+        }
+        Ok(())
+    }
+}
+
+/// Puts what `own` says over `all`, which has every name there is.
+fn lay_over(all: &mut Table, own: Table, table: &str) -> Result<(), String> {
+    for (name, value) in own {
+        let path = if table.is_empty() { name.clone() } else { format!("{table}.{name}") };
+        let names = all.keys().cloned().collect::<Vec<_>>().join(", ");
+        match (all.get_mut(&name), value) {
+            (None, _) => return Err(format!("there is no `{path}`. There are: {names}")),
+            (Some(Value::Table(all)), Value::Table(own)) => lay_over(all, own, &path)?,
+            (Some(Value::Table(_)), _) => return Err(format!("`{path}` is a table, so write [{path}]")),
+            (Some(old), value) => *old = value,
+        }
+    }
+    Ok(())
+}
+
+fn range(table: &str, name: &str) -> Option<(f64, f64)> {
+    let is_in = |of: &str| table.strip_prefix(of).is_some_and(|rest| rest.is_empty() || of == "claude.price");
+    RANGES.iter().find(|(of, one, ..)| is_in(of) && *one == name).map(|(_, _, least, most)| (*least, *most))
+}
+
+fn in_range(values: &Table, table: &str) -> Result<(), String> {
+    for (name, value) in values {
+        if let Value::Table(inner) = value {
+            in_range(inner, &if table.is_empty() { name.clone() } else { format!("{table}.{name}") })?;
+            continue;
+        }
+        let (least, most) = range(table, name).ok_or_else(|| format!("[{table}] `{name}` has no range"))?;
+        let whole = least.fract() == 0.0;
+        let number = match value {
+            Value::Integer(n) => Some(*n as f64),
+            Value::Float(n) if !whole => Some(*n),
+            _ => None,
+        };
+        if !number.is_some_and(|n| (least..=most).contains(&n)) {
+            let kind = if whole { "a whole number, " } else { "" };
+            return Err(format!("[{table}] `{name}` must be {kind}{least} to {most}"));
+        }
+    }
+    Ok(())
+}
+
+static SYSTEM: OnceLock<System> = OnceLock::new();
+
+/// Takes the owner's file. Call it before anything looks at a value.
+pub fn open(text: &str) -> Result<(), String> {
+    let system = System::parse(text).map_err(|why| format!("{FILE}: {why}"))?;
+    SYSTEM.set(system).map_err(|_| format!("{FILE} was read too late, which is a mistake in Pulse"))
+}
+
+pub fn get() -> &'static System {
+    SYSTEM.get_or_init(|| System::parse(SHIPPED).unwrap_or_else(|e| panic!("{FILE}: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_line_of_the_file_says_its_range() {
+        System::parse(SHIPPED).unwrap();
+        let (mut table, mut seen) = ("", 0);
+        for line in SHIPPED.lines().filter(|line| !line.starts_with('#') && !line.is_empty()) {
+            if let Some(name) = line.strip_prefix('[') {
+                table = name.trim_end_matches(']');
+                continue;
+            }
+            let (name, rest) = line.split_once(" = ").unwrap();
+            let (least, most) = range(table, name).unwrap_or_else(|| panic!("{table} {name} has no range"));
+            let told = rest.split_once("# ").unwrap().1;
+            assert!(told.starts_with(&format!("{least} to {most}")), "{line}");
+            seen += 1;
+        }
+        // The prices of four models share two ranges.
+        assert_eq!(seen, RANGES.len() + 6, "a range has no value");
+    }
+
+    #[test]
+    fn what_follows_from_others_moves_with_them() {
+        let system = System::parse("").unwrap();
+        assert_eq!((system.question_ms(), system.longest_clip_ms(), system.causes()), (60_000, 30_000, 128 * 1024));
+        let slow = System::parse("[claude]\nrequest_seconds = 120\nanswer_seconds = 45").unwrap();
+        assert_eq!((slow.question_ms(), slow.causes()), (85_000, 256 * 1024));
+        assert_eq!(slow.claude.recap_tokens, system.claude.recap_tokens, "what a file leaves out stays");
+    }
+
+    #[test]
+    fn a_value_that_cannot_work_is_named_with_what_is_allowed() {
+        for (text, says) in [
+            ("[hub]\nqueue = 1", "[hub] `queue` must be a whole number, 256 to 65536"),
+            ("[hub]\nqueue = -1", "[hub] `queue` must be"),
+            ("[mouth]\ngap_seconds = 1.5", "a whole number, 0 to 60"),
+            ("[mouth]\nqueue = 'x'", "[mouth] `queue` must be"),
+            ("[claude.price.haiku]\ninput = 0", "[claude.price.haiku] `input` must be 0.01 to 1000"),
+            ("[claude.price.haiku]\ninput = nan", "`input` must be"),
+            ("[claude.price.opus]\noutput = 30", "[claude.price.fallback] must not be below"),
+            ("[claude]\nanswer_seconds = 60\nrequest_seconds = 30", "longer than `request_seconds`"),
+            ("[claude]\nlookup_haiku_seconds = 3", "at least `answer_haiku_seconds`"),
+            ("[hub]\nrestart_seconds = 60", "at least `restart_seconds`"),
+            ("[hub]\nqeue = 9", "there is no `hub.qeue`. There are: "),
+            ("[ears]", "there is no `ears`. There are: "),
+            ("hub = 1", "write [hub]"),
+            ("[hub]\nqueue = ", "line 2"),
+        ] {
+            let why = System::parse(text).unwrap_err();
+            assert!(why.contains(says), "{text}: {why}");
+        }
+    }
+}

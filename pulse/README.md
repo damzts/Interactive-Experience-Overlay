@@ -51,6 +51,7 @@ You need Rust. From this folder:
 4. In OBS add a Browser Source for `http://127.0.0.1:7777`, the size of your canvas.
 
 `pulse.toml` holds your keys and is not committed. `world.toml` says [what is on screen](docs/features/world.md).
+`system.toml` has [limits and prices](docs/system.md) that you rarely need.
 
 To see it first, `cargo run --release -p pulse-hub -- --demo` shows it with made-up viewers. It needs no `pulse.toml` and
 [connects to nothing](docs/overlay.md#see-it-without-a-stream).
