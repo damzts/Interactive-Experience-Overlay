@@ -306,8 +306,8 @@ impl ResponderNode {
                 tool = None;
             }
         }
-        if !self.budget.reserve(worst) {
-            return Self::unavailable("the spend cap is reached".into(), to.re, out);
+        if let Err(why) = self.budget.reserve(worst) {
+            return Self::unavailable(why.into(), to.re, out);
         }
         let (persona, thinks) = (me.id.clone(), line_id(to.re));
         out.answer(to.re, responder::THINKING, json!(responder::Thinking { line_id: thinks, persona }));
@@ -339,7 +339,9 @@ impl ResponderNode {
             Some(Ok(reply)) => reply,
         };
         let Some(Calling { to, removed, .. }) = lane.calling.take() else { return };
-        tracing::info!(spent_usd = self.budget.spent_usd(), cap_usd = self.config.max_usd, "reply spend");
+        let (day_usd, day_cap_usd) = self.budget.day_usd().unzip();
+        let (spent_usd, cap_usd) = (self.budget.spent_usd(), self.config.max_usd);
+        tracing::info!(spent_usd, cap_usd, day_usd, day_cap_usd, "reply spend");
         match answer {
             _ if removed => Self::ignored("the message was removed", to.re),
             Ok(answer) => self.offer(&answer, to, out),

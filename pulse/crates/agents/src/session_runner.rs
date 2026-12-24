@@ -3,7 +3,7 @@
 //! agent never asks anything. One session at a time.
 
 use crate::{
-    budget::{Spent, load, save, worst_case},
+    budget::{Book, DAY_FULL, Day, Spent, dollars, load, save, worst_case},
     claude::{Ask, UNHURRIED, ask, quoted},
     cloud::{self, Made, Order, Progress, Usage},
     issue::Goal,
@@ -38,8 +38,8 @@ use std::{
     time::Duration,
 };
 
-/// Under the folder of `pulse.toml`.
-const KEPT: &str = "cache/session.json";
+/// In `cache` under the folder of `pulse.toml`, and the name under which the limit of the day counts sessions.
+pub(crate) const KEPT: &str = "session.json";
 const PICK_TOKENS: u64 = 2_000;
 /// With less than this left for the day a session would stop before doing anything.
 const LEAST_USD: f64 = 0.10;
@@ -119,6 +119,12 @@ struct Kept {
     spent: Spent,
 }
 
+/// What a file says that sessions cost, with all that the one that was under way may use up.
+pub(crate) fn book(file: &Path) -> Result<Book, String> {
+    let Kept { job, spent, .. } = load(file)?.unwrap_or_default();
+    Ok(Book { spent, open: job.iter().map(|job| (job.began, job.max_usd)).collect(), ..Book::default() })
+}
+
 #[derive(Deserialize)]
 struct Pick {
     agent: String,
@@ -146,6 +152,7 @@ pub struct SessionRunner {
     state: State,
     made: Made,
     spent: Spent,
+    day: Day,
     call: Call<Reply>,
     next_poll: u64,
     /// Whether viewers may follow the agent's steps and what it uses.
@@ -174,7 +181,7 @@ impl SessionRunner {
     /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
     pub fn new(table: SessionTable, github: GitHub, cast: &Cast, client: Client, home: &Path) -> Result<Self, String> {
         cloud::check_skills(&table, home)?;
-        let read = load::<Kept>(&home.join(KEPT));
+        let read = load::<Kept>(&home.join("cache").join(KEPT));
         // Spending found out only now, which is written down at once.
         let mut found = read.is_err();
         let mut kept = read.map(Option::unwrap_or_default).unwrap_or_else(|why| {
@@ -209,6 +216,7 @@ impl SessionRunner {
             state,
             made: kept.made,
             spent: kept.spent,
+            day: Day::default(),
             call: Call::none(),
             next_poll: 0,
             watched: false,
@@ -239,6 +247,13 @@ impl SessionRunner {
         self
     }
 
+    /// Shares the limit of the day with the features that ask Claude by themselves.
+    pub fn within(mut self, day: Day) -> Self {
+        self.day = day;
+        self.count();
+        self
+    }
+
     /// Shares the codes with the other nodes that wait for one.
     pub fn sharing(mut self, codes: Codes) -> Self {
         self.codes = codes;
@@ -265,14 +280,26 @@ impl SessionRunner {
         }
     }
 
+    /// Of what all sessions may spend.
+    fn left_usd(&self) -> f64 {
+        self.table.max_usd_per_day - self.spent.today(unix_ms())
+    }
+
+    /// Tells the others what sessions cost. One that is under way counts with all that it may use up.
+    fn count(&self) {
+        let running = if let State::Busy(job) = &self.state { job.max_usd } else { 0.0 };
+        self.day.put(KEPT, &self.spent, running);
+    }
+
     /// False if what sessions cost could not be written down.
     fn keep(&self) -> bool {
+        self.count();
         let job = match &self.state {
             State::Busy(job) => Some(Running::clone(job)),
             _ => None,
         };
         let kept = Kept { made: self.made.clone(), job, spent: self.spent.clone() };
-        let written = save(&self.home.join(KEPT), &kept);
+        let written = save(&self.home.join("cache").join(KEPT), &kept);
         if let Err(e) = &written {
             tracing::warn!(%e, "the session and its cost will be forgotten if the hub restarts");
         }
@@ -371,7 +398,10 @@ impl SessionRunner {
             "additionalProperties": false,
         });
         // Counted before it is spent, so that nothing is forgotten if this node stops meanwhile.
-        let worst = worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, PICK_TOKENS) as f64 / 1e9;
+        let worst = dollars(worst_case(Model::Haiku, (PICK.len() + data.len()) as u64, PICK_TOKENS));
+        if self.day.give(KEPT, worst, worst).is_none() {
+            return self.nothing_left(re, out);
+        }
         self.spent.add(unix_ms(), worst);
         self.state = State::Choosing { goal, re };
         self.keep();
@@ -397,6 +427,18 @@ impl SessionRunner {
         });
     }
 
+    /// The log says which limit it is.
+    fn nothing_left(&mut self, re: u64, out: &mut Out) {
+        self.state = State::Free;
+        match self.day.usd() {
+            Some((spent, cap)) if self.day.left_usd() < self.left_usd() => {
+                tracing::warn!("{DAY_FULL}: ${spent:.2} of ${cap:.2} in 24 hours is spent or set aside");
+            }
+            _ => tracing::warn!("sessions may spend ${:.2} in 24 hours, and did", self.table.max_usd_per_day),
+        }
+        self.news.say(&Line::NothingLeftToday, Mood::Sad, Some(re), out);
+    }
+
     /// Asks who should do it, and keeps what that is.
     fn who(&mut self, goal: Goal, re: u64, now: u64, out: &mut Out) {
         self.state = State::Asking { goal, until: now + CONFIRM_MS };
@@ -407,11 +449,10 @@ impl SessionRunner {
     fn prepare(&mut self, agent: String, goal: Goal, re: u64, now: u64, out: &mut Out) {
         self.state = State::Free;
         let cap = self.table.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.table.max_usd);
-        let left = self.table.max_usd_per_day - self.spent.today(unix_ms());
+        let left = self.left_usd().min(self.day.left_usd());
         let max_usd = cap.min(left);
         if max_usd < cap.min(LEAST_USD) {
-            tracing::warn!("sessions may spend ${:.2} in 24 hours, and did", self.table.max_usd_per_day);
-            return self.news.say(&Line::NothingLeftToday, Mood::Sad, Some(re), out);
+            return self.nothing_left(re, out);
         }
         let code = self.codes.draw(KIND, self.new_code);
         let next = self.news.next_step(&goal, self.table.confirm, &code);
@@ -446,7 +487,14 @@ impl SessionRunner {
 
     fn start(&mut self, cleared: Cleared<Wish>, re: u64, out: &mut Out) {
         // The code makes its id one that nobody can guess.
-        let (Wish { agent, goal, max_usd }, code) = cleared.take();
+        let (Wish { agent, goal, max_usd: most }, code) = cleared.take();
+        // The others may have spent something since the host asked.
+        let Some(max_usd) = self.day.give(KEPT, most, most.min(LEAST_USD)) else {
+            return self.nothing_left(re, out);
+        };
+        if max_usd < most {
+            tracing::info!("${max_usd:.2} is left of the day, so the session gets no more");
+        }
         let began = unix_ms();
         let job = Running {
             id: format!("{}-{code}", began / 1_000),
@@ -460,6 +508,7 @@ impl SessionRunner {
         self.state = State::Busy(Box::new(job.clone()));
         if !self.keep() {
             self.state = State::Free;
+            self.count();
             return self.news.cannot_start(re, out);
         }
         self.news.working(&job.subject(), Note::Starting, told(&job, "starting"), out);
@@ -486,8 +535,11 @@ impl SessionRunner {
     fn end(&mut self, usd: f64, end: End, re: Option<u64>, out: &mut Out) {
         let State::Busy(job) = std::mem::replace(&mut self.state, State::Free) else { return };
         self.spent.add(unix_ms(), usd);
+        self.count();
         let (max, today) = (self.table.max_usd_per_day, self.spent.today(unix_ms()));
-        tracing::info!("session {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}", job.id);
+        let all = self.day.usd().map(|(usd, cap)| format!(". All that uses your API key: ${usd:.2} of ${cap:.2}"));
+        let all = all.unwrap_or_default();
+        tracing::info!("session {} cost ${usd:.2}. In the last 24 hours: ${today:.2} of ${max:.2}{all}", job.id);
         self.news.end(&job.subject(), end, told(&job, ""), re, out);
         if self.watched {
             let Usage { model, input_tokens, output_tokens, .. } = job.used;

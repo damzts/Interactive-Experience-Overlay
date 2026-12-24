@@ -96,7 +96,7 @@ is taken. She says its title, so cancel if it is the wrong one.
 ### Cost and privacy
 
 **Cost.** Each session stops at `max_usd`, and all of them together at `max_usd_per_day` in any 24 hours. Both can end a little
-over, by one request. The hub's window prints what each one cost. A cheaper `model`, a lower `effort` and a lower `max_usd` can
+over, by one request. A [limit for all that uses the key](../claude.md#limits) holds too. The hub's window prints what each one cost. A cheaper `model`, a lower `effort` and a lower `max_usd` can
 be set for each agent.
 
 **What viewers get.** The job, one sentence for the result, and the agent's whole report, which scrolls by on the card. Pulse

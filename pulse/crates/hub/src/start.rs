@@ -3,7 +3,7 @@
 
 use super::{Setup, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{
-    Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget,
+    Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day,
 };
 use pulse_core::{
     Language,
@@ -52,8 +52,10 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
     if let Some(cast) = cast {
         start.on_stage(cast).await?;
         start.personas(cast).await?;
-        let known = start.agents(cast).await?;
-        start.jobs(cast, known).await?;
+        // Before anybody can spend something.
+        let day = Day::open(config.claude.max_usd_per_day, &setup.home);
+        let known = start.agents(cast, &day).await?;
+        start.jobs(cast, known, day).await?;
         start.host_side(cast).await?;
         // Last, so that everybody hears it.
         if setup.demo {
@@ -183,7 +185,7 @@ impl Start<'_> {
     }
 
     /// Gives what they know of the stream, for the jobs.
-    async fn agents(self, cast: &'static Cast) -> Result<Known, Error> {
+    async fn agents(self, cast: &'static Cast, day: &Day) -> Result<Known, Error> {
         let Self { setup, config, .. } = self;
         let watched = config.backstage.is_some();
         let remembers = config.digest.as_ref().filter(|digest| digest.remember);
@@ -196,7 +198,7 @@ impl Start<'_> {
                 let asker = move || Ok(ChatAskerNode::new(gap_ms, cast, host_id.clone()).by(digest.who.clone()));
                 host(self.hub(), asker).await?;
             }
-            let (client, budget) = (claude(setup)?, Budget::open(digest.max_usd, &setup.home, "digest"));
+            let (client, budget) = (claude(setup)?, day.budget(digest.max_usd, &setup.home, "digest"));
             let public = config.mic.as_ref().is_none_or(|mic| mic.captions);
             host(self.hub(), move || {
                 let node = DigestNode::new(digest.clone(), cast, client.clone(), budget.clone());
@@ -205,7 +207,7 @@ impl Start<'_> {
             .await?;
         }
         if let Some(responder) = &config.responder {
-            let (client, budget) = (claude(setup)?, Budget::open(responder.max_usd, &setup.home, "responder"));
+            let (client, budget) = (claude(setup)?, day.budget(responder.max_usd, &setup.home, "responder"));
             let (known, desk) = (known.clone(), config.desk.is_some());
             host(self.hub(), move || {
                 let node = ResponderNode::new(responder.clone(), cast, client.clone(), budget.clone());
@@ -214,7 +216,7 @@ impl Start<'_> {
             .await?;
         }
         if let Some(huddle) = &config.huddle {
-            let (client, budget) = (claude(setup)?, Budget::open(huddle.max_usd, &setup.home, "huddle"));
+            let (client, budget) = (claude(setup)?, day.budget(huddle.max_usd, &setup.home, "huddle"));
             let (known, agents) = (known.clone(), self.session_agents());
             host(self.hub(), move || {
                 let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
@@ -232,7 +234,7 @@ impl Start<'_> {
         self.config.session.iter().flat_map(|session| session.agents.keys().cloned()).collect()
     }
 
-    async fn jobs(self, cast: &'static Cast, known: Known) -> Result<(), Error> {
+    async fn jobs(self, cast: &'static Cast, known: Known, day: Day) -> Result<(), Error> {
         let Self { setup, config, .. } = self;
         let Some(github) = &config.github else { return Ok(()) };
         let codes = Codes::default();
@@ -241,7 +243,7 @@ impl Start<'_> {
             host(self.hub(), move || {
                 let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
                 let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                Ok(node.watched(watched).sharing(codes.clone()).knowing(known.clone()))
+                Ok(node.watched(watched).within(day.clone()).sharing(codes.clone()).knowing(known.clone()))
             })
             .await?;
         }

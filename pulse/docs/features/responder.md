@@ -37,5 +37,5 @@ Look in `cache/pulse.log`:
 | What you see | What to do |
 |---|---|
 | `a viewer got no answer` | The reason is on the same line, such as one of the two gaps above |
-| `no reply` | The call failed or reached `max_usd`. The reason is on the same line |
+| `no reply` | The call failed or reached a [limit](../claude.md#limits). The reason is on the same line |
 | Nothing at all | The message did not have a persona's name, or the hub did not get it. See [`[twitch]`](twitch.md) |

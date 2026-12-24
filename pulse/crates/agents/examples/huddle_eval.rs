@@ -444,7 +444,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         for (label, model) in ["A", "B"].into_iter().zip(models) {
             let worst = worst_case(model, &cast, &known, situation.now, &cause);
-            let (huddle, cost) = if budget.reserve(worst) {
+            let (huddle, cost) = if budget.reserve(worst).is_ok() {
                 let (huddle, cost) = one(&client, model, &cast, &known, situation.now, &cause).await;
                 budget.settle(worst, cost);
                 (huddle, cost)

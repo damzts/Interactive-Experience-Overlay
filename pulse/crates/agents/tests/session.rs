@@ -5,7 +5,7 @@ use anthropic::{
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
 use common::{asked_of_kaz, asks, cast, cmd, github, home, issue, kept, picks, run, said, served, until};
-use pulse_agents::{Known, Past, SessionRunner};
+use pulse_agents::{Known, Past, SessionRunner, budget::Day};
 use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
 use pulse_wire::Signal;
@@ -451,6 +451,54 @@ async fn what_was_under_way_when_it_stopped_counts_in_full() {
     let mut runner = node(&api, "ghp_x", &home);
     cmd(&mut runner, &mut out, "session", "coder, fix it");
     assert_eq!(said(&mut out), ["The session budget for today is used up."]);
+}
+
+#[tokio::test]
+async fn a_session_gets_what_the_day_has_left_and_nobody_else_spends_that_meanwhile() {
+    const USD: u64 = 1_000_000_000;
+    let (api, home) = (MockHttpClient::new(), home("day"));
+    let (mut runner, mut out) = (node(&api, "ghp_x", &home), Out::new(None));
+    let day = Day::open(Some(4.0), &home);
+    let answers = day.budget(9.0, &home, "responder");
+    runner = runner.within(day);
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
+    // Somebody gets an answer while the host reads the code.
+    assert_eq!(answers.reserve(USD), Ok(()));
+    answers.settle(USD, USD);
+    made(&api);
+    api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    let start = steady_ms();
+    run(&mut runner, &mut out, start).await;
+    assert_eq!(api.requests()[5].json()["budget"]["max_list_cost"]["amount"], "300");
+    let full = Err("`max_usd_per_day` under [claude] is reached");
+    assert_eq!(answers.reserve(1), full);
+
+    // The hub starts again, and the session goes on.
+    drop(runner);
+    let day = Day::open(Some(4.0), &home);
+    let answers = day.budget(9.0, &home, "responder");
+    assert_eq!(answers.reserve(1), full, "before the runner is there");
+    let mut runner = node(&api, "ghp_x", &home).within(day);
+    assert_eq!(answers.reserve(1), full);
+    api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))])))
+        .push_json(200, session("sesn_1", "290"));
+    run(&mut runner, &mut out, start + 20_000).await;
+    out.drain();
+
+    // It cost 2.90, so ten cents are left, and then nine.
+    cmd(&mut runner, &mut out, "session", "coder, once more");
+    assert_eq!(said(&mut out), ["Session ready for the coder: once more. The code is on your screen."]);
+    assert_eq!(answers.reserve(USD / 100), Ok(()));
+    cmd(&mut runner, &mut out, "confirm", "4711");
+    cmd(&mut runner, &mut out, "session", "coder, once more");
+    let nothing = "The session budget for today is used up.";
+    assert_eq!(said(&mut out), [nothing, nothing]);
+    // Nor may a model choose who does it.
+    let asked = api.requests().len();
+    assert_eq!(answers.reserve(USD * 899 / 10_000), Ok(()));
+    cmd(&mut runner, &mut out, "session", "look for bugs");
+    assert_eq!((said(&mut out), api.requests().len()), (vec![nothing.to_string()], asked));
 }
 
 #[tokio::test]
