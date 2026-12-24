@@ -1,10 +1,11 @@
 use crate::ResponderNode;
 use crate::{
     budget::Budget,
+    caller::Caller,
     claude::on_now,
     day::{CHAT, named},
     past::{Forget, Kept, Past, read},
-    summarize::{Noted, Reply, request, summarize, system},
+    summarize::{Noted, Summary, request, summarize, system},
     tidy::{Job, Missed},
     watch::Watch,
     window::{MAX_MESSAGES, Talk, Window},
@@ -23,10 +24,7 @@ use pulse_wire::{
     vote,
 };
 use serde_json::{Value, json};
-use std::{
-    sync::mpsc::{Receiver, TryRecvError, channel},
-    time::Duration,
-};
+use std::time::Duration;
 
 /// `!digest` is answered no more often than this.
 const MIN_GAP_MS: u64 = 60_000;
@@ -43,8 +41,6 @@ type Asker = (Option<String>, u64);
 
 struct Tidying {
     turn: Turn,
-    /// Why it was not tidied, if it was not.
-    end: Receiver<Result<(), Missed>>,
     asked: Option<Asker>,
 }
 
@@ -58,7 +54,6 @@ const MAX_NOTES: usize = 3;
 const RAID: u32 = 5;
 
 struct Calling {
-    reply: Receiver<Reply>,
     /// The id of the persona that it is written as, who will say it.
     by: String,
     /// Who wrote each message, in the order of their numbers.
@@ -78,28 +73,25 @@ pub struct DigestNode {
     cast: Cast,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
-    budget: Budget,
     window: Window,
     /// What the host says is on.
     now: String,
-    calling: Option<Calling>,
+    recap: Caller<Result<Summary, String>, Calling>,
     started: Option<u64>,
     last_try: Option<u64>,
     made: u64,
-    watch: Watch,
     /// Nothing if she is not to remember.
     past: Option<Past>,
     talk: Talk,
     /// Whether viewers can read what the host says. If not, it goes in no recap.
     host_is_public: bool,
-    tidying: Option<Tidying>,
+    /// Says why the day was not tidied, if it was not. Viewers see nothing of it but what it used.
+    tidying: Caller<Result<(), Missed>, Tidying>,
     /// The file of today, as it was after it was last tidied or paid for in vain.
     tidied: String,
     /// What is not paid for again while the hub runs.
     given_up: Vec<Turn>,
     next_look: u64,
-    /// Of the tidying. Viewers see nothing of it but what it used.
-    tidy_watch: Watch,
 }
 
 /// Where a note is from and whose messages are behind it, or nothing if it may not be kept. The model
@@ -117,33 +109,31 @@ fn source(note: &Noted, viewers: &[(Origin, String)]) -> Option<(&'static str, V
 
 impl DigestNode {
     pub fn new(config: Digest, cast: &Cast, client: Option<Client>, budget: Budget) -> Self {
+        let watch = |titles| Watch::new(Work::Digest, &cast.deny, titles);
         Self {
             config,
             cast: cast.clone(),
             client,
-            budget,
             window: Window::default(),
             now: String::new(),
-            calling: None,
+            recap: Caller::new(watch(true), &budget),
             started: None,
             last_try: None,
             made: 0,
-            watch: Watch::new(Work::Digest, &cast.deny, true),
             past: None,
             talk: Talk::default(),
             host_is_public: false,
-            tidying: None,
+            tidying: Caller::new(watch(false), &budget),
             tidied: String::new(),
             given_up: vec![],
             next_look: 0,
-            tidy_watch: Watch::new(Work::Digest, &cast.deny, false),
         }
     }
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
-        self.watch.on = on;
-        self.tidy_watch.on = on;
+        self.recap.watch.on = on;
+        self.tidying.watch.on = on;
         self
     }
 
@@ -177,7 +167,7 @@ impl DigestNode {
         if what.is_now(today) {
             self.talk = Talk::default();
             self.window = Window::default();
-            if let Some(calling) = &mut self.calling {
+            if let Some(calling) = self.recap.about_mut() {
                 calling.forget = true;
             }
         }
@@ -232,15 +222,12 @@ impl DigestNode {
 
     /// Tidies a day of the memory that is over or full, one at a time.
     fn tidy(&mut self, now: u64, out: &mut Out) {
-        self.tidy_watch.pass_on(out);
-        if let Some(tidying) = &self.tidying {
-            let end = match tidying.end.try_recv() {
-                Err(TryRecvError::Empty) => return,
-                // Nobody knows what it cost.
-                Err(TryRecvError::Disconnected) => Err(Missed::Never("the call broke off".into())),
-                Ok(end) => end,
-            };
-            self.end_tidying(end, now, out);
+        if let Some((end, tidying)) = self.tidying.came(out) {
+            // Nobody knows what one that broke off cost.
+            self.end_tidying(end.unwrap_or_else(|why| Err(Missed::Never(why.into()))), tidying, now, out);
+        }
+        if self.tidying.is_busy() {
+            return;
         }
         let (Some(past), true) = (self.past.clone(), self.client.is_some()) else { return };
         if now < self.next_look {
@@ -265,25 +252,18 @@ impl DigestNode {
         let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else {
             return Err("no API key under [digest]");
         };
-        let (budget, model) = (self.budget.clone(), self.config.tidy_model);
-        let worst = job.worst_case(model);
-        budget.reserve(worst)?;
-        let teller = self.tidy_watch.start(out);
-        let (turn, (send, end)) = (job.turn(), channel());
-        tokio::spawn(async move {
-            let (tidied, cost) = past.tidy(&job, &client, model, &teller).await;
-            budget.settle(worst, cost);
-            // The node may be gone by now, and then nobody asks.
-            let _ = send.send(tidied);
+        let model = self.config.tidy_model;
+        let set_aside = self.tidying.reserve(job.worst_case(model))?;
+        self.tidying.start(set_aside, Tidying { turn: job.turn(), asked }, out, |teller| async move {
+            past.tidy(&job, &client, model, &teller).await
         });
-        self.tidying = Some(Tidying { turn, end, asked });
         Ok(())
     }
 
     /// `!tidy`: today, which goes on. When it is over it is tidied like any other day.
     fn tidy_now(&mut self, by: Option<String>, re: u64, out: &mut Out) {
         let Some(past) = &self.past else { return };
-        let text = if self.tidying.is_some() {
+        let text = if self.tidying.is_busy() {
             ["I am tidying up already.", "Ya estoy ordenando."]
         } else if let Some(job) = past.so_far(&self.tidied) {
             let Err(why) = self.start_tidying(job, Some((by.clone(), re)), out) else { return };
@@ -295,8 +275,8 @@ impl DigestNode {
         self.reply(text.map(String::from), by, re, out);
     }
 
-    fn end_tidying(&mut self, end: Result<(), Missed>, now: u64, out: &mut Out) {
-        let Some(Tidying { turn, asked, .. }) = self.tidying.take() else { return };
+    fn end_tidying(&mut self, end: Result<(), Missed>, tidying: Tidying, now: u64, out: &mut Out) {
+        let Tidying { turn, asked } = tidying;
         let (day, is_over) = turn;
         if let Some(past) = &self.past
             && !is_over
@@ -356,7 +336,7 @@ impl DigestNode {
     /// Starts a digest of what is in the window, or says why not. `by` is whoever the host named.
     fn start(&mut self, now: u64, by: Option<String>, re: Option<u64>, out: &mut Out) {
         self.last_try = Some(now);
-        if self.calling.is_some() {
+        if self.recap.is_busy() {
             return;
         }
         let Some(client) = self.client.clone() else {
@@ -373,38 +353,21 @@ impl DigestNode {
         let (model, remember) = (self.config.model, self.past.is_some());
         let system = system(me, remember, !past.is_empty());
         let block = [on_now(&self.now), past, talk, chat].concat();
-        let worst = request(model, remember, &system, &block).worst_case();
-        if let Err(why) = self.budget.reserve(worst) {
-            return Self::unavailable(why, re, out);
-        }
-        let (send, reply) = channel();
-        let (deny, budget) = (self.cast.deny.clone(), self.budget.clone());
-        let teller = self.watch.start(out);
-        tokio::spawn(async move {
-            let reply = summarize(&client, request(model, remember, &system, &block), &deny, &teller).await;
-            budget.settle(worst, reply.cost);
-            // The node may be gone by now, and then nobody wants the answer.
-            let _ = send.send(reply);
+        let set_aside = match self.recap.reserve(request(model, remember, &system, &block).worst_case()) {
+            Ok(set_aside) => set_aside,
+            Err(why) => return Self::unavailable(why, re, out),
+        };
+        let calling = Calling { by: me.id.clone(), viewers, removed: vec![], answered, forget: false, re };
+        let deny = self.cast.deny.clone();
+        self.recap.start(set_aside, calling, out, |teller| async move {
+            summarize(&client, request(model, remember, &system, &block), &deny, &teller).await
         });
-        self.calling =
-            Some(Calling { reply, by: me.id.clone(), viewers, removed: vec![], answered, forget: false, re });
     }
 
     fn finish(&mut self, out: &mut Out) {
-        let Some(calling) = &self.calling else { return };
-        let reply = match calling.reply.try_recv() {
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => {
-                self.calling = None;
-                return;
-            }
-            Ok(reply) => reply,
-        };
-        let Some(Calling { by, viewers, removed, answered, forget, re, .. }) = self.calling.take() else { return };
-        let (day_usd, day_cap_usd) = self.budget.day_usd().unzip();
-        let (spent_usd, cap_usd) = (self.budget.spent_usd(), self.config.max_usd);
-        tracing::info!(spent_usd, cap_usd, day_usd, day_cap_usd, "digest spend");
-        let summary = match reply.summary {
+        let Some((summary, calling)) = self.recap.came(out) else { return };
+        let Calling { by, viewers, removed, answered, forget, re } = calling;
+        let summary = match summary.unwrap_or_else(|why| Err(why.into())) {
             Ok(summary) => summary,
             Err(why) => return Self::unavailable(why, re, out),
         };
@@ -491,10 +454,11 @@ impl Node for DigestNode {
                 if let Some(past) = &self.past {
                     past.removed(&removed);
                 }
-                if let Some(calling) = &mut self.calling {
-                    if calling.viewers.iter().any(|(from, _)| removed.covers(from)) {
-                        self.watch.hush(out);
-                    }
+                let is_behind = |calling: &Calling| calling.viewers.iter().any(|(from, _)| removed.covers(from));
+                if self.recap.about().is_some_and(is_behind) {
+                    self.recap.watch.hush(out);
+                }
+                if let Some(calling) = self.recap.about_mut() {
                     calling.removed.push(removed);
                 }
             }
@@ -547,7 +511,6 @@ impl Node for DigestNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        self.watch.pass_on(out);
         self.finish(out);
         self.tidy(now, out);
         let every = self.config.every_minutes.saturating_mul(60_000);

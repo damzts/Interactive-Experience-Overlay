@@ -67,6 +67,10 @@ impl Watch {
         Self { work, deny: deny.to_vec(), titles, on: false, hushed: false, from: None }
     }
 
+    pub fn work(&self) -> Work {
+        self.work
+    }
+
     /// Announces a call. The teller goes with it into its task.
     pub fn start(&mut self, out: &mut Out) -> Teller {
         let (work, titles) = (self.work, self.titles);

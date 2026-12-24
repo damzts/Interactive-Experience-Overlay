@@ -5,6 +5,7 @@
 use crate::{
     bet::{self, About, BET},
     budget::Budget,
+    caller::Caller,
     floor::Floor,
     huddle_script::{Basis, Can, Cause, Huddle, Line, Stays},
     known::Known,
@@ -24,11 +25,7 @@ use pulse_wire::{
     vote::{self, Open},
 };
 use serde_json::json;
-use std::{
-    collections::VecDeque,
-    sync::mpsc::{Receiver, TryRecvError, channel},
-    time::Duration,
-};
+use std::{collections::VecDeque, time::Duration};
 
 /// Others write their notes about it meanwhile.
 const SETTLE_MS: u64 = 1_000;
@@ -41,7 +38,6 @@ struct Asked {
 }
 
 struct Calling {
-    huddle: Receiver<Result<Huddle, String>>,
     basis: Basis,
     asked: Asked,
     /// The host does not want it any more, or a moderator took away what it is about.
@@ -56,7 +52,6 @@ pub struct HuddleNode {
     cast: Cast,
     /// `None` without an API key: nothing is ever sent.
     client: Option<Client>,
-    budget: Budget,
     known: Known,
     /// Whom an idea can be handed to.
     agents: Vec<String>,
@@ -66,7 +61,7 @@ pub struct HuddleNode {
     wanted: Option<(Cause, u64)>,
     /// When the last one was written.
     last: Option<u64>,
-    calling: Option<Calling>,
+    caller: Caller<Result<Huddle, String>, Calling>,
     floor: Floor<Spoken>,
     /// Whether chat, raids and followers can be counted.
     counts: (bool, bool),
@@ -82,7 +77,6 @@ pub struct HuddleNode {
     result: Option<Line>,
     /// Whose messages the model saw for the huddle that is being said.
     behind: Option<Basis>,
-    watch: Watch,
 }
 
 impl HuddleNode {
@@ -91,13 +85,13 @@ impl HuddleNode {
             config,
             cast: cast.clone(),
             client,
-            budget,
             known: Known::default(),
             agents: vec![],
             now: String::new(),
             wanted: None,
             last: None,
-            calling: None,
+            // It is a surprise, so its titles are not shown.
+            caller: Caller::new(Watch::new(Work::Huddle, &cast.deny, false), &budget),
             floor: Floor::default(),
             counts: (false, false),
             messages: VecDeque::new(),
@@ -106,14 +100,12 @@ impl HuddleNode {
             last_bet: None,
             result: None,
             behind: None,
-            // It is a surprise, so its titles are not shown.
-            watch: Watch::new(Work::Huddle, &cast.deny, false),
         }
     }
 
     /// Whether viewers may see what the calls used.
     pub fn watched(mut self, on: bool) -> Self {
-        self.watch.on = on;
+        self.caller.watch.on = on;
         self
     }
 
@@ -186,13 +178,13 @@ impl HuddleNode {
     fn happened(&mut self, cause: Cause, now: u64) {
         let gap = self.config.gap_minutes.saturating_mul(60_000);
         let soon = self.last.is_some_and(|at| now.saturating_sub(at) < gap);
-        if self.client.is_some() && !soon && self.calling.is_none() && !self.floor.busy() {
+        if self.client.is_some() && !soon && !self.caller.is_busy() && !self.floor.busy() {
             self.wanted = Some((cause, now + SETTLE_MS));
         }
     }
 
     fn begin(&mut self, cause: &Cause, asked: Asked, now: u64, out: &mut Out) {
-        if self.calling.is_some() || self.floor.busy() {
+        if self.caller.is_busy() || self.floor.busy() {
             return tracing::info!("no huddle: there is one already");
         }
         if let Err(why) = self.write(cause, asked.clone(), now, out) {
@@ -205,19 +197,13 @@ impl HuddleNode {
         self.messages.retain(|at| now.saturating_sub(*at) < system::get().huddle.pace_minutes * 60_000);
         let can = Can { agents: self.agents.clone(), bets: self.bets(), pace: self.messages.len() };
         let basis = Basis::of(cause, &self.known, &self.now, &self.cast, can)?;
-        let (model, cast, budget) = (self.config.model, self.cast.clone(), self.budget.clone());
-        let worst = basis.worst_case(model, &cast);
-        budget.reserve(worst)?;
+        let (model, cast) = (self.config.model, self.cast.clone());
+        let set_aside = self.caller.reserve(basis.worst_case(model, &cast))?;
         self.last = Some(now);
-        let (send, huddle) = channel();
-        let (teller, asks) = (self.watch.start(out), basis.clone());
-        tokio::spawn(async move {
-            let (huddle, cost) = asks.huddle(&client, model, &cast, &teller).await;
-            budget.settle(worst, cost);
-            // The node may be gone by now, and then nobody wants it.
-            let _ = send.send(huddle);
+        let asks = basis.clone();
+        self.caller.start(set_aside, Calling { basis, asked, unwanted: false }, out, |teller| async move {
+            asks.huddle(&client, model, &cast, &teller).await
         });
-        self.calling = Some(Calling { huddle, basis, asked, unwanted: false });
         Ok(())
     }
 
@@ -238,17 +224,11 @@ impl HuddleNode {
 
     fn receive(&mut self, now: u64, out: &mut Out) {
         // How a bet ended is said first.
-        let Some(calling) = self.calling.as_ref().filter(|_| !self.floor.busy()) else { return };
-        let huddle = match calling.huddle.try_recv() {
-            Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err("the call broke off".into()),
-            Ok(huddle) => huddle,
-        };
-        let Some(Calling { basis, asked, unwanted, .. }) = self.calling.take() else { return };
-        let (day_usd, day_cap_usd) = self.budget.day_usd().unzip();
-        let (spent_usd, cap_usd) = (self.budget.spent_usd(), self.config.max_usd);
-        tracing::info!(spent_usd, cap_usd, day_usd, day_cap_usd, "huddle spend");
-        match huddle {
+        if self.floor.busy() {
+            return self.caller.watch.pass_on(out);
+        }
+        let Some((huddle, Calling { basis, asked, unwanted })) = self.caller.came(out) else { return };
+        match huddle.unwrap_or_else(|why| Err(why.into())) {
             _ if unwanted => tracing::info!("no huddle: it was not wanted any more"),
             Err(why) => self.nothing(&why, &asked, out),
             Ok(Huddle { stays: Stays::Bet(bet), .. })
@@ -274,14 +254,14 @@ impl HuddleNode {
         self.staked = None;
         self.result = None;
         self.floor.end();
-        if let Some(calling) = &mut self.calling {
+        if let Some(calling) = self.caller.about_mut() {
             calling.unwanted = true;
         }
     }
 
     fn removed(&mut self, removed: &Removed) {
         let is_gone = |from: &Origin| removed.covers(from);
-        let basis = self.calling.as_ref().map(|calling| &calling.basis);
+        let basis = self.caller.about().map(|calling| &calling.basis);
         let said = self.behind.as_ref().filter(|_| self.floor.busy());
         // Nobody can tell what in it came from the message.
         if [basis, said].into_iter().flatten().any(|basis| basis.has(is_gone)) {
@@ -409,7 +389,6 @@ impl Node for HuddleNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        self.watch.pass_on(out);
         if let Some(has_happened) = self.bet.as_ref().and_then(|bet| bet.is_over(now)) {
             self.settle(has_happened);
         }
