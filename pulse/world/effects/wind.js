@@ -1,5 +1,5 @@
-// It blows from the pole over the whole picture: the line waves, leaves fly by, and chat and the persona lean.
-import { air, dress, place, width } from "../kit.js";
+// It blows over the whole picture from the right, and leaves fly by.
+import { width } from "../kit.js";
 
 export const SKY = "linear-gradient(#1d5a5ef0, #2b7a78c0 50%, #2b7a7860)";
 /** One in three stays for as long as it blows. The others only come with its front. */
@@ -13,13 +13,8 @@ export default function wind(el) {
   const leaves = [...el.querySelectorAll("path")].map((path, i) => ({
     path, stays: i % STAYS === 0, along: i / LEAVES, high: 2 + Math.random() * 22, far: Math.random() * 100, size: 0.8 + Math.random() * 0.7, turn: i * 50,
   }));
-  let blows = 0, time = 0;
-  place("line")?.bend(el, (x) => Math.sin(x * 0.09 + time / 190) * blows * 0.35);
 
   return ({ strength, front, burst, dt, now }) => {
-    time = now;
-    blows = strength * (0.55 + 0.45 * Math.sin(now / 610) + burst);
-    if (front !== null) place("line")?.touch(front, 560 * dt);
     for (const one of leaves) {
       const shown = strength > 0 && (one.stays || front !== null);
       one.path.setAttribute("display", shown ? "" : "none");
@@ -30,11 +25,6 @@ export default function wind(el) {
       const y = one.stays ? one.high + Math.sin(one.along * 19 + one.turn) * 2.6 : one.far + Math.sin(now / 160 + one.turn) * 4;
       one.path.setAttribute("transform", `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${((now / 4 + one.turn) % 360).toFixed(0)}) scale(${one.size})`);
     }
-
-    air.wind = strength;
-    const sway = strength * (1.2 + 0.9 * Math.sin(now / 400));
-    dress("chat", { transform: strength ? `skewX(${(-5 * strength * (1 + burst * 0.8)).toFixed(2)}deg)` : "" });
-    dress("persona", { transform: strength ? `skewX(${sway.toFixed(2)}deg)` : "", transformOrigin: strength ? "50% 100%" : "" });
     return strength > 0;
   };
 }

@@ -1,7 +1,7 @@
 // @ts-check
 // How something hangs from a place, on two cords. It swings, it pulls on what it hangs from, and it never covers what
 // already hangs there. Without the place it stays where world.css puts it.
-import { air, animate, place } from "./kit.js";
+import { animate, place } from "./kit.js";
 
 /** The room for news, at the right end. */
 export const NEWS = 57;
@@ -157,11 +157,10 @@ export function hang(el, way, live) {
     } else if (!up && holds) off(to);
     if (!Number.isNaN(tilt)) va += (right - left - tilt) * 0.12 * sway;
     tilt = right - left;
-    const lean = air.wind * sway * (0.07 + 0.03 * Math.sin(now / 610));
-    va += dt * (SWING * (lean - a) - DRAG * va);
+    va -= dt * (SWING * a + DRAG * va);
     a = Math.min(MOST, Math.max(-MOST, a + dt * va));
-    const swings = Math.abs(va) + Math.abs(a - lean) > 0.004;
-    if (!swings) [a, va] = [lean, 0];
+    const swings = Math.abs(va) + Math.abs(a) > 0.004;
+    if (!swings) [a, va] = [0, 0];
 
     draw(ready ? [left, right] : [], side);
     tidy();

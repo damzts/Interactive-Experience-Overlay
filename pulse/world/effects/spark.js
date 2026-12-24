@@ -1,5 +1,5 @@
-// A small light runs down the line to the pole, and the line trembles where it passes. It has no sky, because it comes often.
-import { place, width } from "../kit.js";
+// A small light runs along the top of the picture, from the left to the right. It has no sky, because it comes often.
+import { width } from "../kit.js";
 
 const RUNS_S = 2.3, TAIL = 13, STEP = 1.3;
 
@@ -15,9 +15,8 @@ export default function spark(el) {
 
   return ({ strength, dt }) => {
     t += dt / RUNS_S;
-    const line = place("line"), end = line ? width() - 13 : width();
-    const at = (/** @type {number} */ x) => line?.at(x) ?? [x, 9];
-    const x = Math.min(1, t) * end, over = Math.max(0, t - 1) * 4;
+    const at = (/** @type {number} */ x) => [x, 8 + 2 * Math.sin(x / 11)];
+    const x = Math.min(1, t) * width(), over = Math.max(0, t - 1) * 4;
     const seen = strength > 0 ? Math.max(0, 1 - over) : 0;
     let way = "";
     for (let back = 0; back < TAIL && x - back > 0; back += STEP) way += `${way ? "L" : "M"}${at(x - back).map((n) => n.toFixed(2)).join(" ")}`;
@@ -26,7 +25,6 @@ export default function spark(el) {
     const [hx, hy] = at(x);
     head.setAttribute("transform", `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) rotate(${(t * 300).toFixed(0)}) scale(${(1 + over).toFixed(2)})`);
     head.setAttribute("opacity", seen.toFixed(2));
-    if (t < 1) line?.touch(x, 110 * dt);
     return seen > 0;
   };
 }

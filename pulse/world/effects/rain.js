@@ -1,22 +1,20 @@
-// It rains from the top of the picture, the line drips, and whoever is on screen gets wet.
-import { air, dress, place, width } from "../kit.js";
+// It rains from the top of the picture.
+import { width } from "../kit.js";
 
 export const SKY = "linear-gradient(#1b2b45f2, #24395acc 50%, #24395a66)";
-const DROPS = 150, FALLING = 110, DRIPS = 9;
+const DROPS = 150, FALLING = 110;
 
 /** @param {HTMLElement} el @returns {import("../kinds/effect.js").Draw} */
 export default function rain(el) {
   el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round">
     <defs><linearGradient id="fall" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="42"><stop offset="0.45" stop-color="#d6e6ff"/><stop offset="1" stop-color="#d6e6ff" stop-opacity="0"/></linearGradient></defs>
-    <path stroke="url(#fall)" stroke-width="0.46"/><path stroke="#dbe9ff" stroke-width="0.6" opacity="0.8"/>
-    ${'<ellipse fill="#d6e6ff" stroke="#1b2b45" stroke-width="0.12"/>'.repeat(DRIPS)}</svg>`);
+    <path stroke="url(#fall)" stroke-width="0.46"/><path stroke="#dbe9ff" stroke-width="0.6" opacity="0.8"/></svg>`);
   const [falling, crossing] = el.querySelectorAll("path");
   const fade = /** @type {Element} */ (el.querySelector("linearGradient"));
   const wide = () => width() + 17;
   const drops = Array.from({ length: DROPS }, () => ({ x: Math.random(), y: Math.random() * 100, fast: 0.8 + Math.random() * 0.45 }));
-  const drips = [...el.querySelectorAll("ellipse")].map((drip) => ({ drip, x: Math.random(), t: Math.random() }));
 
-  return ({ strength, low, front, burst, dt }) => {
+  return ({ strength, low, front, dt }) => {
     let all = "", curtain = "";
     // As dense on a narrow picture as on a wide one.
     const many = FALLING * strength * Math.min(1, wide() / 195);
@@ -35,20 +33,6 @@ export default function rain(el) {
     falling.setAttribute("d", all);
     crossing.setAttribute("d", curtain);
     fade.setAttribute("y2", String(42 * low));
-
-    const line = place("line");
-    if (front !== null) line?.touch(front, 300 * dt);
-    for (const one of drips) {
-      one.t += dt * (0.55 + burst);
-      if (one.t > 1) Object.assign(one, { t: 0, x: Math.random() });
-      const grow = Math.min(1, one.t / 0.45), fall = Math.max(0, (one.t - 0.45) / 0.55);
-      const [x, y] = line?.at(3 + one.x * (width() - 20)) ?? [0, -9];
-      const spot = { cx: x, cy: y + 0.5 + fall * fall * 22, rx: 0.6 * grow, ry: (0.7 + fall * 0.6) * grow, opacity: strength * (1 - fall * fall) };
-      for (const [name, value] of Object.entries(spot)) one.drip.setAttribute(name, value.toFixed(3));
-    }
-
-    air.rain = strength;
-    dress("persona", { filter: strength ? `brightness(${1 - 0.22 * strength}) saturate(${1 - 0.15 * strength}) drop-shadow(0 0 ${0.35 * strength}vh #9cc4ff)` : "" });
     return strength > 0;
   };
 }
