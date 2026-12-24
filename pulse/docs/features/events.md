@@ -123,3 +123,14 @@ For new followers, `http://127.0.0.1:7777/healthz` says after `no follows:` what
 | `Twitch refused to renew the login` | Set the app's type to Public, or register a new app with that type |
 
 Whoever follows while the connection is away is not thanked, because Twitch does not tell it again.
+
+## Why
+
+- **One line at a time.** Thanks go before chat's lines and share no gap with them. In exchange only one waits or plays, and what
+  happens meanwhile joins the next.
+- **The login must be your channel's own.** A moderator's would do for Twitch. But viewers may see the code on stream, and then one of them
+  could approve it.
+- **A crowd has no names**, because those of follow bots are often made to be read aloud.
+- **A resub's message is not read aloud.** Pulse leaves it out until something needs it.
+- **Renewing the login.** Twitch takes a refresh token once. So `cache/twitch-login.json` first says that a renewal has begun, and the new
+  login is in it before anything uses it. A crash in between may lose the login, and the hub then asks for a new one.

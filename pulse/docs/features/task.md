@@ -114,3 +114,12 @@ can tell what it is doing at the moment or what it uses.
 | "There is no open task" | Your newest task opened no pull request, or it is merged or closed. Ask for a new task |
 | Another round opens a second pull request | Your routine has an old prompt. [Paste it again](#set-it-up), as in step 3 |
 | A persona says that the task failed after two hours | Nothing with the task's id was opened. Open the link in the hub's window to see why |
+
+## Why
+
+[What holds for sessions and tasks](../github.md#why) is on the page about your repository.
+
+- **A routine**, because `claude --cloud` starts only from a terminal with a person at it. Claude on your own PC would see your files.
+- **No agents.** A routine has one prompt and one model, so an agent would only be more words. `instructions` can say the same.
+- **Two hours**, because nothing tells Pulse that a task failed. It is done when something with its id is on GitHub.
+- **Only the first with that id counts.** Nobody but Claude knows the id before, and others may repeat it later.

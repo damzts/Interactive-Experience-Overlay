@@ -135,3 +135,30 @@ Viewers never end an effect that is on. What you, a vote or an event brings ends
 
 `an effect does not happen` in the hub's window is followed by the reason. A name in `pulse.toml` that is no effect stops the
 start, and the hub lists the names that exist.
+
+## Why
+
+**What you see**
+
+- Whatever moves has something that happened as its cause. Chance decides only where a bird sits. Large parts change less than three times a second,
+  because faster flashes can harm viewers.
+- One bird moves at most every 0.2 seconds, and a full line lets the oldest hop. Otherwise a busy chat would be only flicker.
+- An effect that does not fit is dropped. If it waited, it would come minutes after its cause.
+- What happens on Twitch brings short effects, so they pass over a weather that chat chose, and neither is lost.
+- Viewers wait together. One rest for each would need a memory of single viewers, and many accounts would pass it.
+- You can end what a viewer brought with another long effect. Otherwise one viewer could keep you from the weather.
+- A small raid still brings its birds, whatever `least` is. A raid of one is one bird.
+- A chat line under a card is hidden and not moved, because moved lines would jump each time.
+
+**In the code**
+
+- A kind in `world/kinds/` uses `kit.js`, `hang.js`, and at most the file of the kind that it falls back to. It asks for a place by name.
+  If that is not there, it draws in its own area, so nothing disappears. A place is a kind that calls `offer`.
+- `hang.js` owns the cords, the swing and the weight. What came later hangs below what is in its way.
+- `backstage` lights the lamp and turns the dial. The card and the tag of a job are one prop that changes its kind, so the parcel that
+  leaves and comes back is only drawing.
+- `world/effects.toml` is the one list of effects: name, words, length, rest, and who may trigger it. So a new effect is one entry and one
+  file in `world/effects/`, and no node, table or command. The page does not read the list, because the name in the prop finds the file.
+- A trigger names an effect. An effect names no trigger, and its file imports no other effect.
+- When its strength is 0, an effect has undone all that it did outside its own element. A test checks each file.
+- `world-keeper` learns that a message came, and nothing about it. A node that knows more says `world.perch` with the name of a place.

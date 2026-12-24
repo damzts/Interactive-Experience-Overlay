@@ -120,3 +120,16 @@ These go at the top of `pulse.toml`, above the first `[table]`:
 | `cannot bind` when the hub starts | Another program uses the port, or a second hub runs. Close it, or change `bind` |
 | `unknown host` in place of the page | You opened it at an address that is not in `origins` |
 | One part is missing | Its feature is off, or the name after `?area=` is wrong |
+
+## Why
+
+- **One picture on every canvas.** Sizes are in `--u`, a hundredth of the canvas height.
+- **Any page can come late.** The hub's stage gives it the whole picture, the theme included. The page itself decides nothing.
+- **Plain ES modules**, without a bundler or a framework. A test keeps the core within 1,000 lines, and each kind and effect within 150.
+- **A theme** is one file that sets the properties under `:root` of `world.css` and nothing else. Its text needs a dark outline, because any
+  game may be behind it. It loads nothing, and its fonts come with Windows. Chat's lines take its colour only from viewers who chose none.
+- **`!theme` ends with the hub**, because `pulse.toml` says how a stream starts and nothing writes to it.
+- **Errors only.** OBS writes nothing less to its log. If no page that plays sound is there for 30 seconds, the hub warns.
+- **The demo** runs the usual nodes on `Config::demo`, which names the few tables that it keeps. So a new table stays out until somebody has
+  looked whether it is safe. `demo` stands in for the parts that reach outside. Chat votes only on the weather there, because a
+  new theme would replace the one that you want to judge.

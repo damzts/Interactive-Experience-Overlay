@@ -61,3 +61,14 @@ A login name can change on Twitch. If an account comes back under another name, 
 | The hub does not start, `is no login name` | Correct the entry of `ignore` with this number |
 | No chat arrives, and the hub's window has no `joined twitch chat` | Check the spelling of `channel`. Pulse cannot tell that a channel does not exist |
 | `twitch session ended` | The connection was lost. Pulse connects again by itself |
+
+## Why
+
+- **Ignored accounts.** Their chat is still shown, because you see in OBS what is in chat. It brings no bird, because the birds are how
+  a viewer sees that chat is alive. If such an account raids, there is no flock.
+- **No news on a timer.** The node waits for the connection. Windows wakes a program only every 15.6 ms, so a timer made each message
+  9 to 13 ms later.
+- **A quiet connection is tested.** After 45 seconds without a word Pulse asks Twitch for an answer, and connects again if none comes
+  in 10.
+- **Twitch may repeat itself.** A message counts once, by its id. The single gifts of a gift bomb are left out, because the summary says
+  the same and 100 of them would use up the node's rate.

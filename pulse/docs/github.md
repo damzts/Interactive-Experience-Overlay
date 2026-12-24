@@ -55,3 +55,22 @@ window prints the text that Claude gets.
 | "I won't pass on issue 127" | It is not all yours. See [Do an issue](#do-an-issue) |
 | "I can't read issue 127" | The hub's window says why. The token needs **Issues**, as [above](#set-it-up) |
 | `looking on GitHub failed` | Check that `github_token` has not expired and is for this repository |
+
+## Why
+
+This holds for sessions and tasks alike.
+
+- **Two features and not one.** One feature that hid where it ran made both harder. Your word chooses, and neither moves to the other.
+- **Claude never asks**, so nothing waits for you while you stream. Only what it opened needs you.
+- **The code.** It is printed where only you see it. An idea may come from chat, so a job made from one always needs its code. A code for one
+  is no wrong try for the other.
+- **`!cancel` alone stops both**, because something that goes on by mistake is worse than one more start.
+- **Issues are strangers' text**, so Claude may read none. GitHub's ids decide whose an issue is. What GitHub does not tell counts as no.
+  An issue that a helper edited stays refused, also after you edited it, because their words may still be in it.
+- **A long issue is refused and not cut.** The part that is missing could say what must not be done.
+- **The issue is read once**, before the code. So the hub's window shows exactly what Claude gets, and a later edit changes nothing.
+- **An unprotected `base` only warns**, because not every plan has protection for private repositories. Classic protection counts, and
+  so does a ruleset that asks for a pull request or restricts updates.
+- **What viewers get goes through `private.rs`**, which hides by pattern. A model could judge better, but it would be one more paid call that
+  can also be wrong. When in doubt it hides.
+- **A failed look says nothing about the job**, so it never ends one. After six in a row a persona says that they cannot follow it.

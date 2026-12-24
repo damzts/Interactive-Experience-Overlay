@@ -68,3 +68,9 @@ Without [`[world]`](world.md), the line is said and nothing else happens.
 | `has no line that it may say` from `--check` | Every line is in a language that this persona does not have in `languages`, is for somebody else, or has a mood with weight `0`. Add one |
 | `lines for somebody who is not on stream` from `--check` | Nothing, if you took that persona out. If not, correct the id in `who` |
 | `the table [events] is gone from this file` | Your phrasebook is from an older Pulse. The message has the lines to put in its place |
+
+## Why
+
+- Lines without a `language` or `who` are for everybody. `--check` only names the ids that nobody has, because the phrasebook that
+  comes with Pulse has lines for three personas.
+- An `effect` comes from a line that you wrote. No model chooses one, because what it reads has words of chat in it.

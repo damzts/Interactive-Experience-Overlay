@@ -26,7 +26,7 @@ them.
 | Viewers | the picture | Votes. Only the counted result does something |
 | The characters | viewers | One line at a time, with a caption, a picture and a voice |
 | You | viewers | Your words as captions |
-| The characters | each other | Short scenes when it is quiet |
+| The characters | each other | A huddle about something that happened |
 | You | Claude | Questions, recaps, and jobs on GitHub, which need a code before they start unless you turn that off |
 | Claude | you and viewers | A character says what it wrote. It never speaks by itself |
 
@@ -109,8 +109,8 @@ Everything that you can type or say is in [the list of commands](docs/commands.m
   before. They say why a message got no answer or a line was dropped. No chat, no names and nothing you said is in them.
 - **Something seems dead during a stream.** Open `http://127.0.0.1:7777/healthz` on the same PC. Under `parts`, `down` says what
   is wrong with Twitch, a voice, the mic or any other part, and `stops` how often it happened. Viewers never see it.
-- **One feature does not work.** Its page ends with what you may see and what to do.
+- **One feature does not work.** "If it does not work" on its page says what you may see and what to do.
 
 ## For developers
 
-Start with `skills/pulse-dev/SKILL.md`. The contract is `skills/pulse-dev/design.md`, which also says how to add a feature.
+Start with `skills/pulse-dev/SKILL.md`. `skills/pulse-dev/design.md` has what holds for all features, and how to add one.

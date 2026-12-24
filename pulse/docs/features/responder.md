@@ -39,3 +39,15 @@ Look in `cache/pulse.log`:
 | `a viewer got no answer` | The reason is on the same line, such as one of the two gaps above |
 | `no reply` | The call failed or reached a [limit](../claude.md#limits). The reason is on the same line |
 | Nothing at all | The message did not have a persona's name, or the hub did not get it. See [`[twitch]`](twitch.md) |
+
+## Why
+
+- **Off until you add it**, because it can cost far more than the recaps. For the same reason it answers only a message with a name.
+- **You never wait for a viewer.** Your answer and one viewer's are made side by side, and both must fit under the limit.
+- **What they remember** is the last 6 exchanges of 10 minutes. A line counts once somebody has begun to say it, also if `!shush` cut
+  it. An answer to a viewer may draw on what other viewers asked, which was public, but never on your words. You may have turned the
+  captions off.
+- **5 seconds with Haiku.** On 2026-12-22, 90 answers took 1.0 second (median) and 1.3 (longest) on one PC. The limit is about four times
+  that, for a busy hour. The 20 seconds of the other models are reasoned and not measured. `cargo run -p pulse-agents --example
+  reply_times` measures your model.
+- **10 seconds with a lookup.** Of 150 questions on the same day, 149 were answered in 1.4 seconds (median) and 4.9 (longest).

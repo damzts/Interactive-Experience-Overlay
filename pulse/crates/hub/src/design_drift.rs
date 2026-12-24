@@ -1,5 +1,5 @@
 //! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists, when a table of
-//! `pulse.toml` has no page, or when a page points at nothing.
+//! `pulse.toml` has no page, when a page points at nothing, or when a page uses a word that is not used.
 
 use super::{setup, start::start};
 use pulse_core::config::Config;
@@ -312,6 +312,53 @@ fn no_page_points_at_nothing() {
             assert!(root().join(page).is_file(), "{} names {page}, which is not there", path.display());
         }
     }
+}
+
+/// The words that `design` says are not used.
+fn unused_words(design: &str) -> Vec<&str> {
+    let line = design.lines().find_map(|line| line.strip_prefix("Words that are not used: "));
+    line.expect("design.md lists the words that are not used").split('"').skip(1).step_by(2).collect()
+}
+
+/// Lines of `doc` with one of these words, alone or in the plural.
+fn misnamed(doc: &str, unused: &[&str]) -> Vec<String> {
+    // Marks of Markdown stand inside a phrase. Anything else, like the start of a link's address, ends it.
+    let plain = |line: &str| {
+        let unmarked = line.replace(['`', '*', '[', ']'], "").to_lowercase();
+        let words = unmarked.replace(|c: char| !c.is_alphanumeric() && !c.is_whitespace(), " . ");
+        format!(" {} ", words.split_whitespace().collect::<Vec<_>>().join(" "))
+    };
+    let has =
+        |line: &str| unused.iter().any(|w| [format!(" {w} "), format!(" {w}s ")].iter().any(|w| line.contains(w)));
+    let lines = doc.lines().filter(|line| !line.starts_with("Words that are not used: "));
+    lines.filter(|line| has(&plain(line))).map(str::to_string).collect()
+}
+
+#[test]
+fn no_page_uses_a_word_that_is_not_used() {
+    let design = design();
+    let unused = unused_words(&design);
+    let mut pages = ["README.md", "task-routine.md", "pulse.example.toml"].map(|name| root().join(name)).to_vec();
+    files(&root().join("docs"), "md", &mut pages);
+    files(&root().join("skills"), "md", &mut pages);
+    for page in &pages {
+        let doc = fs::read_to_string(page).unwrap();
+        assert_eq!(misnamed(&doc, &unused), Vec::<String>::new(), "{}", page.display());
+    }
+}
+
+#[test]
+fn a_word_that_is_not_used_is_caught() {
+    let unused = unused_words("Words that are not used: \"scene\", \"world node\", \"world feature\".");
+    assert_eq!(unused, ["scene", "world node", "world feature"]);
+    let doc = "Short Scenes.\nA `world node`, here\n[`[world]`](features/world.md)\nobscene scenery\nWords that are not used: \"scene\".";
+    assert_eq!(misnamed(doc, &unused), ["Short Scenes.", "A `world node`, here"]);
+}
+
+#[test]
+fn the_design_stays_short_enough_to_read() {
+    let words = design().split_whitespace().count();
+    assert!(words <= 3000, "design.md has {words} words. What only one feature needs belongs on its page");
 }
 
 #[test]

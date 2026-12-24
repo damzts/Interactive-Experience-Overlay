@@ -33,3 +33,10 @@ it is English. The signs of a [vote](vote.md) follow the same rule.
 | Setting | Default | Does |
 |---|---|---|
 | `every_minutes` | `10` | The time from one hint to the next, 1 or more |
+
+## Why
+
+- Two people make an active chat here, because you or a bot alone are none. A vote needs its `min_voters`.
+- Nobody says the hints aloud. They would hold the mouth, and a voice may cost something.
+- Subs are not hinted at, because asking for money is yours to decide.
+- `viewers::can` in the code is the list. A feature that viewers can use adds itself there.

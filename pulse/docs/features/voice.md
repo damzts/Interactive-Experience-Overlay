@@ -100,3 +100,16 @@ command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused"
 | `nobody can hear her` in the hub's window | Turn on the Browser Source in OBS with the whole overlay, or the one with `?area=persona` |
 | `run setup-voice.ps1` | The natural voice is not installed. Do step 1 above |
 | `--check` says that `command` needs `{out}` | Write `{out}` where the program takes the file |
+
+## Why
+
+- **Windows speech is in the example** because it needs no download. Supertonic is the natural voice because it is fast on the
+  processor and speaks both languages. Kokoro took 7 seconds for a line, Piper has no voice for both languages, and the larger models
+  need the graphics card of the game.
+- **Programs, not libraries.** Any engine can be used without a change in Pulse.
+- **When a server counts as hung.** After three lines in a row without a clip. A line has 15 seconds. Lines that were cut do not count,
+  nor clips that were kept, nor lines from the first 30 seconds, when it may still load. The natural voice was ready in 1.5 to 1.7
+  seconds on one PC. A bigger model may take longer, so the 30 seconds double up to 5 minutes until it makes a clip.
+- **`volume` belongs to the overlay** and not to the clip, so a new one needs no new clips.
+- **Kept clips have no setting.** A deleted one is made again in half a second.
+- **Sound comes from one page**, the one in OBS or one opened with `?audio`, so that you do not hear it twice.

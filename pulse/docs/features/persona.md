@@ -92,7 +92,7 @@ Under `[persona.<id>]`, for each persona:
 | Setting | Default | Does |
 |---|---|---|
 | `name` | none, you must set it | What the persona calls itself, and what viewers and you call it |
-| `character` | none, you must set it | The personality: how the replies, the recap and the scenes sound. It finishes "You are Ene, ...", and more sentences may follow |
+| `character` | none, you must set it | The personality: how the replies, the recap and the huddles sound. It finishes "You are Ene, ...", and more sentences may follow |
 | `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language the persona is spoken to in. What it says without a model is in [English or Spanish](#the-languages) |
 | `names` | `[]` | Other spellings of the name that your mic's recognizer writes |
 | `avatar` | `{}` | A picture in `media` for each mood: `neutral`, `happy`, `sad` and `excited`. A mood without one uses `neutral`'s |
@@ -125,7 +125,7 @@ said as you wrote them, so change those there.
 
 ### The languages
 
-Answers, recaps and scenes can be in any language. What Pulse says without a model is in English or Spanish:
+Answers, recaps and huddles can be in any language. What Pulse says without a model is in English or Spanish:
 
 - The lines for [quiet moments](idle.md) and [events](events.md) can be in each of the two that the persona has in `languages`.
 - Everything else that a persona says is in the first of the two: "Ana says: ..." before a message, what it says about a
@@ -161,3 +161,23 @@ of slurs and threats to start from.
 | The drawn face, and not your picture | Run `--check`. It names each picture that is not there |
 | `a line was dropped` in the hub's window | The reason is on the same line |
 | A persona does not react when you say its name | Look for `mic heard` in the hub's window, and add that spelling to its `names` |
+
+## Why
+
+- **One set of nodes for all of them.** Two mouths would need a third part to decide who talks, and each responder would bring its own
+  spend limit.
+- **Two names in a message.** Only the first one answers. Two answers would cost twice and hold the mouth for longer.
+- **What you ask for comes first.** A line that answers your command skips the gaps between lines and the check for a repeated line. It
+  is still checked for `deny`, length, age and a full queue. The mouth knows such a line by its cause.
+- **`who` takes turns and nothing else.** There are no odds and no times, so every job reads it in the same way. If you name somebody
+  who is not in it, they do it.
+- **A picture is there only while its persona works or talks**, so nothing can stay stuck on screen. It looks in for an answer only. A
+  huddle is a surprise, and a recap is not theirs to think about.
+- **The pace.** The mouth goes by the length of the clip, or by the letters without one. A clip that is late is not played.
+- **Removed messages.** A line that waits is dropped. One that is being said goes on, because only `!shush` cuts a line.
+- **`character` and the rules.** The character goes first in the prompt. The rules on links, insults and personal details are in the
+  code and never ask for a tone.
+- **`deny` and lookalikes.** Capitals, spaces and invisible characters make no difference. A letter that only looks like another one
+  does, because a list of those would never be complete.
+- **`!now` is forgotten at a restart.** Yesterday's game would be wrong more often than right.
+- **No old forms of `pulse.toml`.** The hub names a line that it cannot read. Two forms of one setting would both need tests and docs.

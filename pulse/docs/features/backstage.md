@@ -28,3 +28,12 @@ While a session and a task both have a card on screen, what Claude is thinking a
 
 There is nothing to set. What Claude is thinking about is at the top right, where it hangs from the line of `[world]` if you have it, or in
 [`?area=board`](../overlay.md#one-source-for-each-part).
+
+## Why
+
+- It is about this stream and is no bill, so it counts from the start of the hub and keeps nothing.
+- The dial ends at 10 dollars, because one session can cost more than an evening of answers. The limits belong to other features.
+- A tiny cost is `under $0.01`, because `$0.00` would say that it was free. Tokens are cut and never rounded up.
+- A session with `on_stream = false` counts, because the totals say nothing about the job.
+- What Claude thinks about is a line that the API writes. It is cleaned like other text of a model, and leaves when a moderator removes
+  the message. It is only asked for when this feature or [`[desk]`](desk.md) will show it.
