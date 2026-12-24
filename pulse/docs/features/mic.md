@@ -97,6 +97,7 @@ listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "li
 | What you see | What to do |
 |---|---|
 | A persona does not react to its name | Look for `mic heard` in the hub's window, and add that spelling to `names` of [the persona](persona.md#settings) |
+| NeMo often misses the name | Use the hold key, add what it writes to `names`, or use `engine = "whisper"`, which learns the names |
 | Noise becomes words | Add `"-MinLevel", "500"` to the line of `listen` or `record`, [written out](#programs-of-your-own) |
 | `run setup-whisper.ps1` or `run setup-nemo.ps1` | The engine is not installed, or not for that `device`. [Run it](#set-it-up) |
 | `NeMo stopped` | The line above it says why. If it cannot use the card, update the driver, or set `device = "cpu"` |
@@ -113,6 +114,9 @@ listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "li
 - **Whisper has a voice detector**, because without one it wrote words for noise.
 - **No engine is the default**, because each one needs a setup script. The recognizer of Windows needed none, but it knew only English and
   heard far worse, so it is gone.
+- **NeMo is quicker and whisper knows the names.** On an RTX 5070, with ten made-up recordings, NeMo took 15 to 60 ms for each and whisper
+  120 to 190 ms. NeMo had the long sentences right, but wrote "Ennek Lerchat" for "Ene, clear chat". Whisper is taught the names. NeMo has
+  something like it, which does nothing with the model that NVIDIA publishes for version 0.4.0. With the hold key you need no name.
 - **NeMo gets whole clips too**, although it can hear a stream. In version 0.4.0 its live connection has open problems: it can cut in the
   middle of a sentence and go deaf after silence. `listen.ps1` finds the pauses for every engine.
 - **An open mic needs a name.** Each answer costs money, and "say" is an ordinary word.

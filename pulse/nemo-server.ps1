@@ -96,7 +96,12 @@ while (-not $closed.IsCompleted) {
         $text = (New-Object IO.StreamReader($request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd().Trim()
         $asked = $request.QueryString
         # A voice that it does not know would speak with another one.
-        if ($asked["voice"] -and $voices -notcontains $asked["voice"]) { throw "there is no voice $($asked["voice"]), use $($voices -join ", ")" }
+        if ($asked["voice"] -and $voices -notcontains $asked["voice"]) {
+            [Console]::Error.WriteLine("there is no voice $($asked["voice"]), use $($voices -join ", ")")
+            # Not a 500, after which curl would ask again.
+            $response.StatusCode = 400
+            continue
+        }
         $otherwise = if ($asked["language"]) { $asked["language"] } else { "es" }
         $language = if ([Pulse.Sound]::LanguageOf($text, $otherwise) -eq "en") { "en-US" } else { "es-ES" }
         $line = @{ input = $text; language = $language; response_format = "wav" }

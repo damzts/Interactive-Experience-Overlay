@@ -121,6 +121,8 @@ command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused"
   nor clips that were kept, nor lines from the first 30 seconds, when it may still load. Supertonic was ready in 1.5 to 1.7
   seconds on one PC. A bigger model may take longer, so the 30 seconds double up to 5 minutes until it makes a clip.
 - **`volume` belongs to the overlay** and not to the clip, so a new one needs no new clips.
+- **NeMo is for speed.** On an RTX 5070 a line of 5 seconds took 0.13 s, and the first one after a start 0.56 s. On the
+  processor (Ryzen 7 5700X) it took about 3 s, so Supertonic is the better one there.
 - **NeMo has no `speed` and no `pitch`.** Its server speaks only at one speed, and our way to a higher voice needs another one.
 - **Pulse has no list of NeMo's voices.** It asks the server, so a model with more of them needs no change. NVIDIA's own service has more
   than the model that can be downloaded.
