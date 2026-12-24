@@ -1,6 +1,6 @@
 use super::{Config, Table};
 use crate::cast::Who;
-use pulse_wire::world::By;
+use pulse_wire::{twitch::Alert, world::By};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -42,18 +42,6 @@ impl Default for Reaction {
     }
 }
 
-/// What happens on Twitch, the smallest news first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Alert {
-    /// One new follower, or a crowd.
-    Follow,
-    Sub,
-    Resub,
-    Gift,
-    Gifts,
-    Raid,
-}
-
 impl Events {
     pub(super) fn by(who: Who) -> Self {
         Self { who, ..Self::default() }
@@ -61,7 +49,7 @@ impl Events {
 
     /// Each with its table, and with its name as a trigger of an effect.
     pub(super) fn kinds(&self) -> [(&'static str, By, &Reaction); 6] {
-        let Self { follow, sub, resub, gift, gifts, raid, .. } = self;
+        let Self { follow, sub, resub, gift, gifts, raid, who: _, phrasebook: _ } = self;
         [
             ("events.follow", By::Follow, follow),
             ("events.sub", By::Sub, sub),
@@ -85,10 +73,10 @@ impl Events {
         (reaction, &mut self.who)
     }
 
-    /// Whether anybody reacts to one of this size: months, gifts or viewers.
-    pub fn reacts(&mut self, kind: Alert, size: u32) -> bool {
+    /// Whether anybody reacts to one of this size, if it has one.
+    pub fn reacts(&mut self, kind: Alert, size: Option<u32>) -> bool {
         let (set, _) = self.set(kind);
-        set.on && set.least.is_none_or(|least| size >= least)
+        set.on && size.zip(set.least).is_none_or(|(size, least)| size >= least)
     }
 
     pub fn who(&mut self, kind: Alert) -> &mut Who {
@@ -125,10 +113,10 @@ mod tests {
         let events = |more: &str| Config::parse(&format!("{ENE}[events]\n{more}")).map(|c| c.events.unwrap());
         let all = [Alert::Follow, Alert::Sub, Alert::Resub, Alert::Gift, Alert::Gifts, Alert::Raid];
         let mut plain = events("").unwrap();
-        assert!(all.into_iter().all(|kind| plain.reacts(kind, 0)));
+        assert!(all.into_iter().all(|kind| plain.reacts(kind, Some(0))));
         let mut set = events("[events.follow]\non = false\n[events.raid]\nleast = 5\nwho = ['ene']").unwrap();
-        assert_eq!(all.map(|kind| set.reacts(kind, 4)), [false, true, true, true, true, false]);
-        assert!(set.reacts(Alert::Raid, 5) && !set.reacts(Alert::Follow, 300));
+        assert_eq!(all.map(|kind| set.reacts(kind, Some(4))), [false, true, true, true, true, false]);
+        assert!(set.reacts(Alert::Raid, Some(5)) && !set.reacts(Alert::Follow, None));
         assert_eq!((set.who(Alert::Raid).turn().as_deref(), set.who(Alert::Sub).turn()), (Some("ene"), None));
 
         for kind in ["follow", "sub", "gift"] {

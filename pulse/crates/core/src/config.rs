@@ -22,7 +22,7 @@ pub use chat::Chat;
 pub use claude::{Claude, Model};
 pub use desk::Desk;
 pub use digest::Digest;
-pub use events::{Alert, Events};
+pub use events::Events;
 pub use feature::{Feature, Need, Table};
 pub use hints::Hints;
 pub use host::Host;

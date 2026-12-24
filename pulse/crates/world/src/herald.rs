@@ -8,25 +8,12 @@ use pulse_wire::{
     Signal,
     stage::{self, RaidProps},
     twitch::{self, Event, Happening},
-    world::{self, Ask, By},
+    world::{self, Ask},
 };
 use serde_json::json;
 
 /// How long the raiders are new.
 const RAID_MS: u64 = 45_000;
-
-/// What it is as a trigger, without who did it, and its size if it has one. A first month and a single
-/// gift are named as in `[events]`.
-fn trigger(what: &Happening) -> (By, Option<u32>) {
-    match what {
-        Happening::Follow { .. } | Happening::Follows { .. } => (By::Follow, None),
-        Happening::Resub { months, .. } if *months > 1 => (By::Resub, Some(*months)),
-        Happening::Sub { .. } | Happening::Resub { .. } => (By::Sub, None),
-        Happening::Gift { .. } | Happening::GiftBomb { count: 1, .. } => (By::Gift, None),
-        Happening::GiftBomb { count, .. } => (By::Gifts, Some(*count)),
-        Happening::Raid { viewers, .. } => (By::Raid, Some(*viewers)),
-    }
-}
 
 pub struct Herald {
     effects: Vec<Effect>,
@@ -50,7 +37,8 @@ impl Node for Herald {
             let (id, props) = (format!("raid-{}", sig.n), RaidProps { viewers });
             out.say(stage::PUT, json!({"id": id, "kind": "raid", "props": props, "ttl_ms": RAID_MS}));
         }
-        let (by, size) = trigger(&event.what);
+        let (alert, size) = event.what.alert();
+        let by = alert.into();
         for effect in self.effects.iter().filter(|effect| effect.by.contains(&by) && effect.is_for(size)) {
             out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by }));
         }
@@ -95,7 +83,8 @@ mod tests {
             for ask in said {
                 assert_eq!(ask, json!({"effect": ask["effect"], "by": by}));
             }
-            assert_eq!(trigger(&what).1.is_some(), trigger(&what).0.has_size(), "{by}");
+            let (alert, size) = what.alert();
+            assert_eq!(size.is_some(), world::By::from(alert).has_size(), "{by}");
         }
     }
 

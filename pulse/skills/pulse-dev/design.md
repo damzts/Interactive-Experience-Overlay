@@ -204,8 +204,10 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 5. Run the tests. They name what is still missing: its row in the node table, a setting in `pulse.example.toml`, its page
    with a link in `README.md`. If viewers see it, bring it on in `demo_script.rs` and add it to `Config::demo`. If viewers can
    use it, add it to `viewers::can`.
-6. To speak, send an offer to the mouth. If it speaks as somebody, name its `who` in `Table::job`, and put `Who::turn` in the offer.
-7. A new fact is its props in `wire/stage.rs`, and a line in each component that shows it. A new component is one folder, with what it
+6. A new kind of event on Twitch is a `Happening` with its `Alert`. The compiler names who else has to know it,
+   and `built_in.rs` needs its lines.
+7. To speak, send an offer to the mouth. If it speaks as somebody, name its `who` in `Table::job`, and put `Who::turn` in the offer.
+8. A new fact is its props in `wire/stage.rs`, and a line in each component that shows it. A new component is one folder, with what it
    shows and needs in `component.toml`, and a table in `world.toml`. A new effect is one file and an entry in `effects.toml`. A new theme is one file.
    [The world](../../docs/features/world.md#why) and [the overlay](../../docs/overlay.md#why) have their rules.
 
