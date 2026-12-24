@@ -1,5 +1,5 @@
-/* Where things are and how they look. wires.js says which area a thing belongs to. Sizes
-   are in --u, one hundredth of the canvas height, so every canvas shows the same picture. */
+/* The look, and what several components draw. What only one draws is in its own folder. Sizes are in --u, one hundredth
+   of the canvas height, so every canvas shows the same picture. */
 
 /* The look. A file in themes/ sets these again and nothing else. */
 :root {
@@ -17,34 +17,17 @@
 html, body { margin: 0; background: transparent; overflow: hidden; --u: 1vh; }
 body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-nums; color: var(--text); text-shadow: var(--shade); }
 
-/* The areas, back to front. */
-.area { position: absolute; isolation: isolate; }
-#sky { inset: 0; }
-#chat { left: 4%; top: 8%; width: 56%; height: 66%; display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
-#board { right: 2%; top: 4%; width: 32%; height: 36%; display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
-#desk { left: 31%; top: 4%; width: 33%; height: 26%; }
-#persona { right: 1%; bottom: 0; width: 24%; height: 58%; }
-#caption { left: 8%; bottom: 6%; width: 66%; height: 18%; display: flex; flex-direction: column; justify-content: flex-end; }
-
-/* `?area=chat` shows one area over the whole page. The unit grows by as much as the area
-   shrank, so a source of the area's own size looks exactly like that part of the full page. */
-.only { inset: 0 !important; width: auto !important; height: auto !important; }
-#chat.only { --u: calc(1vh / 0.66); font-size: calc(2.6 * var(--u)); }
-#board.only { --u: calc(1vh / 0.36); font-size: calc(2.6 * var(--u)); }
-#desk.only { --u: calc(1vh / 0.26); font-size: calc(2.6 * var(--u)); }
-#persona.only { --u: calc(1vh / 0.58); }
-#caption.only { --u: calc(1vh / 0.18); }
+/* world.js says where one is. With `?area=chat` it fills the page, and the unit grows by as much as it shrank, so a source of
+   its own size looks exactly like that part of the whole canvas. */
+.component { position: absolute; inset: 0; isolation: isolate; font-size: calc(2.6 * var(--u)); }
 
 .prop { animation: enter 0.25s; }
-#sky > .prop { position: absolute; left: 0; top: 0; }
+#effects > .prop { position: absolute; left: 0; top: 0; }
 /* The sky of an effect. effect.js says how much of it there is. */
 .effect > i { position: absolute; left: 0; top: 0; width: 100vw; height: calc(42 * var(--u)); opacity: 0; transform-origin: 0 0; mask: linear-gradient(#000 40%, #0000); }
-/* One unit in a drawing of the sky is one --u, and it may go over its edge. */
-#sky svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
+/* One unit in a drawing is one --u, and it may go over its edge. */
+#effects svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
 .text { overflow-wrap: anywhere; }
-.caption { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
-/* The host's own words, apart from hers. */
-#caption > .text { text-align: center; font-size: calc(2.7 * var(--u)); line-height: 1.25; color: var(--host); margin-bottom: 0.3em; }
 .card { --tone: var(--accent); padding: 0.7em 0.9em; border: solid var(--tone); border-width: var(--frame); border-radius: var(--corner);
   background: var(--panel); box-shadow: var(--glow) var(--tone); font-size: 0.85em; line-height: 1.3; overflow-wrap: anywhere; }
 .card[data-tone="asks"] { --tone: var(--asks); }
@@ -61,25 +44,9 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 @keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(var(--room, 5.2em) - 100%))); } }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }
-/* Claude at work: thinking cards share a row, and the usage under them is quieter. All of it
-   must fit the board under a session with four lines. */
-#board { flex-flow: row wrap; align-content: flex-start; }
-#board > .card { flex: 1 1 100%; box-sizing: border-box; }
-#board > .card:is([data-id^="thinking-"], .meter) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
-#board > .card[data-id^="thinking-"] { flex-basis: 40%; align-content: flex-start; padding: 0.35em 0.7em; font-size: 0.72em; }
-.card[data-id^="thinking-"] p { order: 1; flex: 1 1 100%; margin: 0; max-height: 2.6em; display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2; overflow: hidden; }
-#board > .meter { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
-.meter p { margin: 0; }
-/* A hint is last on the board, so it moves nothing. It gives way to a session, a task, and a vote that does not hang, which need the room. */
-.card[data-id="hint"] b { text-transform: none; }
-#board:has(> :is([data-id="vote"]:not([data-hung]), [data-id="session"], [data-id="task"]):not([data-bolted])) > [data-id="hint"] { display: none; }
-/* With a session and a task at once, each has two lines, and what Claude thinks about waits, so that both fit. */
-#board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]):not([data-bolted]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
-#board:has(> [data-id="session"]:not([data-bolted])):has(> [data-id="task"]:not([data-bolted])) > [data-id^="thinking-"] { display: none; }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
-/* A question to chat and its answers: rows on the board, or signs on the line. */
+/* A question to chat and its answers. */
 .sign { --tone: var(--asks); flex: 1 1 100%; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 0.5em;
   padding: 0.3em 0.7em; border: solid var(--tone); border-width: var(--frame); border-radius: var(--corner);
   background: var(--panel); box-shadow: var(--glow) var(--tone); font-size: 0.9em; line-height: 1.25; }
@@ -91,11 +58,6 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .sign small { font-size: 0.9em; }
 .sign small:empty, .sign strong:empty { display: none; }
 .sign[data-answer] small { display: none; }
-.sign[data-hung] { font-size: 1em; visibility: visible; } /* also when no card is on the board */
-.sign[data-hung][data-answer] b, .sign[data-hung][data-answer] strong { font-size: 1.6em; line-height: 1.1; }
-.sign[data-hung][data-answer] span { grid-area: 2 / 1 / 3 / -1; }
-.sign[data-hung][data-answer] strong { grid-column: 3; }
-.sign[data-leaving]:not([data-hung]) { display: none; }
 
 /* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the
    window opens. When the prop goes, it clicks the cross. window.js measures, and the motion is only here. */
@@ -128,80 +90,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 }
 @keyframes picked { to { outline: 0.1em solid var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); } }
 
-/* What hangs from the line. hang.js says where, and draws the cords in units of the sky. The cards hang as one, with cords from
-   each to the next. */
-[data-hung] { position: fixed; inset: 0 auto auto 0; box-sizing: border-box; animation: none; transform-origin: 50% 0; }
-#board[data-hung] { inset: 0 auto auto 0; height: auto; }
-.cords { position: absolute; left: 50%; top: 0; z-index: -1; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; fill: none; stroke-linecap: round; }
-[data-hung] > .card { position: relative; }
-[data-hung] > .card:not([data-id^="thinking-"], [data-bolted])::before { content: ""; position: absolute; left: 14%; right: 14%; bottom: 100%; height: calc(1.2 * var(--u));
-  border: solid var(--wire); border-width: 0 calc(0.3 * var(--u)); filter: drop-shadow(0 0 calc(0.15 * var(--u)) var(--under)); }
-:not([data-lifts]) > .card[data-leaving]:not([data-bolted]) { display: none !important; }
-.window[data-hung] p { -webkit-line-clamp: 5; }
-.window[data-hung][data-leaving] > div { animation: none; }
-/* On a narrow canvas all of it hangs in one column. While a vote is there, a card keeps its title, its state and its money. */
-@media (max-aspect-ratio: 1) {
-  #board:has(> .sign[data-hung]:not([data-leaving])) > .card { padding-block: 0.4em; }
-  #board:has(> .sign[data-hung]:not([data-leaving])) > .card:is(.meter:not([data-bolted]), [data-id^="thinking-"]) { display: none; }
-  #board:has(> .sign[data-hung]:not([data-leaving])) > .card:not([data-bolted]) p { display: none; }
-  body:has(.sign[data-hung]:not([data-leaving])) .window[data-hung] small { display: none; }
-  body:has(.sign[data-hung]:not([data-leaving])) .window[data-hung] p { -webkit-line-clamp: 1; margin-block: 0.3em; }
-}
-/* What is on the pole, where nothing hangs: a light in its lamp, the numbers of its dial, and a tag under it for each job that is
-   away. They are in the area of the board, and without the pole they are cards on it. */
-#sky > .lamp { left: auto; width: calc(18 * var(--u)); height: calc(18 * var(--u)); margin: calc(-9 * var(--u)); border-radius: 50%; animation: lights 0.3s;
-  background: radial-gradient(closest-side, #fff 6%, var(--accent) 11%, color-mix(in srgb, var(--accent) 45%, transparent) 14%, #0000); }
-.lamp[data-leaving] { opacity: 0; transition: opacity 0.4s; }
-@keyframes lights { from { opacity: 0; } }
-.meter:not([data-bolted]) > :is(i, div), .tag:not([data-bolted]) > :is(i, svg) { display: none; }
-#board > .card[data-bolted] { position: fixed; visibility: visible; animation: none; opacity: 1; }
-#board > .meter[data-bolted] { display: block; width: 0; height: 0; padding: 0; border: 0; box-shadow: none; }
-.meter[data-bolted] > :is(b, p, small) { display: none; }
-.meter > i { position: absolute; left: calc(-0.2 * var(--u)); bottom: 0; width: calc(0.4 * var(--u)); height: calc(1.9 * var(--u)); border-radius: 1em; background: var(--spark);
-  transform-origin: 50% 100%; transition: rotate 1s; }
-.meter > div { position: absolute; left: calc(-6.7 * var(--u)); top: calc(-3.4 * var(--u)); width: calc(13.4 * var(--u)); box-sizing: border-box; padding: 0.15em 0 0.3em; text-align: center;
-  font-size: calc(2.1 * var(--u)); line-height: 1.15; border: solid var(--edge); border-width: var(--frame); border-radius: var(--corner); background: var(--panel);
-  opacity: 0; scale: 1 0; transition: opacity 0.25s, scale 0.25s; }
-.meter[data-open] > div { opacity: 1; scale: 1; }
-.meter strong { display: block; font-size: 1.6em; }
-.meter strong:empty { display: none; }
-#board > .tag[data-bolted] { right: calc(1 * var(--u)); top: calc(28.6 * var(--u)); width: calc(13.4 * var(--u)); padding: 0.3em 0.45em 0.5em; line-height: 1.2;
-  overflow: hidden; transform-origin: 50% 0; transition: top 0.4s; }
-#board > .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted] { top: calc(47.4 * var(--u)); }
-#board:has(> .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted]) > .tag > p { -webkit-line-clamp: 2; }
-.tag[data-bolted] > :is(b, p, small) { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 0; }
-.tag[data-bolted] > b { -webkit-line-clamp: 1; }
-#board > .tag[data-bolted] > small { animation: none; opacity: 1; font-size: 0.82em; -webkit-line-clamp: 4; }
-.tag > i { position: absolute; left: 0; bottom: 0; height: 0.3em; background: var(--tone); transition: width 0.5s; }
-.tag > svg { position: fixed; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
-.tag[data-packed] { visibility: hidden !important; }
-.tag[data-packed] > svg { visibility: visible; }
-.tag[data-leaving]:not([data-packed]) { opacity: 0 !important; transition: opacity 0.4s; }
 /* Chat gives way to what hangs over it. */
 .text[data-under] { opacity: 0; }
-
-/* Ene: the host's picture, or a face drawn here when there is none. */
-.avatar { position: absolute; left: 50%; bottom: 10%; width: calc(16 * var(--u)); aspect-ratio: 1; margin-left: calc(-8 * var(--u));
-  border-radius: 50%; background: var(--skin); box-shadow: 0 0.2em 0.6em #0008; }
-.avatar[data-mood="happy"] { background: #2fae66; }
-.avatar[data-mood="sad"] { background: #5a6b85; }
-.avatar[data-mood="excited"] { background: #e8663d; }
-.avatar[data-picture] { inset: 0; width: auto; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none;
-  background: center bottom / contain no-repeat; filter: drop-shadow(0 0.2em 0.5em #0008); }
-.avatar[data-picture][data-talking] { animation: enter 0.25s, bob 0.5s ease-in-out infinite alternate; }
-/* She looks in from the edge while she thinks, and steps out to talk. */
-.avatar { transition: transform 0.45s ease-out; transform-origin: 80% 100%; }
-.avatar[data-thinking] { transform: translate(44%, 5%) rotate(-7deg); }
-@starting-style { .avatar { transform: translate(100%, 7%) rotate(-13deg); } }
-@keyframes bob { to { translate: 0 calc(-0.6 * var(--u)); } }
-/* Whoever stops talking fades out, as long as LEAVE_MS in avatar.js, behind the next one. */
-.avatar[data-leaving], .avatar[data-picture][data-leaving] { opacity: 0; transition: opacity 1.5s ease-in, transform 0.45s; animation: none; }
-.avatar[data-thinking][data-leaving] { transform: translate(100%, 7%) rotate(-13deg); }
-.avatar i, .avatar b { position: absolute; background: #fff; border-radius: 50%; }
-.avatar i { top: 34%; left: 28%; width: 12%; height: 15%; }
-.avatar i + i { left: auto; right: 28%; }
-.avatar b { left: 38%; top: 66%; width: 24%; height: 7%; }
-.avatar[data-talking] b { animation: talk 0.28s ease-in-out infinite alternate; }
-@keyframes talk { to { height: 18%; } }
 
 @keyframes enter { from { opacity: 0; translate: 0 calc(0.8 * var(--u)); } }

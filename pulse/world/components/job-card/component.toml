@@ -1,0 +1,4 @@
+# A session or a task.
+shows = ["job"]
+needs = ["session", "task"]
+position = { x = 66, y = 4, width = 32, height = 22 }

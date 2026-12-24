@@ -59,7 +59,7 @@ text = "It is far too dry in here."
 effect = "rain"
 ```
 
-Without [`[world]`](world.md), the line is said and nothing else happens.
+If [the effect](world.md#effects) is off, the line is said and nothing else happens.
 
 ## If it does not work
 

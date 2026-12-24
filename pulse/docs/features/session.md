@@ -2,7 +2,7 @@
 
 `[session]` hands a job on your GitHub repository to one of your own Claude agents, which works in Anthropic's cloud. You say what
 you want done, and forget about it. A persona tells you who takes it and says the result. A card at the top right shows the job.
-With [`[world]`](world.md) it is then packed and leaves over the pole, and a small tag there says what it is and where it stands
+With [the wires](world.md#the-wires) it is then packed and leaves over the pole, and a small tag there says what it is and where it stands
 until it comes back with its result. A session runs on your API key and **costs money**.
 
 The agent never asks you anything. It decides, and says in the pull request what it chose. For work on your Claude subscription,

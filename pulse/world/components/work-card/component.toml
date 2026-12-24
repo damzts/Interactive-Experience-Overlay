@@ -1,0 +1,4 @@
+# What Claude thinks about, and what it used.
+shows = ["work", "usage"]
+needs = ["backstage"]
+position = { x = 66, y = 27, width = 32, height = 14 }

@@ -44,7 +44,10 @@ impl Table for Vote {
             return Err("[vote] `seconds` must be at least 10, `min_voters` and `show_seconds` at least 1".into());
         }
         if !self.about.contains(&Subject::Theme) && config.weathers().is_empty() {
-            return Err("[vote] about the weather needs [world], with two effects or more that chat may bring".into());
+            return Err(
+                "[vote] about the weather needs two effects or more that chat may bring. world.toml turned them off"
+                    .into(),
+            );
         }
         Ok(())
     }

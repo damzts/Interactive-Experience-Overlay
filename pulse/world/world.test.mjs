@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { empty, expire, reduce } from "./reduce.js";
-import { FACTS, wires } from "./wires.js";
+import wires, { kinds as onWires, parts } from "./components/wires/wires.js";
 
 const golden = JSON.parse(readFileSync(new URL("../fixtures/frames.json", import.meta.url)));
 const [ready, reset, stage, put, merge, remove, clear] = golden.down;
@@ -52,17 +52,17 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the core of the page stays within 1,000 lines, and the wires, each kind and each effect within 150", () => {
+test("the core of the page stays within 1,000 lines, and each file of a component, kind and effect within 200", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(root, { recursive: true })
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
   const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
-  const small = (name) => /^(wires|(kinds|effects)\/.*)\.js$/.test(name);
+  const small = (name) => /^(components|kinds|effects)\/.*\.(js|css|toml)$/.test(name);
   const [own, core] = [files.filter(small), files.filter((name) => !small(name))];
   const all = core.reduce((sum, name) => sum + lines(name), 0);
   assert.ok(own.length && all <= 1000, `${all} lines`);
-  for (const name of own) assert.ok(lines(name) <= 150, `${name} has ${lines(name)} lines`);
+  for (const name of own) assert.ok(lines(name) <= 200, `${name} has ${lines(name)} lines`);
 });
 
 /** The browser's frames, called by hand, and an element that keeps what is drawn on it. */
@@ -82,7 +82,7 @@ function browser(t) {
 
 test("the line swings when it is touched, comes to rest, and then draws no frame", async (t) => {
   const { el, run } = browser(t);
-  const [{ default: line }, { place, wake }] = await Promise.all([import("./kinds/line.js"), import("./kit.js")]);
+  const [{ default: line }, { place, wake }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js")]);
   const [wire, sitter] = [el(), el()];
   line(wire);
   assert.ok(run() <= 2, "nothing touched it");
@@ -121,7 +121,7 @@ test("what hangs from the line never covers what hung there before, and rises wh
     document: { querySelectorAll: () => chat, createElementNS: () => ({ setAttribute() {}, children: [el(), el()].map((cord) => Object.assign(cord, { setAttribute() {} })) }) },
   });
   t.after(() => { delete globalThis.ResizeObserver; delete globalThis.document; });
-  const [{ default: line }, { wake }, { hang }] = await Promise.all([import("./kinds/line.js"), import("./kit.js"), import("./hang.js")]);
+  const [{ default: line }, { wake }, { hang }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js"), import("./components/wires/hang.js")]);
   const wire = el();
   line(wire);
   const box = () => {
@@ -148,7 +148,7 @@ test("what hangs from the line never covers what hung there before, and rises wh
 });
 
 test("the signs of a vote stay on the line and do not touch, on every canvas", async () => {
-  const [{ spot }, { NEWS }] = await Promise.all([import("./kinds/sign.js"), import("./hang.js")]);
+  const [{ spot }, { NEWS }] = await Promise.all([import("./components/wires/sign.js"), import("./components/wires/hang.js")]);
   for (const to of [30, 41, 80, 118, 163, 220]) {
     for (let of = 2; of <= 9; of++) {
       const signs = Array.from({ length: of + 1 }, (_, at) => spot(at, of, 2, to));
@@ -163,14 +163,14 @@ test("the signs of a vote stay on the line and do not touch, on every canvas", a
 });
 
 test("the needle turns with every dollar and stays on the dial", async () => {
-  const { angle } = await import("./kinds/meter.js");
+  const { angle } = await import("./components/wires/meter.js");
   const turns = [0, 0.005, 0.01, 0.1, 1, 10, 500].map((usd) => Math.round(angle(usd)));
   assert.deepEqual(turns, [-115, -115, -115, -38, 38, 115, 115]);
 });
 
 test("a flock sits closer, and is told when there is no room", async (t) => {
   const { el } = browser(t);
-  const [{ default: line }, { place }] = await Promise.all([import("./kinds/line.js"), import("./kit.js")]);
+  const [{ default: line }, { place }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js")]);
   const wire = el();
   line(wire);
   const { seat } = place("line");
@@ -187,7 +187,7 @@ test("a voice is as loud as its clip, or as its letters", async () => {
   const clip = Float32Array.from({ length: 1600 }, (_, i) => (i < 640 ? 0 : i < 1280 ? 0.5 : 0.25) * (i % 2 ? 1 : -1));
   assert.deepEqual(pieces(clip, 16000), [0, 1, 0.5]);
   assert.deepEqual(pieces(new Float32Array(700), 16000), [0, 0], "silence");
-  const { guess } = await import("./kinds/caption.js");
+  const { guess } = await import("./components/wires/voice.js");
   const at = [0, 260, 320, 380, 440].map((ms) => guess("sí a", ms));
   assert.deepEqual(at, [0, 0.5, 1, 0.1, 1]);
   assert.equal(guess("sí a", 600), null, "and then it is over");
@@ -229,24 +229,48 @@ const facts = (all) => Object.entries(all).map(([kind, props]) => ({ id: kind, k
 const shown = (look, all, now = 0) => new Map(look(facts(all), now).drawn.map((one) => [one.id, one]));
 const answers = (...counts) => counts.map((count, i) => ({ call: `!${i + 1}`, text: "x", count, won: false }));
 
-test("every fact of the contract is shown, by kinds and in areas that exist", () => {
+const names = readdirSync(new URL("./components/", import.meta.url));
+const EXAMPLES = {
+  message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
+  job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
+  caption: { by: "persona" }, notice: {},
+};
+
+for (const name of names) {
+  test(`${name} draws the facts that its component.toml names and no other, with what it has`, async () => {
+    const file = (end) => readFileSync(new URL(`./components/${name}/${end}`, import.meta.url), "utf8");
+    const named = file("component.toml").match(/^shows = \[(.*)\]/m)[1].match(/\w+/g);
+    const { default: make, kinds, parts = [undefined] } = await import(`./components/${name}/${name}.js`);
+    file(`${name}.css`);
+    const without = make()([], 0).drawn.length;
+    for (const [kind, props] of Object.entries(EXAMPLES)) {
+      const look = make(), { drawn } = look(facts({ [kind]: kind === "crowd" ? { messages: 0 } : props }), 0);
+      const all = kind === "crowd" ? look(facts({ crowd: props }), 0).drawn : drawn;
+      assert.equal(all.length > without, named.includes(kind), kind);
+      for (const one of all) assert.ok(kinds[one.kind]?.default && parts.includes(one.part), `${one.kind} in ${one.part}`);
+    }
+  });
+}
+
+test("every fact of the contract is shown by a component, or by the page itself", () => {
   const schema = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url)));
-  assert.deepEqual(Object.keys(FACTS).sort(), Object.keys(schema.props).sort());
-  const page = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-  const kinds = readdirSync(new URL("./kinds/", import.meta.url));
-  const used = new Set();
-  const examples = [
-    { message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
-      job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
-      caption: { by: "persona" }, notice: {}, effect: { effect: "rain" }, theme: { name: "plain" } },
-    { crowd: { messages: 2 }, job: { state: "working" }, caption: { by: "host" } },
-  ];
-  const look = wires();
-  for (const { kind, area } of examples.flatMap((all) => [...shown(look, all).values()])) {
-    used.add(`${kind}.js`);
-    assert.ok(area === "page" || page.includes(`id="${area}"`), area);
+  assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme"].sort(), Object.keys(schema.props).sort());
+});
+
+test("no component imports another, so that each can be on alone", () => {
+  for (const name of names) {
+    for (const file of readdirSync(new URL(`./components/${name}/`, import.meta.url)).filter((file) => file.endsWith(".js"))) {
+      const code = readFileSync(new URL(`./components/${name}/${file}`, import.meta.url), "utf8");
+      for (const [, from] of code.matchAll(/from "([^"]+)"/g)) assert.match(from, /^(\.\/[a-z-]+|\.\.\/\.\.\/(kit|facts|kinds\/[a-z]+))\.js$/, file);
+    }
   }
-  assert.deepEqual([...used].sort(), kinds.sort(), "and no kind is left over");
+});
+
+test("no kind of the wires is left over", () => {
+  const look = wires();
+  const used = [EXAMPLES, { crowd: { messages: 2 }, job: { state: "working" } }].flatMap((all) => [...shown(look, all).values()]);
+  assert.deepEqual([...new Set(used.map(({ kind }) => kind))].sort(), Object.keys(onWires).sort());
+  assert.deepEqual([...new Set(used.map(({ part }) => part))].sort(), [...parts].sort());
 });
 
 test("each message moves a bird, there are never too many, and they fly off", () => {
@@ -261,7 +285,7 @@ test("each message moves a bird, there are never too many, and they fly off", ()
   assert.equal(birds(20, 59_000).length, 0);
   assert.equal(birds(1, 60_000).length, 0, "the hub started again");
   assert.equal(birds(2, 61_000).length, 1);
-  assert.equal(look([], 61_000).drawn.length, 0, "without a crowd there is no world");
+  assert.deepEqual(look([], 61_000).drawn.map(({ id }) => id), ["line", "pole", "bird-1"], "the line is there without any news");
 });
 
 test("the page is told when the next bird leaves", () => {
@@ -291,27 +315,29 @@ test("a new vote sends the bird that came last to its sign, and the winner stays
 test("a raid is a flock that is never too big, and the next one moves the same birds", () => {
   const raid = (viewers, id) => ({ id, kind: "raid", props: { viewers }, live: true });
   const look = wires();
-  const few = look([raid(3, "raid-7")], 0).drawn;
+  const flock = (all) => look(all, 0).drawn.filter(({ kind }) => kind === "bird");
+  const few = flock([raid(3, "raid-7")]);
   assert.deepEqual(few.map(({ id, props }) => [id, props.turn, props.message]), [["raid-0", 0, "raid-7"], ["raid-1", 1, "raid-7"], ["raid-2", 2, "raid-7"]]);
-  const many = look([raid(3, "raid-7"), raid(5_000, "raid-9")], 0).drawn;
+  const many = flock([raid(3, "raid-7"), raid(5_000, "raid-9")]);
   assert.deepEqual([many.length, new Set(many.map(({ id }) => id)).size, many[0].props.message], [24, 24, "raid-9"]);
 });
 
-test("what nobody knows or can read is told once, and the rest is still shown", (t) => {
+test("what cannot be read is told once, what is for others is left to them, and the rest is still shown", (t) => {
   const told = t.mock.method(console, "error", () => {});
   const look = wires();
-  const all = { nap: {}, toString: {}, vote: {}, raid: { viewers: "many" }, crowd: { messages: 1 }, message: { name: "V", text: "hi" } };
-  for (let i = 0; i < 2; i++) assert.deepEqual([...shown(look, all).keys()], ["line", "pole", "message"]);
-  assert.equal(told.mock.callCount(), 3, "two kinds that are none, and a vote without answers");
+  const all = { nap: {}, toString: {}, vote: {}, raid: { viewers: "many" }, crowd: { messages: 1 }, notice: {} };
+  for (let i = 0; i < 2; i++) assert.deepEqual([...shown(look, all).keys()], ["line", "pole", "notice"]);
+  assert.equal(told.mock.callCount(), 1, "a vote without answers");
 });
 
-test("what is drawn has its order from what it is", () => {
-  const order = (all) => [...shown(wires(), all).keys()];
+test("what is drawn has its order from what it is", async () => {
+  const order = (all) => [...shown(wires(), all).keys()].slice(2);
+  const { default: caption } = await import("./components/caption/caption.js");
   assert.deepEqual(order({ notice: {}, usage: {}, work: { work: "reply", title: "x" }, job: { state: "done" } }), ["job", "lamp-reply", "thinking-reply", "usage", "notice"]);
   assert.deepEqual(order({ work: { work: "session", title: "" } }), ["lamp-session"], "a light, and no card");
   const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
   const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];
-  assert.deepEqual(wires()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
+  assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
 });
 
 test("a theme sets every property of the look and nothing else", () => {

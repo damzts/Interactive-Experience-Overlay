@@ -1,60 +1,94 @@
 // @ts-check
-// A page is a read-only node: it hears the stage and says nothing. Load it in OBS as a
-// transparent browser source. `?area=chat` shows that area alone, so OBS can place it.
+// The page is a canvas. It hears the stage and says nothing, and each component draws what it wants of that. Load it in OBS as a
+// transparent browser source. `?area=chat` shows that component alone, so OBS can place it.
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
+import { from } from "./facts.js";
 import { report, stir, voice, wake } from "./kit.js";
+import * as effect from "./kinds/effect.js";
+import * as theme from "./kinds/theme.js";
 import { loudness } from "./loudness.js";
 import { empty, expire, reduce } from "./reduce.js";
-import { wires } from "./wires.js";
+
+/** A file that draws. With `LEAVE_MS` an element stays that long after its prop, to fade or fly off.
+ * @typedef {{ default: (el: HTMLElement, props: any) => void, LEAVE_MS?: number }} Kind */
+/** On the canvas. `boxes` is where its props go, by the name of the part.
+ * @typedef {{ name: string, look: import("./facts.js").Look, kinds: Record<string, Kind>, boxes: Map<string | undefined, HTMLElement> }} Part */
 
 const query = new URLSearchParams(location.search);
-/** The areas this page shows, by name. @type {Map<string, HTMLElement>} */
-const areas = new Map();
-for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".area"))) areas.set(el.id, el);
 const only = query.get("area");
-if (only) {
-  if (!areas.has(only)) report(`no area ${only}: use ${[...areas.keys()].join(", ")}`);
-  for (const [name, el] of areas) {
-    if (name === only) el.classList.add("only");
-    else areas.delete(name) && el.remove();
-  }
+/** The unit of all sizes, of a box that has this much of the height of the canvas. @param {number} height */
+const unit = (height) => `calc(100vh / ${height})`;
+
+/** @param {string} name @param {import("./facts.js").Look} look @param {Record<string, Kind>} kinds @param {HTMLElement} el @returns {Part} */
+const part = (name, look, kinds, el) => ({ name, look, kinds, boxes: new Map([[undefined, el]]) });
+
+/** @param {string} name */
+function box(name) {
+  const el = document.createElement("div");
+  el.id = name;
+  el.className = "component";
+  document.body.append(el);
+  return el;
 }
-// The look belongs to the whole page, also to one that shows a single area.
-areas.set("page", document.body);
-/** @type {Map<string, HTMLElement>} */
+
+/** What is on this page, back to front. The theme belongs to every page. @type {Part[]} */
+const parts = [part("theme", from({ theme: () => [{ kind: "theme" }] })(), { theme }, document.body)];
+if (!only || only === "effects") parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, box("effects")));
+
+/** Puts what the hub says is on into the canvas.
+ * @param {{ name: string, height: number, position: Record<string, number> | null }[]} components */
+async function fill(components) {
+  const names = ["effects", ...components.map(({ name }) => name)];
+  if (only && !names.includes(only)) report(`${only} is not on: use ${names.join(", ")}`);
+  const mine = components.filter(({ name }) => !only || name === only);
+  const boxes = mine.map(({ name, height, position }) => {
+    const el = box(name);
+    if (only) el.style.setProperty("--u", unit(height));
+    else if (position) Object.assign(el.style, Object.fromEntries(["x", "y", "width", "height"].map((side) => [{ x: "left", y: "top" }[side] ?? side, `${position[side]}%`])));
+    return el;
+  });
+  const loaded = await Promise.all(mine.map(async ({ name }, i) => {
+    try {
+      const [made] = await Promise.all([import(`./components/${name}/${name}.js`), sheet(`/components/${name}/${name}.css`)]);
+      const one = part(name, made.default(), made.kinds, boxes[i]);
+      for (const inner of made.parts ?? []) {
+        const el = document.createElement("div");
+        el.className = inner;
+        boxes[i].append(el);
+        one.boxes.set(inner, el);
+      }
+      return [one];
+    } catch (e) {
+      report(`cannot load the component ${name}: ${e}`);
+      return [];
+    }
+  }));
+  parts.push(...loaded.flat());
+}
+
+/** Before anything is drawn, so that nothing jumps. @param {string} href @returns {Promise<void>} */
+const sheet = (href) => new Promise((done, failed) => {
+  const link = document.createElement("link");
+  Object.assign(link, { rel: "stylesheet", href, onload: () => done(), onerror: () => failed(new Error(`no ${href}`)) });
+  document.head.append(link);
+});
+
+/** By the name of the component and the id. @type {Map<string, { el: HTMLElement, kinds: Record<string, Kind> }>} */
 const shown = new Map();
-/** What a file in `kinds/` has. With `LEAVE_MS` an element stays that long after its prop, to fade or fly off.
- * @typedef {{ default: (el: HTMLElement, props: any) => void, LEAVE_MS?: number }} Kind */
-/** @type {Map<string, Kind | null>} */
-const kinds = new Map();
 /** What does not go at once, and the timer that ends it. @type {Map<string, ReturnType<typeof setTimeout>>} */
 const fading = new Map();
 let state = empty();
-const look = wires();
 /** Draws again when something ends that only the page knows of. @type {ReturnType<typeof setTimeout> | undefined} */
 let ending;
 let online = false;
 let retry = 500;
-/** Only one page may be heard: the one in OBS that shows her, or one opened with `?audio`. */
-const audible = ("obsstudio" in window && areas.has("persona")) || query.has("audio");
+/** Only one page may be heard: the one in OBS with everything or with her, or one opened with `?audio`. */
+const audible = ("obsstudio" in window && (!only || only === "persona")) || query.has("audio");
 /** @type {{ line: string, audio: HTMLAudioElement } | null} */
 let playing = null;
 /** The hub's world code when this page first asked. */
 let build = "";
-
-/** One file per kind in `kinds/`, loaded the first time it is needed. @param {string} kind */
-function painter(kind) {
-  if (!kinds.has(kind)) {
-    kinds.set(kind, null);
-    const load = /^[a-z]+$/.test(kind) ? import(`./kinds/${kind}.js`) : Promise.reject(new Error("bad name"));
-    load.then(
-      (module) => { kinds.set(kind, module); render(); },
-      () => report(`no painter for prop kind ${kind}`),
-    );
-  }
-  return kinds.get(kind)?.default;
-}
 
 /** Plays or stops a line. Cues are live only, so there is nothing to restore.
  * @param {string} topic @param {any} body */
@@ -76,88 +110,97 @@ function cue(topic, body) {
 
 /** Updates elements in place, keyed by id, so a fresh snapshot never flickers. */
 function render() {
-  const seen = new Set(), now = performance.now();
-  const { drawn, until } = look([...state.props.values()], now);
+  const seen = new Set(), now = performance.now(), facts = [...state.props.values()];
+  let until = Infinity;
+  for (const one of parts) {
+    try {
+      const looks = one.look(facts, now);
+      until = Math.min(until, looks.until);
+      looks.drawn.forEach((prop, order) => draw(one, prop, order) && seen.add(`${one.name}/${prop.id}`));
+    } catch (e) {
+      report(`the component ${one.name} failed: ${e}`);
+    }
+  }
   clearTimeout(ending);
   if (until < Infinity) ending = setTimeout(render, until - now);
-  drawn.forEach((prop, order) => {
-    const area = areas.get(prop.area);
-    const paint = area && painter(prop.kind);
-    if (!paint) return;
-    let el = shown.get(prop.id);
-    // Back before it was gone.
-    if (el && fading.has(prop.id)) stay(prop.id, el);
-    if (el?.dataset.kind !== prop.kind) {
-      if (el) become(el, prop.kind);
-      el = document.createElement("div");
-      el.className = `prop ${prop.kind}`;
-      el.dataset.kind = prop.kind;
-      el.dataset.id = prop.id;
-      el.toggleAttribute("data-live", Boolean(prop.live));
-      shown.set(prop.id, el);
-    }
-    if (el.parentElement !== area) area.append(el);
-    // By style, not by moving nodes in the DOM, which would restart their animations.
-    el.style.zIndex = el.style.order = String(order);
-    try {
-      paint(el, prop.props);
-    } catch (e) {
-      report(`cannot draw ${prop.kind} ${prop.id}: ${e}`);
-      return;
-    }
-    seen.add(prop.id);
-  });
-  for (const [id, el] of shown) {
-    if (seen.has(id) || fading.has(id)) continue;
-    const ms = kinds.get(el.dataset.kind ?? "")?.LEAVE_MS;
-    if (ms) leave(id, el, ms);
-    else drop(id, el);
+  for (const [key, { el, kinds }] of shown) {
+    if (seen.has(key) || fading.has(key)) continue;
+    const ms = kinds[el.dataset.kind ?? ""]?.LEAVE_MS;
+    if (ms) leave(key, el, ms);
+    else drop(key, el);
   }
   wake();
 }
 
-/** @param {string} id @param {HTMLElement} el */
-function drop(id, el) {
-  fading.delete(id);
-  el.remove();
-  shown.delete(id);
+/** True if it is there. @param {Part} part @param {import("./facts.js").Drawn} prop @param {number} order */
+function draw({ name, kinds, boxes }, prop, order) {
+  const key = `${name}/${prop.id}`, home = boxes.get(prop.part);
+  if (!home || !kinds[prop.kind]) return report(`${name} has no ${prop.kind} or no ${prop.part}`);
+  let el = shown.get(key)?.el;
+  // Back before it was gone.
+  if (el && fading.has(key)) stay(key, el);
+  if (el?.dataset.kind !== prop.kind) {
+    if (el) become(el, prop.kind, kinds);
+    el = document.createElement("div");
+    el.className = `prop ${prop.kind}`;
+    el.dataset.kind = prop.kind;
+    el.dataset.id = prop.id;
+    el.toggleAttribute("data-live", Boolean(prop.live));
+    shown.set(key, { el, kinds });
+  }
+  if (el.parentElement !== home) home.append(el);
+  // By style, not by moving nodes in the DOM, which would restart their animations.
+  el.style.zIndex = el.style.order = String(order);
+  try {
+    kinds[prop.kind].default(el, prop.props);
+    return true;
+  } catch (e) {
+    return report(`cannot draw ${prop.kind} ${key}: ${e}`);
+  }
 }
 
-/** @param {string} id @param {HTMLElement} el @param {number} ms */
-function leave(id, el, ms) {
+/** @param {string} key @param {HTMLElement} el */
+function drop(key, el) {
+  fading.delete(key);
+  el.remove();
+  shown.delete(key);
+}
+
+/** @param {string} key @param {HTMLElement} el @param {number} ms */
+function leave(key, el, ms) {
   el.toggleAttribute("data-leaving", true);
-  fading.set(id, setTimeout(() => { drop(id, el); wake(); }, ms));
+  fading.set(key, setTimeout(() => { drop(key, el); wake(); }, ms));
 }
 
 /** The prop goes on as another kind. What it was leaves as its kind does, and may heed what it has become.
- * @param {HTMLElement} el @param {string} kind */
-function become(el, kind) {
-  const ms = kinds.get(el.dataset.kind ?? "")?.LEAVE_MS;
+ * @param {HTMLElement} el @param {string} kind @param {Record<string, Kind>} kinds */
+function become(el, kind, kinds) {
+  const ms = kinds[el.dataset.kind ?? ""]?.LEAVE_MS;
   if (!ms) return el.remove();
   el.dataset.leaving = kind;
   setTimeout(() => { el.remove(); wake(); }, ms);
 }
 
-/** @param {string} id @param {HTMLElement} el */
-function stay(id, el) {
-  clearTimeout(fading.get(id));
-  fading.delete(id);
+/** @param {string} key @param {HTMLElement} el */
+function stay(key, el) {
+  clearTimeout(fading.get(key));
+  fading.delete(key);
   el.removeAttribute("data-leaving");
 }
 
 async function credentials() {
-  const key = query.get("key");
-  if (key) return { who: query.get("who") ?? "world", key };
-  return (await fetch("/world/pass", { cache: "no-store" })).json();
+  const pass = await (await fetch("/world/pass", { cache: "no-store" })).json(), key = query.get("key");
+  return key ? { ...pass, who: query.get("who") ?? "world", key } : pass;
 }
 
 async function connect() {
   let pass;
   try {
-    const { world, ...rest } = await credentials();
+    const { world, components, ...rest } = await credentials();
     // A different hub build: this page's modules are stale, so start over.
-    if (build && world && world !== build) return location.reload();
-    build ||= world ?? "";
+    if (build && world !== build) return location.reload();
+    if (!build) await fill(components);
+    build = world;
     pass = rest;
   } catch {
     return later();

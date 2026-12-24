@@ -1,5 +1,5 @@
 //! Asks for the effects of what happens on Twitch. Which event brings which effect is in
-//! `world/effects.toml` and `[world.effects.<name>]`, and `world-keeper` decides whether it happens.
+//! `world/effects.toml` and `[effects.<name>]`, and `world-keeper` decides whether it happens.
 //! It also puts a raid on the stage, by its size alone.
 
 use pulse_core::effects::Effect;
@@ -113,14 +113,14 @@ mod tests {
 
     #[test]
     fn the_owner_decides_which_event_brings_which_effect() {
-        let config = Config::parse("[world.effects.rain]\nby = ['raid']\n[world.effects.fireworks]\nby = ['host']");
+        let config = Config::read("[chat]", Some("[effects.rain]\nby = ['raid']\n[effects.fireworks]\nby = ['host']"));
         let raid = Happening::Raid { from: vee(), viewers: 42 };
         assert_eq!(asks(&config.unwrap().effects(), raid), [json!({"effect": "rain", "by": "raid"})]);
     }
 
     #[test]
     fn a_small_event_brings_nothing_if_the_owner_says_so_and_one_without_a_size_always_does() {
-        let config = Config::parse("[world.effects.fireworks]\nleast = 5\n[world.effects.lanterns]\nleast = 5");
+        let config = Config::read("[chat]", Some("[effects.fireworks]\nleast = 5\n[effects.lanterns]\nleast = 5"));
         let effects = config.unwrap().effects();
         let brings = |what: Happening| !asks(&effects, what).is_empty();
         for (size, does) in [(1, false), (4, false), (5, true), (300, true)] {

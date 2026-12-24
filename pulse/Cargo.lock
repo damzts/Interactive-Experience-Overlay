@@ -1270,6 +1270,7 @@ dependencies = [
  "chrono",
  "proptest",
  "pulse-wire",
+ "rust-embed",
  "serde",
  "serde_json",
  "subtle",

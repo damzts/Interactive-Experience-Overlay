@@ -1,6 +1,6 @@
 // A job that is away. It is packed and slides along the line to the place in `on`, and a tag stays there until it comes back as
 // something else. Without the place it is the card that it was.
-import { animate, place, width } from "../kit.js";
+import { animate, place, width } from "../../kit.js";
 import card from "./card.js";
 
 export const LEAVE_MS = 900;

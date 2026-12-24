@@ -1,12 +1,12 @@
 // A message of chat, or somebody of a raid. It lands on the place in `on`, and on the line if that is full or gone. It hops when it stands for a newer
 // message, and turns to whoever talks. In a flock they come in turn, and whoever finds no room on
 // the line flies by. It flies off at its end.
-import { animate, place, voice, width } from "../kit.js";
+import { animate, place, voice, width } from "../../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 1500;
 const HOME = "line", WEIGHT = 48, LANDING = 26, TURN_MS = 90;
-/** Where it sits when there is no such place: at the top of the sky. @type {import("../kit.js").Place} */
+/** Where it sits when there is no such place: at the top of the sky. @type {import("../../kit.js").Place} */
 const NOWHERE = { at: (x) => [x, 9], ends: () => [9, 59], seat: () => 9 + Math.random() * 50, hold() {}, free() {}, touch() {} };
 const SITTING = `<path d="M-3.3 1.7 L-1.7 -0.9 C-1.3 -1.9 -0.6 -2.6 0 -3.1 C0.2 -3.8 0.8 -4.2 1.4 -4.1 C2 -4 2.4 -3.6 2.4 -3.1 L3.2 -2.7 L2.3 -2.5 C2.4 -1.5 1.8 -0.4 0.6 -0.1 C-0.2 0.1 -1 0 -1.5 0.1 Z"/>
   <path d="M-2.2 0 C-1.8 -1.5 -0.7 -2.4 0.6 -2.3 C0.7 -1.3 -0.4 -0.4 -2.2 0 Z" stroke-width="0.22"/><circle fill="var(--rim)" stroke="none" cx="1.55" cy="-3.2" r="0.27"/>`;
@@ -32,13 +32,13 @@ function hatch(el, on, message, turn) {
   const size = 0.92 + Math.random() * 0.16;
   const late = Math.random() * 600;
   let x = -10, y = 10 + Math.random() * 12, dir = 1, along = 0, leaving = false;
-  /** @type {import("../kit.js").Place | null} */
+  /** @type {import("../../kit.js").Place | null} */
   let perch = null;
   /** The way from where it was to its perch, or out of the picture. @type {{ from: number, ms: number, x: number, y: number, arc: number } | null} */
   let flight = null;
   const fly = (/** @type {number} */ ms, /** @type {number} */ arc) => (flight = { from: 0, ms, x, y, arc });
 
-  /** Where it was refused a seat. @type {import("../kit.js").Place | null} */
+  /** Where it was refused a seat. @type {import("../../kit.js").Place | null} */
   let full = null;
   let passes = false;
   /** Takes a seat on the first place that has one. */
@@ -58,7 +58,7 @@ function hatch(el, on, message, turn) {
     }
   }
 
-  /** @param {import("../kit.js").Place} to @returns {[number, number]} */
+  /** @param {import("../../kit.js").Place} to @returns {[number, number]} */
   const goal = (to) => (passes ? [width() * 0.6, -12] : to.at(along));
 
   animate(el, (_, now) => {

@@ -15,8 +15,6 @@ fn everything() -> String {
         Some(program @ ("record" | "transcribe")) => format!("{program} = {does_nothing}"),
         // There is no such folder where the test runs.
         Some("skills") => "skills = []".into(),
-        // For `viewer-gate`, which is there only if viewers may bring an effect. A raid has a size, for `least`.
-        Some("by") => "by = ['viewer', 'raid']".into(),
         _ => line.into(),
     });
     lines.collect::<Vec<String>>().join("\n")
@@ -42,6 +40,8 @@ async fn nodes(test: &str) -> Vec<Pass> {
     fs::create_dir_all(&home).unwrap();
     fs::write(home.join("pulse.toml"), everything()).unwrap();
     fs::write(home.join("phrasebook.toml"), "").unwrap();
+    // For `viewer-gate`, which is there only if viewers may bring an effect.
+    fs::write(home.join("world.toml"), "[effects.rain]\nby = ['viewer']").unwrap();
     let mut nodes = starts(&home, &[]).await;
     let demo = starts(&home, &["--demo"]).await;
     nodes.extend(demo.into_iter().filter(|pass| pass.who == "demo"));
@@ -364,7 +364,6 @@ fn the_design_stays_short_enough_to_read() {
 #[test]
 fn a_link_that_leads_nowhere_is_caught() {
     let docs = root().join("docs");
-    let doc =
-        "# Here\n[a](#here) [b](overlay.md#the-parts) [c](https://x.y/z) [d](gone.md) [e](overlay.md#gone) [f](#gone)";
+    let doc = "# Here\n[a](#here) [b](overlay.md#the-components) [c](https://x.y/z) [d](gone.md) [e](overlay.md#gone) [f](#gone)";
     assert_eq!(broken_links(doc, &docs), ["gone.md#", "overlay.md#gone", "#gone"]);
 }

@@ -25,9 +25,13 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     // `Config` refuses a cast that cannot work.
     let cast = setup.config.cast().ok().flatten();
     let mut found = address_and_page(setup);
+    found.push((world(setup), Ok(())));
     found.extend(twitch(setup));
     // Comes after the features with nothing more to say.
-    let mut more: Vec<Found> = setup.config.off_but_seen().map(|told| (told, Ok(()))).into_iter().collect();
+    let mut more: Vec<Found> = {
+        let told = setup.config.waiting().into_iter().chain(setup.config.off_but_seen());
+        told.map(|told| (told, Ok(()))).collect()
+    };
     if let Some(cast) = &cast {
         more.extend(on_stage(cast, &setup.home));
     }
@@ -58,6 +62,13 @@ fn address_and_page(setup: &Setup) -> Vec<Found> {
     let page = gate::has_page();
     let page = page.then_some(()).ok_or("this pulse was built without its `world` folder. Build it again".into());
     vec![(format!("address {}", setup.bind), free), ("overlay page".into(), page)]
+}
+
+/// `Config` refuses a file that cannot work.
+fn world(setup: &Setup) -> String {
+    let on: Vec<_> = setup.config.world.shown().into_iter().map(|one| one.name).collect();
+    let on = if on.is_empty() { "no component".into() } else { on.join(", ") };
+    format!("world, with {on}")
 }
 
 fn twitch(setup: &Setup) -> Vec<Found> {
@@ -209,9 +220,11 @@ mod tests {
         let mut features = setup.config.features();
         features.push(Feature { name: "doorman", needs: &[], table: Some(&Plain {}) });
         features.push(Feature { name: "butler", needs: &[], table: None });
-        let found: Vec<_> = look(&setup, &features).await.into_iter().map(|(what, _)| what).skip(2).collect();
+        let found: Vec<_> = look(&setup, &features).await.into_iter().map(|(what, _)| what).skip(3).collect();
+        let waits = |name: &str| format!("[components.{name}] has nothing to show without [persona] in pulse.toml");
+        let (caption, persona) = (waits("caption"), waits("persona"));
         let twitch =
             ["[twitch] c, not looked up on Twitch", "[twitch] no news of follows, because there is no `client_id`"];
-        assert_eq!(found, [&twitch[..], &["[chat]", "[doorman]"]].concat());
+        assert_eq!(found, [&twitch[..], &["[chat]", "[doorman]", &caption, &persona]].concat());
     }
 }

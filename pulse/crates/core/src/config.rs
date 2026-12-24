@@ -33,7 +33,7 @@ pub use reader::Reader;
 pub use responder::Responder;
 pub use twitch::Twitch;
 pub use vote::Vote;
-pub use world::World;
+pub use world::{Shown, World};
 
 use crate::{
     cast::{Cast, Persona, Shared, Who, by_id},
@@ -43,7 +43,7 @@ use crate::{
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::{stage::Theme, vote::Subject, world::By};
+use pulse_wire::{vote::Subject, world::By};
 use serde::Deserialize;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
@@ -57,9 +57,6 @@ pub struct Config {
     /// Extra browser origins that may open a socket, needed only for LAN access.
     #[serde(default)]
     pub origins: Vec<String>,
-    /// `!theme` changes it until the hub restarts.
-    #[serde(default)]
-    pub theme: Theme,
     #[serde(default)]
     pub host: Host,
     #[serde(default)]
@@ -73,7 +70,6 @@ pub struct Config {
     pub reader: Option<Reader>,
     pub idle: Option<Idle>,
     pub events: Option<Events>,
-    pub world: Option<World>,
     pub vote: Option<Vote>,
     pub hints: Option<Hints>,
     pub mic: Option<Mic>,
@@ -87,6 +83,10 @@ pub struct Config {
     pub backstage: Option<Plain>,
     pub desk: Option<Desk>,
 
+    /// From a file of its own, which holds no keys.
+    #[serde(skip)]
+    pub world: World,
+
     /// Programs outside the hub that may join it, each with a key.
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
@@ -97,6 +97,22 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct Plain {}
 
+/// What to do with a file from before the world had its own.
+fn moved(text: &str) -> Option<String> {
+    let old: toml::Table = text.parse().ok()?;
+    let has = |name: &str| old.contains_key(name);
+    let says = match (has("theme"), has("world")) {
+        (false, false) => return None,
+        (true, false) => "`theme` is now in world.toml",
+        (false, true) => "[world] is now world.toml",
+        (true, true) => "`theme` and [world] are now in world.toml",
+    };
+    Some(format!(
+        "{says}, which is beside this file. Delete them here and set them there. [world.effects.<name>] is \
+         [effects.<name>] there. docs/features/world.md has an example"
+    ))
+}
+
 fn default_bind() -> String {
     DEFAULT_BIND.into()
 }
@@ -105,13 +121,19 @@ impl Config {
     /// What an open hub runs without a file.
     pub fn open() -> Self {
         let somebody = Persona::new("pulse", "Pulse", "a cheerful companion on screen during a livestream.");
-        Self { bind: DEFAULT_BIND.into(), chat: Some(Chat::default()), persona: vec![somebody], ..Self::default() }
+        Self {
+            bind: DEFAULT_BIND.into(),
+            chat: Some(Chat::default()),
+            persona: vec![somebody],
+            world: World::shipped(),
+            ..Self::default()
+        }
     }
 
     /// Only the address and the look of the owner's file are left. Every key and program is dropped here, so
     /// add no table that reaches outside or writes a file.
     pub fn demo(owners: Self) -> Self {
-        let Self { bind, origins, theme, chat, cast, mut persona, .. } = owners;
+        let Self { bind, origins, world, chat, cast, mut persona, .. } = owners;
         if persona.is_empty() {
             persona = Self::open().persona;
         }
@@ -124,12 +146,11 @@ impl Config {
         Self {
             bind,
             origins,
-            theme,
             chat: Some(chat.unwrap_or_default()),
             cast,
             persona,
             events: Some(Events::by(who.clone())),
-            world: Some(World::demo()),
+            world: world.demo(),
             vote: Some(Vote { who, ..vote }),
             hints: Some(Hints { every_minutes: 1 }),
             backstage: Some(Plain {}),
@@ -139,9 +160,24 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        let config: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
+        Self::read(text, None)
+    }
+
+    /// Both files. Without a `world.toml` it is the one that Pulse was built with.
+    pub fn read(text: &str, world: Option<&str>) -> Result<Self, String> {
+        let mut config: Self = toml::from_str(text).map_err(|e| moved(text).unwrap_or_else(|| explain(text, &e)))?;
+        config.world = match world {
+            Some(text) => World::parse(text).map_err(|why| format!("world.toml: {why}"))?,
+            None => World::shipped(),
+        };
         config.check()?;
         Ok(config)
+    }
+
+    /// `world.toml`, when there is no other file.
+    pub fn with_world(mut self, text: &str) -> Result<Self, String> {
+        self.world = World::parse(text).map_err(|why| format!("world.toml: {why}"))?;
+        Ok(self)
     }
 
     pub fn cast(&self) -> Result<Option<Cast>, String> {
@@ -149,9 +185,24 @@ impl Config {
         if self.persona.is_empty() { Ok(None) } else { Cast::new(shared, self.persona.clone()).map(Some) }
     }
 
-    /// What can happen in the world. Nothing without `[world]`.
+    /// What can happen in the world.
     pub fn effects(&self) -> Vec<Effect> {
-        self.world.as_ref().map(World::effects).unwrap_or_default()
+        self.world.effects()
+    }
+
+    /// One line for each component that is on and has nothing to show, and one if none is on.
+    pub fn waiting(&self) -> Vec<String> {
+        let features = self.features();
+        let is_on = |name: &str| features.iter().any(|one| one.name == name && one.table.is_some());
+        let line = |(name, needs): (&str, &[String])| {
+            let tables: Vec<_> = needs.iter().map(|need| format!("[{need}]")).collect();
+            format!("[components.{name}] has nothing to show without {} in pulse.toml", tables.join(" or "))
+        };
+        let mut told: Vec<_> = self.world.waiting(is_on).into_iter().map(line).collect();
+        if self.world.shown().is_empty() {
+            told.push("world.toml turns on no [components.<name>], so nothing is on screen".into());
+        }
+        told
     }
 
     /// One line about what is off in `[events]` and still brings an effect. That is allowed, but it surprises.
@@ -164,7 +215,7 @@ impl Config {
                 (!brings.is_empty()).then(|| format!("[{table}] brings {}", brings.join(" and ")))
             })
             .collect();
-        let where_to = "To stop an effect, leave the event out of `by` in [world.effects.<name>]";
+        let where_to = "To stop an effect, leave the event out of `by` in [effects.<name>] of world.toml";
         (!seen.is_empty()).then(|| format!("off in [events], but still seen: {}. {where_to}", seen.join(", ")))
     }
 
@@ -183,7 +234,6 @@ impl Config {
         let Self {
             twitch,
             chat,
-            world,
             hints,
             persona,
             cast,
@@ -202,7 +252,7 @@ impl Config {
             // Alone, these turn nothing on.
             bind: _,
             origins: _,
-            theme: _,
+            world: _,
             host: _,
             claude: _,
             github: _,
@@ -211,7 +261,6 @@ impl Config {
         vec![
             feature("twitch", twitch, &[]),
             feature("chat", chat, &[]),
-            feature("world", world, &[]),
             feature("hints", hints, &[]),
             Feature { name: "persona", needs: &[], table: persona.first().map(|one| one as _) },
             feature("cast", cast, &[Persona]),
@@ -264,6 +313,7 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pulse_wire::stage::Theme;
 
     const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
     const KAZ: &str = "[persona.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
@@ -416,20 +466,46 @@ mod tests {
 
     #[test]
     fn an_event_that_is_off_and_still_brings_an_effect_is_told() {
-        let told = |more: &str| Config::parse(&format!("{ENE}{more}")).unwrap().off_but_seen();
         let off = "[events.follow]\non = false\n[events.raid]\non = false\n";
-        let says = told(&format!("[world]\n{off}")).unwrap();
-        for part in ["[events.follow] brings `spark`", "[events.raid] brings `fireworks`", "[world.effects.<name>]"] {
+        let told =
+            |events: &str, world: &str| Config::read(&format!("{ENE}{events}"), Some(world)).unwrap().off_but_seen();
+        let says = told(off, "").unwrap();
+        for part in ["[events.follow] brings `spark`", "[events.raid] brings `fireworks`", "[effects.<name>]"] {
             assert!(says.contains(part), "{says}");
         }
         assert!(!says.contains("events.sub") && !says.contains('\n'), "{says}");
-        let both = told(&format!("[world.effects.rain]\nby = ['raid']\n{off}")).unwrap();
+        let both = told(off, "[effects.rain]\nby = ['raid']").unwrap();
         assert!(both.contains("[events.raid] brings `rain` and `fireworks`"), "{both}");
 
-        let quiet = "[world.effects.spark]\nby = ['host']\n[world.effects.fireworks]\non = false\n";
-        for nothing in ["[world]", "[world]\n[events]", off, &format!("{quiet}{off}")] {
-            assert_eq!(told(nothing), None, "{nothing}");
+        let quiet = "[effects.spark]\nby = ['host']\n[effects.fireworks]\non = false\n";
+        for (events, world) in [("", ""), ("[events]", ""), (off, quiet)] {
+            assert_eq!(told(events, world), None, "{events} {world}");
         }
+    }
+
+    #[test]
+    fn what_was_in_pulse_toml_and_is_now_in_world_toml_is_told() {
+        for (old, says) in [
+            ("theme = 'plain'\n[chat]", "`theme` is now in world.toml"),
+            ("[chat]\n[world]", "[world] is now world.toml"),
+            ("theme = 'plain'\n[world.effects.rain]", "`theme` and [world] are now in world.toml"),
+        ] {
+            let why = Config::parse(old).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
+        assert!(Config::read("[chat]", Some("them = 'plain'")).unwrap_err().starts_with("world.toml: line 1"));
+    }
+
+    #[test]
+    fn a_component_without_its_table_is_told_with_what_it_needs() {
+        let told = |text: &str, world: &str| Config::read(text, Some(world)).unwrap().waiting();
+        let cards = "[components.job-card]\n[components.vote-card]";
+        assert_eq!(
+            told("[vote]", cards),
+            ["[components.job-card] has nothing to show without [session] or [task] in pulse.toml"]
+        );
+        assert_eq!(told(&format!("[chat]\n{ENE}"), "[components.chat]\n[components.persona]"), Vec::<String>::new());
+        assert!(told("[chat]", "")[0].contains("nothing is on screen"));
     }
 
     #[test]
@@ -447,13 +523,10 @@ mod tests {
             ("[mic]\nrecord = []\ntranscribe = []", "[mic] needs a persona"),
             ("[twitch]\nchannel = ''", "channel"),
             ("[twitch]\nchannel = 'c'\nclient_id = 'https://dev.twitch.tv/x'", "only the Client ID"),
-            ("[vote]\nabout = ['weather']", "needs [world]"),
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
             ("[vote]\nabout = []", "`about` needs"),
             ("[vote]\nmin_voters = 0", "at least 1"),
-            ("[hints]", "nothing to tell"),
-            ("[vote]\nabout = ['theme']\nevery_minutes = 0\n[hints]", "nothing to tell"),
-            ("[world]\n[hints]\nevery_minutes = 0", "at least 1"),
+            ("[hints]\nevery_minutes = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
         ];
@@ -480,10 +553,19 @@ mod tests {
     }
 
     #[test]
+    fn hints_need_something_that_viewers_can_do() {
+        assert!(Config::parse("[hints]").is_ok(), "the wires move with chat");
+        for text in ["[hints]", "[vote]\nabout = ['theme']\nevery_minutes = 0\n[hints]"] {
+            assert!(Config::read(text, Some("[components.chat]")).unwrap_err().contains("nothing to tell"), "{text}");
+        }
+    }
+
+    #[test]
     fn a_theme_is_one_line_and_only_a_known_name() {
-        assert_eq!(Config::parse("[chat]").unwrap().theme, Theme::Plain);
-        assert_eq!(Config::parse("theme = 'signal-ghost'\n[chat]").unwrap().theme, Theme::SignalGhost);
-        let why = Config::parse("theme = '../x'\n[chat]").unwrap_err();
+        let theme = |world: &str| Config::read("[chat]", Some(world)).map(|config| config.world.theme);
+        assert_eq!(theme(""), Ok(Theme::Plain));
+        assert_eq!(theme("theme = 'signal-ghost'"), Ok(Theme::SignalGhost));
+        let why = theme("theme = '../x'").unwrap_err();
         assert!(why.contains("amber-terminal"), "{why}");
     }
 

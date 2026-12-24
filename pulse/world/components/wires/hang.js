@@ -1,7 +1,7 @@
 // @ts-check
 // How something hangs from a place, on two cords. It swings, it pulls on what it hangs from, and it never covers what
 // already hangs there. Without the place it stays where world.css puts it.
-import { animate, place } from "./kit.js";
+import { animate, place } from "../../kit.js";
 
 /** The room for news, at the right end. */
 export const NEWS = 57;
@@ -82,7 +82,7 @@ export function hang(el, way, live) {
   const measure = () => { me.height = (100 * el.offsetHeight) / innerHeight; };
   new ResizeObserver(() => { measure(); animate(el, step, end); }).observe(el);
 
-  function off(/** @type {import("./kit.js").Place | undefined} */ to) {
+  function off(/** @type {import("../../kit.js").Place | undefined} */ to) {
     lines.forEach((hook) => to?.free(hook));
     if (holds) to?.touch(me.x, -70);
     holds = false;
@@ -93,7 +93,7 @@ export function hang(el, way, live) {
     tidy();
   }
 
-  /** @type {import("./kit.js").Step} */
+  /** @type {import("../../kit.js").Step} */
   function step(dt, now) {
     const to = place(way.on);
     if (!to) {

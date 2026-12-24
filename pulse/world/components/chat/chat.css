@@ -1,0 +1,1 @@
+#chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }

@@ -1,5 +1,5 @@
 // The telephone line over the top of the picture, a string under tension: whatever touches it is seen to travel.
-import { animate, offer, place, width } from "../kit.js";
+import { animate, offer, place, width } from "../../kit.js";
 
 const N = 96, LEFT = -4, TENSION = 85 * 85, SMOOTH = 26, DRAG = 2.6, STEP = 1 / 120;
 /** Seats are this far apart, about the length of a bird. The first ones are clear of what the page shows on the right. */

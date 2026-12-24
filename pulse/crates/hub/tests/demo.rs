@@ -32,7 +32,7 @@ fn leaves(name: &str) -> String {
 fn a_file_with_everything() -> String {
     let (voice, record, server) = (leaves("ran-voice"), leaves("ran-mic"), leaves("ran-mic-server"));
     format!(
-        "theme = 'signal-ghost'\n[twitch]\nchannel = 'fakechannel'\n[host]\nuser_id = 'FAKE-HOST'\n[chat]\n[reader]\n[idle]\n[events]\n\
+        "[twitch]\nchannel = 'fakechannel'\n[host]\nuser_id = 'FAKE-HOST'\n[chat]\n[reader]\n[idle]\n[events]\n\
          [claude]\napi_key = 'FAKE-KEY'\n[digest]\n[responder]\n[huddle]\n[backstage]\n[desk]\n\
          [github]\ngithub_token = 'FAKE-TOKEN'\nrepo = 'https://github.com/fake/fake'\nbase = 'fake'\n\
          [session.agents.coder]\ndescription = 'x'\n[task]\nroutine = 'trig_01'\nroutine_token = 'FAKE-ROUTINE'\n\

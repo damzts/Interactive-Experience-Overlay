@@ -100,7 +100,7 @@ impl Phrase {
             }
             if self.event.is_some() {
                 return Err(format!(
-                    "a line for an event has no `effect`, because [world.effects.{effect}] says what an event \
+                    "a line for an event has no `effect`, because [effects.{effect}] in world.toml says what an event \
                      brings: {text:?}"
                 ));
             }
@@ -345,7 +345,7 @@ pub(crate) mod tests {
         let said = book(&format!("effect = '{name}'")).unwrap().quiet(None, 0).unwrap();
         assert_eq!(said.effect.as_ref(), Some(name));
         assert!(book("effect = 'meteor'").err().unwrap().contains(name), "it says which there are");
-        assert!(book(&format!("effect = '{name}'\nevent = 'raid'")).err().unwrap().contains("[world.effects."));
+        assert!(book(&format!("effect = '{name}'\nevent = 'raid'")).err().unwrap().contains("[effects."));
     }
 
     #[test]

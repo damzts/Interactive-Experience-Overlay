@@ -19,24 +19,24 @@ Each fact has one home:
 - A **signal** is an immutable event `{n, at, topic, from, re?, root, depth, body}`. The hub stamps `n` and `from`. `re` is its cause.
 - A **node** joins the hub, hears topics, and says topics. It names topics, never other nodes.
 - A **sense** reports facts, a **mind** decides, an **agent** calls a model, and a **world** only shows.
-- **The world** is the page, in the folder `world/`. What is seen in it has these names:
+- **The world** is the canvas, which is the page in the folder `world/`. What is seen in it has these names:
 
 | Word | Is | Where it lives |
 |---|---|---|
 | **Feature** | Something that the owner turns on, such as `[vote]` | one file in `config/`, one page |
 | **Prop** | A fact, for as long as it is true, such as an open vote. A node owns it | the hub's stage |
 | **Fact** | What a prop can be, such as `vote`, and what it holds | `wire/stage.rs` |
-| **Kind** | How a thing is drawn, such as `bird`. `world/wires.js` says which kinds show a fact | one file in `world/kinds/` |
+| **Component** | Something on the canvas that reads facts and draws them its own way, such as `wires`. The owner turns it on | `world.toml`, and one folder in `world/components/` |
+| **Kind** | How a thing is drawn, such as `bird` | the component, or `world/kinds/` if several draw it |
 | **Effect** | Something with a name that ends by itself, such as `rain` | `world/effects.toml` and one file in `world/effects/` |
 | **Place** | A named spot that things sit on or hang from, such as `line` | the kind that draws it |
-| **Area** | A part of the picture, such as `board` | `world/world.css` |
 | **Theme** | Colours and fonts | `world/themes/` |
 
 Words that are not used: "world node", "world feature", "widget", "scene".
 
 **Where does a new idea go?** Ask in this order:
 
-1. Does the owner turn it on or set it up? It is a feature.
+1. Is it another way to show what is known already? It is a component. Else, does the owner turn it on? It is a feature.
 2. Does it decide something? It is a node of that feature.
 3. Is it there while something is true? It is a prop.
 4. Does it happen, and pass? It is an effect.
@@ -61,7 +61,7 @@ Every node is optional. Saying something that nobody hears is valid.
 | `mouth` | Mind | `persona.speak`, `persona.done` | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | persona is mute | (built) |
 | `presenter` | Mind | `stage.put`, `stage.remove` | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | audio only | (built) |
 | `voice` | Mind | `cue.audio`, `cue.stop`, `part.status` | `persona.speak`, `persona.done` | captions only | (built) |
-| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | no line, no birds and no effects | (built) |
+| `world-keeper` | Mind | `stage.put`, `stage.remove` | `world.ask`, `twitch.chat` (peek) | nothing moves with chat, and no effects | (built) |
 | `herald` | Mind | `world.ask`, `stage.put` | `twitch.event` | follows, subs and raids bring no effect | (built) |
 | `vote` | Mind | `vote.soon`, `vote.open`, `vote.result`, `world.ask`, `persona.offer.reply`, `stage.put` | `twitch.chat`, `host.cmd` | chat decides nothing | (built) |
 | `hints` | Mind | `stage.put` | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | viewers are not told what they can do | (built) |
@@ -149,6 +149,8 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 - A node says what is true now, never what it looks like, where it is, or what lies over it. So the page can show something
   totally different without a change in Rust. A test refuses the words of the picture.
 - A fact is the state and not what led to it: a vote has its counts. So a page that opens late has the whole of it.
+- A component knows no other, and a test checks that. Effects and themes are global. An effect knows no component.
+- If two components show a fact, both do. If none does, nobody is told.
 - The page decides how a fact looks, never whether something happens. It publishes nothing, and no node waits for it. Any
   number of pages may be open.
 - Whatever moves has a signal as its cause, and an end. When nothing moves, the page draws no frame.
@@ -201,8 +203,8 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
    with a link in `README.md`. If viewers see it, bring it on in `demo_script.rs` and add it to `Config::demo`. If viewers can
    use it, add it to `viewers::can`.
 6. To speak, send an offer to the mouth. If it speaks as somebody, name its `who` in `Table::job`, and put `Who::turn` in the offer.
-7. A new fact is its props in `wire/stage.rs` and its line in `world/wires.js`. A new kind or effect is one file, and an effect
-   also an entry in `effects.toml`. A new theme is one file and its name in `stage::Theme`.
+7. A new fact is its props in `wire/stage.rs`, and a line in each component that shows it. A new component is one folder, with what it
+   shows and needs in `component.toml`, and a table in `world.toml`. A new effect is one file and an entry in `effects.toml`. A new theme is one file and its name in `stage::Theme`.
    [The world](../../docs/features/world.md#why) and [the overlay](../../docs/overlay.md#why) have their rules.
 
 ## Decided
