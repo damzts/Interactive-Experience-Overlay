@@ -25,3 +25,9 @@ with something from `deny`. After a minute a message is too old to be read unask
 | `viewer_gap_seconds` | `20` | The least time before the same viewer is read again |
 
 `!read` does not wait for any of them.
+
+## Why
+
+- It reads without being asked, because you should not have to drive it.
+- `gap_seconds` starts at 10 because the mouth takes one read in 10 seconds. A shorter gap would only lose lines.
+- A message whose read-out was dropped is kept, so `!read` still finds it.

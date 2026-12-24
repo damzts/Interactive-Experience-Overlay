@@ -83,3 +83,14 @@ What you say to a persona, what you set with `!now`, and what they remember go w
 | The hub does not start, `needs api_key under [claude]` | Set the key, or delete the table that the message names |
 | `max_usd_per_day` in a reason in `cache/pulse.log` | All that uses the key has reached your [limit](#limits). Raise it and restart the hub, or wait |
 | `the model call failed` in `cache/pulse.log` | The reason is on the same line. For a wrong key or no credit, look in the Claude Console |
+
+## Why
+
+- **The last 24 hours** and not a day or a month, in small files in `cache`. A restart does not reset it.
+- **What counts before it is known.** The most that a call could cost is written down before it, and the real cost replaces it. A call that a
+  crash cut off counts in full, and one that never connected counts nothing. A damaged file counts as the whole limit, because nobody
+  knows what was spent.
+- **No default for `max_usd_per_day`**, because the limits of the features hold already. It would silence somebody who set nothing.
+- **One check for all.** Calls at the same time cannot pass the limit together.
+- **No retries.** When Opus or Sonnet declines, the API may ask another model, and both are paid for and counted.
+- **Of what you write, only `character` is part of a persona's instructions.** What you say, `!now`, the memory and chat go as data in the message.

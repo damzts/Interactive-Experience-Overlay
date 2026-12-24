@@ -21,3 +21,9 @@ your `!clear`. It draws at most 15 new lines a second. A message is cut after 80
 | `commands` | `true` | `false` hides messages that begin with a command, such as `!vote`, `!1` or `!discord`. They work all the same |
 
 To move or resize it, see [the overlay](../overlay.md).
+
+## Why
+
+- 15 new lines a second is the limit, because eight lines that change faster cannot be read. In a raid older messages are never drawn.
+- More than eight lines do not fit in the area when they are long.
+- `commands = false` also hides the commands of other bots, because to a viewer they are the same. "!!!" is no command.

@@ -87,3 +87,16 @@ processor while you speak. Change these in its line, or add them at the end:
 | `--check` finds `no program powershell` | The scripts need Windows. Set `record` and `transcribe` to programs of your own |
 | `whisper-server stopped, is port 7790 in use?` | Close the other program that uses the port |
 | The hold key does nothing while a game has the focus | That program runs as administrator. Hold keys do not work there |
+
+## Why
+
+- **Two programs**, so that you can change the recognizer without touching the keys and the recording.
+- **Whisper runs on the processor**, to leave the graphics card to the game. It has a voice detector, because without one it wrote
+  words for noise. It is not used by itself when it is installed, or `[mic]` would mean something else after a setup script.
+- **An open mic needs a name.** Each answer costs money, and "say" is an ordinary word.
+- **The mic stays on while a persona talks.** Muting it would drop what you say meanwhile.
+- **Cut sentences.** A recorder cuts at a breath so that captions keep up, and those parts are only shown. A persona acts once, on all of
+  it, after the pause. If you close the mic halfway, nothing happens, because half a command is worse than none.
+- **Commands without a text** must be all that you say. Longer phrases like "clear chat" are harder to hear by mistake.
+- **A server starts again only when it ends**, and not with the recorder. Without a mic the recorder is tried every 30 seconds, and
+  loading a model each time would take the processor from the game. A transcriber has 30 seconds for a recording.

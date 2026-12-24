@@ -120,3 +120,15 @@ runs in Anthropic's cloud and cannot see your PC.
 | She says that something is missing on GitHub | [Your GitHub repository](../github.md#if-it-does-not-work) says what to do |
 | She says that she can't see how the session is going | It may go on all the same. The hub's window says why. She follows it again when it can be read, and `!cancel session` stops it |
 | `The session failed` after an update of Pulse | An agent from before the update may have waited for an answer. Agents do not ask any more, so start it again |
+
+## Why
+
+[What holds for sessions and tasks](../github.md#why) is on the page about your repository.
+
+- **"Session" alone is no command**, because it is an ordinary word on a stream. "Encargo" is seldom said by chance. "Session" may be misheard
+  by two letters, but only when an agent's name follows.
+- **A start without an answer** may have worked, so Pulse looks for the session by its title. If it finds none, the whole limit counts. The
+  same goes for one that it cannot follow after a restart.
+- **Agents are made once** in your account and used again. If a start is refused, Pulse looks whether one was deleted and makes it again.
+- **The kind of step** on the card is one of a fixed list of words. Names of tools, commands and files come only from the report.
+- **A day is the last 24 hours**, so no time zone is needed.

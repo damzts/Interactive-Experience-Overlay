@@ -47,3 +47,11 @@ chat may bring. Without it, only the theme is asked about. For `!vote` and the a
 
 `no vote started` in the hub's window means that one is open already, or that you asked for something that is not in `about`.
 
+## Why
+
+- **`!1` and not `1`**, because a bare number is ordinary chat.
+- **A tie is drawn by lot.** The first answer would win too often otherwise.
+- **The same vote again sends no bird**, because a sign full of birds with a count of 1 would mislead. When a viewer changes their vote,
+  the earlier bird stays, and the number is right.
+- **The announcement of a coming vote** is made only if enough people will still count as there when it opens, so it comes true.
+- **No text of a viewer** reaches the signs or the persona. Who voted for what is in memory until the vote closes.

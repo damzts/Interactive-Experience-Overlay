@@ -60,3 +60,16 @@ At least two [personas](persona.md), [`[digest]`](digest.md) with `remember`, an
 
 `no huddle` in `cache/pulse.log` has the reason on the same line, such as a limit that is used up or an idea that they had before.
 Early in a stream there may be no note yet to build on.
+
+## Why
+
+- **One call for all of it.** One for each line would cost four times as much, and the lines would fit together less.
+- **All or nothing.** Each line answers the one before. So one unfit line drops the huddle.
+- **Only the end is said later**, because it makes sense to somebody who heard nothing else.
+- **Ideas are not built on earlier ideas.** Those would drift away from what happened. An idea is a repetition when three fifths of the
+  words that tell something are the same.
+- **Whose words they are.** Words count as an idea's when three fifths of them are in it, or in a line that the mic has just heard a
+  persona say. Your own words may look like that by chance. Then you confirm a code, which costs a moment. The other mistake costs money.
+- **"Yes" starts nothing**, because it is ordinary talk.
+- **Bets are only on what Pulse can count.** One on a boss would need a model to say who won. Chat can decide a bet by writing a lot, and that
+  is half the fun.

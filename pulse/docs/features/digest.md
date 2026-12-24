@@ -114,3 +114,40 @@ From `13` on it has the date on which it ends: with `18`, the stream that begins
 
 `no digest` in `cache/pulse.log` has the reason on the same line, such as a limit that is used up.
 After `!tidy`, look there for `did nothing`, which has the reason too.
+
+## Why
+
+**Recaps and questions**
+
+- A question waits until you have been quiet for 8 seconds and a persona for 4. Without `[mic]` Pulse cannot hear that you are talking.
+- Anything that you say within 45 seconds counts as the answer, except a command. `chat-asker` learns that you spoke, and not what.
+- The spoken recap and the notes come from the same call, so the memory costs little more.
+
+**What is kept**
+
+- **Text files**, read for each request. There is no second copy that your edit could disagree with.
+- **One question decides:** would somebody ask about it next week, or would it change what a persona says?
+- **Pulse decides where a note is from.** Claude gives only the numbers of the messages behind it. With one from chat it is `chat`, and a
+  note that mixes your words with one viewer's is dropped. What a persona answered is never a source.
+- **Who is behind a note** is only in memory, because no viewer is remembered. So a removal after a restart finds nothing.
+- **What chat says about a real name, an address or a phone number** is neither kept nor used. What you write by hand is up to you.
+- **A note about a job** has the goal and the line that viewers got, and not the report.
+- `!forget` does not cover a session that is under way. It ends later.
+
+**What is used**
+
+- A request has at most 8,000 characters of memory, however many days there are. A lookup adds 20 notes or 4,000 bytes.
+- "On Tuesday" is the last one. "Next Tuesday" is no question about before.
+- They may not add how something ended or why, unless a note says so. In a paid run, three of three answers about a broken mic made up
+  that it was fixed. The same holds for your plans.
+
+**Tidying up**
+
+- It is Sonnet's job, because what it drops is gone.
+- Each new line names the notes that it is made of, so what chat said stays `chat`. A headline with chat behind it is not used.
+- If a file changed meanwhile, the answer is thrown away, because your edit counts more.
+
+**How good it is.** On 2026-12-22 `memory_eval` asked Haiku about a made-up memory in three paid runs. Counted by the final rules, 57% was
+right before lookups, 97% with them, and 97% with the rule against made-up endings. Those rules were corrected after the answers were
+seen, and later changes have no paid run. `cargo run -p pulse-agents --example memory_eval -- --trial` calls no model. A paid run
+costs about $0.03 (calculated).
