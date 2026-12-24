@@ -193,6 +193,8 @@ namespace Pulse {
 
         // The mic was closed. What was being said is not kept, and half a sentence is no command.
         public void Close() {
+            // The hold key works with a closed mic, so it goes on.
+            if (Holding) return;
             if (unfinished && talking) { clips.Tell(Take.drop, null, false); unfinished = false; }
             Finish();
             Forget();
