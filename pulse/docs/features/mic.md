@@ -45,7 +45,7 @@ A `record` and a `transcribe` with `curl.exe` from before still work. `listen` i
 | `listen` | none | The program that prints what you said. With it, `record` and `transcribe` are not used |
 | `record` | `listen.ps1`, with the keys F9 and F10 | The program that records, and its arguments |
 | `transcribe` | `transcribe.ps1` | The program that turns a recording into text. `{wav}` becomes the file |
-| `server` | none | A program that stays running for `listen` or `transcribe` to ask |
+| `server` | none | A program that stays running for `listen` or `transcribe` to ask. The hub starts it again if it stops, or if it gives no answer three times in a row |
 | `needs_name` | `true` | An open mic acts only on a line that names a persona. With `false`, a line without a name is for `main` |
 | `captions` | `true` | `false` hides your words from viewers |
 
@@ -106,5 +106,7 @@ the end:
 - **Cut sentences.** A long one is cut at a breath, with the key held too, so that captions keep up and nothing is lost. Those parts are only shown. A persona acts once, on all of
   it, after the pause. If you close the mic halfway, nothing happens, because half a command is worse than none.
 - **Commands without a text** must be all that you say. Longer phrases like "clear chat" are harder to hear by mistake.
-- **A server starts again only when it ends**, and not with the recorder. Without a mic the recorder is tried every 30 seconds, and
-  loading a model each time would take the processor from the game. A transcriber has 30 seconds for a recording.
+- **A server starts again when it ends or hangs**, and not with the program that listens. It hangs when it gives no answer three
+  times in a row. That it heard nothing is an answer, so silence never starts it again. Without a mic the listener is tried every
+  30 seconds, and loading a model each time would take the computer from the game. A `transcribe` has 30 seconds for a recording,
+  and `listen.ps1` waits 10.

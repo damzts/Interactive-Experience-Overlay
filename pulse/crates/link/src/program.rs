@@ -25,52 +25,52 @@ impl Running {
     }
 }
 
-/// So many lines in a row without a clip, and the server hangs.
+/// So many times in a row without an answer, and the server hangs.
 const MISSES: u32 = 3;
 
-/// Whether the server of a voice still answers, which only the lines that need it can tell.
+/// Whether a server still answers, which only those who ask it can tell.
 #[derive(Debug, Default)]
-pub struct Answers(Mutex<Heard>);
+pub struct Answers(Mutex<Tally>);
 
 #[derive(Debug, Default)]
-struct Heard {
-    /// Lines from before this do not count, in `steady_ms`.
+struct Tally {
+    /// What was asked before this does not count, in `steady_ms`.
     from: u64,
-    /// Lines in a row without a clip.
+    /// Times in a row without an answer.
     missed: u32,
-    clip: bool,
+    any: bool,
 }
 
 impl Answers {
-    fn heard(&self) -> MutexGuard<'_, Heard> {
+    fn tally(&self) -> MutexGuard<'_, Tally> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A new server is there. The lines of its first `loading` may fail.
+    /// A new server is there. What it is asked in its first `loading` may fail.
     pub fn started(&self, loading: Duration) {
-        *self.heard() = Heard { from: steady_ms() + loading.as_millis() as u64, ..Heard::default() };
+        *self.tally() = Tally { from: steady_ms() + loading.as_millis() as u64, ..Tally::default() };
     }
 
-    /// A clip was made now. One from the cache proves nothing about the server.
-    pub fn clip(&self) {
-        let mut heard = self.heard();
-        (heard.missed, heard.clip) = (0, true);
+    /// It answered now. A clip from the cache proves nothing about it, and that it heard nothing is an answer.
+    pub fn answered(&self) {
+        let mut tally = self.tally();
+        (tally.missed, tally.any) = (0, true);
     }
 
-    /// A line that was said at `at` got no clip.
-    pub fn no_clip(&self, at: u64) {
-        let mut heard = self.heard();
-        heard.missed += u32::from(at >= heard.from);
+    /// It gave no answer to what it was asked at `at`.
+    pub fn missed(&self, at: u64) {
+        let mut tally = self.tally();
+        tally.missed += u32::from(at >= tally.from);
     }
 
-    /// Whether a clip was made since the server started.
+    /// Whether it answered since it started.
     pub fn any(&self) -> bool {
-        self.heard().clip
+        self.tally().any
     }
 
     /// Why the server has to be started again although it runs.
     pub fn hung(&self) -> Option<String> {
-        (self.heard().missed >= MISSES).then(|| format!("it runs, but {MISSES} lines in a row got no clip"))
+        (self.tally().missed >= MISSES).then(|| format!("it runs, but gave no answer {MISSES} times in a row"))
     }
 }
 

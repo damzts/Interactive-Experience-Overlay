@@ -9,7 +9,7 @@
 #   more  a long sentence was cut at a breath and goes on in the next line
 #   end   nothing followed the last "more"
 #   drop  forget that sentence, because the mic was closed halfway
-#   missed  the recognizer did not answer. Only with -Server
+#   missed  and one of the first four: the recognizer gave no answer for that. Only with -Server
 # Keys are named as in F9, M, 5, Ctrl+Shift+M, Mouse4 or Mouse5. "" is no key.
 param(
     # Where a recognizer takes a WAV file as whisper.cpp's server does, like http://127.0.0.1:7790/inference
@@ -286,9 +286,7 @@ namespace Pulse {
                 if (clip.Take == Take.part && newer) { looked = null; continue; }
                 string words = clip.Same && looked != null ? looked : Ask(clip.Sound);
                 looked = clip.Take == Take.part ? words : null;
-                if (words == null) output.WriteLine("missed");
-                // One that is lost still ends its sentence.
-                if (words != null || clip.Take != Take.part) output.WriteLine(clip.Take + " " + words);
+                output.WriteLine(words == null ? "missed " + clip.Take : clip.Take + " " + words);
             }
         }
 
