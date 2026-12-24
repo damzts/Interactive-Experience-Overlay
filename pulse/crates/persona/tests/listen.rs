@@ -2,6 +2,8 @@
 #![cfg(windows)]
 
 use std::{
+    io::{Read, Write},
+    net::TcpListener,
     path::Path,
     process::{Command, Stdio},
 };
@@ -32,8 +34,8 @@ fn wav(parts: &[i32]) -> Vec<u8> {
     file
 }
 
-/// What the recorder prints about finished clips: `clip`, `more` for one that goes on, or `end`.
-fn cut(name: &str, parts: &[i32]) -> Vec<String> {
+/// What `listen.ps1` prints about this speech.
+fn listen(name: &str, parts: &[i32], more: &[&str]) -> String {
     let file = std::env::temp_dir().join(format!("pulse-listen-{}-{name}.wav", std::process::id()));
     std::fs::write(&file, wav(parts)).unwrap();
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../listen.ps1");
@@ -42,14 +44,20 @@ fn cut(name: &str, parts: &[i32]) -> Vec<String> {
         .arg(script)
         .arg("-File")
         .arg(&file)
+        .args(more)
         .stdin(Stdio::null())
         .output()
         .unwrap();
     std::fs::remove_file(file).unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// What the recorder prints about finished clips: `clip`, `held`, `more` for one that goes on, or `end`.
+fn cut(name: &str, parts: &[i32], more: &[&str]) -> Vec<String> {
     let mut said = vec![];
-    for line in String::from_utf8(out.stdout).unwrap().lines() {
-        let (mark, path) = ["part ", "more "]
+    for line in listen(name, parts, more).lines() {
+        let (mark, path) = ["part ", "more ", "held "]
             .iter()
             .find_map(|mark| Some((mark.trim(), line.strip_prefix(mark)?)))
             .unwrap_or(("clip", line));
@@ -67,17 +75,64 @@ fn cut(name: &str, parts: &[i32]) -> Vec<String> {
 
 #[test]
 fn a_breath_cuts_a_long_sentence_and_only_a_real_pause_ends_it() {
-    let cases: &[(&str, &[i32], &[&str])] = &[
-        ("short", &[-500, 1_500, -1_000, 1_500, -1_000], &["clip", "clip"]),
-        ("breath", &[-500, 4_500, -300, 1_500, -1_000], &["more", "clip"]),
-        ("stops", &[-500, 4_500, -1_200, 1_500, -1_000], &["more", "end", "clip"]),
-        ("endless", &[-500, 9_000, -1_000], &["more", "clip"]),
-        ("click", &[-500, 4_500, -300, 120, -1_000], &["more", "end"]),
+    let held: &[&str] = &["-Held"];
+    // Its name, the speech, more arguments and what is printed.
+    type Case<'a> = (&'a str, &'a [i32], &'a [&'a str], &'a [&'a str]);
+    let cases: &[Case] = &[
+        ("short", &[-500, 1_500, -1_000, 1_500, -1_000], &[], &["clip", "clip"]),
+        ("breath", &[-500, 4_500, -300, 1_500, -1_000], &[], &["more", "clip"]),
+        ("stops", &[-500, 4_500, -1_200, 1_500, -1_000], &[], &["more", "end", "clip"]),
+        ("endless", &[-500, 9_000, -1_000], &[], &["more", "clip"]),
+        ("click", &[-500, 4_500, -300, 120, -1_000], &[], &["more", "end"]),
+        ("tap", &[200], held, &[]),
+        ("held", &[1_500, -1_000, 1_500], held, &["held"]),
+        ("long", &[4_500, -300, 1_500], held, &["more", "held"]),
+        // Only the last clip says that the key was held, so there is one even with nothing in it.
+        ("cut", &[4_500, -210], held, &["more", "held"]),
     ];
     std::thread::scope(|all| {
-        let runs: Vec<_> = cases.iter().map(|(name, parts, _)| all.spawn(|| cut(name, parts))).collect();
-        for (run, (name, _, want)) in runs.into_iter().zip(cases) {
+        let runs: Vec<_> = cases.iter().map(|(name, parts, more, _)| all.spawn(|| cut(name, parts, more))).collect();
+        for (run, (name, _, _, want)) in runs.into_iter().zip(cases) {
             assert_eq!(run.join().unwrap(), *want, "{name}");
         }
     });
+}
+
+#[test]
+fn a_recognizer_gets_the_sound_and_is_not_asked_again_after_the_pause() {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/inference", server.local_addr().unwrap());
+    let (asked, asks) = std::sync::mpsc::channel();
+    // Answers with the number of the question, on as many lines as whisper would.
+    std::thread::spawn(move || {
+        for (n, stream) in (1..).zip(server.incoming()) {
+            let mut stream = stream.unwrap();
+            let (mut got, mut some) = (vec![], [0; 65_536]);
+            while !got.ends_with(b"--\r\n") {
+                match stream.read(&mut some).unwrap() {
+                    0 => break,
+                    read => got.extend(&some[..read]),
+                }
+            }
+            asked.send(got.windows(4).any(|four| four == b"RIFF")).unwrap();
+            let words = format!(" \u{e1}{n}\n sí\n");
+            let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", words.len());
+            stream.write_all((head + &words).as_bytes()).unwrap();
+        }
+    });
+    let out = listen("asked", &[-500, 1_500, -1_000], &["-Server", &address]);
+    let lines: Vec<&str> = out.lines().collect();
+    let (last, looks) = lines.split_last().unwrap();
+    assert!(!looks.is_empty() && looks.iter().all(|line| line.starts_with("part \u{e1}")), "{out}");
+    assert_eq!(last.strip_prefix("said "), looks[looks.len() - 1].strip_prefix("part "), "the last look had it all");
+    let asks: Vec<bool> = asks.try_iter().collect();
+    assert_eq!(asks.len(), looks.len(), "{out}");
+    assert!(asks.iter().all(|sound| *sound));
+}
+
+#[test]
+fn a_recognizer_that_is_gone_still_ends_the_sentence() {
+    let out = listen("gone", &[-500, 1_500, -1_000], &["-Server", "http://127.0.0.1:9/inference"]);
+    let lines: Vec<&str> = out.lines().map(str::trim).collect();
+    assert!(lines.ends_with(&["missed", "said"]), "{out}");
 }

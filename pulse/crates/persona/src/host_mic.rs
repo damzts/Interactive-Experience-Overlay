@@ -1,10 +1,14 @@
-//! The host's mic, as two programs any recognizer can be fitted into. The recorder
-//! prints the path of one WAV file for each thing said, after `held ` if a key was held to
-//! say it to her, and after `part ` if it is not finished. A sentence can come in several files: all
-//! but the last follow `more `, and `end` or `drop` can take the place of the last. The transcriber is given that path
-//! and prints what was said, which this node reports as `host.heard`, or as `host.hearing`
-//! when unfinished. A third program may stay up for the transcriber to ask. It cannot command anything itself: the host gate decides what a heard
-//! line means.
+//! The host's mic, as programs that any recognizer can be fitted into. A listener prints what was
+//! said, one line for each thing, after `said `, after `held ` if a key was held to say it to her, and
+//! after `part ` if it is not finished. A sentence can come in several lines: all but the last follow
+//! `more `, and `end` or `drop` can take the place of the last. `missed` says that its recognizer did
+//! not answer. This node reports the words as `host.heard`, or as `host.hearing` when unfinished.
+//!
+//! For a recognizer that needs a file there are two programs in its place. The recorder prints the path
+//! of a WAV file where the words would be, or only the path for `said `, and the transcriber is given that
+//! path and prints the words. Another program may stay up for either to ask.
+//!
+//! None of them can command anything: the host gate decides what a heard line means.
 
 use pulse_core::system;
 use pulse_link::{
@@ -22,7 +26,7 @@ use std::{
     time::Duration,
 };
 
-/// What a recording is of.
+/// What a line is of.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Take {
     /// Not finished yet.
@@ -36,6 +40,8 @@ enum Take {
     End,
     /// The sentence that was begun is to be forgotten.
     Drop,
+    /// The recognizer did not answer.
+    Missed,
 }
 
 /// How long the transcriber may take for one recording. The longest has 15 seconds of sound, and
@@ -56,9 +62,14 @@ struct Sentence {
 impl Sentence {
     /// What to report for a finished recording.
     fn hear(&mut self, take: Take, text: String) -> Option<Heard> {
-        if take == Take::Drop {
-            self.before.clear();
-            return None;
+        match take {
+            Take::Drop => {
+                self.before.clear();
+                return None;
+            }
+            // Unfinished words are only shown, and a failure has none.
+            Take::Part | Take::Missed => return None,
+            Take::Said | Take::Held | Take::More | Take::End => {}
         }
         let more = take == Take::More;
         if more && !text.is_empty() {
@@ -76,25 +87,54 @@ impl Sentence {
 pub struct HostMic {
     lines: Receiver<(Take, String)>,
     sentence: Sentence,
-    _recorder: Running,
+    _listener: Running,
+}
+
+/// Starts a program in `home` whose lines go to `each`, until it says that nobody wants them.
+fn lines_of(
+    command: &[String],
+    home: &Path,
+    mut each: impl FnMut(String) -> bool + Send + 'static,
+) -> std::io::Result<Running> {
+    let mut child = program(command, home)?.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let output = child.stdout.take().expect("piped above");
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
+            // One bad letter must not end the mic.
+            if !each(String::from_utf8_lossy(&line).trim().to_string()) {
+                break;
+            }
+        }
+    });
+    Ok(Running(child))
 }
 
 impl HostMic {
-    /// Runs the programs in `home`.
-    pub fn start(record: &[String], transcribe: &[String], home: &Path) -> std::io::Result<Self> {
-        let mut child = program(record, home)?.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-        let output = child.stdout.take().expect("piped above");
-        let (transcribe, home) = (transcribe.to_vec(), home.to_path_buf());
-        // Checked now, so a bad config fails at start-up and not at the first word.
-        program(&transcribe, &home)?;
-        let (record, recordings) = channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines().map_while(Result::ok) {
-                if record.send(line).is_err() {
-                    break;
-                }
+    /// Runs one program in `home` that prints what was said.
+    pub fn listen(command: &[String], home: &Path) -> std::io::Result<Self> {
+        let (send, lines) = channel();
+        let listener = lines_of(command, home, move |line| {
+            let Some((take, words)) = heard(&line) else {
+                tracing::warn!("the listener printed a line that does not say what it is");
+                return true;
+            };
+            match take {
+                Take::Missed => tracing::warn!("the recognizer did not answer"),
+                Take::Said | Take::Held | Take::More => tracing::info!(target: PRIVATE, said = words, "mic heard"),
+                Take::Part | Take::End | Take::Drop => {}
             }
-        });
+            send.send((take, words.to_string())).is_ok()
+        })?;
+        Ok(Self { lines, sentence: Sentence::default(), _listener: listener })
+    }
+
+    /// Runs two programs in `home`, one that records and one that turns a recording into text.
+    pub fn start(record: &[String], transcribe: &[String], home: &Path) -> std::io::Result<Self> {
+        // Checked now, so a bad config fails at start-up and not at the first word.
+        program(transcribe, home)?;
+        let (send, recordings) = channel();
+        let recorder = lines_of(record, home, move |line| send.send(line).is_ok())?;
+        let (transcribe, home) = (transcribe.to_vec(), home.to_path_buf());
         let (send, lines) = channel();
         std::thread::spawn(move || {
             let mut waiting = VecDeque::new();
@@ -107,7 +147,7 @@ impl HostMic {
                     continue;
                 }
                 let text = match take {
-                    Take::End | Take::Drop => String::new(),
+                    Take::End | Take::Drop | Take::Missed => String::new(),
                     _ => run_transcriber(&transcribe, &home, wav, take, limit()),
                 };
                 if send.send((take, text)).is_err() {
@@ -115,20 +155,30 @@ impl HostMic {
                 }
             }
         });
-        Ok(Self { lines, sentence: Sentence::default(), _recorder: Running(child) })
+        Ok(Self { lines, sentence: Sentence::default(), _listener: recorder })
     }
 }
 
-/// The recording a line of the recorder names, and what it is of.
+/// What a line of the listener is of, and the words. Nothing if it does not start with a mark, because
+/// what it is cannot be guessed from words.
+fn heard(line: &str) -> Option<(Take, &str)> {
+    let (mark, words) = line.split_once(' ').unwrap_or((line, ""));
+    let take = match mark {
+        "part" => Take::Part,
+        "said" => Take::Said,
+        "held" => Take::Held,
+        "more" => Take::More,
+        "end" => Take::End,
+        "drop" => Take::Drop,
+        "missed" => Take::Missed,
+        _ => return None,
+    };
+    Some((take, words.trim()))
+}
+
+/// The recording a line of the recorder names, and what it is of. A path alone is something said.
 fn recorded(line: &str) -> (Take, &str) {
-    let line = line.trim();
-    match line {
-        "end" => return (Take::End, ""),
-        "drop" => return (Take::Drop, ""),
-        _ => {}
-    }
-    let marks = [("held ", Take::Held), ("part ", Take::Part), ("more ", Take::More)];
-    marks.into_iter().find_map(|(mark, take)| Some((take, line.strip_prefix(mark)?))).unwrap_or((Take::Said, line))
+    heard(line).unwrap_or((Take::Said, line))
 }
 
 /// The recording is the host's voice and is not kept.
@@ -195,7 +245,7 @@ impl Node for HostMic {
     const MAY: Grant = Grant { say: &[host::HEARD, host::HEARING], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
-        Some(Duration::from_millis(50))
+        Some(Duration::from_millis(20))
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
@@ -210,7 +260,7 @@ impl Node for HostMic {
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    out.fail("the mic recorder ended");
+                    out.fail("the program that listens to the mic ended");
                     break;
                 }
             }
@@ -229,11 +279,20 @@ mod tests {
     #[test]
     fn the_recorder_marks_what_a_recording_is_of() {
         assert_eq!(recorded("part 3.wav"), (Take::Part, "3.wav"));
-        assert_eq!(recorded("held C:\\my mic\\1.wav\r"), (Take::Held, "C:\\my mic\\1.wav"));
+        assert_eq!(recorded("held C:\\my mic\\1.wav"), (Take::Held, "C:\\my mic\\1.wav"));
         assert_eq!(recorded("cache/mic/2.wav"), (Take::Said, "cache/mic/2.wav"));
         assert_eq!(recorded("more 4.wav"), (Take::More, "4.wav"));
-        assert_eq!(recorded("end\r"), (Take::End, ""));
+        assert_eq!(recorded("end"), (Take::End, ""));
         assert_eq!(recorded("drop"), (Take::Drop, ""));
+    }
+
+    #[test]
+    fn the_listener_says_what_each_line_is() {
+        assert_eq!(heard("said the end"), Some((Take::Said, "the end")));
+        assert_eq!(heard("held "), Some((Take::Held, "")), "nothing more was said before the key was let go");
+        assert_eq!(heard("missed"), Some((Take::Missed, "")));
+        assert_eq!(heard("ending soon"), None, "words are not taken for a mark");
+        assert_eq!(heard(""), None);
     }
 
     #[test]
@@ -249,6 +308,9 @@ mod tests {
         assert_eq!(hear(Take::Said, "new"), is("new", false, ""), "after a real pause");
         assert_eq!(hear(Take::More, "one"), is("one", true, ""));
         assert_eq!(hear(Take::End, ""), is("", false, "one"));
+        assert_eq!(hear(Take::More, "one"), is("one", true, ""));
+        assert_eq!(hear(Take::Missed, ""), None);
+        assert_eq!(hear(Take::Held, ""), is("", false, "one"), "a failure in between does not lose the sentence");
         assert_eq!(hear(Take::More, "one"), is("one", true, ""));
         assert_eq!(hear(Take::Drop, ""), None);
         assert_eq!(hear(Take::Said, "new"), is("new", false, ""), "the mic was closed in between");

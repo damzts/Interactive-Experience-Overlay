@@ -342,6 +342,21 @@ async fn a_recorder_that_ends_is_started_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_listener_prints_the_words_itself() {
+    let hub = Hub::with_limits(Passes::default(), quick());
+    let home = std::env::temp_dir();
+    let line = if cfg!(windows) {
+        "echo part hel& echo nonsense& echo held hello"
+    } else {
+        "echo part hel; echo nonsense; echo held hello"
+    };
+    host(hub.clone(), move || Ok(HostMic::listen(&shell(line), &home)?)).await.unwrap();
+    let said = |topic: &str, text: &str| hub.bus().recent().any(|s| s.topic == topic && s.body["text"] == text);
+    until("the words", || said("host.heard", "hello") && said("host.hearing", "hel")).await;
+    assert!(hub.bus().recent().any(|s| s.topic == "host.heard" && s.body["held"] == true));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_ends_is_started_again() {
     let home = std::env::temp_dir().join(format!("pulse-server-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
