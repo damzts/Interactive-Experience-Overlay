@@ -1,5 +1,5 @@
 # How Pulse behaves inside. You need nothing of this to stream. It is beside pulse.toml, and holds no keys.
-# What it means and what follows from it is in docs/system.md. Restart the hub after a change, there is nothing to build.
+# What it means and what follows from it is in docs/user/system.md. Restart the hub after a change, there is nothing to build.
 #
 # Each line says what the value may be. With another one the hub does not start, and `pulse --check` says why.
 
@@ -22,7 +22,7 @@ longest_clip_seconds = 30   # 5 to 120. A longer clip no longer holds back the n
 letters = 78                # 20 to 78. A line on the wall, name included. A longer one is cut, so that eight lines always fit
 lines_at_once = 3           # 1 to 50. New lines on the wall in a fifth of a second. Each is two signals of `signals_per_second`
 active_minutes = 5          # 1 to 60. Whoever wrote within this counts as there, for votes and hints
-read_letters = 150          # 20 to 150. Of a message that is read out loud. A longer one is cut
+read_letters = 150          # 20 to 150. Of a message that is read out loud. A longer one is not read
 read_within_seconds = 60    # 10 to 600. An older message is not read out loud unasked
 read_pause_seconds = 3      # 0 to 60. Of silence before one is read out loud unasked
 

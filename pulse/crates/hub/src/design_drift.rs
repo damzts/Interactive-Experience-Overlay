@@ -1,5 +1,5 @@
-//! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists, when a table of
-//! `pulse.toml` has no page, when a page points at nothing, or when a page uses a word that is not used.
+//! Fails when `docs/developer/nodes.md` and the code disagree about what exists, when a table of `pulse.toml`
+//! has no page, when a page is not in the menu of the site or points at nothing, or when it uses a word that is not used.
 
 use super::{setup, start::start};
 use pulse_core::config::Config;
@@ -185,8 +185,12 @@ fn problems(doc: &str, starts: &[Pass], written: &[String]) -> Vec<String> {
     found
 }
 
+fn read(page: &str) -> String {
+    fs::read_to_string(root().join(page)).unwrap_or_else(|why| panic!("{page}: {why}"))
+}
+
 fn design() -> String {
-    fs::read_to_string(root().join("skills/pulse-dev/design.md")).unwrap()
+    read("docs/developer/nodes.md")
 }
 
 #[tokio::test]
@@ -208,7 +212,11 @@ fn never_forget(starts: &[Pass]) -> Vec<&str> {
 #[tokio::test]
 async fn whoever_reads_chat_hears_what_was_removed() {
     let mut nodes = nodes("removed").await;
-    assert_eq!(never_forget(&nodes), Vec::<&str>::new(), "hear `twitch.removed` and forget it, see design.md");
+    assert_eq!(
+        never_forget(&nodes),
+        Vec::<&str>::new(),
+        "hear `twitch.removed` and forget it, see docs/developer/safety.md"
+    );
     for who in KEEP_NO_CHAT {
         assert!(nodes.iter().any(|node| node.who == who), "{who} is gone, so take it off the list");
     }
@@ -272,43 +280,82 @@ fn names(text: &str, setting: &str) -> bool {
     [format!("`{setting}`"), format!("`[{setting}]`"), format!("`[{setting}.")].iter().any(|form| text.contains(form))
 }
 
-/// Every table and setting with the page that `readme` links to for it.
-fn pages(readme: &str) -> Vec<(String, String)> {
-    let features = table(readme, "Feature").into_iter().map(|row| (row[1], row[0]));
-    let rows: Vec<_> = features.chain(table(readme, "Setting").into_iter().map(|row| (row[0], row[1]))).collect();
+const FEATURES: &str = "docs/user/features.md";
+
+/// Every name in `settings` that the table of `index` under this header has, with the page that it links to.
+fn pages(index: &str, header: &str, settings: &[String]) -> Vec<(String, String)> {
+    let rows = table(index, header);
     let page = |name: &String| {
-        let link = rows.iter().find(|(cell, _)| names(cell, name)).and_then(|(_, cell)| links(cell).next());
-        link.unwrap_or_else(|| panic!("no table of README.md links to a page for {name}")).0.to_string()
+        let row = rows.iter().find(|row| names(row[usize::from(header == "Feature")], name))?;
+        let cell = row[usize::from(header == "Setting")];
+        Some((name.clone(), format!("docs/user/{}", links(cell).next()?.0)))
     };
-    // `[[pass]]` is for programs outside the hub.
-    settings().into_iter().filter(|name| name != "pass").map(|name| (name.clone(), page(&name))).collect()
+    settings.iter().filter_map(page).collect()
 }
 
-/// Pages of `docs/features/` that are about more than one feature.
-fn shared(pages: &[(String, String)]) -> Vec<&str> {
+/// Pages that are about more than one feature.
+fn shared(features: &[(String, String)]) -> Vec<&str> {
     // `[cast]` turns nothing on. It is what the personas share.
-    let features = || pages.iter().filter(|(name, page)| name != "cast" && page.starts_with("docs/features/"));
-    let twice = |page: &str| features().filter(|(_, other)| other == page).count() > 1;
-    features().map(|(_, page)| page.as_str()).filter(|page| twice(page)).collect()
+    let features = || features.iter().filter(|(name, _)| name != "cast").map(|(_, page)| page.as_str());
+    features().filter(|page| features().filter(|other| other == page).count() > 1).collect()
 }
 
 #[test]
 fn every_table_has_a_page_and_no_two_features_share_one() {
-    let readme = fs::read_to_string(root().join("README.md")).unwrap();
-    let pages = pages(&readme);
-    assert!(pages.iter().any(|(name, _)| name == "twitch"), "{pages:?}");
-    for (name, page) in &pages {
-        let text = fs::read_to_string(root().join(page)).unwrap_or_default();
-        assert!(names(&text, name), "{page} says nothing about {name}");
+    let (index, settings) = (read(FEATURES), settings());
+    let features = pages(&index, "Feature", &settings);
+    assert!(features.iter().any(|(name, _)| name == "twitch"), "{features:?}");
+    let all = [&features[..], &pages(&index, "Setting", &settings)].concat();
+    // `[[pass]]` is for programs outside the hub.
+    for name in settings.iter().filter(|name| *name != "pass") {
+        let (_, page) =
+            all.iter().find(|(is, _)| is == name).unwrap_or_else(|| panic!("{FEATURES} has no row for {name}"));
+        assert!(names(&read(page), name), "{page} says nothing about {name}");
     }
-    assert_eq!(shared(&pages), Vec::<&str>::new(), "two features on one page mean that the split is wrong");
+    assert_eq!(shared(&features), Vec::<&str>::new(), "two features on one page mean that the split is wrong");
 }
 
 #[test]
 fn two_features_on_one_page_are_caught() {
-    let readme = fs::read_to_string(root().join("README.md")).unwrap();
-    let wrong = readme.replace("docs/features/hints.md", "docs/features/vote.md");
-    assert_eq!(shared(&pages(&wrong)), ["docs/features/vote.md"; 2]);
+    let wrong = read(FEATURES).replace("](hints.md)", "](vote.md)");
+    assert_eq!(shared(&pages(&wrong, "Feature", &settings())), ["docs/user/vote.md"; 2]);
+}
+
+/// Pages of `docs` that the menu leaves out, or has more than once.
+fn not_once(menu: &str, pages: &[String]) -> Vec<String> {
+    let times = |page: &str| links(menu).filter(|(file, _)| *file == page).count();
+    pages.iter().filter(|page| times(page) != 1).cloned().collect()
+}
+
+#[test]
+fn every_page_is_in_the_menu_once() {
+    let mut found = vec![];
+    let docs = root().join("docs");
+    files(&docs, "md", &mut found);
+    let name = |page: &PathBuf| page.strip_prefix(&docs).unwrap().to_string_lossy().replace('\\', "/");
+    let pages: Vec<String> = found.iter().map(name).filter(|page| page != "SUMMARY.md").collect();
+    let menu = read("docs/SUMMARY.md");
+    assert_eq!(not_once(&menu, &pages), Vec::<String>::new());
+    assert_eq!(not_once(&menu.replace("(user/vote.md)", "(user/chat.md)"), &pages).len(), 2);
+}
+
+/// Links that work in the repository and not on the site, which has only the folder `docs`.
+fn leaving<'a>(doc: &'a str, page: &Path, docs: &Path) -> Vec<&'a str> {
+    let docs = docs.canonicalize().unwrap();
+    let inside = |file: &str| page.parent().unwrap().join(file).canonicalize().is_ok_and(|to| to.starts_with(&docs));
+    links(doc).map(|(file, _)| file).filter(|file| !file.is_empty() && !inside(file)).collect()
+}
+
+#[test]
+fn no_link_leaves_the_site() {
+    let (docs, mut pages) = (root().join("docs"), vec![]);
+    files(&docs, "md", &mut pages);
+    for page in &pages {
+        let doc = fs::read_to_string(page).unwrap();
+        assert_eq!(leaving(&doc, page, &docs), Vec::<&str>::new(), "{}", page.display());
+    }
+    let doc = "[a](chat.md) [b](../README.md) [c](../../README.md) [d](#here)";
+    assert_eq!(leaving(doc, &docs.join("user/vote.md"), &docs), ["../../README.md"]);
 }
 
 #[test]
@@ -345,7 +392,7 @@ fn no_page_points_at_nothing() {
 /// The words that `design` says are not used.
 fn unused_words(design: &str) -> Vec<&str> {
     let line = design.lines().find_map(|line| line.strip_prefix("Words that are not used: "));
-    line.expect("design.md lists the words that are not used").split('"').skip(1).step_by(2).collect()
+    line.expect("the big picture lists the words that are not used").split('"').skip(1).step_by(2).collect()
 }
 
 /// Lines of `doc` with one of these words, alone or in the plural.
@@ -364,8 +411,8 @@ fn misnamed(doc: &str, unused: &[&str]) -> Vec<String> {
 
 #[test]
 fn no_page_uses_a_word_that_is_not_used() {
-    let design = design();
-    let unused = unused_words(&design);
+    let words = read("docs/developer/big-picture.md");
+    let unused = unused_words(&words);
     let mut pages = ["README.md", "task-routine.md", "pulse.example.toml"].map(|name| root().join(name)).to_vec();
     files(&root().join("docs"), "md", &mut pages);
     files(&root().join("skills"), "md", &mut pages);
@@ -384,14 +431,18 @@ fn a_word_that_is_not_used_is_caught() {
 }
 
 #[test]
-fn the_design_stays_short_enough_to_read() {
-    let words = design().split_whitespace().count();
-    assert!(words <= 3000, "design.md has {words} words. What only one feature needs belongs on its page");
+fn the_pages_for_developers_stay_short_enough_to_read() {
+    let mut pages = vec![];
+    files(&root().join("docs/developer"), "md", &mut pages);
+    for page in &pages {
+        let words = fs::read_to_string(page).unwrap().split_whitespace().count();
+        assert!(words <= 1500, "{} has {words} words. Split it, or leave out what the code says", page.display());
+    }
 }
 
 #[test]
 fn a_link_that_leads_nowhere_is_caught() {
-    let docs = root().join("docs");
+    let docs = root().join("docs/user");
     let doc = "# Here\n[a](#here) [b](overlay.md#the-components) [c](https://x.y/z) [d](gone.md) [e](overlay.md#gone) [f](#gone)";
     assert_eq!(broken_links(doc, &docs), ["gone.md#", "overlay.md#gone", "#gone"]);
 }
