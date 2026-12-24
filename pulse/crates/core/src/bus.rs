@@ -184,6 +184,11 @@ impl Bus {
         self.passes.admit(pass)
     }
 
+    /// Those of the file and those of the built-in nodes.
+    pub fn passes(&self) -> &[Pass] {
+        self.passes.all()
+    }
+
     pub fn limits(&self) -> Limits {
         self.limits
     }

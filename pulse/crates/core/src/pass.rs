@@ -84,6 +84,10 @@ impl Passes {
         self.passes.iter().find(|p| p.who == who).cloned()
     }
 
+    pub fn all(&self) -> &[Pass] {
+        &self.passes
+    }
+
     pub fn check(&self, who: &str, key: Option<&str>) -> Option<Pass> {
         if self.open {
             return Some(Pass { who: who.into(), say: vec!["**".into()], hear: vec!["**".into()], ..Pass::default() });

@@ -1,7 +1,7 @@
 //! Starts every feature that is on, one function for each crate or side. Listeners come before those who speak to them.
 //! Each node is given as a way to make it, so that the hub can make another one.
 
-use super::{Setup, claude, fake, fake_github, phrasebook, twitch_login};
+use super::{Setup, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{
     Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Budget,
 };
@@ -283,7 +283,7 @@ impl Start<'_> {
 
     async fn twitch(self) -> Result<(), Error> {
         let Some(twitch) = &self.config.twitch else { return Ok(()) };
-        let fake = fake("PULSE_FAKE_TWITCH");
+        let fake = self.setup.fake_twitch;
         let reader = Reader::new(pulse_twitch::Config {
             channel: twitch.channel.clone(),
             irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),

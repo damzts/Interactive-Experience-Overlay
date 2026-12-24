@@ -1,56 +1,55 @@
 //! Fails when `skills/pulse-dev/design.md` and the code disagree about what exists, when a table of
 //! `pulse.toml` has no page, or when a page points at nothing.
 
-use pulse_agents::{DemoNode, DigestNode, HuddleNode, ResponderNode, SessionRunner, TaskRunner};
+use super::{setup, start::start};
 use pulse_core::config::Config;
-use pulse_link::{Grant, Node};
-use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
-    ViewerGate, VoiceNode, host_mic::HostMic,
-};
-use pulse_twitch::TwitchNode;
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
-use std::{fs, path::Path, path::PathBuf};
+use pulse_hub::{Hub, Pass};
+use std::{fs, net::TcpListener, path::Path, path::PathBuf};
 
-fn grant<N: Node>() -> (&'static str, Grant) {
-    (N::WHO, N::MAY)
+/// The example with every setting on, except for what the test's own folder does not have.
+fn everything() -> String {
+    let on = |line: &'static str| line.strip_prefix('#').filter(|rest| !rest.starts_with(' ')).unwrap_or(line);
+    let example = include_str!("../../../pulse.example.toml").lines().map(on);
+    let does_nothing = if cfg!(windows) { "['cmd', '/c', 'exit']" } else { "['true']" };
+    let lines = example.map(|line| match line.split(" = ").next() {
+        Some(program @ ("record" | "transcribe")) => format!("{program} = {does_nothing}"),
+        // There is no such folder where the test runs.
+        Some("skills") => "skills = []".into(),
+        // For `viewer-gate`, which is there only if viewers may bring an effect.
+        Some("by") => "by = ['viewer']".into(),
+        _ => line.into(),
+    });
+    lines.collect::<Vec<String>>().join("\n")
 }
 
-/// Every built-in node with what its code says it may do.
-fn grants() -> Vec<(&'static str, Grant)> {
-    vec![
-        grant::<TwitchNode>(),
-        grant::<HostGate>(),
-        grant::<ViewerGate>(),
-        grant::<NowNode>(),
-        grant::<DigestNode>(),
-        grant::<ChatAskerNode>(),
-        grant::<ResponderNode>(),
-        grant::<HuddleNode>(),
-        grant::<ChatReaderNode>(),
-        grant::<IdleNode>(),
-        grant::<ThanksNode>(),
-        grant::<MouthNode>(),
-        grant::<Presenter>(),
-        grant::<VoiceNode>(),
-        grant::<WorldKeeper>(),
-        grant::<Herald>(),
-        grant::<ThemeNode>(),
-        grant::<VoteNode>(),
-        grant::<HintsNode>(),
-        grant::<SessionRunner>(),
-        grant::<TaskRunner>(),
-        grant::<ChatWall>(),
-        grant::<Backstage>(),
-        grant::<DeskNode>(),
-        grant::<HostMic>(),
-        grant::<HostCaption>(),
-        grant::<DemoNode>(),
-    ]
+/// The passes of the nodes that Pulse starts with these arguments. Twitch is an address where nobody answers.
+async fn starts(home: &Path, args: &[&str]) -> Vec<Pass> {
+    let file = home.join("pulse.toml");
+    let args = args.iter().chain(&["--config", file.to_str().unwrap()]).map(|arg| arg.to_string()).collect::<Vec<_>>();
+    let mut setup = setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
+    let nobody = TcpListener::bind("127.0.0.1:0").unwrap();
+    setup.fake_twitch = Some(nobody.local_addr().unwrap());
+    let hub = Hub::new(setup.passes.clone());
+    start(&hub, Box::leak(Box::new(setup))).await.unwrap();
+    hub.bus().passes().to_vec()
+}
+
+/// Every built-in node with what its code says it may do, from the same start as the owner's.
+async fn nodes(test: &str) -> Vec<Pass> {
+    // Beside this program in `target`, because Windows deletes no folder that a program of the mic still runs in.
+    let home = std::env::current_exe().unwrap().with_file_name(format!("drift-{test}"));
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("pulse.toml"), everything()).unwrap();
+    fs::write(home.join("phrasebook.toml"), "").unwrap();
+    let mut nodes = starts(&home, &[]).await;
+    let demo = starts(&home, &["--demo"]).await;
+    nodes.extend(demo.into_iter().filter(|pass| pass.who == "demo"));
+    nodes
 }
 
 /// The topics as a table cell.
-fn cell(topics: &[&str], peek: &[&str]) -> String {
+fn cell(topics: &[String], peek: &[String]) -> String {
     let shown = topics.iter().map(|t| format!("`{t}`")).chain(peek.iter().map(|t| format!("`{t}` (peek)")));
     Some(shown.collect::<Vec<_>>().join(", ")).filter(|c| !c.is_empty()).unwrap_or_else(|| "none".into())
 }
@@ -95,15 +94,15 @@ fn expand(cell: &str) -> Vec<String> {
     std::iter::once(head).chain(parts.map(|verb| format!("{stem}.{verb}"))).collect()
 }
 
-fn node_has_code(name: &str) -> bool {
-    let root = root();
-    if name == "overlay" {
-        return root.join("world/index.html").exists();
-    }
+/// The name of every node that is written in a crate of features.
+fn written() -> Vec<String> {
     let mut sources = vec![];
-    files(&root.join("crates"), "rs", &mut sources);
-    let module = format!("{}.rs", name.replace('-', "_"));
-    root.join("crates").join(name).is_dir() || sources.iter().any(|p| p.ends_with(&module))
+    for name in ["twitch", "persona", "world", "agents"] {
+        files(&root().join("crates").join(name).join("src"), "rs", &mut sources);
+    }
+    let texts = sources.iter().map(|path| fs::read_to_string(path).unwrap()).collect::<Vec<_>>().join("\n");
+    let who = |line: &str| Some(line.trim().strip_prefix("const WHO: &str = \"")?.strip_suffix("\";")?.to_string());
+    texts.lines().filter_map(who).collect()
 }
 
 /// Topic constants declared in `wire`.
@@ -123,7 +122,8 @@ fn wire_topics() -> Vec<String> {
         .collect()
 }
 
-fn problems(doc: &str) -> Vec<String> {
+/// Where `doc` and the code disagree, with the nodes that Pulse `starts` and the names of all that are `written`.
+fn problems(doc: &str, starts: &[Pass], written: &[String]) -> Vec<String> {
     let mut found = vec![];
     let nodes = table(doc, "Node");
     let topics = table(doc, "Topic");
@@ -135,18 +135,25 @@ fn problems(doc: &str) -> Vec<String> {
         if !known_tag(tag) {
             found.push(format!("node {name}: unknown status {tag:?}"));
         }
-        if tag == "(built)" && !node_has_code(name) {
-            found.push(format!("node {name} is tagged built but has no code"));
+        // The overlay is a page and joins from outside.
+        let is_there = if name == "overlay" {
+            root().join("world/index.html").exists()
+        } else {
+            starts.iter().any(|node| node.who == name)
+        };
+        if tag == "(built)" && !is_there {
+            found.push(format!("node {name} is tagged built but nothing starts it"));
         }
     }
-    for (who, may) in grants() {
-        let Some(row) = nodes.iter().find(|row| row[0].trim_matches('`') == who) else {
+    for who in written.iter().filter(|who| starts.iter().all(|node| node.who != **who)) {
+        found.push(format!("node {who} is written but nothing starts it, or not with every setting on"));
+    }
+    for Pass { who, say, hear, peek, .. } in starts {
+        let Some(row) = nodes.iter().find(|row| row[0].trim_matches('`') == *who) else {
             found.push(format!("node {who} is not in the table"));
             continue;
         };
-        for (does, code, doc) in
-            [("publishes", cell(may.say, &[]), row[2]), ("subscribes to", cell(may.hear, may.peek), row[3])]
-        {
+        for (does, code, doc) in [("publishes", cell(say, &[]), row[2]), ("subscribes to", cell(hear, peek), row[3])] {
             if code != doc {
                 found.push(format!("node {who} {does} {code}, the table says {doc}"));
             }
@@ -176,13 +183,15 @@ fn design() -> String {
     fs::read_to_string(root().join("skills/pulse-dev/design.md")).unwrap()
 }
 
-#[test]
-fn design_matches_the_code() {
-    assert_eq!(problems(&design()), Vec::<String>::new());
+#[tokio::test]
+async fn design_matches_the_code() {
+    assert_eq!(problems(&design(), &nodes("matches").await, &written()), Vec::<String>::new());
 }
 
-#[test]
-fn a_wrong_tag_is_caught() {
+#[tokio::test]
+async fn a_wrong_tag_or_a_node_that_is_left_out_is_caught() {
+    let (nodes, written) = (nodes("wrong").await, written());
+    let problems = |doc: &str| problems(doc, &nodes, &written);
     let wrong = design().replace("| nothing visible | (built) |", "| nothing visible | (done) |");
     assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
     let early = design().replace("| `idle` | Mind |", "| `doorman` | Mind |");
@@ -192,6 +201,13 @@ fn a_wrong_tag_is_caught() {
     assert!(problems(&more).iter().any(|p| p.contains("host-mic publishes `host.heard`")));
     let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
     assert!(problems(&gone).iter().any(|p| p.contains("omits")));
+
+    let design = design();
+    let without_now: Vec<&str> = design.lines().filter(|line| !line.starts_with("| `now` | Mind |")).collect();
+    assert_eq!(problems(&without_now.join("\n")), ["node now is not in the table"]);
+    let forgotten = [&written[..], &["butler".into()]].concat();
+    let found = self::problems(&design, &nodes, &forgotten);
+    assert!(found.len() == 1 && found[0].starts_with("node butler is written but nothing starts it"), "{found:?}");
 }
 
 /// Every name that may stand at the top level of `pulse.toml`, as its own error lists them.
