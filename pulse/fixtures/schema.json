@@ -1496,6 +1496,91 @@
       "title": "Event",
       "type": "object"
     },
+    "twitch.ignored": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "action": {
+          "default": false,
+          "description": "`/me` message.",
+          "type": "boolean"
+        },
+        "at": {
+          "default": 0,
+          "description": "When Twitch received it, in unix millis. 0 if unknown.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "badges": {
+          "default": [],
+          "description": "Badge names such as `moderator`, `subscriber`, `broadcaster`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "color": {
+          "description": "`#rrggbb`, if the sender picked one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display": {
+          "type": "string"
+        },
+        "emotes": {
+          "description": "The Twitch emotes in `text`, in order: the first character of each and the one after it,\ncounted in characters. Emotes from 7TV or BTTV are not among them.",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "login": {
+          "description": "Sender login (lowercase). Can be renamed: never identify someone by it alone.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login the message was sent in.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "user_id": {
+          "description": "Sender's permanent Twitch id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "room",
+        "login",
+        "user_id",
+        "display",
+        "text"
+      ],
+      "title": "Chat",
+      "type": "object"
+    },
     "twitch.removed": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "Chat that a moderator took away. Whoever still holds it must forget it.",

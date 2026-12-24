@@ -167,23 +167,25 @@ impl Fake {
         self.twitch().tell(|| Order::Say(follow(id, name)));
     }
 
-    /// Something in chat, as Twitch writes it: its tags, and what follows the server's name.
-    fn write(&self, tags: &str, rest: &str) {
-        let line = format!("@{tags} :tmi.twitch.tv {rest}\r\n");
+    /// Something in chat, as Twitch writes it: its tags, who it is from, and the rest.
+    fn write(&self, tags: &str, from: &str, rest: &str) {
+        let line = format!("@{tags} :{from} {rest}\r\n");
         self.twitch().readers.retain(|reader| reader.send(line.clone()).is_ok());
     }
 
     pub fn raid(&self, id: &str, name: &str, viewers: u32) {
         let login = name.to_lowercase();
         let tags = format!("id={id};login={login};display-name={name};user-id=id-{name};msg-id=raid");
-        self.write(&format!("{tags};msg-param-viewerCount={viewers}"), &format!("USERNOTICE #{CHANNEL}"));
+        let tags = format!("{tags};msg-param-viewerCount={viewers}");
+        self.write(&tags, "tmi.twitch.tv", &format!("USERNOTICE #{CHANNEL}"));
     }
 
     /// A message. The one from the channel's own name is the host's.
     pub fn chat(&self, id: &str, name: &str, text: &str) {
         let badge = if name == CHANNEL { "broadcaster/1" } else { "" };
         let tags = format!("badges={badge};id={id};display-name={name};user-id=id-{name}");
-        self.write(&tags, &format!("PRIVMSG #{CHANNEL} :{text}"));
+        let login = name.to_lowercase();
+        self.write(&tags, &format!("{login}!{login}@{login}.tmi.twitch.tv"), &format!("PRIVMSG #{CHANNEL} :{text}"));
     }
 
     pub fn close(&self) {

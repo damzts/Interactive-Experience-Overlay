@@ -4,6 +4,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const CHAT: &str = "twitch.chat";
+/// Chat of an account that the owner ignores, to be shown and nothing else.
+pub const IGNORED: &str = "twitch.ignored";
 pub const EVENT: &str = "twitch.event";
 pub const REMOVED: &str = "twitch.removed";
 
@@ -137,6 +139,18 @@ pub enum Happening {
     Follows {
         count: u32,
     },
+}
+
+impl Happening {
+    /// Who did it. Nothing for an anonymous giver, and for a crowd.
+    pub fn by(&self) -> Option<&User> {
+        match self {
+            Self::Sub { who } | Self::Resub { who, .. } | Self::Follow { who } => Some(who),
+            Self::Gift { from, .. } | Self::GiftBomb { from, .. } => from.as_ref(),
+            Self::Raid { from, .. } => Some(from),
+            Self::Follows { .. } => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, JsonSchema)]

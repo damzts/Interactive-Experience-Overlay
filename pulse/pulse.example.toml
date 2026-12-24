@@ -13,6 +13,7 @@
 [twitch]
 channel = "your_channel"
 #client_id = ""              # of your app on dev.twitch.tv, to thank new followers
+#ignore = []                 # like ["nightbot"]. Their chat is shown, and nothing else comes of it
 
 [host]
 #user_id = "number-of-your-other-account"   # example. Another Twitch account that may command

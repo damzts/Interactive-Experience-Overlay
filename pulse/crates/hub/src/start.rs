@@ -25,7 +25,7 @@ use pulse_persona::{
     presenter::Pictures,
     voice::{self, Synth},
 };
-use pulse_twitch::{Reader, TwitchNode, follows};
+use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
 use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{collections::HashMap, path::Path, sync::Arc};
@@ -287,6 +287,7 @@ impl Start<'_> {
         let reader = Reader::new(pulse_twitch::Config {
             channel: twitch.channel.clone(),
             irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),
+            ignored: Ignored { logins: twitch.ignore.clone(), host_id: self.config.host.user_id.clone() },
             follows: twitch.client_id().map(|client_id| follows::Config {
                 client_id: client_id.into(),
                 login: twitch_login(self.setup),

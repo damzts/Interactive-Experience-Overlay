@@ -5,7 +5,7 @@ mod fake;
 use fake::{CHANNEL, CLIENT_ID, Fake, TOKEN};
 use pulse_hub::{Hub, Pass, Trust, host, session::serve};
 use pulse_link::{Join, Link};
-use pulse_twitch::{Config, Reader, Timing, TwitchNode, follows};
+use pulse_twitch::{Config, Ignored, Reader, Timing, TwitchNode, follows};
 use pulse_wire::Down;
 use serde_json::Value;
 use std::{path::PathBuf, sync::Arc, time::Duration};
@@ -33,6 +33,10 @@ async fn read(hub: &Arc<Hub>, fake: &Fake, file: &std::path::Path) {
     let reader = Reader::new(Config {
         channel: "Chan".into(),
         irc_url: format!("ws://{at}/irc"),
+        ignored: Ignored {
+            logins: ["nightbot", "hostalt"].map(String::from).into(),
+            host_id: Some("id-HostAlt".into()),
+        },
         follows: Some(follows::Config { client_id: CLIENT_ID.into(), login: file.into(), urls }),
         timing: timing(),
     });
@@ -96,10 +100,14 @@ impl Stream {
         self.fake.chat("lost", "Cy", "nobody hears this");
     }
 
-    async fn event(&mut self) -> Value {
+    async fn signal(&mut self) -> (String, Value) {
         let frame = timeout(Duration::from_secs(8), self.ears.recv()).await.expect("no event").unwrap();
         let Some(Down::Signal(signal)) = frame else { panic!("expected a signal, got {frame:?}") };
-        Value::clone(&signal.body)
+        (signal.topic.clone(), Value::clone(&signal.body))
+    }
+
+    async fn event(&mut self) -> Value {
+        self.signal().await.1
     }
 
     async fn follower(&mut self) -> String {
@@ -221,6 +229,30 @@ async fn a_lost_connection_comes_back_and_a_move_loses_nobody() {
     assert_eq!(stream.follower().await, "Newer");
     assert_eq!(stream.down(), None);
     assert_eq!(stream.fake.asked(), (1, 0));
+}
+
+#[tokio::test]
+async fn an_ignored_account_is_only_shown_and_the_host_is_never_one() {
+    let mut stream = Stream::logged_in("ignored").await;
+    stream.fake.chat("m1", "Nightbot", "Ene, hi");
+    stream.fake.raid("r1", "Nightbot", 50);
+    stream.fake.chat("m2", "HostAlt", "!vote");
+    stream.fake.raid("r2", "Ana", 5);
+    let mut heard = vec![];
+    for _ in 0..3 {
+        let (topic, body) = stream.signal().await;
+        heard.push((topic, body["id"].as_str().unwrap().to_string()));
+    }
+    let told = [("twitch.ignored", "m1"), ("twitch.chat", "m2"), ("twitch.event", "r2")];
+    assert_eq!(heard, told.map(|(topic, id)| (topic.to_string(), id.to_string())));
+
+    // Six in a moment would be a crowd.
+    for name in ["Nightbot", "A", "B", "C", "D", "E"] {
+        stream.fake.follow(name, name);
+    }
+    for name in ["A", "B", "C", "D", "E"] {
+        assert_eq!(stream.follower().await, name);
+    }
 }
 
 #[tokio::test]

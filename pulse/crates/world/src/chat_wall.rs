@@ -104,7 +104,7 @@ impl Node for ChatWall {
     const WHO: &str = "chat-wall";
     const MAY: Grant = Grant {
         say: &[stage::PUT, stage::REMOVE, stage::CLEAR],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD],
+        hear: &[twitch::CHAT, twitch::IGNORED, twitch::REMOVED, host::CMD],
         ..Grant::NONE
     };
 
@@ -263,6 +263,7 @@ mod tests {
         assert_eq!(drawn(ChatWall::default(), twitch::CHAT, &all), all.map(|text| format!("V: {text}")));
         let hides = || ChatWall::new(&Chat { commands: false, ..Chat::default() });
         assert_eq!(drawn(hides(), twitch::CHAT, &all), ["V: !!!", "V: ! no", "V: hi !1"]);
+        assert_eq!(drawn(hides(), twitch::IGNORED, &["!1", "Welcome!"]), ["V: Welcome!"], "a bot has chat like others");
     }
 
     #[test]

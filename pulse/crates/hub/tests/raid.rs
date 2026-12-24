@@ -98,7 +98,13 @@ async fn a_raid_reaches_every_listener_and_the_newest_message_ends_on_stage() {
     let joined = hub.bus().health().nodes.len();
 
     let irc_url = fake_twitch().await;
-    let twitch = pulse_twitch::Config { channel: "chan".into(), irc_url, follows: None, timing: Default::default() };
+    let twitch = pulse_twitch::Config {
+        channel: "chan".into(),
+        irc_url,
+        ignored: Default::default(),
+        follows: None,
+        timing: Default::default(),
+    };
     let reader = Reader::new(twitch);
     host(hub.clone(), move || Ok(TwitchNode::start(reader.clone()))).await.unwrap();
 

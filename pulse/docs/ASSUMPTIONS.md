@@ -10,6 +10,9 @@ One line each: question, choice, why.
 - Is the avatar always visible? No, only while a line is up, so nothing can stay stuck on screen.
 - Should the chat wall hide `!commands`? As the owner likes, with `commands` under `[chat]`. It hides those of other bots too, like
   `!discord`, because to a viewer they are the same. "!!!" is no command.
+- Is an ignored account hidden from the chat wall? No, the owner sees in OBS what is in chat. But it brings no bird, because the
+  birds are how a viewer sees that chat is alive.
+- Does an ignored account that raids bring a flock? No. Whoever is on the list gets no attention for anything.
 - Which node says idle lines? A new `idle` node, so the phrasebook stays out of the mouth.
 - Does `!read` read the host's own messages? No, only viewers'.
 - Is reading chat unasked on by default? Yes (`read_every = 1`), because the owner asked not to have to drive it.
@@ -140,7 +143,8 @@ One line each: question, choice, why.
   15.6 ms, so a timer of 10 ms made each message 9 to 13 ms later, and up to 26.
 - Raids, how many lines a second does the wall draw? 15, because eight lines that change faster cannot be read.
 - Votes, how does a viewer vote? `!1`, alone in the message. A bare `1` is ordinary chat, and she never reads a line with `!` aloud.
-- Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, bots and the host included.
+- Votes, when is chat active? When `min_voters` different people wrote in the last five minutes, the host included, and
+  bots that are not under `ignore`.
 - Votes, what about a tie? By lot, because giving it to the first answer would favour the same one each time.
 - Votes, which kind of line announces one? `reply`. A `read` would nearly always lose to the chat reader's own lines.
 - Votes, are names or votes kept? Only in memory until the vote closes.

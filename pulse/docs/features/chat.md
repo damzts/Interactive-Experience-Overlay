@@ -5,8 +5,8 @@ shows only the newest ones. Viewers keep the colours that they chose on Twitch.
 
 ## What runs it
 
-`chat-wall` hears each message, what a moderator removes, and your `!clear`. It draws at most 15 new lines a second. A
-message is cut after 80 characters.
+`chat-wall` hears each message, also those of [accounts that you ignore](twitch.md#ignore-bots), what a moderator removes, and
+your `!clear`. It draws at most 15 new lines a second. A message is cut after 80 characters.
 
 ## What it needs
 
