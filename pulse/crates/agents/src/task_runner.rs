@@ -223,8 +223,7 @@ impl TaskRunner {
             }
             Command::Confirm => self.confirm(&cmd.args, re, now, out),
             Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(re, out),
-            // One that is under way ends later, and viewers hear of it then.
-            Command::Forget if !matches!(self.state, State::Busy(_)) => self.news.told_to_forget(&cmd.args),
+            Command::Forget => self.news.told_to_forget(&cmd.args),
             _ => {}
         }
     }

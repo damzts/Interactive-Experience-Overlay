@@ -71,7 +71,7 @@ pub(crate) struct Kind {
 pub(crate) const SESSION: Kind = Kind {
     name: "session",
     spanish: "sesión",
-    words: &["session", "sesión", "sesion"],
+    words: &["session", "sessions", "sesión", "sesion", "sesiones"],
     start: job::SESSION_START,
     done: job::SESSION_DONE,
     failed: job::SESSION_FAILED,
@@ -80,7 +80,7 @@ pub(crate) const SESSION: Kind = Kind {
 pub(crate) const TASK: Kind = Kind {
     name: "task",
     spanish: "tarea",
-    words: &["task", "tarea"],
+    words: &["task", "tasks", "tarea", "tareas"],
     start: job::TASK_START,
     done: job::TASK_DONE,
     failed: job::TASK_FAILED,
@@ -101,8 +101,13 @@ impl Kind {
     /// nothing goes on that the host wanted to stop.
     pub fn is_meant(self, said: &str) -> bool {
         let said = said.to_lowercase();
-        let named = |kind: Kind| said.split(|c: char| !c.is_alphabetic()).any(|word| kind.words.contains(&word));
+        let named = |kind: Kind| said.split(|c: char| !c.is_alphabetic()).any(|word| kind.is_word(word));
         named(self) || !KINDS.into_iter().any(named)
+    }
+
+    /// Whether the host calls this kind so.
+    pub fn is_word(self, word: &str) -> bool {
+        self.words.contains(&word)
     }
 }
 
@@ -203,6 +208,10 @@ impl<T: Clone + AsRef<Goal>> Waiting<T> {
 
     pub fn new(what: T, code: String, now: u64) -> Self {
         Self { what, code, tries: TRIES, until: now + confirm_ms() }
+    }
+
+    pub fn what(&self) -> &T {
+        &self.what
     }
 
     /// `said` is what came after `!confirm`, by typing or by speech.
@@ -500,6 +509,11 @@ impl News {
         is_public.then(|| self.private.line(goal.words(), REPEATED_CHARS)).flatten()
     }
 
+    /// The goal of a job under way in at most so many letters, to tell it from others. Nothing if viewers may not know it.
+    pub fn in_short(&self, job: &Shown, chars: usize) -> Option<String> {
+        self.manner.on_stream.then(|| self.private.line(&job.of.goal, chars)).flatten()
+    }
+
     /// For the hub's window: what starts this job, and with which code.
     pub fn next_step(&self, goal: &Goal, confirm: bool, code: &str) -> String {
         let name = self.kind.name;
@@ -525,7 +539,7 @@ impl News {
     }
 
     fn forget(&self) {
-        self.known.set(self.kind.name, None);
+        self.known.unset(self.kind.name);
     }
 
     /// The next job is told by whom the host named, or by whose turn it is.
@@ -552,6 +566,11 @@ impl News {
     /// too much at once.
     pub fn say(&mut self, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.say_by(self.by.clone(), line, mood, re, out);
+    }
+
+    /// As [`Self::say`], by whoever tells about this job.
+    pub fn say_of(&mut self, job: &Shown, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
+        self.say_by(job.by.clone(), line, mood, re, out);
     }
 
     fn say_by(&mut self, by: Option<String>, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
@@ -623,7 +642,7 @@ impl News {
         out.say(self.kind.start, json!(Job { id: job.of.id.clone() }));
         let goal = self.manner.on_stream.then(|| self.private.line(&job.of.goal, REPEATED_CHARS)).flatten();
         let line = Line::Started { agent: job.of.agent.clone(), goal };
-        self.say_by(job.by.clone(), &line, Mood::Happy, re, out);
+        self.say_of(job, &line, Mood::Happy, re, out);
     }
 
     /// A look at the job failed. The next one tries again, because the job carries on without us.
@@ -634,7 +653,7 @@ impl News {
         }
         self.know(job, told);
         if job.unseen == system::get().jobs.lost_looks {
-            self.say_by(job.by.clone(), &Line::Unseen, Mood::Sad, re, out);
+            self.say_of(job, &Line::Unseen, Mood::Sad, re, out);
         }
         self.put(job, system::get().job_card_ms(), out);
     }
@@ -694,7 +713,7 @@ impl News {
 
     /// Has the personas know where a job stands.
     pub fn know(&self, job: &Shown, told: Told) {
-        self.known.set(self.kind.name, Some(Told { asked: self.public(&job.of.goal), ..told }));
+        self.known.set(self.kind.name, &job.of.id, Told { asked: self.public(&job.of.goal), ..told });
     }
 
     /// Without `text` it shows the goal.
@@ -707,7 +726,7 @@ impl News {
     }
 
     fn put(&self, job: &Shown, ttl_ms: u64, out: &mut Out) {
-        let (id, props) = (self.kind.name, &job.card);
+        let (id, props) = (format!("{}-{}", self.kind.name, job.of.id), &job.card);
         out.say(stage::PUT, json!({"id": id, "kind": "job", "props": props, "ttl_ms": ttl_ms}));
     }
 }
@@ -726,6 +745,8 @@ mod tests {
             ("la Sesión", true, false),
             ("tarea", false, true),
             ("it now", true, true),
+            ("all sessions", true, false),
+            ("todas las tareas", false, true),
         ] {
             assert_eq!((SESSION.is_meant(said), TASK.is_meant(said)), (session, task), "{said:?}");
         }

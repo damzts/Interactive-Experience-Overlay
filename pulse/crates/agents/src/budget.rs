@@ -92,7 +92,7 @@ pub(crate) struct Book {
     /// When a call began and its worst case in dollars, until it is settled. In the file these
     /// count as spent, so a hub that dies during a call has already paid for it.
     pub open: Vec<(u64, f64)>,
-    /// What a session that is under way may use up. It counts for as long as that takes, even longer than a day.
+    /// What the sessions under way may use up. It counts for as long as that takes, even longer than a day.
     pub running: f64,
 }
 
@@ -187,7 +187,7 @@ impl Day {
         self.cents(&self.books())
     }
 
-    /// Lets a feature that keeps its own file use up as much as `most`, until [`Self::put`]. If less is left it gets
+    /// Lets a feature that keeps its own file use up as much as `most` more, until [`Self::put`]. If less is left it gets
     /// that, or nothing if that is less than `least`.
     pub(crate) fn give(&self, name: &str, most: f64, least: f64) -> Option<f64> {
         let mut books = self.books();
@@ -195,7 +195,7 @@ impl Day {
         if given < least {
             return None;
         }
-        books.entry(name.into()).or_default().running = given;
+        books.entry(name.into()).or_default().running += given;
         Some(given)
     }
 

@@ -3,7 +3,7 @@
 //! nobody else talks. No timer starts one.
 
 use crate::{
-    bet::{self, About, BET},
+    bet::{self, About, BET, Stake},
     budget::Budget,
     caller::Caller,
     floor::Floor,
@@ -19,7 +19,7 @@ use pulse_wire::{
     claude::{self, Work},
     digest::{self, Ready},
     host::{self, Cmd, Command, Now},
-    job,
+    job::{self, Job},
     persona::{self, Done, Mood, Offer, Speak},
     twitch::{self, Event, Happening, Origin, Removed},
     vote::{self, Open},
@@ -68,7 +68,7 @@ pub struct HuddleNode {
     /// When each of the last messages came.
     messages: VecDeque<u64>,
     /// What the bet is about that is still to be said.
-    staked: Option<About>,
+    staked: Option<Stake>,
     /// The bet that was said. There is one at a time, and a restart forgets it.
     bet: Option<bet::Open>,
     /// What the last one was about, so that the next is about something else.
@@ -127,19 +127,24 @@ impl HuddleNode {
         self
     }
 
-    /// What two of them could bet on now.
-    fn bets(&self) -> Vec<About> {
+    /// What two of them could bet on now. Of several sessions nobody could say which one is meant.
+    fn bets(&self) -> Vec<Stake> {
         let (twitch, followers) = self.counts;
         let can = |about: &About| match about {
             About::Raid | About::Messages => twitch,
             About::Followers => followers,
-            About::Session | About::Task => about.job().is_some_and(|kind| self.known.is_running(kind)),
+            About::Session | About::Task => true,
         };
         if self.bet.is_some() || self.result.is_some() {
             return vec![];
         }
         let all = [About::Raid, About::Followers, About::Messages, About::Session, About::Task];
-        all.into_iter().filter(|about| can(about) && self.last_bet != Some(*about)).collect()
+        let new = all.into_iter().filter(|about| can(about) && self.last_bet != Some(*about));
+        new.filter_map(|about| match about.job() {
+            Some(kind) => Some(Stake { about, job: Some(self.known.only(kind)?) }),
+            None => Some(Stake { about, job: None }),
+        })
+        .collect()
     }
 
     fn saw(&mut self, about: About, n: u32) {
@@ -149,14 +154,15 @@ impl HuddleNode {
     }
 
     /// A job ended, and with it a bet about it.
-    fn job_ended(&mut self, about: About, well: bool) {
-        if self.staked == Some(about) {
+    fn job_ended(&mut self, id: &str, well: bool) {
+        let is_it = |on: &Stake| on.job.as_deref() == Some(id);
+        if self.staked.as_ref().is_some_and(is_it) {
             // It would be about something that everybody knows by now.
             self.floor.end();
             self.staked = None;
         }
-        if self.bet.as_ref().is_some_and(|open| open.bet.about == about) {
-            if about.job().is_some_and(|kind| self.known.may_run(kind)) {
+        if self.bet.as_ref().is_some_and(|open| is_it(&open.bet.on)) {
+            if self.known.may_run(id) {
                 tracing::info!("the bet is off: nobody knows how the job ends");
                 self.bet = None;
             } else {
@@ -232,13 +238,13 @@ impl HuddleNode {
             _ if unwanted => tracing::info!("no huddle: it was not wanted any more"),
             Err(why) => self.nothing(&why, &asked, out),
             Ok(Huddle { stays: Stays::Bet(bet), .. })
-                if bet.about.job().is_some_and(|kind| !self.known.is_running(kind)) =>
+                if bet.on.job.as_ref().is_some_and(|id| !self.known.is_running(id)) =>
             {
                 self.nothing("the job that they bet on is over", &asked, out);
             }
             Ok(Huddle { talk, end, stays, .. }) => {
                 self.staked = match &stays {
-                    Stays::Bet(bet) => Some(bet.about),
+                    Stays::Bet(bet) => Some(bet.on.clone()),
                     Stays::Note(_) => None,
                 };
                 let talk = talk.into_iter().map(|line| (line, None));
@@ -369,7 +375,7 @@ impl Node for HuddleNode {
                         (Stays::Note(leaves), Some(past)) => past.add_from(leaves.from, &leaves.note, leaves.who),
                         (Stays::Note(_), None) => {}
                         (Stays::Bet(bet), _) => {
-                            (self.staked, self.last_bet) = (None, Some(bet.about));
+                            (self.staked, self.last_bet) = (None, Some(bet.on.about));
                             self.bet = Some(bet::Open::new(bet, now));
                         }
                     }
@@ -381,8 +387,9 @@ impl Node for HuddleNode {
                 }
             }
             topic => {
-                let about = if topic.starts_with("session.") { About::Session } else { About::Task };
-                self.job_ended(about, [job::SESSION_DONE, job::TASK_DONE].contains(&topic));
+                if let Some(Job { id }) = sig.read() {
+                    self.job_ended(&id, [job::SESSION_DONE, job::TASK_DONE].contains(&topic));
+                }
                 self.happened(Cause::Job, now);
             }
         }
@@ -420,16 +427,18 @@ mod tests {
         let known = Known::default();
         let mut node = HuddleNode::new(config::Huddle::default(), &cast, None, budget).knowing(known.clone());
         assert!(node.bets().is_empty(), "nothing is under way");
-        known.set("session", Some(Told::default()));
-        assert_eq!(node.bets(), [About::Session]);
+        known.set("session", "1", Told::default());
+        assert_eq!(node.bets(), [Stake { about: About::Session, job: Some("1".into()) }]);
         let wish = json!({"about": "session", "yes": "Ene", "no": "Kaz"});
         let bet = serde_json::from_value::<bet::Wish>(wish).unwrap().fit(&node.bets(), &cast).unwrap();
         node.bet = Some(bet::Open::new(bet, 0));
         assert_eq!(node.bet.as_ref().unwrap().is_over(u64::MAX), None, "a job takes as long as it takes");
-        node.job_ended(About::Task, true);
+        known.set("session", "2", Told::default());
+        assert!(node.known.only("session").is_none());
+        node.job_ended("2", true);
         assert!(node.bet.is_some(), "that was the other one");
-        known.set("session", Some(Told { ended: Some(1), may_run, ..Told::default() }));
-        node.job_ended(About::Session, well);
+        known.set("session", "1", Told { ended: Some(1), may_run, ..Told::default() });
+        node.job_ended("1", well);
         assert!(node.bet.is_none());
         node.result.map(|line| line.text)
     }

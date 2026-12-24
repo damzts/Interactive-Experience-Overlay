@@ -50,6 +50,9 @@ pub struct SessionTable {
     pub model: Model,
     #[serde(default)]
     pub effort: Option<Effort>,
+    /// How many may be under way at once.
+    #[serde(default = "default_at_once")]
+    pub at_once: usize,
     /// The most one session may spend.
     #[serde(default = "default_usd")]
     pub max_usd: f64,
@@ -69,6 +72,9 @@ pub struct SessionTable {
     /// Who can be sent, by the name the host says.
     #[serde(default)]
     pub agents: BTreeMap<String, Agent>,
+}
+fn default_at_once() -> usize {
+    2
 }
 fn default_usd() -> f64 {
     5.0
@@ -124,6 +130,8 @@ pub enum Effort {
 
 /// Longer names do not fit in what is said about them.
 const AGENT_NAME: usize = 20;
+/// More cards than these, and one of a task, have no room in the picture.
+const AT_ONCE: usize = 4;
 
 impl Table for SessionTable {
     fn job(&self) -> Option<&Who> {
@@ -137,6 +145,9 @@ impl Table for SessionTable {
         let money = |usd: f64| usd.is_finite() && usd >= 0.01;
         if !money(self.max_usd) || !money(self.max_usd_per_day) {
             return Err("[session] `max_usd` and `max_usd_per_day` must be at least 0.01".into());
+        }
+        if !(1..=AT_ONCE).contains(&self.at_once) {
+            return Err(format!("[session] `at_once` must be from 1 to {AT_ONCE}"));
         }
         for (name, agent) in &self.agents {
             let at = format!("[session.agents.{name}]");

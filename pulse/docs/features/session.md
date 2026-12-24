@@ -6,12 +6,12 @@ With [the wires](world.md#the-wires) it is then packed and leaves over the pole,
 until it comes back with its result. A session runs on your API key and **costs money**.
 
 The agent never asks you anything. It decides, and says in the pull request what it chose. For work on your Claude subscription,
-there are [tasks](task.md). You can have both, and one of each can run at the same time.
+there are [tasks](task.md). You can have both, and several sessions can run beside one task.
 
 ## What runs it
 
 `session-runner` hears your commands, and what the personas say, to know their words from yours. It prints a code in the hub's window, and starts the job when you repeat it. With
-`confirm = false` it starts at once. One session runs at a time. The commands are in [the list](../commands.md#commands).
+`confirm = false` it starts at once. Two sessions can run at the same time, see [several at once](#several-at-once). The commands are in [the list](../commands.md#commands).
 
 ## What it needs
 
@@ -34,6 +34,18 @@ understood when it is ready and when it starts, so you can still cancel it.
 **Agents.** `description` decides which jobs an agent gets, so write it like a job title with its limits.
 `instructions` say how to work. `skills` are folders next to `pulse.toml` with a `SKILL.md` in them. To teach an
 agent something new, write a folder like `skills/pulse-dev` and add it to the list.
+
+### Several at once
+
+You need not wait for one session to hand over the next. `at_once` says how many may run, and each has its own card. From three
+cards on, each is only its name and one line, so that they fit. If the limit is reached, she says so.
+
+**To stop one**, say "cancel the session". If several run and she cannot know which one you mean, she names them and stops none. Say
+"cancel the coder's job", or "cancel the session about the readme" if one agent has two. "Cancel all sessions" stops them all. A
+session that you are still talking about goes first, so "cancel the session" drops that one and leaves those that run.
+
+They do not know of each other. If two pull requests change the same lines, GitHub shows a conflict, and a
+[task](task.md) can resolve it.
 
 ### More agents
 
@@ -62,6 +74,7 @@ Under `[session]`:
 | `confirm` | `true` | `false` starts a session as soon as you ask for it, [without a code](#without-a-code) |
 | `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"` |
 | `effort` | the model's own | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. More costs more |
+| `at_once` | `2` | How many sessions may run at the same time, from 1 to 4 |
 | `max_usd` | `5.0` | The most for one session |
 | `max_usd_per_day` | `10.0` | The most for all of them in any 24 hours |
 | `on_stream` | `true` | `false` keeps the job and the result in the hub's window |
@@ -96,7 +109,7 @@ is taken. She says its title, so cancel if it is the wrong one.
 ### Cost and privacy
 
 **Cost.** Each session stops at `max_usd`, and all of them together at `max_usd_per_day` in any 24 hours. Both can end a little
-over, by one request. A [limit for all that uses the key](../claude.md#limits) holds too. The hub's window prints what each one cost. A cheaper `model`, a lower `effort` and a lower `max_usd` can
+over, by one request. A session sets its `max_usd` aside until it ends, so the next one gets what is left of the day. A [limit for all that uses the key](../claude.md#limits) holds too. The hub's window prints what each one cost. A cheaper `model`, a lower `effort` and a lower `max_usd` can
 be set for each agent.
 
 **What viewers get.** The job, one sentence for the result, and the agent's whole report, which scrolls by on the card. Pulse
@@ -106,8 +119,8 @@ a secret. Add such words to `deny`. Set `full_report = false` to keep the report
 keep all of it there.
 
 **What your personas know.** While a session runs, you can ask any of them how it is going. They know the job, the step it is on,
-how long it has taken and what it has cost so far. Anybody in chat can ask too. After it ends they know the report, until the next
-session, a restart or `!forget`.
+how long it has taken and what it has cost so far. Anybody in chat can ask too. After it ends they know the report, until another
+session starts or ends, a restart or `!forget`.
 
 The code and the full reports are printed in the hub's window, so keep that window off stream. The agent
 runs in Anthropic's cloud and cannot see your PC.

@@ -3,9 +3,7 @@
 //! nothing and asks nobody.
 
 use crate::{
-    demo_script::{
-        AGENT, Act, GOAL, JOB_MAX_USD, JOB_USD, JobStage, REPORT, RESULT, ROUND_MS, SCRIPT, STREAMER, Viewer,
-    },
+    demo_script::{Act, Errand, JOB_MAX_USD, JobStage, ROUND_MS, SCRIPT, STREAMER, Viewer},
     job::{Finished, Manner, News, SESSION, Shown, Subject},
     job_words::Note,
     known::Told,
@@ -26,7 +24,7 @@ use pulse_wire::{
     world::By,
 };
 use serde_json::json;
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 const ROOM: &str = "demo";
 
@@ -44,7 +42,8 @@ pub struct DemoNode {
     sums_up: Who,
     unvoted_weathers: Vec<String>,
     news: News,
-    job: Option<Shown>,
+    /// Those under way, by their agent.
+    jobs: BTreeMap<&'static str, Shown>,
     asked: Option<Question>,
     round_began: Option<u64>,
     next_act: usize,
@@ -67,7 +66,7 @@ impl DemoNode {
             sums_up: who,
             unvoted_weathers: long.map(|effect| effect.name).collect(),
             news: News::new(SESSION, manner, &nowhere, &[], cast),
-            job: None,
+            jobs: BTreeMap::new(),
             asked: None,
             round_began: None,
             next_act: 0,
@@ -149,7 +148,7 @@ impl DemoNode {
             Act::Thinks(work, title) => {
                 out.say(claude::THINKING, json!(Thinking { work: *work, title: title.of(language).into() }));
             }
-            Act::Job(stage) => self.job(stage, out),
+            Act::Job(errand, stage) => self.job(errand, stage, out),
         }
     }
 
@@ -157,31 +156,32 @@ impl DemoNode {
         self.chat(STREAMER, text, &["broadcaster"], out);
     }
 
-    /// Says the card on the stage itself, because the runner that says it would start a real job.
-    fn job(&mut self, stage: &JobStage, out: &mut Out) {
+    /// Says the card of a session on the stage itself, because the runner that says it would start a real job.
+    fn job(&mut self, errand: &Errand, stage: &JobStage, out: &mut Out) {
         let language = self.language();
         if let JobStage::Starts = stage {
-            let of = Subject { id: ROOM.into(), agent: Some(AGENT.into()), goal: GOAL.of(language).into() };
+            let goal = errand.goal.of(language).into();
             self.news.told_by(None);
-            self.job = Some(self.news.show(of));
+            let of = Subject { id: format!("demo-{}", errand.agent), agent: Some(errand.agent.into()), goal };
+            self.jobs.insert(errand.agent, self.news.show(of));
         }
-        let Some(mut job) = self.job.take() else { return };
+        let Some(mut job) = self.jobs.remove(errand.agent) else { return };
         let note = match stage {
             JobStage::Starts => Note::Starting,
             JobStage::Leaves => Note::Working,
             JobStage::Is { on, used_usd } => Note::At(*on, Some((*used_usd, JOB_MAX_USD))),
             JobStage::Ends => {
-                let (report, on_stream) = (REPORT.of(language).into(), RESULT.of(language).into());
-                let end = self.news.finished(Some(AGENT.into()), &Finished { report, on_stream, pull: None });
+                let (report, on_stream) = (errand.report.of(language).into(), errand.result.of(language).into());
+                let end = self.news.finished(Some(errand.agent.into()), &Finished { report, on_stream, pull: None });
                 self.news.end(job, end, Told::default(), None, out);
-                return used(Work::Session, [182_000, 6_400, 0], JOB_USD, out);
+                return used(Work::Session, [182_000, 6_400, 0], errand.used_usd, out);
             }
         };
         self.news.working(&mut job, note, Told::default(), out);
         if let JobStage::Leaves = stage {
             self.news.started(&job, None, out);
         }
-        self.job = Some(job);
+        self.jobs.insert(errand.agent, job);
     }
 }
 

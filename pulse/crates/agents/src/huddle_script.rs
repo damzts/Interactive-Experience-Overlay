@@ -3,7 +3,7 @@
 //! decided here.
 
 use crate::{
-    bet::{self, About, BET, Bet},
+    bet::{self, BET, Bet, Stake},
     claude::{Ask, ask, mood, moods, quoted, unhurried},
     day::{CHAT, Note},
     known::Known,
@@ -72,7 +72,7 @@ as <pace> says.";
 pub(crate) struct Can {
     /// Who could do an idea: the agents of `[session]`.
     pub agents: Vec<String>,
-    pub bets: Vec<About>,
+    pub bets: Vec<Stake>,
     /// The messages in chat in the last ten minutes.
     pub pace: usize,
 }

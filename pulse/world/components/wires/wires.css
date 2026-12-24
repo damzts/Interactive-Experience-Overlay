@@ -6,7 +6,7 @@
 #wires > .board { position: absolute; right: 2%; top: 4%; width: 32%; height: 36%; display: flex; gap: calc(1.2 * var(--u)); isolation: isolate; }
 #wires > .desk { position: absolute; left: 31%; top: 4%; width: 33%; height: 26%; isolation: isolate; }
 /* Claude at work: thinking cards share a row, and the usage under them is quieter. All of it
-   must fit the board under a session with four lines. */
+   must fit the board under a job with four lines. */
 #wires > .board { flex-flow: row wrap; align-content: flex-start; }
 #wires > .board > .card { flex: 1 1 100%; box-sizing: border-box; }
 #wires > .board > .card:is([data-id^="thinking-"], .meter) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.6em; }
@@ -15,12 +15,17 @@
   -webkit-line-clamp: 2; overflow: hidden; }
 #wires > .board > .meter { --tone: #b9c0d0; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }
 .meter p { margin: 0; }
-/* A hint is last on the board, so it moves nothing. It gives way to a session and a task, which need the room. */
+/* A hint is last on the board, so it moves nothing. It gives way to jobs, which need the room. */
 .card[data-id="hint"] b { text-transform: none; }
-#wires > .board:has(> :is([data-id="session"], [data-id="task"]):not([data-bolted])) > [data-id="hint"] { display: none; }
-/* With a session and a task at once, each has two lines, and what Claude thinks about waits, so that both fit. */
-#wires > .board:has(> [data-id="session"]):has(> [data-id="task"]) > :is([data-id="session"], [data-id="task"]):not([data-bolted]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
-#wires > .board:has(> [data-id="session"]:not([data-bolted])):has(> [data-id="task"]:not([data-bolted])) > [data-id^="thinking-"] { display: none; }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted])) > [data-id="hint"] { display: none; }
+/* With several jobs at once each has two lines, and what Claude thinks about waits, so that they fit. */
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
+/* From three on each is its name and one line, and its colour says how it went. */
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) { gap: calc(0.7 * var(--u)); }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) { display: flex; gap: 0.6em; padding-block: 0.35em; }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) p { --room: 1.4em; flex: 1; max-height: 1.4em; margin: 0; }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) small { display: none; }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="thinking-"] { display: none; }
 .sign[data-hung] { font-size: 1em; visibility: visible; } /* also when no card is on the board */
 .sign[data-hung][data-answer] b, .sign[data-hung][data-answer] strong { font-size: 1.6em; line-height: 1.1; }
 .sign[data-hung][data-answer] span { grid-area: 2 / 1 / 3 / -1; }
@@ -66,6 +71,14 @@
   overflow: hidden; transform-origin: 50% 0; transition: top 0.4s; }
 #wires > .board > .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted] { top: calc(47.4 * var(--u)); }
 #wires > .board:has(> .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted]) > .tag > p { -webkit-line-clamp: 2; }
+/* From three on a tag is its name, one line and how much it used, so that they end above the persona's hands. */
+.tag[data-bolted] ~ .tag[data-bolted] { --at: 1; }
+.tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] { --at: 2; }
+.tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] { --at: 3; }
+.tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] { --at: 4; }
+#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted][data-id][data-kind] { top: calc((28.6 + 7.4 * var(--at, 0)) * var(--u)); }
+#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted] > p { -webkit-line-clamp: 1; word-break: break-all; }
+#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted] > small { display: none; }
 .tag[data-bolted] > :is(b, p, small) { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 0; }
 .tag[data-bolted] > b { -webkit-line-clamp: 1; }
 #wires > .board > .tag[data-bolted] > small { animation: none; opacity: 1; font-size: 0.82em; -webkit-line-clamp: 4; }

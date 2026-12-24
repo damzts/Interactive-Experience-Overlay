@@ -120,7 +120,7 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 | Defaults of a setting | the Rust struct of its table | yes |
 | Who the host spoke to | `host-gate`, in `to` of `host.cmd` | no |
 | Long memory | the files in `cache/memory`. `chat-digest`, `huddle` and both runners add to them | yes |
-| The newest session and the newest task | the runner of each, in `Known` | what is under way |
+| Sessions and the task, each by its id | the runner of each, in `Known` | what is under way |
 | What was spent | `Budget` of each feature, in `cache` | yes |
 | Where things are, and how they look | the page: `world/wires.js`, `world/world.css` and `world/themes/` | yes |
 

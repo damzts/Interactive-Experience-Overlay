@@ -14,7 +14,7 @@ const LOOK: &str = "[chat]\nlines = 5\n[cast]\nmain = 'ene'\nmedia = 'pics'\n\
     [persona.ene]\nname = 'Ene'\ncharacter = 'x'\navatar = { neutral = 'ene.webp' }\n\
     [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\nlanguages = ['Spanish']\navatar = { neutral = 'kaz.webp' }\n";
 
-const IN_EACH_ROUND: [&str; 33] = [
+const IN_EACH_ROUND: [&str; 36] = [
     "Captain-Biscuit is thanked",
     "Claude works",
     "Lost-Pixel is thanked",
@@ -40,9 +40,12 @@ const IN_EACH_ROUND: [&str; 33] = [
     "sad",
     "spark",
     "static",
-    "the job begins",
-    "the job is away, with a share of its limit",
-    "the job is done",
+    "the job of the coder begins",
+    "the job of the coder is away, with a share of its limit",
+    "the job of the coder is done",
+    "the job of the reviewer begins",
+    "the job of the reviewer is away, with a share of its limit",
+    "the job of the reviewer is done",
     "what Claude cost",
     "what Claude thinks of chat",
     "what a viewer asked",
@@ -101,12 +104,15 @@ fn shown(signal: &Signal) -> Vec<String> {
             let counts = props["answers"].as_array().unwrap().iter().map(|answer| answer["count"].as_u64());
             counts.max().filter(|most| *most > Some(1)).map(|_| "a vote with counts".into()).into_iter().collect()
         }
-        "job" => match text(&props["state"]).as_str() {
-            "starting" => one("the job begins"),
-            "working" if props["used"].as_f64() > Some(0.0) => one("the job is away, with a share of its limit"),
-            "done" => one("the job is done"),
-            _ => vec![],
-        },
+        "job" => {
+            let is = match text(&props["state"]).as_str() {
+                "starting" => "begins",
+                "working" if props["used"].as_f64() > Some(0.0) => "is away, with a share of its limit",
+                "done" => "is done",
+                _ => return vec![],
+            };
+            vec![format!("the job of the {} {is}", text(&props["who"]))]
+        }
         "notice" => one("a hint"),
         "caption" => {
             let said = text(&props["text"]);

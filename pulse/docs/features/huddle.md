@@ -27,7 +27,7 @@ issue 127" does not make Pulse read that issue.
 Two of them may bet on what happens next: "I bet chat writes at least 40 more messages in 20 minutes. Shintaro bets against it."
 Pulse counts, and no model says who won. When it is over, the winner tells the loser, and it stays in the memory.
 
-They can bet on a raid, on new followers, on messages in chat, and on whether the session or task under way ends well. The first
+They can bet on a raid, on new followers, on messages in chat, and on whether the session or task under way ends well, if only one session runs. The first
 three need `[twitch]`, and followers also need [your login](events.md#set-up-new-followers). One bet is open at a time, and two in a row are never about
 the same. A restart or `!forget` drops it. If nobody knows how a job ended, nobody wins.
 
@@ -40,7 +40,7 @@ It asks Claude for the whole huddle and offers each line when the one before has
 seconds. If you speak, chat is answered or a vote opens, the talk is over, and only what it ends in is said in the next quiet
 moment. After five minutes without one it is dropped.
 
-They know what is in the memory, today's notes, the newest session and task, and what you set with `!now`. Claude has to name the
+They know what is in the memory, today's notes, the sessions and the task under way or just ended, and what you set with `!now`. Claude has to name the
 notes that a huddle builds on. Pulse drops a huddle that names none or one that is not there, that tells a number which is in no
 note, or that repeats an earlier idea. **Pulse cannot check everything.** A model may still say that something happened which did not.
 
