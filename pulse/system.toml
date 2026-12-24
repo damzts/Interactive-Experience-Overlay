@@ -88,7 +88,7 @@ kept_megabytes = 200        # 10 to 10000. Clips that are kept, so that the same
 
 # What you say.
 [mic]
-transcribe_seconds = 30     # 5 to 120. A transcriber that takes longer for a recording is stopped
+transcribe_seconds = 30     # 5 to 120. A `transcribe` that takes longer for a recording is stopped
 
 [claude]
 request_seconds = 60        # 20 to 300. For recaps, huddles, tidying and the start of a session

@@ -59,7 +59,8 @@ command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "v
 #[mic]                       # hold F9 to talk, or start with a name. F10 closes and opens the mic
 #record = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-HoldKey", "F9", "-OpenKey", "F10"]
 #transcribe = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "transcribe.ps1"]
-#server = []                 # for whisper.cpp, which hears far better, see docs/features/mic.md
+#listen = []                 # in place of both, for whisper.cpp, which hears far better, see docs/features/mic.md
+#server = []                 # goes with it
 #needs_name = true           # false: `main` also acts on what you say without a name
 #captions = true             # false hides your words from viewers
 

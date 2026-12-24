@@ -279,7 +279,13 @@ impl Start<'_> {
             if !mic.server.is_empty() {
                 keep_program(self.hub(), "mic server", Arc::default(), || keep(&mic.server, &setup.home))?;
             }
-            host(self.hub(), || Ok(HostMic::start(&mic.record, &mic.transcribe, &setup.home)?)).await?;
+            host(self.hub(), || {
+                Ok(match mic.listen.is_empty() {
+                    true => HostMic::start(&mic.record, &mic.transcribe, &setup.home)?,
+                    false => HostMic::listen(&mic.listen, &setup.home)?,
+                })
+            })
+            .await?;
         }
         Ok(())
     }

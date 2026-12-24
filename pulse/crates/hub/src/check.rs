@@ -137,7 +137,10 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
 
 fn mic(setup: &Setup) -> Vec<Found> {
     let Some(mic) = &setup.config.mic else { return vec![] };
-    let mut programs = vec![("record", &mic.record), ("transcribe", &mic.transcribe)];
+    let mut programs = match mic.listen.is_empty() {
+        true => vec![("record", &mic.record), ("transcribe", &mic.transcribe)],
+        false => vec![("listen", &mic.listen)],
+    };
     if !mic.server.is_empty() {
         programs.push(("server", &mic.server));
     }

@@ -1,13 +1,16 @@
 use super::Table;
 use serde::Deserialize;
 
-/// The programs that listen to the host. Each is a program and its arguments.
+/// The programs that listen to the host. Each is a program and its arguments. Either `listen` does
+/// all of it, or `record` and `transcribe` do it together.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mic {
+    /// Prints what was said. With it, `record` and `transcribe` are not used.
+    pub listen: Vec<String>,
     /// Prints the path of a WAV file for each thing said.
     pub record: Vec<String>,
-    /// A program to keep running for `transcribe` to ask. Its input closes when the hub ends.
+    /// A program to keep running for the others to ask. Its input closes when the hub ends.
     pub server: Vec<String>,
     /// Gets that path as its last argument, or in place of `{wav}`, and prints what was said.
     pub transcribe: Vec<String>,
@@ -23,6 +26,7 @@ impl Default for Mic {
         let script = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
         let run = |args: &[&str]| script.iter().chain(args).map(|arg| arg.to_string()).collect();
         Self {
+            listen: vec![],
             record: run(&["listen.ps1", "-HoldKey", "F9", "-OpenKey", "F10"]),
             server: vec![],
             transcribe: run(&["transcribe.ps1"]),
@@ -39,6 +43,13 @@ mod tests {
     use crate::config::Config;
 
     const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
+
+    #[test]
+    fn one_program_can_listen_in_place_of_two() {
+        let mic = |more: &str| Config::parse(&format!("{ENE}[mic]\n{more}")).unwrap().mic.unwrap();
+        assert!(mic("").listen.is_empty(), "the two that need no download");
+        assert_eq!(mic("listen = ['hear', '-x']").listen, ["hear", "-x"]);
+    }
 
     #[test]
     fn a_mic_shows_captions_and_needs_a_name_unless_told() {
