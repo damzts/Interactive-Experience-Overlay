@@ -391,6 +391,7 @@ impl Voiced {
         let synth = Synth {
             command: command.split(' ').map(String::from).collect(),
             server,
+            volume: 1.0,
             answers: Arc::default(),
             cache: home.join("clips"),
             home: home.clone(),

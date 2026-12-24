@@ -58,6 +58,7 @@ function cue(topic, body) {
   playing = voice.loud = null;
   if (topic !== "cue.audio" || !String(body.url).startsWith("/cue/")) return;
   const now = (playing = { line: body.line_id, audio: new Audio(body.url) });
+  now.audio.volume = body.volume;
   now.audio.play().catch((e) => report(`cannot play: ${e.message}`));
   voice.sounds = true;
   loudness(body.url).then((loud) => {

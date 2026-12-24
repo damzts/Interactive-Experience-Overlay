@@ -55,6 +55,7 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # also hap
 [persona.ene.voice]
 command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "voice.ps1", "-Out", "{out}", "-Voice", "Microsoft Zira Desktop", "-Rate", "1"]
 #server = []                 # for a natural voice, see docs/features/voice.md
+#volume = 1.0                # 0 to 1. 1 is as loud as the voice is
 
 #[persona.shintaro]          # an example of one more persona
 #name = "Shintaro"

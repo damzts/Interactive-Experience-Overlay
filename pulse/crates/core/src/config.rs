@@ -352,6 +352,19 @@ mod tests {
     }
 
     #[test]
+    fn a_voice_is_as_loud_as_its_clips_unless_the_owner_turns_it_down() {
+        let volume = |set: &str| {
+            let config = Config::parse(&format!("{ENE}[persona.ene.voice]\ncommand = ['v']\n{set}"));
+            config.map(|config| config.persona[0].voice.as_ref().unwrap().volume)
+        };
+        assert_eq!(["", "volume = 0.4", "volume = 0"].map(|set| volume(set).unwrap()), [1.0, 0.4, 0.0]);
+        for wrong in ["1.1", "-0.1", "nan"] {
+            let why = volume(&format!("volume = {wrong}")).unwrap_err();
+            assert!(why.contains("[persona.ene.voice] `volume` must be 0 to 1"), "{why}");
+        }
+    }
+
+    #[test]
     fn a_cast_that_cannot_work_is_refused() {
         let main = "[cast]\nmain = 'ene'\n";
         for (text, says) in [

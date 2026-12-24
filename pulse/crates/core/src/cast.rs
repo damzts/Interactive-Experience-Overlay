@@ -14,6 +14,13 @@ pub struct Voice {
     /// A program to keep running for `command` to ask. Its input closes when the hub ends.
     #[serde(default)]
     pub server: Vec<String>,
+    /// From 0 to 1, where 1 is as loud as `command` made it.
+    #[serde(default = "full")]
+    pub volume: f64,
+}
+
+fn full() -> f64 {
+    1.0
 }
 
 /// Somebody on stream. Each has a table `[persona.<id>]`, all with the same keys.
@@ -172,6 +179,11 @@ impl Cast {
             }
             if persona.character.trim().is_empty() {
                 return Err(format!("{at} `character` is empty: say who this is"));
+            }
+            if persona.voice.as_ref().is_some_and(|voice| !(0.0..=1.0).contains(&voice.volume)) {
+                return Err(format!(
+                    "[persona.{id}.voice] `volume` must be 0 to 1, where 1 is as loud as the voice is"
+                ));
             }
             if !persona.avatar.is_empty() && media.is_none() {
                 return Err(format!("{at} avatar needs `media` under [cast], the folder the pictures are in"));

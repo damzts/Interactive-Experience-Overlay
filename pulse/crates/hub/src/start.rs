@@ -139,6 +139,7 @@ impl Start<'_> {
         let synth = |voice: &Voice| Synth {
             command: voice.command.clone(),
             server: voice.server.clone(),
+            volume: voice.volume,
             answers: Arc::default(),
             home: home.clone(),
             cache: cache.clone(),

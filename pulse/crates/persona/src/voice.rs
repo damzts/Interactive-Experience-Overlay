@@ -98,6 +98,7 @@ pub struct Clip {
     pub ms: u64,
     /// Whether the program made it now, and it is not from the cache.
     pub made: bool,
+    pub volume: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +107,8 @@ pub struct Synth {
     pub command: Vec<String>,
     /// The program that stays up for `command` to ask, with its arguments, or empty.
     pub server: Vec<String>,
+    /// How loud the page plays the clips. It is not in the files, so one from the cache is right after a change.
+    pub volume: f64,
     pub answers: Arc<Answers>,
     /// Where the program runs, so the config can name files beside itself.
     pub home: PathBuf,
@@ -146,7 +149,7 @@ impl Synth {
             std::fs::rename(&part, &file).map_err(|e| format!("the voice wrote no file: {e}"))?;
         }
         let ms = wav_ms(&std::fs::read(&file).map_err(|e| e.to_string())?).ok_or("the voice wrote no WAV")?;
-        Ok(Clip { file: name, ms, made })
+        Ok(Clip { file: name, ms, made, volume: self.volume })
     }
 }
 
@@ -225,13 +228,14 @@ impl Node for VoiceNode {
                 self.down = Some(why);
                 false
             }
-            Ok(Ok(Clip { file, ms: duration_ms, made })) => {
+            Ok(Ok(Clip { file, ms: duration_ms, made, volume })) => {
                 if made {
                     answers.clip();
                 }
                 self.down = None;
                 if ended.is_none() {
-                    let audio = cue::Audio { line_id: line_id.clone(), url: format!("/cue/{file}"), duration_ms };
+                    let (line_id, url) = (line_id.clone(), format!("/cue/{file}"));
+                    let audio = cue::Audio { line_id, url, duration_ms, volume };
                     out.answer(*speak, cue::AUDIO, json!(audio));
                 }
                 false

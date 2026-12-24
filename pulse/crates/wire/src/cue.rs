@@ -14,6 +14,8 @@ pub struct Audio {
     pub url: String,
     /// Read from the file itself, so whoever paces on it is exact.
     pub duration_ms: u64,
+    /// From 0 to 1, where 1 is as loud as the clip is.
+    pub volume: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]

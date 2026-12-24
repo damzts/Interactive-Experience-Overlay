@@ -276,7 +276,8 @@ fn voiced(test: &str, text: &str, ms: u32) -> (Synth, String) {
     wav.extend(ms.to_le_bytes());
     wav.extend(vec![0; ms as usize]);
     std::fs::write(cache.join(&name), wav).unwrap();
-    (Synth { command, server: vec![], answers: Arc::default(), home: cache.clone(), cache }, format!("/cue/{name}"))
+    let synth = Synth { command, server: vec![], volume: 1.0, answers: Arc::default(), home: cache.clone(), cache };
+    (synth, format!("/cue/{name}"))
 }
 
 #[tokio::test]
@@ -303,6 +304,7 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     let (mut kaz, _) = voiced("voice-kaz", "hello", 100);
     // Another voice, so another name for the same words.
     kaz.command.push("kaz".into());
+    kaz.volume = 0.4;
     let clip = clip_name(&kaz.command, &[], "hello");
     std::fs::copy(ene.cache.join(clip_name(&ene.command, &[], "hello")), kaz.cache.join(&clip)).unwrap();
     let voices = HashMap::from([("ene".to_string(), ene), ("kaz".to_string(), kaz)]);
@@ -313,7 +315,8 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     let first = heard(&mut bus).await;
     assert_eq!(of(&first, persona::SPEAK)[0]["persona"], "ene");
     assert_eq!(of(&first, stage::PUT)[0]["props"]["src"], "/media/ene.png");
-    assert_eq!(of(&first, cue::AUDIO)[0]["url"], her_clip.as_str());
+    let cue = of(&first, cue::AUDIO)[0];
+    assert_eq!((&cue["url"], &cue["volume"]), (&json!(her_clip), &json!(1.0)));
 
     // The same words again, because the host asked for them.
     say("Kaz, say hello");
@@ -327,7 +330,8 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     assert_eq!(of(&second, stage::PUT)[0]["props"].get("src").filter(|src| !src.is_null()), None);
     let longer: Vec<_> = of(&second, stage::PUT)[2..].iter().map(|b| b["id"].clone()).collect();
     assert_eq!(longer, ["avatar-kaz", "caption"], "both last as long as the clip");
-    assert_eq!(of(&second, cue::AUDIO)[0]["url"], format!("/cue/{clip}"));
+    let cue = of(&second, cue::AUDIO)[0];
+    assert_eq!((&cue["url"], &cue["volume"]), (&json!(format!("/cue/{clip}")), &json!(0.4)), "the clip is the same");
 
     say("read chat");
     assert_eq!(heard(&mut bus).await, vec![], "an open mic and nobody named");

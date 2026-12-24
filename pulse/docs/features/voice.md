@@ -49,6 +49,7 @@ write it in your channel's description.
 |---|---|---|
 | `command` | none, you must set it | The program that speaks a line, and its arguments. `{out}` becomes the file to write |
 | `server` | none | A program that stays running for `command` to ask. The hub starts it again if it stops, or if three lines in a row get no clip |
+| `volume` | `1.0` | How loud the overlay plays it, from `0`, which is silent, to `1`, which is as loud as the voice is |
 
 **To change how a persona sounds**, edit these, or add them at the end of the list if they are not there, and restart the hub:
 
@@ -66,6 +67,19 @@ write it in your channel's description.
 
 To hear all ten natural voices, run `powershell -ExecutionPolicy Bypass -File neural-voice.ps1 -Samples cache/voice-samples` and
 open that folder.
+
+### One voice is louder than the others
+
+Turn the loud one down:
+
+```toml
+[persona.ene.voice]
+volume = 0.6
+```
+
+Restart the hub after that. No voice can be louder than it was made, so if all are too quiet now, raise the Browser Source in the
+mixer of OBS. A new `volume` also holds for the clips that are kept already. A persona without a voice of its own has the one of
+`main`, with the same `volume`. The line of [the world](world.md) shakes as much as before.
 
 ### Several voices
 
