@@ -1,5 +1,5 @@
 use super::Table;
-use crate::engine::{Device, Hears};
+use crate::engine::{Device, Hearing, Hears};
 use serde::Deserialize;
 
 /// What listens to the host. `engine::fit_mic` fills in the programs of an `engine`. Each comes with its
@@ -11,6 +11,16 @@ pub struct Mic {
     pub engine: Option<Hears>,
     /// Without it, the graphics card if the setup of the engine got the build for that.
     pub device: Option<Device>,
+    /// Which model of whisper.
+    pub model: Option<Hearing>,
+    /// Of the processor, for whisper.
+    pub threads: Option<u8>,
+    /// How strongly NeMo is taught the names. From 3 up it wrote names that nobody said.
+    pub name_boost: f64,
+    /// Whether the mic is open at the start.
+    pub open: bool,
+    /// Quieter than this is never speech, of 32767.
+    pub min_level: u16,
     /// The keys of our own programs. An empty one is no key.
     pub hold_key: String,
     pub open_key: String,
@@ -35,6 +45,11 @@ impl Default for Mic {
         Self {
             engine: None,
             device: None,
+            model: None,
+            threads: None,
+            name_boost: 2.0,
+            open: true,
+            min_level: 250,
             hold_key: "F9".into(),
             open_key: "F10".into(),
             language: "auto".into(),

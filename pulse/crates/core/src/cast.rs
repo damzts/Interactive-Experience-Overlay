@@ -18,13 +18,18 @@ pub struct Voice {
     pub device: Option<Device>,
     /// Which voice of the engine.
     pub voice: Option<Which>,
-    /// Semitones. This and `speed` are for Supertonic.
+    /// Semitones. This and the next three are for Supertonic.
     #[serde(default)]
     pub pitch: f64,
-    #[serde(default)]
-    pub robot: f64,
     #[serde(default = "speed")]
     pub speed: f64,
+    /// More is cleaner and slower.
+    pub steps: Option<u8>,
+    /// Of the processor.
+    pub threads: Option<u8>,
+    /// From a person at 0 to a machine at 1.
+    #[serde(default)]
+    pub robot: f64,
     /// Program and arguments; `{out}` becomes the WAV file to write. The line is on stdin.
     #[serde(default)]
     pub command: Vec<String>,
@@ -58,9 +63,12 @@ pub struct Persona {
     /// The languages it may use, best first. Empty means the one it is spoken to in.
     #[serde(default)]
     pub languages: Vec<String>,
-    /// Other spellings that a recognizer writes for the name.
+    /// What else it is called. The mic is taught these, and viewers may use them.
     #[serde(default)]
-    pub names: Vec<String>,
+    pub nicknames: Vec<String>,
+    /// What a recognizer writes in place of a name. Those that only sound like it are known without this.
+    #[serde(default, alias = "names")]
+    pub heard_as: Vec<String>,
     /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
     #[serde(default)]
     pub avatar: HashMap<Mood, String>,
@@ -75,15 +83,21 @@ impl Persona {
             name: name.into(),
             character: character.into(),
             languages: vec![],
-            names: vec![],
+            nicknames: vec![],
+            heard_as: vec![],
             avatar: HashMap::new(),
             voice: None,
         }
     }
 
-    /// Every way to call this one, the real name first.
+    /// Its names as they are written, the first one first.
+    pub fn named(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.name).chain(&self.nicknames).map(String::as_str)
+    }
+
+    /// Those, and what a recognizer makes of them.
     pub fn called(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(&self.name).chain(&self.names).map(String::as_str)
+        self.named().chain(self.heard_as.iter().map(String::as_str))
     }
 
     /// The best of its languages that Pulse has texts in. English if there is none.
@@ -259,8 +273,9 @@ impl Cast {
     /// word the longer one counts, so "Ana María" is not "Ana".
     pub fn named_in(&self, text: &str) -> Option<&Persona> {
         let said = words(text);
-        let found = self.personas.iter().filter_map(|persona| {
-            let name = words(&persona.name);
+        let names = self.personas.iter().flat_map(|persona| persona.named().map(move |name| (persona, name)));
+        let found = names.filter_map(|(persona, name)| {
+            let name = words(name);
             let at = said.windows(name.len().max(1)).position(|part| part == name)?;
             Some((at, std::cmp::Reverse(name.len()), persona))
         });
@@ -276,7 +291,8 @@ mod tests {
     fn cast(of: &[(&str, &str)]) -> Cast {
         let main = Some(of[0].0.to_string());
         let personas = of.iter().map(|(id, name)| Persona {
-            names: vec![format!("spelling of {name}")],
+            nicknames: vec![format!("little {name}")],
+            heard_as: vec![format!("spelling of {name}")],
             ..Persona::new(id, name, "a tease")
         });
         Cast::new(Shared { main, ..Default::default() }, personas.collect()).unwrap()
@@ -285,7 +301,7 @@ mod tests {
     #[test]
     fn she_is_spoken_to_only_by_name() {
         let ene = cast(&[("ene", "ene")]);
-        for text in ["ene how are you", "@Ene hi", "what about you, ENE?"] {
+        for text in ["ene how are you", "@Ene hi", "what about you, ENE?", "hi Little-Ene"] {
             assert!(ene.named_in(text).is_some(), "{text}");
         }
         for text in ["generic question", "energy drink", "scene", "", "spelling of"] {

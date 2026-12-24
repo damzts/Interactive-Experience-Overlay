@@ -16,6 +16,9 @@ param(
     [string]$Server,
     # Told to it with each recording, if it wants that. Whisper's server knows it from its start.
     [string]$Language,
+    # Taught to NeMo with each recording, with a comma between them. More than 2 makes it write them for other words.
+    [string]$Names,
+    [ValidateRange(0, 5)][double]$NameBoost = 2,
     # How long it may take for one recording.
     [ValidateRange(1, 120)][int]$ServerSeconds = 10,
     # Hold to talk to her, without her name.
@@ -247,14 +250,15 @@ namespace Pulse {
         class Clip { public Take Take; public byte[] Sound; public bool Same; }
         const string Edge = "pulse-7f3a9c51";
         readonly Uri server;
-        readonly string language;
+        readonly string language, taught;
         readonly int limit;
         readonly Queue<Clip> waiting = new Queue<Clip>();
         readonly Thread worker;
         readonly StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         bool finished, failing;
 
-        public Words(string server, string language, int seconds) {
+        public Words(string server, string language, string taught, int seconds) {
+            this.taught = taught;
             this.language = language;
             this.server = new Uri(server);
             limit = seconds * 1000;
@@ -306,6 +310,7 @@ namespace Pulse {
                 var form = new MemoryStream();
                 Field(form, "name=\"response_format\"", Encoding.ASCII.GetBytes("text"));
                 if (language != "") Field(form, "name=\"language\"", Encoding.ASCII.GetBytes(language));
+                if (taught != "") Field(form, "name=\"speech_contexts\"", Encoding.UTF8.GetBytes(taught));
                 Field(form, "name=\"file\"; filename=\"mic.wav\"\r\nContent-Type: audio/wav", Wav.Of(sound));
                 byte[] end = Encoding.ASCII.GetBytes("--" + Edge + "--\r\n");
                 form.Write(end, 0, end.Length);
@@ -484,7 +489,8 @@ namespace Pulse {
 }
 '@
 
-$clips = if ($Server) { New-Object Pulse.Words($Server, $Language, $ServerSeconds) } else { New-Object Pulse.Files((Join-Path $PSScriptRoot "cache\mic")) }
+$taught = if ($Names) { ConvertTo-Json -Compress -Depth 3 -InputObject @(@{ phrases = @($Names -split ","); boost = $NameBoost }) } else { "" }
+$clips = if ($Server) { New-Object Pulse.Words($Server, $Language, $taught, $ServerSeconds) } else { New-Object Pulse.Files((Join-Path $PSScriptRoot "cache\mic")) }
 # Without -Server each look starts a program, so there is no early one.
 $cutter = New-Object Pulse.Cutter($MinLevel, $OverRoom, [bool]$Server, $clips)
 if ($File) {

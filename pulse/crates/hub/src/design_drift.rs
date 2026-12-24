@@ -15,8 +15,9 @@ fn everything() -> String {
     let lines = example.map(|line| match line.split(" = ").next() {
         Some(program @ ("record" | "transcribe")) => format!("{program} = {does_nothing}"),
         // An engine starts a program at once, and only Windows has that.
-        Some("engine") if line.contains("= \"supertonic\"") => format!("command = {does_nothing}"),
-        Some("engine" | "device" | "voice") => String::new(),
+        Some("engine") if !line.contains("= \"whisper\"") => format!("command = {does_nothing}"),
+        Some("engine" | "device" | "voice" | "steps" | "threads") => String::new(),
+        Some("model") if line.contains("= \"turbo\"") => String::new(),
         Some("command") if line.contains("= []") => String::new(),
         // There is no such folder where the test runs.
         Some("skills") => "skills = []".into(),
