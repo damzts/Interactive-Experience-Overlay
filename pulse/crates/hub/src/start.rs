@@ -16,7 +16,10 @@ use pulse_hub::{
     host::{host, keep_program},
     unheard,
 };
-use pulse_link::{Error, program::keep};
+use pulse_link::{
+    Error,
+    program::{Answers, keep},
+};
 use pulse_persona::{
     ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
     ViewerGate, VoiceNode,
@@ -276,13 +279,15 @@ impl Start<'_> {
             if mic.captions {
                 host(self.hub(), || Ok(HostCaption::new(&cast.deny))).await?;
             }
+            let answers = Arc::<Answers>::default();
             if !mic.server.is_empty() {
-                keep_program(self.hub(), "mic server", Arc::default(), || keep(&mic.server, &setup.home))?;
+                keep_program(self.hub(), "mic server", answers.clone(), || keep(&mic.server, &setup.home))?;
             }
-            host(self.hub(), || {
+            host(self.hub(), move || {
+                let answers = answers.clone();
                 Ok(match mic.listen.is_empty() {
-                    true => HostMic::start(&mic.record, &mic.transcribe, &setup.home)?,
-                    false => HostMic::listen(&mic.listen, &setup.home)?,
+                    true => HostMic::start(&mic.record, &mic.transcribe, &setup.home, answers)?,
+                    false => HostMic::listen(&mic.listen, &setup.home, answers)?,
                 })
             })
             .await?;

@@ -7,7 +7,10 @@ use pulse_hub::{
     Hub, Passes, gate,
     host::{host, keep_program},
 };
-use pulse_link::{Error, Grant, Node, Out, program::keep};
+use pulse_link::{
+    Error, Grant, Node, Out,
+    program::{Answers, keep},
+};
 use pulse_persona::{VoiceNode, host_mic::HostMic, voice::Synth};
 use pulse_wire::{Signal, cue, persona};
 use serde_json::{Value, json};
@@ -335,7 +338,7 @@ async fn a_recorder_that_ends_is_started_again() {
     let hub = Hub::with_limits(Passes::default(), quick());
     let home = std::env::temp_dir();
     // It records one thing and ends, as if the mic was unplugged. The transcriber prints the name.
-    let make = move || Ok(HostMic::start(&shell("echo hello"), &shell("echo {wav}"), &home)?);
+    let make = move || Ok(HostMic::start(&shell("echo hello"), &shell("echo {wav}"), &home, Arc::default())?);
     host(hub.clone(), make).await.unwrap();
     let heard = || hub.bus().recent().filter(|s| s.topic == "host.heard" && s.body["text"] == "hello").count();
     until("a third recorder", || heard() >= 3).await;
@@ -350,7 +353,7 @@ async fn a_listener_prints_the_words_itself() {
     } else {
         "echo part hel; echo nonsense; echo held hello"
     };
-    host(hub.clone(), move || Ok(HostMic::listen(&shell(line), &home)?)).await.unwrap();
+    host(hub.clone(), move || Ok(HostMic::listen(&shell(line), &home, Arc::default())?)).await.unwrap();
     let said = |topic: &str, text: &str| hub.bus().recent().any(|s| s.topic == topic && s.body["text"] == text);
     until("the words", || said("host.heard", "hello") && said("host.hearing", "hel")).await;
     assert!(hub.bus().recent().any(|s| s.topic == "host.heard" && s.body["held"] == true));
@@ -369,6 +372,44 @@ async fn a_server_that_ends_is_started_again() {
     assert!(
         keep_program(hub, "none", Arc::default(), || keep(&["no-such-program".into()], &std::env::temp_dir())).is_err()
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mic_server_that_runs_but_gives_no_answer_is_replaced_and_silence_is_an_answer() {
+    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("mic-hangs");
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    let print = |lines: &str| fs::write(home.join("lines"), lines).unwrap();
+    print("");
+    let starts = || fs::read_to_string(home.join("starts")).unwrap_or_default().lines().count();
+    let hub = Hub::with_limits(Passes::default(), quick());
+    let answers = Arc::<Answers>::default();
+    // It reads its input until that closes, as the real one does.
+    let server = shell(if cfg!(windows) { "echo up>> starts& sort" } else { "echo up>> starts; cat" });
+    let folder = home.clone();
+    keep_program(hub.clone(), "mic server", answers.clone(), move || keep(&server, &folder)).unwrap();
+    // Past the time in which it may still load.
+    until("the server is up", || starts() == 1).await;
+    tokio::time::sleep(LOOKED).await;
+
+    // Prints the lines there are and ends, and is started again.
+    let listener = shell(if cfg!(windows) { "type lines" } else { "cat lines" });
+    let hears = |lines: &str| {
+        print(lines);
+        let (listener, home, answers) = (listener.clone(), home.clone(), answers.clone());
+        let node = HostMic::listen(&listener, &home, answers).unwrap();
+        async move {
+            tokio::time::sleep(LOOKED).await;
+            drop(node);
+        }
+    };
+    hears("missed part\nmissed said\npart \nmissed part\nmissed held\n").await;
+    assert_eq!((starts(), part(&hub, "mic server")), (1, (None, 0)), "silence in between is an answer");
+    hears("end\ndrop\nnonsense\n").await;
+    assert_eq!(starts(), 1, "nobody was asked for these");
+    hears("missed said\n").await;
+    until("another server", || starts() == 2).await;
+    until("the host can see that it works", || part(&hub, "mic server") == (None, 1)).await;
 }
 
 /// Long enough that the keeper of a program has looked at it.

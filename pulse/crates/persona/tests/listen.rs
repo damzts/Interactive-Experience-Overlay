@@ -131,8 +131,8 @@ fn a_recognizer_gets_the_sound_and_is_not_asked_again_after_the_pause() {
 }
 
 #[test]
-fn a_recognizer_that_is_gone_still_ends_the_sentence() {
+fn a_recognizer_that_is_gone_is_told_from_silence() {
     let out = listen("gone", &[-500, 1_500, -1_000], &["-Server", "http://127.0.0.1:9/inference"]);
     let lines: Vec<&str> = out.lines().map(str::trim).collect();
-    assert!(lines.ends_with(&["missed", "said"]), "{out}");
+    assert!(lines.starts_with(&["missed part"]) && lines.ends_with(&["missed said"]), "{out}");
 }

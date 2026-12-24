@@ -1,8 +1,8 @@
 //! The host's mic, as programs that any recognizer can be fitted into. A listener prints what was
 //! said, one line for each thing, after `said `, after `held ` if a key was held to say it to her, and
 //! after `part ` if it is not finished. A sentence can come in several lines: all but the last follow
-//! `more `, and `end` or `drop` can take the place of the last. `missed` says that its recognizer did
-//! not answer. This node reports the words as `host.heard`, or as `host.hearing` when unfinished.
+//! `more `, and `end` or `drop` can take the place of the last. `missed ` before one of these, without
+//! words, says that its recognizer gave no answer, which silence is not. This node reports the words as `host.heard`, or as `host.hearing` when unfinished.
 //!
 //! For a recognizer that needs a file there are two programs in its place. The recorder prints the path
 //! of a WAV file where the words would be, or only the path for `said `, and the transcriber is given that
@@ -13,7 +13,8 @@
 use pulse_core::system;
 use pulse_link::{
     Grant, Node, Out, PRIVATE,
-    program::{Running, finish, program},
+    program::{Answers, Running, finish, program},
+    steady_ms,
 };
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
@@ -22,7 +23,10 @@ use std::{
     io::{BufRead, BufReader, Read},
     path::Path,
     process::{Command, Output, Stdio},
-    sync::mpsc::{Receiver, TryRecvError, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, TryRecvError, channel},
+    },
     time::Duration,
 };
 
@@ -40,8 +44,6 @@ enum Take {
     End,
     /// The sentence that was begun is to be forgotten.
     Drop,
-    /// The recognizer did not answer.
-    Missed,
 }
 
 /// How long the transcriber may take for one recording. The longest has 15 seconds of sound, and
@@ -67,8 +69,8 @@ impl Sentence {
                 self.before.clear();
                 return None;
             }
-            // Unfinished words are only shown, and a failure has none.
-            Take::Part | Take::Missed => return None,
+            // Unfinished words are only shown.
+            Take::Part => return None,
             Take::Said | Take::Held | Take::More | Take::End => {}
         }
         let more = take == Take::More;
@@ -110,18 +112,27 @@ fn lines_of(
 }
 
 impl HostMic {
-    /// Runs one program in `home` that prints what was said.
-    pub fn listen(command: &[String], home: &Path) -> std::io::Result<Self> {
+    /// Runs one program in `home` that prints what was said. `answers` learns whether its recognizer answers.
+    pub fn listen(command: &[String], home: &Path, answers: Arc<Answers>) -> std::io::Result<Self> {
         let (send, lines) = channel();
         let listener = lines_of(command, home, move |line| {
-            let Some((take, words)) = heard(&line) else {
+            let missed = line.strip_prefix("missed ");
+            let Some((take, words)) = heard(missed.unwrap_or(&line)) else {
                 tracing::warn!("the listener printed a line that does not say what it is");
                 return true;
             };
             match take {
-                Take::Missed => tracing::warn!("the recognizer did not answer"),
-                Take::Said | Take::Held | Take::More => tracing::info!(target: PRIVATE, said = words, "mic heard"),
-                Take::Part | Take::End | Take::Drop => {}
+                _ if missed.is_some() => {
+                    answers.missed(steady_ms());
+                    tracing::warn!("the recognizer gave no answer");
+                }
+                // Nobody was asked for these.
+                Take::End | Take::Drop => {}
+                Take::Part => answers.answered(),
+                Take::Said | Take::Held | Take::More => {
+                    answers.answered();
+                    tracing::info!(target: PRIVATE, said = words, "mic heard");
+                }
             }
             send.send((take, words.to_string())).is_ok()
         })?;
@@ -129,7 +140,13 @@ impl HostMic {
     }
 
     /// Runs two programs in `home`, one that records and one that turns a recording into text.
-    pub fn start(record: &[String], transcribe: &[String], home: &Path) -> std::io::Result<Self> {
+    /// `answers` learns whether the second one works.
+    pub fn start(
+        record: &[String],
+        transcribe: &[String],
+        home: &Path,
+        answers: Arc<Answers>,
+    ) -> std::io::Result<Self> {
         // Checked now, so a bad config fails at start-up and not at the first word.
         program(transcribe, home)?;
         let (send, recordings) = channel();
@@ -147,8 +164,16 @@ impl HostMic {
                     continue;
                 }
                 let text = match take {
-                    Take::End | Take::Drop | Take::Missed => String::new(),
-                    _ => run_transcriber(&transcribe, &home, wav, take, limit()),
+                    Take::End | Take::Drop => String::new(),
+                    _ => {
+                        let asked = steady_ms();
+                        let text = run_transcriber(&transcribe, &home, wav, take, limit());
+                        match text {
+                            Some(_) => answers.answered(),
+                            None => answers.missed(asked),
+                        }
+                        text.unwrap_or_default()
+                    }
                 };
                 if send.send((take, text)).is_err() {
                     break;
@@ -170,7 +195,6 @@ fn heard(line: &str) -> Option<(Take, &str)> {
         "more" => Take::More,
         "end" => Take::End,
         "drop" => Take::Drop,
-        "missed" => Take::Missed,
         _ => return None,
     };
     Some((take, words.trim()))
@@ -209,8 +233,8 @@ fn output(mut command: Command, limit: Duration) -> std::io::Result<Option<Outpu
 }
 
 /// What the transcriber makes of one recording, which is then deleted. Empty when it
-/// heard nothing or failed, and the log says which.
-fn run_transcriber(transcribe: &[String], home: &Path, wav: &str, take: Take, limit: Duration) -> String {
+/// heard nothing, and none at all when it failed.
+fn run_transcriber(transcribe: &[String], home: &Path, wav: &str, take: Take, limit: Duration) -> Option<String> {
     let mut command: Vec<String> = transcribe.iter().map(|arg| arg.replace("{wav}", wav)).collect();
     if command == transcribe {
         command.push(wav.into());
@@ -220,11 +244,11 @@ fn run_transcriber(transcribe: &[String], home: &Path, wav: &str, take: Take, li
     match run {
         Err(why) => {
             tracing::warn!(%why, "the transcriber did not run");
-            String::new()
+            None
         }
         Ok(None) => {
             tracing::warn!("the transcriber took too long and was stopped");
-            String::new()
+            None
         }
         Ok(Some(out)) => {
             // Line breaks are only how a transcriber wraps what was said.
@@ -233,9 +257,12 @@ fn run_transcriber(transcribe: &[String], home: &Path, wav: &str, take: Take, li
             match out.status.success() {
                 true if take == Take::Part => {}
                 true => tracing::info!(target: PRIVATE, %said, notes = %notes.trim(), "mic heard"),
-                false => tracing::warn!(target: PRIVATE, notes = %notes.trim(), "the transcriber failed"),
+                false => {
+                    tracing::warn!(target: PRIVATE, notes = %notes.trim(), "the transcriber failed");
+                    return None;
+                }
             }
-            said
+            Some(said)
         }
     }
 }
@@ -290,7 +317,6 @@ mod tests {
     fn the_listener_says_what_each_line_is() {
         assert_eq!(heard("said the end"), Some((Take::Said, "the end")));
         assert_eq!(heard("held "), Some((Take::Held, "")), "nothing more was said before the key was let go");
-        assert_eq!(heard("missed"), Some((Take::Missed, "")));
         assert_eq!(heard("ending soon"), None, "words are not taken for a mark");
         assert_eq!(heard(""), None);
     }
@@ -309,8 +335,7 @@ mod tests {
         assert_eq!(hear(Take::More, "one"), is("one", true, ""));
         assert_eq!(hear(Take::End, ""), is("", false, "one"));
         assert_eq!(hear(Take::More, "one"), is("one", true, ""));
-        assert_eq!(hear(Take::Missed, ""), None);
-        assert_eq!(hear(Take::Held, ""), is("", false, "one"), "a failure in between does not lose the sentence");
+        assert_eq!(hear(Take::Held, ""), is("", false, "one"), "a failure at the end does not lose the sentence");
         assert_eq!(hear(Take::More, "one"), is("one", true, ""));
         assert_eq!(hear(Take::Drop, ""), None);
         assert_eq!(hear(Take::Said, "new"), is("new", false, ""), "the mic was closed in between");
@@ -328,19 +353,22 @@ mod tests {
         std::fs::write(home.join("a.wav"), "how are\nyou\n").unwrap();
         // Prints the file it is given, which stands in for recognizing it.
         let cat: &[&str] = if cfg!(windows) { &["cmd", "/c", "type"] } else { &["cat"] };
-        assert_eq!(run_transcriber(&words(cat), &home, "a.wav", Take::Said, limit()), "how are you");
+        assert_eq!(run_transcriber(&words(cat), &home, "a.wav", Take::Said, limit()).as_deref(), Some("how are you"));
         assert!(!home.join("a.wav").exists(), "the recording is deleted");
-        assert_eq!(run_transcriber(&words(&["no-such-program"]), &home, "b.wav", Take::Said, limit()), "");
+        assert_eq!(run_transcriber(&words(&["no-such-program"]), &home, "b.wav", Take::Said, limit()), None);
         std::fs::write(home.join("c.wav"), "fine").unwrap();
         let named: Vec<String> = cat.iter().map(|a| a.to_string()).chain(["{wav}".into()]).collect();
-        assert_eq!(run_transcriber(&named, &home, "c.wav", Take::Part, limit()), "fine");
+        assert_eq!(run_transcriber(&named, &home, "c.wav", Take::Part, limit()).as_deref(), Some("fine"));
+        std::fs::write(home.join("e.wav"), "").unwrap();
+        assert_eq!(run_transcriber(&words(cat), &home, "e.wav", Take::Said, limit()).as_deref(), Some(""), "silence");
+        assert_eq!(run_transcriber(&words(cat), &home, "gone.wav", Take::Said, limit()), None, "it failed");
         std::fs::write(home.join("d.wav"), "").unwrap();
         let hang: &[&str] = match cfg!(windows) {
             true => &["powershell", "-NoProfile", "-Command", "Start-Sleep 9 # {wav}"],
             false => &["sh", "-c", "exec sleep 9 # {wav}"],
         };
         let started = std::time::Instant::now();
-        assert_eq!(run_transcriber(&words(hang), &home, "d.wav", Take::Said, Duration::from_millis(300)), "");
+        assert_eq!(run_transcriber(&words(hang), &home, "d.wav", Take::Said, Duration::from_millis(300)), None);
         assert!(started.elapsed() < Duration::from_secs(5), "one that hangs is stopped");
         assert!(!home.join("d.wav").exists());
         std::fs::remove_dir_all(home).unwrap();

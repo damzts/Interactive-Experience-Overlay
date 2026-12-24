@@ -47,6 +47,9 @@ $options = "-m `"$weights`" -t $Threads $context -l $Language -sns --vad -vm `"$
 # Its own hidden window, because it prints what it hears.
 $server = Start-Process $exe $options -WindowStyle Hidden -PassThru
 if (-not [Pulse.Job]::Tie($server.Handle)) { $server.Kill(); throw "cannot tie whisper-server to this program" }
+# Its voice detector stays on the processor, and took seconds when a game had all of that. With the
+# card it needs little, so it goes first. Without the card it needs too much for that.
+if ($Device -eq "gpu") { $server.PriorityClass = "AboveNormal" }
 while (-not $closed.IsCompleted) {
     if ($server.HasExited) { throw "whisper-server stopped, is port $Port in use?" }
     Start-Sleep -Milliseconds 200

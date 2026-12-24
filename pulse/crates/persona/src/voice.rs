@@ -219,14 +219,14 @@ impl Node for VoiceNode {
             Err(TryRecvError::Disconnected) => false,
             Ok(Err(_)) if *ended == Some(Outcome::Dropped) => false,
             Ok(Err(why)) => {
-                answers.no_clip(*said_at);
+                answers.missed(*said_at);
                 tracing::warn!(%why, "a line was not voiced");
                 self.down = Some(why);
                 false
             }
             Ok(Ok(Clip { file, ms: duration_ms, made, volume })) => {
                 if made {
-                    answers.clip();
+                    answers.answered();
                 }
                 self.down = None;
                 if ended.is_none() {
