@@ -21,17 +21,19 @@ On the pole is a box with a lamp and a dial, which are dark and empty without [`
 An effect crosses the whole picture once, stays at the top, and ends by itself. For example, say "make it rain" or "que llueva", or
 type `!effect rain`. Chat can choose one in a [vote](vote.md) on the weather.
 
-- In the **rain** the line drips and the persona gets wet.
-- In the **wind** leaves fly by, and the line, the chat and the persona lean.
-- With **static** the line and the text tear whenever something happens.
+- In the **rain** drops fall under a dark sky.
+- In the **wind** leaves fly by.
+- With **static** the picture tears whenever something happens.
+
+An effect is about the whole world. What is on screen does not react to it.
 
 [The list of effects](../../world/effects.toml) has all of them, with the words for each in English and Spanish, and how long it
 lasts.
 
 What happens on Twitch brings effects too:
 
-- A new **follower** sends a **spark** down the line to the pole. It takes three seconds, because follows come often.
-- A **sub**, a resub or a gift lights **lanterns** along the line for 15 seconds.
+- A new **follower** sends a **spark** along the top of the picture. It takes three seconds, because follows come often.
+- A **sub**, a resub or a gift lights **lanterns** along the top for 15 seconds.
 - A **raid** launches **fireworks** over the whole picture for 14 seconds. Its viewers land on the line as a flock, one bird for
   each and at most 24, and the line sags under them. They leave after 45 seconds. On a tall
   canvas the line is short, and those who find no room fly by.
@@ -59,8 +61,7 @@ Nothing. Without [`[twitch]`](twitch.md) there are no birds, and only you bring 
 [every command](../commands.md).
 
 The colours come from [the theme](../overlay.md#change-the-look). To place it alone in OBS, use
-[`?area=sky`](../overlay.md#one-source-for-each-part). An effect then changes only this part, not a chat or a
-persona in a source of its own. On the whole canvas, cards and the window of a
+[`?area=sky`](../overlay.md#one-source-for-each-part). The effects are in this part too. On the whole canvas, cards and the window of a
 question hang from the line beside the pole, and chat lines that something hangs over are hidden meanwhile.
 
 ## Settings
@@ -163,6 +164,7 @@ start, and the hub lists the names that exist.
 - `world/effects.toml` is the one list of effects: name, words, length, rest, and who may trigger it. So a new effect is one entry and one
   file in `world/effects/`, and no node, table or command. The page does not read the list, because the name in the prop finds the file.
 - A trigger names an effect. An effect names no trigger, and its file imports no other effect.
-- When its strength is 0, an effect has undone all that it did outside its own element. A test checks each file.
+- An effect draws only in its own element, and knows only how wide the picture is. So a new effect or a new thing on screen changes
+  no other. A test checks each file.
 - `world-keeper` learns that a message came, and nothing about it. So the page sees that an answer got a vote, and not from whom: the
   bird that came last flies there. That is mostly the voter's.

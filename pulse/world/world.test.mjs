@@ -195,22 +195,20 @@ test("a voice is as loud as its clip, or as its letters", async () => {
 
 const effects = readdirSync(new URL("./effects/", import.meta.url));
 
-test("an effect knows kit.js and no other file, so that none depends on another", () => {
+test("an effect knows the width of the picture and nothing that is in it", () => {
   for (const file of effects) {
     const code = readFileSync(new URL(`./effects/${file}`, import.meta.url), "utf8");
     const files = [...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)/g)].map((m) => m[1]);
     assert.deepEqual(files.filter((name) => name !== "../kit.js" && name !== "../kinds/effect.js"), [], file);
+    assert.deepEqual([...code.matchAll(/^import (.*) from/gm)].map((m) => m[1]), ["{ width }"], file);
+    assert.doesNotMatch(code, /\b(document|globalThis|window|parentElement|closest)\b/, `${file} stays in its own element`);
   }
 });
 
 for (const file of effects) {
-  test(`${file} leaves everything as it was`, async (t) => {
+  test(`${file} draws on every frame and is over at the end`, async () => {
     const { SKY, default: effect } = await import(`./effects/${file}`);
-    const { air } = await import("./kit.js");
-    const areas = new Map();
-    const area = (id) => areas.get(id) ?? areas.set(id, { style: {} }).get(id);
-    Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, document: { getElementById: area } });
-    t.after(() => { delete globalThis.document; });
+    Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080 });
     const drawn = () => ({ setAttribute(name, value) { assert.doesNotMatch(String(value), /NaN|undefined/, `${name} of ${file}`); } });
     const own = Array.from({ length: 30 }, drawn);
     const draw = effect({ isConnected: true, dataset: {}, style: {}, insertAdjacentHTML() {}, querySelector: drawn, querySelectorAll: () => own });
@@ -218,8 +216,6 @@ for (const file of effects) {
     const full = { strength: 1, low: 1, burst: 1, dt: 0.016 };
     for (const front of [190, 90, -20, null]) draw({ ...full, front, now: 1000 + (front ?? 0) });
     assert.equal(draw({ strength: 0, low: 0.5, front: null, burst: 0, dt: 0.016, now: 2000 }), false, "it stands still when it is over");
-    for (const [id, { style }] of areas) assert.deepEqual(Object.values(style).filter(Boolean), [], `${id} after ${file}`);
-    assert.deepEqual(Object.values(air).filter(Boolean), []);
   });
 }
 

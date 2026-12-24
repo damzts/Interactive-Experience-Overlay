@@ -15,17 +15,13 @@ export default function line(el) {
   const y = new Float64Array(N), v = new Float64Array(N), load = new Float64Array(N);
   /** Who is on it, where, and how heavy. @type {Map<HTMLElement, { x: number, weight: number }>} */
   const held = new Map();
-  /** Who bends it, and how. @type {Map<HTMLElement, (x: number) => number>} */
-  const bends = new Map();
   let right = 0, end = 0;
 
   const node = (/** @type {number} */ x) => Math.min(N - 2, Math.max(1, ((x - LEFT) / (right - LEFT)) * (N - 1)));
   /** Where it hangs with nothing on it. Its ends are held. @param {number} x */
   const still = (x) => {
     const p = (x - LEFT) / (right - LEFT);
-    let low = 5.4 + (end - 5.4) * p + 13.5 * p * (1 - p);
-    for (const shape of bends.values()) low += shape(x) * Math.min(1, 12 * p * (1 - p));
-    return low;
+    return 5.4 + (end - 5.4) * p + 13.5 * p * (1 - p);
   };
   /** Without a pole it goes on out of the picture. */
   const measure = () => ([right, end] = place("pole")?.at(0) ?? [width() + 4, 5.4]);
@@ -81,7 +77,6 @@ export default function line(el) {
     },
     hold: (who, x, weight) => void held.set(who, { x, weight }),
     free: (who) => void held.delete(who),
-    bend: (who, shape) => void bends.set(who, shape),
     touch(x, force) {
       const c = Math.round(node(x));
       for (let i = -2; i <= 2; i++) if (c + i > 0 && c + i < N - 1) v[c + i] += force / (1 + Math.abs(i));
@@ -99,7 +94,6 @@ export default function line(el) {
       load[a] += weight * (1 - i + a);
       load[a + 1] += weight * (i - a);
     }
-    for (const who of bends.keys()) if (!who.isConnected) bends.delete(who);
     let busy = false;
     for (let left = dt || STEP; left > 0; left -= STEP) busy = swing(Math.min(STEP, left));
     draw();

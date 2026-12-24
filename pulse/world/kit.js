@@ -1,6 +1,6 @@
 // @ts-check
-// What every file in kinds/ and effects/ may use: one clock for all that moves, and places and areas that are
-// known by name.
+// What every file in kinds/ may use: one clock for all that moves, and places that are known by name. An effect uses only
+// the width of the picture.
 // Lengths are in hundredths of the canvas height, from the top left corner of the sky.
 
 /** What went wrong so far. @type {Set<string>} */
@@ -67,20 +67,10 @@ function tick(now) {
   frame = moving ? requestAnimationFrame(tick) : 0;
 }
 
-/** What the weather is like for whoever is out in it, from 0 to about 1. An effect sets it, and a kind may heed it. */
-export const air = { rain: 0, wind: 0 };
-
 /** The voice that is heard now. `from` is where on the line it comes from, since `at` in milliseconds, or null while nobody talks.
  * `sounds` is true once this page has played a clip, and `loud` says how loud the last one is, from 0 to 1, or null after its end.
  * @type {{ from: number | null, at: number, sounds: boolean, loud: (() => number | null) | null }} */
 export const voice = { from: null, at: 0, sounds: false, loud: null };
-
-/** Sets styles of a whole area, if it is on this page. "" takes one off.
- * @param {string} name @param {Record<string, string>} styles */
-export function dress(name, styles) {
-  const area = document.getElementById(name);
-  if (area) Object.assign(area.style, styles);
-}
 
 /** Something to sit on or hang from. `along` is a spot on it, and every place has its own way to measure that.
  * @typedef {object} Place
@@ -90,11 +80,10 @@ export function dress(name, styles) {
  * @property {(who: HTMLElement, along: number, weight: number) => void} hold `who` is at the spot, and weighs on it.
  * @property {(who: HTMLElement) => void} free `who` has left.
  * @property {(along: number, force: number) => void} touch Something strikes it there. Down is more than 0.
- * @property {(who: HTMLElement, shape: (along: number) => number) => void} bend Draws it this much lower at each spot, as long as
- *   `who` is there. */
+ */
 /** @type {Map<string, { el: HTMLElement, place: Place }>} */
 const places = new Map();
-const plain = { ends: () => /** @type {[number, number]} */ ([0, width()]), seat: () => 0, hold() {}, free() {}, touch() {}, bend() {} };
+const plain = { ends: () => /** @type {[number, number]} */ ([0, width()]), seat: () => 0, hold() {}, free() {}, touch() {} };
 
 /** Makes `el` a place that others find by `name`. What it leaves out does nothing.
  * @param {HTMLElement} el @param {string} name @param {Pick<Place, "at"> & Partial<Place>} place */

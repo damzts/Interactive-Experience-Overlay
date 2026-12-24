@@ -5,11 +5,11 @@ import { animate, happened, report, width } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 900;
-/** It comes over the pole, crosses the whole picture once, and draws back to the top fifth. */
+/** It comes from the right, crosses the whole picture once, and draws back to the top fifth. */
 const COMES_MS = 900, CROSSES_MS = 1700, HIGH_MS = 6000, SINKS_MS = 2500;
 
 /** @typedef {object} Now
- * @property {number} strength From 0 to 1. At 0, `draw` must leave everything outside its element as if it had never been.
+ * @property {number} strength From 0 to 1. At 0 nothing of it is seen.
  * @property {number} low How far down it reaches: 1 is the top two fifths of the picture.
  * @property {number | null} front Where it crosses the picture now, from the right to the left.
  * @property {number} burst 1 when something happens on the stage, and then less and less.
