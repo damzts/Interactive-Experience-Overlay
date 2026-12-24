@@ -38,10 +38,15 @@ agent something new, write a folder like `skills/pulse-dev` and add it to the li
 ### Several at once
 
 You need not wait for one session to hand over the next. `at_once` says how many may run, and each has its own card. From three
-cards on, each is only its name and one line, so that they fit. If the limit is reached, she says so.
+cards on, each is only its name and one line, so that they fit. If there is no room, a session that you confirmed
+waits, and she says so. It starts by itself when another ends, also after a restart. Up to 4 can wait.
 
-**To stop one**, say "cancel the session". If several run and she cannot know which one you mean, she names them and stops none. Say
-"cancel the coder's job", or "cancel the session about the readme" if one agent has two. "Cancel all sessions" stops them all. A
+Money makes one wait too. A session sets its whole `max_usd` aside until it ends, and beside others the next one starts only if all of
+its own is left. With 5 of 10 dollars a day, two run together only while nothing else was spent. Lower `max_usd` or raise
+`max_usd_per_day` to have more at once.
+
+**To stop one**, say "cancel the session". If there are several and she cannot know which one you mean, she names them and stops none. Say
+"cancel the coder's job", or "cancel the session about the readme" if one agent has two. "Cancel all sessions" stops them all, also those that wait. A
 session that you are still talking about goes first, so "cancel the session" drops that one and leaves those that run.
 
 They do not know of each other. If two pull requests change the same lines, GitHub shows a conflict, and a
@@ -74,7 +79,7 @@ Under `[session]`:
 | `confirm` | `true` | `false` starts a session as soon as you ask for it, [without a code](#without-a-code) |
 | `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"` |
 | `effort` | the model's own | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. More costs more |
-| `at_once` | `2` | How many sessions may run at the same time, from 1 to 4 |
+| `at_once` | `2` | How many sessions may run at the same time, from 1 to 4. The others wait |
 | `max_usd` | `5.0` | The most for one session |
 | `max_usd_per_day` | `10.0` | The most for all of them in any 24 hours |
 | `on_stream` | `true` | `false` keeps the job and the result in the hub's window |
@@ -109,7 +114,7 @@ is taken. She says its title, so cancel if it is the wrong one.
 ### Cost and privacy
 
 **Cost.** Each session stops at `max_usd`, and all of them together at `max_usd_per_day` in any 24 hours. Both can end a little
-over, by one request. A session sets its `max_usd` aside until it ends, so the next one gets what is left of the day. A [limit for all that uses the key](../claude.md#limits) holds too. The hub's window prints what each one cost. A cheaper `model`, a lower `effort` and a lower `max_usd` can
+over, by one request. A [limit for all that uses the key](../claude.md#limits) holds too. The hub's window prints what each one cost. A cheaper `model`, a lower `effort` and a lower `max_usd` can
 be set for each agent.
 
 **What viewers get.** The job, one sentence for the result, and the agent's whole report, which scrolls by on the card. Pulse

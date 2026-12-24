@@ -509,9 +509,9 @@ impl News {
         is_public.then(|| self.private.line(goal.words(), REPEATED_CHARS)).flatten()
     }
 
-    /// The goal of a job under way in at most so many letters, to tell it from others. Nothing if viewers may not know it.
-    pub fn in_short(&self, job: &Shown, chars: usize) -> Option<String> {
-        self.manner.on_stream.then(|| self.private.line(&job.of.goal, chars)).flatten()
+    /// The goal of a job in at most so many letters, to tell it from others. Nothing if viewers may not know it.
+    pub fn in_short(&self, goal: &str, chars: usize) -> Option<String> {
+        self.manner.on_stream.then(|| self.private.line(goal, chars)).flatten()
     }
 
     /// For the hub's window: what starts this job, and with which code.
@@ -552,12 +552,12 @@ impl News {
         self.manner.on_stream.then(|| self.private.line(text, PUBLIC_CHARS)).flatten()
     }
 
-    /// Of whoever talks with the host about the next job.
-    pub fn language(&self) -> Language {
-        self.language_of(self.by.as_deref())
+    /// Who talks with the host about the next job.
+    pub fn teller(&self) -> Option<String> {
+        self.by.clone()
     }
 
-    fn language_of(&self, by: Option<&str>) -> Language {
+    pub fn language_of(&self, by: Option<&str>) -> Language {
         self.cast.get(by).language()
     }
 
@@ -573,7 +573,7 @@ impl News {
         self.say_by(job.by.clone(), line, mood, re, out);
     }
 
-    fn say_by(&mut self, by: Option<String>, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
+    pub fn say_by(&mut self, by: Option<String>, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.said += 1;
         let offer = Offer {
             line_id: format!("{}-{}-{}", self.kind.name, unix_ms(), self.said),
@@ -624,8 +624,12 @@ impl News {
     /// A job that begins, or one from before a restart. Whoever talked with the host about it tells of it to its end.
     /// Its card comes with the first news.
     pub fn show(&self, of: Subject) -> Shown {
+        self.show_by(self.by.clone(), of)
+    }
+
+    pub fn show_by(&self, by: Option<String>, of: Subject) -> Shown {
         let card = self.card(&of, JobState::Working, "", &Note::Working);
-        Shown { of, by: self.by.clone(), card, unseen: 0 }
+        Shown { of, by, card, unseen: 0 }
     }
 
     /// Shows a job that starts or is under way, and has the personas know of it.
