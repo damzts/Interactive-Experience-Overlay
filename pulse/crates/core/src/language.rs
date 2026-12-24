@@ -24,6 +24,13 @@ impl Language {
         }
     }
 
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::Spanish => "es",
+        }
+    }
+
     /// The first of these that there are texts in. English if there is none.
     pub fn first_of(names: &[String]) -> Self {
         names.iter().find_map(|name| Self::named(name)).unwrap_or_default()

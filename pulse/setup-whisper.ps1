@@ -1,7 +1,7 @@
 # Downloads whisper.cpp, a model and a voice detector into whisper/, checking each against a
 # known hash. The detector keeps noise from being turned into words.
 # With an NVIDIA card it gets the build for that and the large model, 1.3 GB in all.
-# Run once. Then set `server` and `listen` of [mic] in pulse.toml as docs/features/mic.md says.
+# Run once. Then write engine = "whisper" under [mic] in pulse.toml.
 param(
     # "auto" takes the graphics card if there is an NVIDIA one.
     [ValidateSet("auto", "gpu", "cpu")][string]$Device = "auto",
