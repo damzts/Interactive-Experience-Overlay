@@ -7,6 +7,7 @@ mod bus_tests;
 pub mod cast;
 pub mod causal;
 pub mod clock;
+pub mod components;
 pub mod config;
 pub mod effects;
 pub mod jobs;

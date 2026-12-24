@@ -1,0 +1,42 @@
+# The world on screen. It is beside pulse.toml, and holds no keys. Restart the hub after a change.
+#
+# `#key = value`, without a space, is a setting at its default. Delete the # to change it. Where the line
+# or its table says "example", the value is not a default.
+
+#theme = "plain"             # plain, signal-ghost, amber-terminal or frutiger-aero
+#viewers_rest_seconds = 120  # after an effect that a viewer brought
+
+# ---- Components. A table turns one on. To turn it off, put a # before each of its lines ----
+#
+# In OBS, one source with the plain address shows all of them. For one source each, add ?area= and the
+# name, such as ?area=chat. There OBS says where it is and how big.
+#
+# `x`, `y`, `width` and `height` are for the plain address only, in percent of the canvas. The wires have none,
+# because they fill it.
+
+[components.wires]           # a telephone line. Each message lands on it as a bird, and news hangs from it
+
+[components.chat]            # the lines of chat. Needs [chat]
+#x = 4
+#y = 8
+#width = 56
+#height = 66
+
+[components.persona]         # the picture of who talks. Needs a persona
+[components.caption]         # what a persona and you say. Needs a persona
+
+# The wires show these too. With both on, you see them twice.
+#[components.vote-card]      # needs [vote]
+#[components.job-card]       # needs [session] or [task]
+#[components.work-card]      # what Claude thinks about and what it used. Needs [backstage]
+#[components.question-card]  # needs [desk]
+#[components.hint-card]      # needs [hints]
+
+# ---- Effects. All are on. A table changes one, by its name in world/effects.toml ----
+
+#[effects.fireworks]
+#on = true
+#by = ["raid"]               # example. Without it, as in that file, and so for the next two
+#seconds = 20                # example, 3 to 3600
+#rest_seconds = 60           # example
+#least = 10                  # example. A smaller raid brings none. Only for raid, gifts and resub

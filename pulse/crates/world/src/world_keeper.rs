@@ -52,7 +52,7 @@ impl Effects {
     /// always happens, because everybody was told so. Anybody else ends what a viewer brought.
     fn ask(&mut self, ask: &Ask, now: u64) -> Result<(&Effect, Option<String>), &'static str> {
         let effect = self.list.iter().find(|effect| effect.name == ask.effect);
-        let effect = effect.ok_or("it is not in world/effects.toml, or [world] turns it off")?;
+        let effect = effect.ok_or("it is not in world/effects.toml, or world.toml turns it off")?;
         if !effect.by.contains(&ask.by) {
             return Err("whoever asked may not bring it");
         }

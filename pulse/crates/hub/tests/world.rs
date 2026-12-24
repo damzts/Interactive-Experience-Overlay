@@ -63,6 +63,32 @@ async fn the_page_and_its_modules_are_served_with_a_strict_policy() {
 }
 
 #[tokio::test]
+async fn a_page_is_told_what_is_on_and_reloads_when_that_changes() {
+    let mut builds = vec![];
+    for x in [4, 5] {
+        let world = format!("[components.wires]\n[components.chat]\nx = {x}");
+        let config = Config::read("[chat]", Some(&world)).unwrap();
+        let hub = Hub::new(config.passes());
+        hub.show(config.world.shown());
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(async move { axum::serve(l, gate::router(hub)).await.unwrap() });
+        let response = get(&addr, "/world/pass", &addr).await;
+        let told: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(told["components"][0], serde_json::json!({"name": "wires", "position": null, "height": 100.0}));
+        assert_eq!(
+            (&told["components"][1]["name"], &told["components"][1]["position"]["x"]),
+            (&"chat".into(), &f64::from(x).into())
+        );
+        for file in ["wires.js", "wires.css"] {
+            assert!(get(&addr, &format!("/components/wires/{file}"), &addr).await.contains("200 OK"), "{file}");
+        }
+        builds.push(told["world"].clone());
+    }
+    assert_ne!(builds[0], builds[1]);
+}
+
+#[tokio::test]
 async fn every_theme_but_plain_has_a_stylesheet_and_no_stylesheet_lacks_a_theme() {
     let addr = serve(Limits::default()).await;
     for theme in Theme::ALL.into_iter().filter(|t| *t != Theme::Plain) {

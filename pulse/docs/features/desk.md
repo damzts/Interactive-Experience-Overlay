@@ -20,8 +20,8 @@ opens and closes the window, and nothing else does. If a moderator removes the m
 |---|---|---|
 | `cooldown_seconds` | `0` | The least time from the end of one window to the next. Questions still get an answer in between |
 
-With [`[world]`](world.md) the window hangs from the line. To place it in OBS, use
-[`?area=desk`](../overlay.md#one-source-for-each-part).
+With [the wires](world.md#the-wires) the window hangs from the line. To place it in OBS, turn on `[components.question-card]` and use
+[`?area=question-card`](../overlay.md#one-source-for-each-component).
 
 ## Why
 

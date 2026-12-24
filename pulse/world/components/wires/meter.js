@@ -1,6 +1,6 @@
 // What was used so far: a needle on the dial at `on`, which shows the numbers for some seconds after each change. Without the
 // dial it is a card.
-import { place, width } from "../kit.js";
+import { place, width } from "../../kit.js";
 import card from "./card.js";
 
 const SHOWS_MS = 6000;

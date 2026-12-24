@@ -1,7 +1,7 @@
 //! The async shell around the bus: one lock and the clock.
 
 use parking_lot::Mutex;
-use pulse_core::{Bus, By, Limits, Now, Passes, Refusal};
+use pulse_core::{Bus, By, Limits, Now, Passes, Refusal, config::Shown};
 use pulse_wire::Signal;
 use serde_json::Value;
 use std::{
@@ -27,6 +27,7 @@ pub fn random_hex() -> String {
 pub struct Hub {
     bus: Mutex<Bus>,
     origins: OnceLock<Vec<String>>,
+    components: OnceLock<Vec<Shown>>,
     media: OnceLock<PathBuf>,
     cues: OnceLock<PathBuf>,
 }
@@ -44,6 +45,7 @@ impl Hub {
         let hub = Arc::new(Self {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),
+            components: OnceLock::new(),
             media: OnceLock::new(),
             cues: OnceLock::new(),
         });
@@ -58,6 +60,15 @@ impl Hub {
 
     pub fn origins(&self) -> &[String] {
         self.origins.get().map_or(&[], Vec::as_slice)
+    }
+
+    /// What a page has on it. Only the first call counts.
+    pub fn show(&self, components: Vec<Shown>) {
+        let _ = self.components.set(components);
+    }
+
+    pub fn components(&self) -> &[Shown] {
+        self.components.get().map_or(&[], Vec::as_slice)
     }
 
     /// The folder served at `/media/`. Without one there is nothing there.

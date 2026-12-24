@@ -1,10 +1,10 @@
 # Copy this file to pulse.toml, and restart the hub after a change. A [table] turns its feature on. To turn it
 # off, delete it or put a # before each of its lines. Each feature has a page in docs/features/.
+# What is on screen, and how it looks, is in world.toml.
 #
 # `#key = value`, without a space, is a setting at its default. Delete the # to change it. Where the line
 # or its table says "example", the value is not a default.
 
-#theme = "plain"             # plain, signal-ghost, amber-terminal or frutiger-aero
 #bind = "127.0.0.1:7777"     # the address of the overlay
 #origins = []                # other addresses that may open it, only for OBS on another PC
 
@@ -22,15 +22,6 @@ channel = "your_channel"
 #lines = 8                   # 1 to 8
 #seconds = 8
 #commands = true             # false hides lines like !vote and !1. They still work
-
-[world]                      # a telephone line over the picture. Each message lands on it as a bird
-#viewers_rest_seconds = 120  # after an effect that a viewer brought
-#[world.effects.fireworks]   # or another name in world/effects.toml
-#on = true
-#by = ["raid"]               # example. Without it, as in that file, and so for the next two
-#seconds = 20                # example, 3 to 3600
-#rest_seconds = 60           # example
-#least = 10                  # example. A smaller raid brings none. Only for raid, gifts and resub
 
 [vote]                       # chat votes on the weather or the theme
 #who = []                    # ids of personas who take turns. Empty is `main`, here and in every other table

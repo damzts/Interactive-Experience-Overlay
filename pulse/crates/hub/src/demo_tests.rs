@@ -10,7 +10,7 @@ use tokio::time::Instant;
 
 const ROUND: Duration = Duration::from_secs(120);
 
-const LOOK: &str = "theme = 'amber-terminal'\n[chat]\nlines = 5\n[cast]\nmain = 'ene'\nmedia = 'pics'\n\
+const LOOK: &str = "[chat]\nlines = 5\n[cast]\nmain = 'ene'\nmedia = 'pics'\n\
     [persona.ene]\nname = 'Ene'\ncharacter = 'x'\navatar = { neutral = 'ene.webp' }\n\
     [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\nlanguages = ['Spanish']\navatar = { neutral = 'kaz.webp' }\n";
 
@@ -56,6 +56,7 @@ async fn watch(name: &str, file: &str, rounds: u32) -> (Arc<Hub>, Vec<(Duration,
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("pulse.toml");
     std::fs::write(&path, file).unwrap();
+    std::fs::write(home.join("world.toml"), "theme = 'amber-terminal'\n[components.wires]").unwrap();
     let args = ["--demo", "--config", path.to_str().unwrap()].map(String::from);
     let setup = setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
     std::fs::remove_dir_all(&home).unwrap();

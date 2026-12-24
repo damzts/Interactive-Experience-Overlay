@@ -1,6 +1,6 @@
 // The pole at the right edge, which holds the line. Its lamp and its dial are places of their own, dark and empty until
 // somebody uses them.
-import { offer, width } from "../kit.js";
+import { offer, width } from "../../kit.js";
 
 /** Measured from the right edge of the picture. */
 const TIE = -12.68, SIDE = -8.98, BOX = -7.7;

@@ -1,13 +1,20 @@
-use super::{Config, Table};
-use crate::effects::{self, Effect};
-use pulse_wire::world::By;
-use serde::Deserialize;
+use crate::{
+    components::{self, Component, Position},
+    effects::{self, Effect},
+    secret::explain,
+};
+use pulse_wire::{stage::Theme, world::By};
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, ops::RangeInclusive};
 
-/// The line over the picture, a bird for each message, and what can happen there.
+/// `world.toml`: what is on the canvas, how it looks, and what can happen there. The canvas itself is always there.
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct World {
+    /// `!theme` changes it until the hub restarts.
+    pub theme: Theme,
+    /// Those that are on, by the names of the folders in `world/components/`.
+    components: BTreeMap<String, Placed>,
     /// By the names in `world/effects.toml`.
     effects: BTreeMap<String, Allowed>,
     /// From the end of an effect that a viewer brought until the next one of any viewer.
@@ -16,8 +23,49 @@ pub struct World {
 
 impl Default for World {
     fn default() -> Self {
-        Self { effects: BTreeMap::new(), viewers_rest_seconds: 120 }
+        Self {
+            theme: Theme::default(),
+            components: BTreeMap::new(),
+            effects: BTreeMap::new(),
+            viewers_rest_seconds: 120,
+        }
     }
+}
+
+/// Where the owner wants a component. The rest is as its own file says.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Placed {
+    x: Option<f64>,
+    y: Option<f64>,
+    width: Option<f64>,
+    height: Option<f64>,
+}
+
+impl Placed {
+    fn position(&self, component: &Component) -> Result<Option<Position>, String> {
+        let Some(own) = component.position else {
+            let set = [self.x, self.y, self.width, self.height].iter().any(Option::is_some);
+            return if set { Err("it fills the canvas, so it has no position".into()) } else { Ok(None) };
+        };
+        let position = Position {
+            x: self.x.unwrap_or(own.x),
+            y: self.y.unwrap_or(own.y),
+            width: self.width.unwrap_or(own.width),
+            height: self.height.unwrap_or(own.height),
+        };
+        position.check().map(|()| Some(position))
+    }
+}
+
+/// A component that is on, as the page is told.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Shown {
+    pub name: String,
+    /// On the page that shows all of them. Without one it fills the canvas.
+    pub position: Option<Position>,
+    /// How much of the height it has by itself. Its text has the size that goes with that.
+    pub height: f64,
 }
 
 /// What the owner set for one effect. The rest is as the list says.
@@ -59,12 +107,71 @@ impl Allowed {
     }
 }
 
+/// The file that Pulse was built with, for whoever has none.
+const SHIPPED: &str = include_str!("../../../../world.toml");
+
 impl World {
-    /// Each effect as short as a long one can be, so that all of them fit in a round.
-    pub(super) fn demo() -> Self {
+    pub(super) fn shipped() -> Self {
+        Self::parse(SHIPPED).unwrap_or_else(|e| panic!("world.toml: {e}"))
+    }
+
+    pub(super) fn parse(text: &str) -> Result<Self, String> {
+        let world: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
+        world.check()?;
+        Ok(world)
+    }
+
+    /// Each effect as short as a long one can be, so that all of them fit in a round. The look is the owner's.
+    pub(super) fn demo(self) -> Self {
         let long = effects::all().iter().filter(|effect| effect.is_long());
         let short = || Allowed { seconds: Some(effects::LONG_SECONDS), ..Allowed::default() };
-        Self { effects: long.map(|effect| (effect.name.clone(), short())).collect(), ..Self::default() }
+        Self { effects: long.map(|effect| (effect.name.clone(), short())).collect(), ..self }
+    }
+
+    fn on(&self) -> impl Iterator<Item = (&'static Component, &Placed)> {
+        components::all().iter().filter_map(|one| Some((one, self.components.get(&one.name)?)))
+    }
+
+    /// The components that are on, back to front.
+    pub fn shown(&self) -> Vec<Shown> {
+        let mut on: Vec<_> = self.on().collect();
+        // What fills the canvas is behind what is on it.
+        on.sort_by_key(|(one, _)| one.position.is_some());
+        let shown = on.into_iter().map(|(one, placed)| Shown {
+            name: one.name.clone(),
+            position: placed.position(one).unwrap_or(one.position),
+            height: one.position.map_or(100.0, |own| own.height),
+        });
+        shown.collect()
+    }
+
+    /// Whether something on the canvas draws props of this kind.
+    pub(crate) fn shows(&self, kind: &str) -> bool {
+        self.on().any(|(one, _)| one.shows.iter().any(|shown| shown == kind))
+    }
+
+    /// The components that are on and have nothing to show, each with the tables of which it needs one.
+    pub(super) fn waiting(&self, is_on: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static [String])> {
+        let idle = self.on().filter(|(one, _)| !one.needs.is_empty() && !one.needs.iter().any(|need| is_on(need)));
+        idle.map(|(one, _)| (one.name.as_str(), one.needs.as_slice())).collect()
+    }
+
+    fn check(&self) -> Result<(), String> {
+        for (name, placed) in &self.components {
+            let Some(one) = components::all().iter().find(|one| one.name == *name) else {
+                let names: Vec<&str> = components::all().iter().map(|one| one.name.as_str()).collect();
+                return Err(format!("[components.{name}] is no component. There are: {}", names.join(", ")));
+            };
+            placed.position(one).map_err(|why| format!("[components.{name}] {why}"))?;
+        }
+        for (name, set) in &self.effects {
+            let Some(effect) = effects::all().iter().find(|effect| effect.name == *name) else {
+                let names: Vec<&str> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
+                return Err(format!("[effects.{name}] is no effect. There are: {}", names.join(", ")));
+            };
+            set.check(effect).map_err(|why| format!("[effects.{name}] {why}"))?;
+        }
+        Ok(())
     }
 
     /// Those that are on, each as the owner wants it.
@@ -82,19 +189,6 @@ impl World {
     }
 }
 
-impl Table for World {
-    fn check(&self, _config: &Config) -> Result<(), String> {
-        for (name, set) in &self.effects {
-            let Some(effect) = effects::all().iter().find(|effect| effect.name == *name) else {
-                let names: Vec<&str> = effects::all().iter().map(|effect| effect.name.as_str()).collect();
-                return Err(format!("[world.effects.{name}] is no effect. There are: {}", names.join(", ")));
-            };
-            set.check(effect).map_err(|why| format!("[world.effects.{name}] {why}"))?;
-        }
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,29 +198,28 @@ mod tests {
     fn effects_come_from_the_list_and_the_owner_may_turn_one_off_or_change_who_brings_it() {
         let names = |found: Vec<Effect>| found.into_iter().map(|effect| effect.name).collect::<Vec<_>>();
         let all: Vec<String> = names(effects::all().to_vec());
-        let config = |text: &str| Config::parse(text).unwrap();
-        assert!(config("[chat]").effects().is_empty());
-        assert_eq!(names(config("[world]").effects()), all);
-        let less = config(&format!("[world.effects.{}]\non = false", all[0]));
+        let config = |text: &str| Config::read("[chat]", Some(text)).unwrap();
+        assert_eq!(names(config("").effects()), all);
+        let less = config(&format!("[effects.{}]\non = false", all[0]));
         assert_eq!(names(less.effects()), all[1..]);
-        let host = config(&format!("[world.effects.{}]\nby = ['host']", all[0]));
+        let host = config(&format!("[effects.{}]\nby = ['host']", all[0]));
         assert_eq!(names(host.effects()), all);
         assert!(!names(host.weathers()).contains(&all[0]), "chat may not bring it");
-        let viewers = config(&format!("[world.effects.{}]\nby = ['viewer']", all[0]));
+        let viewers = config(&format!("[effects.{}]\nby = ['viewer']", all[0]));
         assert_eq!(names(effects::open_to(&viewers.effects(), By::Viewer)), all[..1]);
 
-        let why = Config::parse("[world.effects.no-such]").unwrap_err();
+        let why = World::parse("[effects.no-such]").unwrap_err();
         assert!(why.contains("no-such") && why.contains(&all.join(", ")), "{why}");
-        assert!(Config::parse(&format!("[world.effects.{}]\nby = ['cat']", all[0])).unwrap_err().contains("`host`"));
-        let mut one: String = all[1..].iter().map(|name| format!("[world.effects.{name}]\non = false\n")).collect();
+        assert!(World::parse(&format!("[effects.{}]\nby = ['cat']", all[0])).unwrap_err().contains("`host`"));
+        let one: String = all[1..].iter().map(|name| format!("[effects.{name}]\non = false\n")).collect();
         assert!(config(&one).weathers().is_empty(), "one answer is no vote");
-        one += "[vote]\nabout = ['weather']";
-        assert!(Config::parse(&one).unwrap_err().contains("two effects or more"));
+        let vote = Config::read("[vote]\nabout = ['weather']", Some(&one));
+        assert!(vote.unwrap_err().contains("two effects or more"));
     }
 
     #[test]
     fn the_owner_decides_how_long_an_effect_lasts_and_rests_and_how_big_an_event_must_be() {
-        let set = |more: &str| Config::parse(&format!("[world.effects.fireworks]\n{more}"));
+        let set = |more: &str| World::parse(&format!("[effects.fireworks]\n{more}"));
         let fireworks = |more: &str| {
             let effect = set(more).unwrap().effects().into_iter().find(|effect| effect.name == "fireworks").unwrap();
             (effect.seconds, effect.rest_seconds, effect.least)
@@ -135,7 +228,7 @@ mod tests {
         assert_eq!(fireworks(""), (listed.seconds, listed.rest_seconds, None));
         assert_eq!(fireworks("seconds = 25\nrest_seconds = 0\nleast = 5"), (25, 0, Some(5)));
         for (wrong, says) in [
-            ("seconds = 2", "[world.effects.fireworks] `seconds` must be 3 to 3600"),
+            ("seconds = 2", "[effects.fireworks] `seconds` must be 3 to 3600"),
             ("seconds = 3601", "3 to 3600"),
             ("rest_seconds = 86401", "`rest_seconds` must be at most 86400"),
             ("by = ['follow', 'sub', 'gift', 'host']\nleast = 5", "delete its `least`. Only \"resub\""),
@@ -150,6 +243,43 @@ mod tests {
     fn a_demo_has_every_effect_and_none_takes_long() {
         let seconds = |all: &[Effect]| all.iter().map(|effect| effect.seconds).collect::<Vec<_>>();
         let listed = seconds(effects::all()).into_iter().map(|seconds| seconds.min(effects::LONG_SECONDS));
-        assert_eq!(seconds(&World::demo().effects()), listed.collect::<Vec<_>>());
+        assert_eq!(seconds(&World::default().demo().effects()), listed.collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_component_is_on_with_its_table_and_is_where_the_owner_wants_it() {
+        let shown = |text: &str| World::parse(text).unwrap().shown();
+        assert_eq!(shown(""), []);
+        let two = shown("[components.chat]\ny = 20\n[components.wires]");
+        assert_eq!(two.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["wires", "chat"], "back to front");
+        assert_eq!(two[0], Shown { name: "wires".into(), position: None, height: 100.0 });
+        let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
+        assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
+        assert_eq!(shown("[components.chat]\nheight = 30")[0].height, own.height, "a smaller box has no smaller text");
+        for (text, says) in [
+            ("[components.char]", "[components.char] is no component. There are: caption, chat"),
+            ("[components.wires]\nx = 3", "[components.wires] it fills the canvas"),
+            ("[components.chat]\nx = 80", "[components.chat] `x` must be 0 or more"),
+            ("[components.chat]\nleft = 80", "line 2: unknown field `left`"),
+        ] {
+            let why = World::parse(text).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_component_without_its_feature_is_named() {
+        let world = World::parse("[components.job-card]\n[components.chat]\n[components.wires]").unwrap();
+        let names = |on: &[&str]| {
+            world.waiting(|name| on.contains(&name)).into_iter().map(|(name, _)| name).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&[]), ["chat", "job-card"]);
+        assert_eq!(names(&["task", "chat"]), Vec::<&str>::new(), "one of the two is enough");
+    }
+
+    #[test]
+    fn the_shipped_file_turns_the_usual_ones_on() {
+        let names: Vec<_> = World::shipped().shown().into_iter().map(|one| one.name).collect();
+        assert_eq!(names, ["wires", "caption", "chat", "persona"]);
     }
 }

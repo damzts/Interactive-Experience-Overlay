@@ -1,7 +1,34 @@
 # The world
 
-`[world]` puts a telephone line over the top of the picture, with a pole at the right edge. It stays on screen, and the game shows
-through everywhere else.
+The world is the canvas over your picture. It is always there, and the game shows through everywhere else. In `world.toml`, beside
+`pulse.toml`, you say what is on it, how it looks and what can happen there. The file holds no keys.
+
+## Components
+
+A component reads what is true, such as an open vote, and draws it its own way. Each is on when its table is in `world.toml`. The file
+that comes with Pulse turns on the first four:
+
+| Table | Shows | Needs in `pulse.toml` |
+|---|---|---|
+| `[components.wires]` | [the telephone line](#the-wires), and all the news on it | nothing. Each feature that is on adds its part |
+| `[components.chat]` | the lines of chat | `[chat]` |
+| `[components.persona]` | the picture of who talks | a persona |
+| `[components.caption]` | what a persona and you say | a persona |
+| `[components.vote-card]` | a vote, as rows | `[vote]` |
+| `[components.job-card]` | a session or a task | `[session]` or `[task]` |
+| `[components.work-card]` | what Claude thinks about, and what it used | `[backstage]` |
+| `[components.question-card]` | the window with a viewer's question | `[desk]` |
+| `[components.hint-card]` | a hint | `[hints]` |
+
+If two of them show the same thing, you see it twice. So turn on a card where you do not want the wires, or turn the wires off. A
+component without the feature that it needs is told in the hub's window at the start, and by `--check`.
+
+[The overlay](../overlay.md#the-components) says where each one is, and how to move it.
+
+## The wires
+
+`[components.wires]` puts a telephone line over the top of the picture, with a pole at the right edge. It fills the canvas, so it has no
+position.
 
 Each message in chat is a bird, except those of [accounts that you ignore](twitch.md#ignore-bots). It lands on the line, the line
 shakes, and it flies off after 45 seconds. There are 12 birds for messages at most. When the line is full, the bird that has sat
@@ -27,7 +54,7 @@ type `!effect rain`. Chat can choose one in a [vote](vote.md) on the weather.
 
 An effect is about the whole world. What is on screen does not react to it.
 
-[The list of effects](../../world/effects.toml) has all of them, with the words for each in English and Spanish, and how long it
+All effects are on without a table. [The list of effects](../../world/effects.toml) has all of them, with the words for each in English and Spanish, and how long it
 lasts.
 
 What happens on Twitch brings effects too:
@@ -56,23 +83,25 @@ The page makes the line, the pole and the birds of that.
 
 ## What it needs
 
-Nothing. Without [`[twitch]`](twitch.md) there are no birds, and only you bring effects. Followers also need
+Nothing. Without a `world.toml` Pulse uses the one that it was built with. Without [`[twitch]`](twitch.md) there are no birds, and only you bring effects. Followers also need
 [a login on Twitch](events.md#set-up-new-followers). To bring an effect yourself you need [a persona](persona.md), as for
 [every command](../commands.md).
 
-The colours come from [the theme](../overlay.md#change-the-look). To place it alone in OBS, use
-[`?area=sky`](../overlay.md#one-source-for-each-part). The effects are in this part too. On the whole canvas, cards and the window of a
-question hang from the line beside the pole, and chat lines that something hangs over are hidden meanwhile.
+The colours come from [the theme](../overlay.md#change-the-look). To place the wires alone in OBS, use
+[`?area=wires`](../overlay.md#one-source-for-each-component), and `?area=effects` for the effects. Cards and the window of a
+question hang from the line beside the pole. In the source with everything, chat lines that something hangs over are hidden meanwhile.
 
 ## Settings
 
-`[world]` alone is enough.
+All of them are in `world.toml`:
 
 | Setting | Default | Does |
 |---|---|---|
+| `theme` | `"plain"` | [How everything looks](../overlay.md#change-the-look) |
+| `x`, `y`, `width`, `height` | as in [the table](../overlay.md#the-components) | In the table of a component: where it is, in percent of the canvas. Only for the source with everything |
 | `viewers_rest_seconds` | `120` | How long all viewers wait after an effect that one of them brought |
 
-For one effect, add a table with its name, such as `[world.effects.static]`:
+For one effect, add a table with its name, such as `[effects.static]`:
 
 | Setting | Default | Does |
 |---|---|---|
@@ -86,10 +115,10 @@ For one effect, add a table with its name, such as `[world.effects.static]`:
 fireworks to you:
 
 ```toml
-[world.effects.rain]
+[effects.rain]
 by = ["vote", "host", "raid"]
 
-[world.effects.fireworks]
+[effects.fireworks]
 by = ["host"]
 ```
 
@@ -101,7 +130,7 @@ the start, and so does `--check`.
 With `least` a raid of fewer than five viewers launches no fireworks. Its birds still come:
 
 ```toml
-[world.effects.fireworks]
+[effects.fireworks]
 least = 5
 ```
 
@@ -109,7 +138,7 @@ A follow, a sub and a single gift have no size, and neither has what you, a vote
 back. To have lanterns for five gifts or more and for nothing else, leave the rest out of `by`:
 
 ```toml
-[world.effects.lanterns]
+[effects.lanterns]
 by = ["gifts"]
 least = 5
 ```
@@ -121,10 +150,9 @@ What a persona says about the event has [a `least` of its own](events.md#each-ki
 No effect is open to viewers until you add `"viewer"` to its `by`:
 
 ```toml
-[world]
-viewers_rest_seconds = 120
+viewers_rest_seconds = 120    # above the first [table]
 
-[world.effects.rain]
+[effects.rain]
 by = ["vote", "host", "viewer"]
 ```
 
@@ -135,10 +163,19 @@ Viewers never end an effect that is on. What you, a vote or an event brings ends
 
 ## If it does not work
 
-`an effect does not happen` in the hub's window is followed by the reason. A name in `pulse.toml` that is no effect stops the
-start, and the hub lists the names that exist.
+`an effect does not happen` in the hub's window is followed by the reason. A name in `world.toml` that is no effect or no
+component stops the start, and the hub lists the names that exist.
+
+`theme` and `[world]` were in `pulse.toml` before. If they are still there, the hub does not start. Delete them there, and set the theme and
+the effects in `world.toml`. `[effects.rain]` is `[effects.rain]` there.
 
 ## Why
+
+**Components**
+
+- A node says what is true, and a component decides how that looks. So a component can be new, or gone, without a change in Rust.
+- None knows another, so any of them can be on alone.
+- Effects and themes belong to the canvas, not to a component. So they stay when you change what is on it.
 
 **What you see**
 

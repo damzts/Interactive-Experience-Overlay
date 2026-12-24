@@ -1,0 +1,5 @@
+/* What it thinks about shares a row, and the usage under it is quieter. */
+#work-card { display: flex; flex-flow: row wrap; align-content: flex-start; gap: calc(1.2 * var(--u)); }
+#work-card > .card { flex: 1 1 40%; box-sizing: border-box; padding: 0.35em 0.7em; font-size: 0.72em; }
+#work-card > .card p { margin: 0; max-height: 2.6em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#work-card > [data-id="usage"] { --tone: #b9c0d0; flex-basis: 100%; display: flex; align-items: baseline; column-gap: 0.6em; padding: 0.2em 0.7em; font-size: 0.65em; opacity: 0.85; }

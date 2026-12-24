@@ -147,10 +147,10 @@ fn a_bare_mic_runs_the_scripts_that_come_with_pulse() {
 #[test]
 fn an_event_that_is_off_and_still_brings_an_effect_is_told_by_the_check_and_at_the_start() {
     use std::io::BufRead;
-    let config = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[world]\n[events.follow]\non = false\n";
+    let config = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[events.follow]\non = false\n";
     let (code, said) = check("still-seen", config, &[("phrasebook.toml", "")], 0);
     let line = said.lines().find(|line| line.contains("`spark`")).unwrap_or_default();
-    assert!(code == Some(0) && line.starts_with("ok ") && line.contains("[world.effects."), "{said}");
+    assert!(code == Some(0) && line.starts_with("ok ") && line.contains("[effects."), "{said}");
 
     let config = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-still-seen/pulse.toml");
     let mut hub = command(&["--config", config.to_str().unwrap(), "--bind", "127.0.0.1:0"])

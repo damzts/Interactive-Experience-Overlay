@@ -2,7 +2,7 @@
 
 `[task]` hands a job on your GitHub repository to Claude on your Claude subscription (Pro, Max, Ultra, Team or Enterprise). You
 say what you want done. A persona says when it starts and what came of it, and a card at the top right shows the job.
-With [`[world]`](world.md) a small tag on the pole says that it is under way, until it comes back with its result.
+With [the wires](world.md#the-wires) a small tag on the pole says that it is under way, until it comes back with its result.
 
 Claude never asks you anything. It decides, and says in the pull request what it chose. For jobs on your API key, by your own
 agents, there are [sessions](session.md). You can have both, and one of each can run at the same time.

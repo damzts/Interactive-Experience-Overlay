@@ -17,7 +17,7 @@ load, start it with `server` and let `command` ask it.
 
 `voice` hears each line that a persona starts to say. It runs that persona's program to make a clip, and tells the
 overlay to play it. It keeps clips in `cache/voice` for the next time, up to 200 MB. Sound comes only from the page in OBS that
-[shows them](../overlay.md#one-source-for-each-part).
+[shows them](../overlay.md#one-source-for-each-component).
 
 ## What it needs
 

@@ -4,8 +4,8 @@
 each answer hangs from the line, with its number and its count.
 
 For each vote a bird flies to its sign, and the answer with the most votes hangs lowest. A sign has room for a few birds only, so
-the number is what counts. When the vote is over, the winner stays up beside the result. Without `[world]`, or in a source of its
-own with `?area=board`, the signs are rows at the top right.
+the number is what counts. When the vote is over, the winner stays up beside the result. With
+`[components.vote-card]` in [`world.toml`](world.md#components) they are rows at the top left.
 
 To vote, a viewer types `!1`, `!2` and so on, and nothing else. Each viewer counts once, and the last vote stands. With fewer
 than three voters nothing changes, and a tie is drawn by lot.
@@ -27,7 +27,7 @@ to two minutes before.
 
 ## What it needs
 
-[`[twitch]`](twitch.md). For the weather, [`[world]`](world.md) with two effects or more that
+[`[twitch]`](twitch.md). For the weather, [`world.toml`](world.md#settings) with two effects or more that
 chat may bring. Without it, only the theme is asked about. For `!vote` and the announcements,
 [a persona](persona.md).
 

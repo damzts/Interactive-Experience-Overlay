@@ -1,10 +1,12 @@
 //! `pulse.example.toml` has one rule: `#key = value`, without a space, is a setting at its default. These
 //! tests turn all of them on, and look for each setting that `Config` knows.
 
-use pulse_core::config::Config;
+use pulse_core::{components, config::Config};
 use std::collections::BTreeMap;
 
 const EXAMPLE: &str = include_str!("../../../pulse.example.toml");
+/// It has the same rule.
+const WORLD: &str = include_str!("../../../world.toml");
 
 /// A setting or a table that is turned off. `# text` is a comment.
 fn is_off(line: &str) -> bool {
@@ -20,6 +22,8 @@ fn all_on(example: &str) -> String {
 fn the_example_works_as_it_is_and_with_every_setting_on() {
     Config::parse(EXAMPLE).unwrap();
     Config::parse(&all_on(EXAMPLE)).unwrap();
+    Config::read(EXAMPLE, Some(WORLD)).unwrap();
+    Config::read(EXAMPLE, Some(&all_on(WORLD))).unwrap();
 }
 
 #[test]
@@ -45,15 +49,15 @@ fn a_demo_drops_every_feature_that_reaches_outside() {
     let owners = Config::parse(&all_on(EXAMPLE)).unwrap();
     assert_eq!(on(&owners).len(), owners.features().len(), "all are on, so that each could be caught");
     // Before you add one here, make sure that it reaches nothing outside and writes no file.
-    let made_up = ["chat", "world", "hints", "persona", "cast", "events", "vote", "backstage", "desk"];
+    let made_up = ["chat", "hints", "persona", "cast", "events", "vote", "backstage", "desk"];
     assert_eq!(on(&Config::demo(owners)), made_up);
 }
 
 /// Settings that are off with another value than Pulse uses without them, and that are not called an example.
-fn not_defaults(example: &str) -> Vec<&str> {
+fn not_defaults(example: &str, read: impl Fn(&str) -> Result<String, String>) -> Vec<&str> {
     // The pictures are kept in no order, so they cannot be compared. None of them is a default.
     let lines: Vec<&str> = example.lines().filter(|line| !line.contains("avatar = ")).collect();
-    let config = |lines: &[&str]| Config::parse(&all_on(&lines.join("\n"))).map(|config| format!("{config:?}"));
+    let config = |lines: &[&str]| read(&all_on(&lines.join("\n")));
     let all = config(&lines);
     let (mut found, mut table) = (vec![], "");
     for (n, line) in lines.iter().enumerate() {
@@ -71,9 +75,18 @@ fn not_defaults(example: &str) -> Vec<&str> {
 
 #[test]
 fn a_setting_that_is_off_shows_its_default_or_is_called_an_example() {
-    assert_eq!(not_defaults(EXAMPLE), Vec::<&str>::new());
+    let pulse = |text: &str| Config::parse(text).map(|config| format!("{config:?}"));
+    assert_eq!(not_defaults(EXAMPLE, pulse), Vec::<&str>::new());
+    let world = |text: &str| {
+        Config::read("[chat]", Some(text)).map(|config| {
+            let world = &config.world;
+            format!("{:?}{:?}{}{:?}", world.shown(), world.theme, world.viewers_rest_seconds, config.effects())
+        })
+    };
+    assert_eq!(not_defaults(WORLD, world), Vec::<&str>::new());
+    assert_eq!(not_defaults(&WORLD.replace("#y = 8", "#y = 9"), world).len(), 1);
     let wrong = EXAMPLE.replace("#lines = 8", "#lines = 7").replace("# example. Without it the model decides", "#");
-    let found = not_defaults(&wrong);
+    let found = not_defaults(&wrong, pulse);
     assert!(found.len() == 2 && found[0].starts_with("#lines = 7") && found[1].starts_with("#effort"), "{found:?}");
 }
 
@@ -133,14 +146,29 @@ fn every_setting_is_in_the_example() {
     assert_eq!(missing(EXAMPLE), Vec::<String>::new());
 }
 
+/// The errors name every setting of a table, so there is no list to keep.
+#[test]
+fn every_setting_and_component_is_in_the_world_file() {
+    let world = toml::Value::Table(all_on(WORLD).parse().unwrap());
+    for table in ["", "components.chat.", "effects.rain."] {
+        let why = Config::read("[chat]", Some(&format!("{table}nope = 1"))).unwrap_err();
+        let (_, names) = why.split_once("unknown field `nope`").unwrap();
+        for name in names.split('`').skip(1).step_by(2) {
+            let place = format!("{}{name}", table.replace("rain", ANY));
+            assert!(has(&world, &place.split('.').collect::<Vec<_>>()), "{place}");
+        }
+    }
+    for one in components::all() {
+        assert!(has(&world, &["components", &one.name]), "{}", one.name);
+    }
+}
+
 #[test]
 fn a_setting_that_is_not_in_the_example_is_caught() {
     for (line, place) in [
         ("#bind", "bind"),
         ("#[backstage]", "backstage"),
         ("#needs_name", "mic.needs_name"),
-        ("#by", "world.effects.\"*\".by"),
-        ("#least = 10", "world.effects.\"*\".least"),
         ("#languages", "persona.\"*\".languages"),
         ("#skills", "session.agents.\"*\".skills"),
         (

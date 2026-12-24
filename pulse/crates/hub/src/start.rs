@@ -75,18 +75,16 @@ impl Start<'_> {
         if let Some(chat) = &config.chat {
             host(self.hub(), || Ok(ChatWall::new(chat))).await?;
         }
-        host(self.hub(), || Ok(ThemeNode::new(config.theme))).await?;
-        if let Some(told) = config.off_but_seen() {
+        host(self.hub(), || Ok(ThemeNode::new(config.world.theme))).await?;
+        for told in config.waiting().into_iter().chain(config.off_but_seen()) {
             tracing::info!("{told}");
         }
-        if let Some(world) = &config.world {
-            let keeper = || Ok(WorldKeeper::new(config.effects()).viewers_rest(world.viewers_rest_seconds));
-            host(self.hub(), keeper).await?;
-            host(self.hub(), || Ok(Herald::new(config.effects()))).await?;
-            let open = effects::open_to(&config.effects(), By::Viewer);
-            if !open.is_empty() {
-                host(self.hub(), move || Ok(ViewerGate::new(config.host.user_id.clone(), open.clone()))).await?;
-            }
+        let keeper = || Ok(WorldKeeper::new(config.effects()).viewers_rest(config.world.viewers_rest_seconds));
+        host(self.hub(), keeper).await?;
+        host(self.hub(), || Ok(Herald::new(config.effects()))).await?;
+        let open = effects::open_to(&config.effects(), By::Viewer);
+        if !open.is_empty() {
+            host(self.hub(), move || Ok(ViewerGate::new(config.host.user_id.clone(), open.clone()))).await?;
         }
         // Of what is shown and names nobody.
         let language = cast.map_or(Language::default(), |cast| cast.main().language());

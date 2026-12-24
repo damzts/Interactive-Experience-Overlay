@@ -1,7 +1,6 @@
-// What a persona says. Her voice runs along the line for as long as she talks, as loud as the clip is. A page without sound
+// Her voice, which is not seen. It runs along the line for as long as she talks, as loud as the clip is. A page without sound
 // goes by the letters.
-import { animate, place, voice, width } from "../kit.js";
-import text from "./text.js";
+import { animate, place, voice, width } from "../../kit.js";
 
 /** How hard it shakes the line, how fast, and how long a letter and what comes before the first one take. */
 const FORCE = 2300, BEAT_MS = 23, LETTER_MS = 58, STARTS_MS = 250;
@@ -16,11 +15,8 @@ export function guess(said, ms) {
   return /[aeiou]/i.test(letter) ? 1 : /\p{L}/u.test(letter) ? 0.5 : 0.1;
 }
 
-/** Placed by the stylesheet unless the prop says where. `tone` is the kind of line.
- * @param {HTMLElement} el @param {Record<string, any>} props */
-export default function caption(el, props) {
-  el.dataset.tone = String(props.tone ?? "");
-  text(el, props);
+/** @param {HTMLElement} el @param {Record<string, any>} props */
+export default function shake(el, props) {
   if (!speakers.has(el)) speakers.set(el, speaker(el));
   speakers.get(el)?.(String(props.text ?? ""));
 }

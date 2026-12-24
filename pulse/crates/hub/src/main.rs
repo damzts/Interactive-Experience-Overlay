@@ -22,8 +22,8 @@ const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --
   --bind ADDR     the address of the overlay, instead of `bind` in the config
   --check         looks whether everything that the config names is there, and ends
   --demo          shows the overlay with made-up viewers, votes, a raid, a job and Claude, round after round, to place it
-                  in OBS. It needs no pulse.toml. If there is one, only its look and its address count. It connects to
-                  nothing, costs nothing and keeps nothing
+                  in OBS. It needs no pulse.toml. If there is one, only its personas and its address count. It
+                  connects to nothing, costs nothing and keeps nothing
   --dev-open      any program on this PC may say anything, for development";
 
 struct Setup {
@@ -59,17 +59,22 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     }
     let named = path.is_some();
     let path = path.unwrap_or_else(|| "pulse.toml".into());
+    let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
+    let world = world_file(&home)?;
     let read = || {
         let text = std::fs::read_to_string(&path).map_err(|e| {
             format!("cannot read {path}: {e}\nwrite a config, or pass --dev-open for local development")
         })?;
-        Config::parse(&text).map_err(|e| format!("{path}: {e}"))
+        Config::read(&text, world.as_deref())
+            .map_err(|e| if e.starts_with("world.toml") { e } else { format!("{path}: {e}") })
     };
+    // What runs without a pulse.toml. The world may still have its file.
+    let bare = || world.as_deref().map_or_else(|| Ok(Config::open()), |text| Config::open().with_world(text));
     let (config, passes) = if open {
-        (Config::open(), Passes::open())
+        (bare()?, Passes::open())
     } else if demo {
         // It works without a file, but not without the one that was asked for.
-        let owners = if named || Path::new(&path).exists() { read()? } else { Config::open() };
+        let owners = if named || Path::new(&path).exists() { read()? } else { bare()? };
         (Config::demo(owners), Passes::default())
     } else {
         let config = read()?;
@@ -81,8 +86,17 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     if open && !bind.ip().is_loopback() {
         return Err("--dev-open only binds a loopback address".into());
     }
-    let home = Path::new(&path).parent().map(Path::to_path_buf).unwrap_or_default();
     Ok(Setup { bind, passes, config, home, open, check, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
+}
+
+/// The owner's `world.toml`, if there is one beside the config.
+fn world_file(home: &Path) -> Result<Option<String>, String> {
+    let path = home.join("world.toml");
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot read {}: {e}", path.display())),
+    }
 }
 
 /// Reads the host's lines from `file`. A demo has only the built-in ones.
@@ -150,6 +164,7 @@ async fn main() {
     }
     let hub = Hub::new(std::mem::take(&mut setup.passes));
     hub.allow_origins(setup.config.origins.clone());
+    hub.show(setup.config.world.shown());
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)

@@ -50,12 +50,12 @@ You need Rust. From this folder:
 3. `cargo run --release -p pulse-hub`
 4. In OBS add a Browser Source for `http://127.0.0.1:7777`, the size of your canvas.
 
-`pulse.toml` holds your keys and is not committed.
+`pulse.toml` holds your keys and is not committed. `world.toml` says [what is on screen](docs/features/world.md).
 
 To see it first, `cargo run --release -p pulse-hub -- --demo` shows it with made-up viewers. It needs no `pulse.toml` and
 [connects to nothing](docs/overlay.md#see-it-without-a-stream).
 
-[The overlay](docs/overlay.md) explains sizes, themes, and how to place each part yourself.
+[The overlay](docs/overlay.md) explains sizes, themes, and how to place each component yourself.
 
 ## Features
 
@@ -72,7 +72,6 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [Reading chat aloud](docs/features/reader.md) | `[reader]` | Reads messages aloud when nobody is talking | `[twitch]` |
 | [Talking when it is quiet](docs/features/idle.md) | `[idle]` | Says a line that you wrote | `phrasebook.toml` |
 | [Thanking people](docs/features/events.md) | `[events]` | Reacts to subs, gift subs, raids and new followers | `[twitch]`, `phrasebook.toml` |
-| [The world](docs/features/world.md) | `[world]` | A telephone line over the picture, where each message lands as a bird. Effects such as rain on request, and others for followers, subs and raids | nothing |
 | [Votes](docs/features/vote.md) | `[vote]` | Chat votes on the weather or the theme | `[twitch]` |
 | [Hints for viewers](docs/features/hints.md) | `[hints]` | Tells viewers what they can do, and when a vote is coming | `[twitch]`, and something that viewers can use |
 | [Answering](docs/features/responder.md) | `[responder]` | Answers you, and viewers who say a name | an API key, **costs money** |
@@ -83,13 +82,16 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | [What Claude does, on screen](docs/features/backstage.md) | `[backstage]` | Shows what Claude is thinking about and what it used | `[responder]`, `[digest]`, `[huddle]` or `[session]` |
 | [A window for a viewer's question](docs/features/desk.md) | `[desk]` | Shows the question while a persona thinks and answers | `[responder]` |
 
-All of them except `[twitch]`, `[chat]`, `[world]`, `[vote]`, `[hints]` and `[backstage]` also need a persona.
+All of them except `[twitch]`, `[chat]`, `[vote]`, `[hints]` and `[backstage]` also need a persona.
+
+What all of this looks like is in [`world.toml`](docs/features/world.md): the components on screen, such as a telephone line where each
+message lands as a bird, effects such as rain, and the theme.
 
 Four more parts of `pulse.toml` turn nothing on by themselves:
 
 | Setting | What it is for |
 |---|---|
-| `theme`, `bind`, `origins` | [The look and the address of the overlay](docs/overlay.md#settings) |
+| `bind`, `origins` | [The address of the overlay](docs/overlay.md#settings) |
 | `[host]` | [Who can give commands](docs/commands.md#who-can-command) |
 | `[claude]` | [The API key, and what Claude costs](docs/claude.md) |
 | `[github]` | [The repository of sessions and tasks](docs/github.md) |

@@ -1,0 +1,2 @@
+# The telephone line. It fills the canvas, because all that hangs from it is measured on it.
+shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]

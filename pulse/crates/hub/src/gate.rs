@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use pulse_core::Trust;
+use pulse_core::{Trust, config::Shown};
 use std::{path::Path as FsPath, sync::Arc};
 
 pub fn router(hub: Arc<Hub>) -> Router {
@@ -131,23 +131,29 @@ async fn served(path: &str, kind: Option<&str>, dir: Option<&FsPath>, headers: &
 }
 
 #[derive(serde::Serialize)]
-struct WorldPass {
+struct WorldPass<'a> {
     who: String,
     key: String,
     world: String,
+    components: &'a [Shown],
 }
 
-/// Changes whenever any world file does. A page loads each module once, so without this
+/// Changes whenever any world file does, or what is on the canvas. A page loads each module once, so without this
 /// it would keep drawing with the old code after the hub is upgraded.
-fn world_build() -> String {
+fn world_build(components: &[Shown]) -> String {
     let mut names: Vec<_> = <World as rust_embed::RustEmbed>::iter().collect();
     names.sort();
     let mut build = 0xcbf2_9ce4_8422_2325_u64;
+    let mut add = |bytes: &[u8]| {
+        for byte in bytes {
+            build = (build ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    };
+    add(format!("{components:?}").as_bytes());
     for name in names {
         let Some(file) = <World as rust_embed::RustEmbed>::get(&name) else { continue };
-        for byte in name.bytes().chain(file.metadata.sha256_hash()) {
-            build = (build ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
-        }
+        add(name.as_bytes());
+        add(&file.metadata.sha256_hash());
     }
     format!("{build:016x}")
 }
@@ -156,10 +162,12 @@ async fn world_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response
     if !own_host(&headers, hub.origins()) {
         return (StatusCode::FORBIDDEN, "unknown host").into_response();
     }
+    let components = hub.components();
     let key = random_hex();
     let who = format!("world#{}", &random_hex()[..8]);
     hub.bus().issue_world_key(key.clone(), now());
-    ([(header::CACHE_CONTROL, "no-store")], Json(WorldPass { who, key, world: world_build() })).into_response()
+    ([(header::CACHE_CONTROL, "no-store")], Json(WorldPass { who, key, world: world_build(components), components }))
+        .into_response()
 }
 
 async fn healthz(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
