@@ -75,7 +75,10 @@ async fn a_page_is_told_what_is_on_and_reloads_when_that_changes() {
         tokio::spawn(async move { axum::serve(l, gate::router(hub)).await.unwrap() });
         let response = get(&addr, "/world/pass", &addr).await;
         let told: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-        assert_eq!(told["components"][0], serde_json::json!({"name": "wires", "position": null, "height": 100.0}));
+        assert_eq!(
+            told["components"][0],
+            serde_json::json!({"name": "wires", "position": null, "on": true, "height": 100.0})
+        );
         assert_eq!(
             (&told["components"][1]["name"], &told["components"][1]["position"]["x"]),
             (&"chat".into(), &f64::from(x).into())

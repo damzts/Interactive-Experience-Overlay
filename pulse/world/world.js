@@ -37,11 +37,11 @@ const parts = [part("theme", from({ theme: () => [{ kind: "theme" }] })(), { the
 if (!only || only === "effects") parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, box("effects")));
 
 /** Puts what the hub says is on into the canvas.
- * @param {{ name: string, height: number, position: Record<string, number> | null }[]} components */
+ * @param {{ name: string, height: number, position: Record<string, number> | null, on: boolean }[]} components */
 async function fill(components) {
   const names = ["effects", ...components.map(({ name }) => name)];
-  if (only && !names.includes(only)) report(`${only} is not on: use ${names.join(", ")}`);
-  const mine = components.filter(({ name }) => !only || name === only);
+  if (only && !names.includes(only)) report(`no ${only} here. It is misspelled, or its table in world.toml is off. There are: ${names.join(", ")}`);
+  const mine = components.filter(({ name, on }) => (only ? name === only : on));
   const boxes = mine.map(({ name, height, position }) => {
     const el = box(name);
     if (only) el.style.setProperty("--u", unit(height));

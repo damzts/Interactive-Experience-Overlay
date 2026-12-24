@@ -58,12 +58,14 @@ impl Placed {
     }
 }
 
-/// A component that is on, as the page is told.
+/// A component, as the page is told.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shown {
     pub name: String,
     /// On the page that shows all of them. Without one it fills the canvas.
     pub position: Option<Position>,
+    /// Without it, only a page that asks for it by name has it.
+    pub on: bool,
     /// How much of the height it has by itself. Its text has the size that goes with that.
     pub height: f64,
 }
@@ -140,9 +142,23 @@ impl World {
         let shown = on.into_iter().map(|(one, placed)| Shown {
             name: one.name.clone(),
             position: placed.position(one).unwrap_or(one.position),
+            on: true,
             height: one.position.map_or(100.0, |own| own.height),
         });
         shown.collect()
+    }
+
+    /// Those that are on, and then the rest for whoever asks for one by name. A demo has them all, to place them in OBS.
+    pub fn placeable(&self) -> Vec<Shown> {
+        let mut all = self.shown();
+        let off = components::all().iter().filter(|one| !self.components.contains_key(&one.name));
+        all.extend(off.map(|one| Shown {
+            name: one.name.clone(),
+            position: one.position,
+            on: false,
+            height: one.position.map_or(100.0, |own| own.height),
+        }));
+        all
     }
 
     /// Whether something on the canvas draws props of this kind.
@@ -252,7 +268,7 @@ mod tests {
         assert_eq!(shown(""), []);
         let two = shown("[components.chat]\ny = 20\n[components.wires]");
         assert_eq!(two.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["wires", "chat"], "back to front");
-        assert_eq!(two[0], Shown { name: "wires".into(), position: None, height: 100.0 });
+        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, height: 100.0 });
         let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
         assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
         assert_eq!(shown("[components.chat]\nheight = 30")[0].height, own.height, "a smaller box has no smaller text");
@@ -265,6 +281,13 @@ mod tests {
             let why = World::parse(text).unwrap_err();
             assert!(why.contains(says), "{why}");
         }
+    }
+
+    #[test]
+    fn a_demo_has_every_component_and_knows_which_are_off() {
+        let all = World::parse("[components.job-card]").unwrap().placeable();
+        assert_eq!(all.len(), components::all().len());
+        assert_eq!(all.iter().filter(|one| one.on).map(|one| one.name.as_str()).collect::<Vec<_>>(), ["job-card"]);
     }
 
     #[test]
