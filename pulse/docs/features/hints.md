@@ -15,7 +15,7 @@ Your own commands are never shown.
 
 ## What runs it
 
-`hints` shows the hints in turn, for 20 seconds each, while chat is active: at least two people wrote in the last five minutes.
+`hints` shows the hints in turn, for 20 seconds each, while chat is active: at least two people wrote in the last five minutes. [`system.toml`](../system.md) has these numbers.
 `vote` tells it when a vote is coming, and only if enough people are there for the vote to open.
 
 While a vote, a session or a task is on screen, hints are hidden. A session can take long, and there are no hints until its card leaves.
