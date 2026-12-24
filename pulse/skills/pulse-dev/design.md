@@ -189,7 +189,8 @@ Every fact has one owner. What a single feature keeps is on its page. These are 
 
 - Only `crates/agents` calls a model.
 - A call is made only if its worst case fits under every limit. The worst case is on disk before the call, and the real cost
-  replaces it after. There are no retries. A node makes its calls with a `Caller`, which does all of this.
+  replaces it after. There are no retries. A node makes its calls with a `Caller`, which does
+  all of this. Only `session-runner` counts by itself, because a session goes on after the call that starts it.
 - `claude.*` says that a call runs, what it is about and what it used. It never carries a prompt, an answer or a viewer's name.
 
 ## Add a feature
