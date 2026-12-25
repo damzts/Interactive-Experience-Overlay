@@ -1,4 +1,4 @@
-//! What is on, as the host tells it: `!now Elden Ring`. The agents hear it, so that she can
+//! Keeps what is on, as the host tells it: `!now Elden Ring`. The agents hear it, so that she can
 //! talk about it without being told twice.
 
 use pulse_core::{Language, cast::Cast, text::clean};

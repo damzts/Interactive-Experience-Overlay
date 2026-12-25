@@ -2,7 +2,7 @@
 
 `[digest]` reads what chat wrote and does three things with it. It **costs money**.
 
-- **Recaps.** A persona sums up chat in a sentence or two, every 10 minutes if it moved, or when you say `!digest`.
+- **Recaps.** A persona sums up chat in a sentence or two, from time to time if it moved, or when you say `!digest`.
 - **Chat's questions.** The questions that chat left open are kept. When nobody has talked for some seconds a persona passes one
   on: "Chat wants to know: ...". Answer aloud or in chat, without saying a name, and the same persona adds "That one was for Vee."
   Each question is asked once, and let go if you do not answer.
@@ -15,18 +15,7 @@
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `who` | `main` | Who says the recaps and asks chat's questions, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
-| `model` | `"haiku"` | `"haiku"`, `"sonnet"` or `"opus"`, see [models](claude.md#models) |
-| `every_minutes` | `10` | The time between two recaps. `0` is only on `!digest` |
-| `min_messages` | `8` | Fewer new messages than this get no recap by themselves |
-| `ask` | `true` | `false` turns chat's questions off |
-| `ask_every_minutes` | `4` | The least time between two questions, 1 or more |
-| `remember` | `true` | `false` turns the memory of earlier streams off |
-| `day_ends` | `5` | The hour at which [a day](#when-a-day-ends) of the memory ends, `0` to `23` |
-| `tidy_model` | `"sonnet"` | Who tidies up a day of the memory, once for each stream. The same names as `model` |
-| `max_usd` | `0.5` | The most to spend in any 24 hours |
+They are under `[digest]` in [`pulse.toml`](settings.md#pulsetoml).
 
 ### What they remember
 
@@ -44,12 +33,12 @@ The word in brackets says where a note is from:
 
 | Word | Who writes it |
 |---|---|
-| `now`, `vote`, `raid` | Pulse, when it happens. A raid counts from 5 viewers |
+| `now`, `vote`, `raid` | Pulse, when it happens. A very small raid does not count |
 | `session`, `task` | Pulse, when a [session](session.md) or a [task](task.md) ends. With `on_stream = false` it leaves nothing |
 | `host` | A recap, about what you decided, planned, finished or struggled with |
 | `chat` | A recap, about what at least two viewers asked for or joked about. They tell it as what chat said, not as a fact |
 
-A recap adds three notes at most, and mostly none. What only one viewer said is never kept. If a moderator removes a message while
+A recap adds few notes, and mostly none. What only one viewer said is never kept. If a moderator removes a message while
 the hub runs, the notes that were made from it go too.
 
 What you told them becomes a note only while `captions` under [`[mic]`](mic.md) are on.
@@ -57,7 +46,7 @@ What you told them becomes a note only while `captions` under [`[mic]`](mic.md) 
 `always.md` in the same folder is for what matters every day. What you write above the line "# Learned" stays as it is, and they
 take it as your word. The rest is Pulse's.
 
-With each answer go `always.md`, the notes of today, a line for each of the last seven days that have notes, and since which day
+With each answer go `always.md`, the notes of today, a line for each of the last days that have notes, and since which day
 there are notes.
 
 **Asking about earlier.** "What did we do on November 10?", "what did we play last week?" and "¿te acuerdas de ...?" are looked up in
@@ -67,24 +56,24 @@ is found best. If nothing is there, they say that they do not remember.
 
 **Tidying up.** When a day [ends](#when-a-day-ends), or when you next start the hub, Claude goes over it. It joins what repeats, drops
 what was about a moment only, and puts a headline above it that starts with `#`. What came up on several days moves to
-`always.md`, and what is done leaves it. This is one call for each day with streams, and one or two cents with Sonnet (calculated). A day with
-fewer than four notes needs no call. A day with 40 notes is tidied before it is over.
+`always.md`, and what is done leaves it. This is one call for each day with streams. A day with
+very few notes needs no call, and one with very many is tidied before it is over.
 
 Your own lines are never changed by it. When Claude cannot be reached, Pulse tries again an hour later. A call that was paid for
 and brought nothing is not repeated: the notes stay as they are, and the headline is made of them. To have a day tidied once
 more, delete its headline.
 
 **To tidy up sooner,** say "tidy up your notes", or type `!tidy`. Claude goes over the notes of today, and they tell you when it is
-done. The day goes on: it still ends at its hour, gets its headline then and is tidied once more. Each time costs one or two cents
-(calculated) out of `max_usd`, and joins and drops some more. So it takes at least four notes that came since the last time. If a
+done. The day goes on: it still ends at its hour, gets its headline then and is tidied once more. Each time costs
+a little out of `max_usd`, and joins and drops some more. So it takes a few new notes since the last time. If a
 note is added while Claude works, the notes stay as they are and you can ask again.
 
 **To change it,** open a file in any editor, also while the hub runs. Your change counts from the next answer on. A line without a
 word in brackets is your own words, and stays. `!forget` deletes all of it, for good. A session that is still under way leaves its
 note when it ends.
 
-**To add something,** say "remember that ..." or type `!remember my cat is called Tofu`. It goes into your part of `always.md`. One thing
-may have 200 characters, and all of them together about 1,500. When there is no room left, they tell you.
+**To add something,** say "remember that ..." or type `!remember my cat is called Tofu`. It goes into your part of `always.md`. There is
+room for a sentence each time, and for a page or so in all. When there is no room left, they tell you.
 
 **To forget one day,** say "forget yesterday", or type `!forget 2026-12-08`. The file of that day is deleted, for good. They say which
 day it was. If it is not clear which one you mean, like "last week", they forget nothing. What had already moved from that day to
@@ -94,7 +83,7 @@ The memory of older versions, `cache/memory.json`, is read once and then called 
 
 ### When a day ends
 
-A day ends at 5 in the morning by the clock of your PC, so a stream that goes on after midnight is in one file. Set `day_ends` to
+A day ends early in the morning by the clock of your PC, so a stream that goes on after midnight is in one file. Set `day_ends` to
 an hour at which you never stream. "Yesterday" and `!forget <day>` go by it too.
 
 ```toml

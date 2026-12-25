@@ -55,7 +55,7 @@ avatar = { neutral = "konoha/konoha_1.webp" }
 - **You** call one by name: "Shintaro, what do you think?", or `!talk Shintaro, what do you think?`. "Shintaro, say hello"
   makes him say it. What you say without a name goes to `main`.
 - **Viewers** do the same in chat. If a message has two names, the first one answers.
-- **Each other**: they know who else is there and what was said in the last ten minutes, so "Konoha, is Shintaro right?"
+- **Each other**: they know who else is there and what was said lately, so "Konoha, is Shintaro right?"
   works.
 
 ### Who does what
@@ -80,25 +80,9 @@ who = ["shintaro"]
 
 ## Settings
 
-Under `[persona.<id>]`, for each persona:
+They are under `[persona.<id>]` and `[cast]` in [`pulse.toml`](settings.md#pulsetoml).
 
-| Setting | Default | Does |
-|---|---|---|
-| `name` | none, you must set it | What the persona calls itself, and what viewers and you call it |
-| `character` | none, you must set it | The personality: how the replies, the recap and the huddles sound. It finishes "You are Ene, ...", and more sentences may follow |
-| `languages` | `[]` | Like `["Spanish", "English"]`, best first. Empty is the language the persona is spoken to in. What it says without a model is in [English or Spanish](#the-languages) |
-| `nicknames` | `[]` | More names, for you and for viewers. The mic is taught them |
-| `heard_as` | `[]` | What the mic writes in place of [a name](mic.md#the-names). `names` is the old word for it and still works |
-| `avatar` | `{}` | A picture in `media` for each mood: `neutral`, `happy`, `sad` and `excited`. A mood without one uses `neutral`'s |
-| `voice` | the voice of `main` | A table `[persona.<id>.voice]`, see [voices](voice.md) |
-
-Under `[cast]`, for all of them together:
-
-| Setting | Default | Does |
-|---|---|---|
-| `main` | the only persona | The id of the persona who gets what you say without a name, and the jobs without a `who`. With several personas you must set it |
-| `media` | none | The folder with the pictures, next to `pulse.toml` |
-| `deny` | `[]` | A line with any of these is never said, answered or remembered |
+`[cast]` is for all of them together. With several personas you must set its `main`.
 
 ### The character
 
@@ -114,7 +98,7 @@ You answer dryly and in few words. You hate Mondays, and you never use exclamati
 ```
 
 Claude also picks the mood for each reply and recap, which picks the picture from `avatar`. The rules on links, insults
-and personal details are built in, so nothing you write in `character` removes them. Lines from [`phrasebook.toml`](idle.md#settings) are
+and personal details are built in, so nothing you write in `character` removes them. Lines from [`phrasebook.toml`](idle.md) are
 said as you wrote them, so change those there.
 
 ### The languages

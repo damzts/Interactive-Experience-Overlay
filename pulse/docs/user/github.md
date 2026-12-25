@@ -32,16 +32,12 @@ window prints the text that Claude gets.
   it, she refuses. Then say what you want in your own words, or put it in a new issue. If an organization owns the repository, no
   issue counts.
 - What you paste into your issue counts as yours. So do issues that your own sessions and tasks opened, because they act as you.
-- Claude never gets comments, and it cannot read any other issue. Pulse takes one issue at a time, of at most 16,000 characters.
+- Claude never gets comments, and it cannot read any other issue. Pulse takes one issue at a time, and refuses a very long one.
 - Viewers see and hear the number and the title, not the text. The pull request says `Closes #127` if it does all of it.
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `github_token` | none | A token for this repository only. Without it the hub runs, and `!session` and `!task` say what is missing |
-| `repo` | none, you must set it | Like `"https://github.com/you/your_repo"` |
-| `base` | none, you must set it | The branch that work starts from, and that pull requests go into |
+They are under `[github]` in [`pulse.toml`](settings.md#pulsetoml).
 
 ## If it does not work
 

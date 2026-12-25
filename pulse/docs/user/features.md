@@ -1,7 +1,7 @@
 # All features
 
 Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it to turn it off, then restart the hub.
-`pulse.example.toml` has every table to copy, and each page has its settings.
+[All settings](settings.md) has every table to copy.
 
 | Feature | Table | What it does | Needs |
 |---|---|---|---|

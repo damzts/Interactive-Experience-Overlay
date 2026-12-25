@@ -1,4 +1,4 @@
-//! When the persona has been quiet long enough to say something unprompted.
+//! Says a line of the phrasebook when it has been quiet for long enough.
 
 use crate::phrasebook::Phrasebook;
 use pulse_core::cast::Who;

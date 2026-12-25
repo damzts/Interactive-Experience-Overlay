@@ -1,4 +1,4 @@
-//! The host's mic, as programs that any recognizer can be fitted into. A listener prints what was
+//! Hears the host's mic, through programs that any recognizer can be fitted into. A listener prints what was
 //! said, one line for each thing, after `said `, after `held ` if a key was held to say it to her, and
 //! after `part ` if it is not finished. A sentence can come in several lines: all but the last follow
 //! `more `, and `end` or `drop` can take the place of the last. `missed ` before one of these, without

@@ -1,4 +1,4 @@
-//! What is true of the world, and for how long: how lively chat is, and the effects that others ask for. It is given only that a
+//! Keeps what is true of the world, and for how long: how lively chat is, and the effects that others ask for. It is given only that a
 //! message happened, never who wrote it or what.
 
 use pulse_core::effects::Effect;

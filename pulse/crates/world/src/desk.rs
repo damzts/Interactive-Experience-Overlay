@@ -1,4 +1,4 @@
-//! Her desk: one window, with the viewer's question that she is working on. It opens because she took
+//! Opens one window with the viewer's question that a persona is working on. It opens because she took
 //! the question and closes when her answer ends. The page only draws it and never reports back.
 
 use pulse_core::{Language, system};

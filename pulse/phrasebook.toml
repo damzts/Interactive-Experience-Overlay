@@ -5,6 +5,7 @@
 #   language = "Spanish"   or "English". Only a persona with that in its `languages` says the line.
 #                          Without it, anybody may. A persona without `languages` speaks English
 #   who = ["ene"]          only these personas say it. Without it, everybody
+#   effect = "rain"        the effect of the world that comes with the line. Not for a line with `event`
 #   event = "raid"         the line is for a raid, and not for when it is quiet. See the end of this file
 
 # A line for when it is quiet is not repeated within this many minutes.

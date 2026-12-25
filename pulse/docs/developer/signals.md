@@ -25,7 +25,7 @@ your commands and what is said aloud, only one node may have the right to say th
 - Nodes inside the hub and programs that connect from outside follow the same rules. Each outside program needs a pass in `pulse.toml`.
 - What decides is kept apart from what sends and waits. So the rules of a feature can be tested without a hub, a clock or a network.
 
-[The list of nodes and topics](nodes.md) has all of them.
+[The list of nodes and topics](nodes.md) has all of them. It is made from the code.
 
 ## The stage
 

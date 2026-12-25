@@ -37,7 +37,7 @@ agent something new, write a folder like `skills/pulse-dev` and add it to the li
 
 You need not wait for one session to hand over the next. `at_once` says how many may run, and each has its own card. From three
 cards on, each is only its name and one line, so that they fit. If there is no room, a session that you confirmed
-waits, and she says so. It starts by itself when another ends, also after a restart. Up to 4 can wait.
+waits, and she says so. It starts by itself when another ends, also after a restart. Only a few can wait.
 
 Money makes one wait too. A session sets its whole `max_usd` aside until it ends, and beside others the next one starts only if all of
 its own is left. With 5 of 10 dollars a day, two run together only while nothing else was spent. Lower `max_usd` or raise
@@ -69,30 +69,9 @@ max_usd = 1.0
 
 ## Settings
 
-Under `[session]`:
+They are in [`pulse.toml`](settings.md#pulsetoml).
 
-| Setting | Default | Does |
-|---|---|---|
-| `who` | `main` | Who tells you about sessions, like `["ene", "shintaro"]`. They take turns, and one session stays with one persona. See [who does what](persona.md#who-does-what) |
-| `confirm` | `true` | `false` starts a session as soon as you ask for it, [without a code](#without-a-code) |
-| `model` | `"opus"` | `"opus"`, `"sonnet"` or `"haiku"` |
-| `effort` | the model's own | `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. More costs more |
-| `at_once` | `2` | How many sessions may run at the same time, from 1 to 4. The others wait |
-| `max_usd` | `5.0` | The most for one session |
-| `max_usd_per_day` | `10.0` | The most for all of them in any 24 hours |
-| `on_stream` | `true` | `false` keeps the job and the result in the hub's window |
-| `full_report` | `true` | `false` keeps the agent's report in the hub's window |
-| `show_seconds` | `60` | The least time that the result stays on screen. A long report stays until it has been read |
-
-Under each `[session.agents.<name>]`, where the name is one word in small letters:
-
-| Setting | Default | Does |
-|---|---|---|
-| `description` | none, you must set it | Decides which jobs the agent gets |
-| `instructions` | none | How it should work |
-| `skills` | `[]` | Folders with a `SKILL.md`, or `pdf`, `docx`, `xlsx` and `pptx` |
-| `opens` | `["pull_request", "issue"]` | What it may open on GitHub |
-| `model`, `effort`, `max_usd` | those of `[session]` | The same, for this agent only |
+`[session]` holds for all agents, and `[session.agents.<name>]` for one of them.
 
 ### Without a code
 

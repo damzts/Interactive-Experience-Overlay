@@ -48,17 +48,11 @@ To show viewers what Claude uses, add [`[backstage]`](backstage.md).
 
 ## Models
 
-`model` in the table of a feature picks one of three. Haiku is the default where somebody waits for the result.
+`model` in the table of a feature picks one of three: `"haiku"`, `"sonnet"` or `"opus"`. [The settings](settings.md#pulsetoml) show what each
+feature uses if you set nothing. Haiku is the default where somebody waits for the result, a larger one where the thinking counts.
 
-| Feature | Default |
-|---|---|
-| [Answers](responder.md) and [recaps](digest.md) | `"haiku"` |
-| [Huddles](huddle.md), and tidying up the [memory](digest.md#what-they-remember) | `"sonnet"` |
-| [Sessions](session.md) | `"opus"` |
-
-For each word that it reads or writes, Haiku costs a fortieth of what Opus costs, and a twentieth of Sonnet. So `max_usd` lasts for
-far more answers. An answer took about a second with Haiku. One that takes longer than 5 seconds, or 20 with the others, is given
-up on. With Haiku it may take 10 if the persona looked something up in the memory first.
+Haiku costs a small part of what the others cost, so `max_usd` lasts for far more answers. It is also the quickest. An answer that takes
+too long is given up.
 
 Whether Haiku plays your characters well enough is for you to judge. To try a larger model, set it and restart the hub:
 

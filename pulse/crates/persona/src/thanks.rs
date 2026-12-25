@@ -1,4 +1,4 @@
-//! What she says about subs, gifts, raids and new followers. Everything that arrives before she gets to
+//! Thanks people for subs, gifts, raids and new followers. Everything that arrives before she gets to
 //! speak is thanked in one line, led by the biggest news.
 
 use crate::{

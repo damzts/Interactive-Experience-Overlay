@@ -6,8 +6,8 @@ table none of that is on stream.
 With [the wires](world.md#the-wires) it uses the box on the pole:
 
 - The **lamp** is lit while Claude works on an answer or a recap. It stays dark for huddles and sessions.
-- The **meter** opens for six seconds after each call, with the cost and the tokens. Then its needle stays where the cost is. The left end
-  is one cent, the right end is 10 dollars, and each third of the way is ten times as much.
+- The **meter** opens for a moment after each call, with the cost and the tokens. Then its needle stays where the cost is. Each step
+  to the right is worth more than the one before, so that both an answer and a session fit on it.
 
 `[components.work-card]` in `world.toml` is a quiet card at the top right. It has the calls, the tokens and the cost.
 

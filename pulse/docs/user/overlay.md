@@ -34,32 +34,35 @@ The page has no size of its own. It fills the Browser Source, so **Width** and *
 You can change them at any time. The size of the canvas is in no file.
 
 - Every component has a place and a size in percent of the canvas, so it moves and grows with it.
-- Text and other small things follow only the height. Chat's text is 28 pixels at 1920 x 1080, 19 at 1280 x 720, and 37 at
-  2560 x 1440.
+- Text and other small things follow only the height.
 - On a canvas that is higher than wide the text is large for its component. Use one source for each there.
 
 ## The components
 
 What is on the canvas is [up to you](world.md#components). This is where each one is by itself:
 
-| Component | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |
-|---|---|---|---|---|---|
-| `wires` | 0% | 0% | 100% | 100% | 1920 x 1080 |
-| `chat` | 4% | 8% | 56% | 66% | 1075 x 713 |
-| `persona` | 75% | 42% | 24% | 58% | 461 x 626 |
-| `caption` | 8% | 76% | 66% | 18% | 1267 x 194 |
-| `vote-card` | 4% | 4% | 26% | 40% | 499 x 432 |
-| `job-card` | 66% | 4% | 32% | 22% | 614 x 238 |
-| `work-card` | 66% | 27% | 32% | 14% | 614 x 151 |
-| `question-card` | 31% | 4% | 33% | 26% | 634 x 281 |
-| `hint-card` | 31% | 31% | 33% | 12% | 634 x 130 |
+<!-- made from the code: components -->
+
+| Component | Needs | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |
+|---|---|---|---|---|---|---|
+| `caption` | `[persona]` | 8% | 76% | 66% | 18% | 1267 x 194 |
+| `chat` | `[chat]` | 4% | 8% | 56% | 66% | 1075 x 713 |
+| `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
+| `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
+| `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
+| `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
+| `vote-card` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
+| `wires` | nothing | 0% | 0% | 100% | 100% | 1920 x 1080 |
+| `work-card` | `[backstage]` | 66% | 27% | 32% | 14% | 614 x 151 |
+
+<!-- end -->
 
 The effects are behind all of them and fill the canvas. Then come the wires, and then the others.
 
 ## One source for each component
 
 To place them yourself, add one Browser Source for each, with `?area=` and its name at the end of the URL. Then drag them in OBS. For chat
-it is `http://127.0.0.1:7777/?area=chat`, 1075 wide and 713 high.
+it is `http://127.0.0.1:7777/?area=chat`, and the table has its size.
 
 What the page shows depends on what follows `area`:
 
@@ -117,12 +120,8 @@ the colours that viewers chose for themselves. To let chat choose the theme, tur
 
 ## Settings
 
-These go at the top of `pulse.toml`, above the first `[table]`:
-
-| Setting | Default | Does |
-|---|---|---|
-| `bind` | `"127.0.0.1:7777"` | The address of the hub. Change the number after `:` if another program uses it, and also in OBS |
-| `origins` | `[]` | Other addresses that the page may be opened at, like `["http://192.168.1.50:7777"]`. Only needed if OBS runs on another PC, and then `bind` must be that address too |
+`bind` and `origins` go at the top of [`pulse.toml`](settings.md#pulsetoml), above the first `[table]`. If you change `bind`, change the address in
+OBS too.
 
 ## If it does not work
 

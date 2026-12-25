@@ -45,7 +45,7 @@ a job never moves from one to the other.
 A routine is used because it is the way to start work on a subscription without a person at a terminal. Claude on your own PC would see your files.
 
 Nothing tells Pulse how a task is going. So each task has a random id, and Claude writes it in what it opens. When something with that id is on
-GitHub, the task is done. Only the first one counts, because others could copy the id later. After two hours without one, it counts as failed.
+GitHub, the task is done. Only the first one counts, because others could copy the id later. If none appears for a long time, it counts as failed.
 
 **More rounds** go on with the same pull request, for as long as it is open.
 

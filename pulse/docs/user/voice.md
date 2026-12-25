@@ -11,7 +11,7 @@ voice there are only captions. Two engines come with Pulse. Both speak Spanish a
 [Any other engine](#a-program-of-your-own) fits too.
 
 Sound comes only from the page in OBS that [shows them](overlay.md#one-source-for-each-component). Clips are kept in `cache/voice` for
-the next time, up to 200 MB. That includes lines that quote chat, so delete the folder if you do not want to keep them.
+the next time, up to [a size](system.md) that you can change. That includes lines that quote chat, so delete the folder if you do not want to keep them.
 
 ## What it needs
 
@@ -46,21 +46,9 @@ write it in your channel's description.
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `engine` | none, set this or `command` | `"supertonic"` or `"nemo"` |
-| `device` | the card if NeMo is set up for it | `"gpu"` or `"cpu"`, as for [the mic](mic.md#graphics-card-or-processor). Supertonic runs only on the processor |
-| `voice` | the first | For Supertonic a number from 0 to 9, where 0 to 4 are the higher ones. For NeMo a name, like `"Sofia"`. The hub's window lists them when it starts |
-| `pitch` | `0` | Supertonic only. -12 to 12, higher is higher. Spanish gets hard to follow from 5 up |
-| `robot` | `0` | 0 to 1, how much it sounds like a machine. 0 is a person |
-| `speed` | `1.05` | Supertonic only. 0.5 to 2, higher is faster |
-| `steps` | `3` | Supertonic only. 1 to 50. 5 is cleaner and takes half as long again. With 2 it loses words |
-| `threads` | `4` | Supertonic only. 2 takes half as much of the processor, and up to a third longer. More than 4 was not faster |
-| `command` | none | In place of `engine`, a program that speaks a line, and its arguments. `{out}` becomes the file to write |
-| `server` | none | A program that stays running for `command` to ask. The hub starts it again if it stops, or if three lines in a row get no clip |
-| `volume` | `1.0` | How loud the overlay plays it, from `0`, which is silent, to `1`, which is as loud as the voice is |
+They are under `[persona.<id>.voice]` in [`pulse.toml`](settings.md#pulsetoml).
 
-To hear all ten voices of Supertonic, run `powershell -ExecutionPolicy Bypass -File neural-voice.ps1 -Samples cache/voice-samples` and
+To hear all voices of Supertonic, run `powershell -ExecutionPolicy Bypass -File neural-voice.ps1 -Samples cache/voice-samples` and
 open that folder.
 
 ### One voice is louder than the others
@@ -93,10 +81,7 @@ server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "ne
 command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused", "--retry-delay", "1", "--data-binary", "@-", "-o", "{out}", "http://localhost:7791/"]
 ```
 
-| Add to `neural-voice.ps1` | Does |
-|---|---|
-| `"-Language", "en"` | For lines too short to tell. An `engine` takes it from `languages` of the persona |
-| `"-Port", "7792"` | Each voice needs its own, also in `command` |
+The first lines of `neural-voice.ps1` list what else you can add. Each voice needs a port of its own, also in `command`.
 
 ## If it does not work
 

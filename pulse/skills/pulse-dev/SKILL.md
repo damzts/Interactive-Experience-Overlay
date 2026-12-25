@@ -22,17 +22,7 @@ Work from the `pulse/` folder. Read only what the work touches:
 
 The pages in `docs/developer/` are the contract. If the work contradicts them, change them in the same commit and say so.
 
-## Where things are
-
-- `crates/wire` holds topics and message bodies. `crates/core` holds the hub's rules, `pulse.toml`, and what
-  several crates do with text, such as the one check against `deny`.
-- `crates/hub` holds the sockets and the start-up code.
-- `crates/persona`, `crates/world` and `crates/agents` hold the features. Each is a `Node` with a `Grant`.
-- `world/` is the overlay page, which shows the world. It was called `face` before.
-- `docs/user/` says how to use Pulse, with a page for each feature. `docs/developer/` says how it works and why. A fact is on one
-  page only. `docs/SUMMARY.md` is the menu of the site, and every page is in it.
-
-To add a feature, follow "Add a feature" in `docs/developer/changing-pulse.md`.
+`docs/developer/changing-pulse.md` says where things are, how to add a feature, and how to change the docs.
 
 ## Rules
 
@@ -44,7 +34,9 @@ To add a feature, follow "Add a feature" in `docs/developer/changing-pulse.md`.
 - Comment only to say why, to give a unit or a limit that the name does not, or to warn. Never repeat the name.
 - When unsure, make the smallest assumption that fits the design and go on. If its reason is not plain from the code, add it to
   the page in `docs/developer/` that the feature belongs to.
-- In the docs, describe ideas and not code: no line numbers, and no path unless the reader has to open that file.
+- The code and the config files win. The docs explain ideas and never repeat a value, a default or a limit. A setting is explained in the
+  comment of its config file and nowhere else. No line numbers, and no path unless the reader has to open that file.
+- After a change to a node, a topic or a `component.toml`, run `BLESS=1 cargo test -p pulse-hub made_from_the_code` and commit the result.
 
 ## Before you commit
 

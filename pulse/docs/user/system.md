@@ -26,7 +26,7 @@ The other pages here name the values that Pulse comes with.
 
 ## What follows by itself
 
-- A question stays on screen for the longest answer, 30 seconds of waiting for the mouth, and 10 more.
+- A question stays on screen for as long as the longest answer may take, with some time to wait for the mouth.
 - The window of a question and the chat reader wait for the end of a line for as long as the longest clip may be.
 - The card of a job stays for six looks, so it goes away by itself if Pulse stops.
 - Votes and hints ask the same question, who is there, so both use `active_minutes` under `[chat]`.
@@ -39,6 +39,12 @@ The other pages here name the values that Pulse comes with.
 | `must be a whole number, 1 to 100` | Use a number in that range |
 | `there is no ...` | The name is misspelled or in the wrong table. The message lists the names there are |
 | `git pull` stops at `system.toml` | An update changed the file too. Note your values, run `git checkout system.toml` and `git pull`, and put them in again |
+
+## All of it
+
+```toml
+{{#include ../../system.toml}}
+```
 
 ---
 

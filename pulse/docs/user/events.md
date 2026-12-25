@@ -3,7 +3,7 @@
 `[events]` makes your personas react to subs, resubs, gift subs, raids and new followers. Everything that comes in while one
 of them waits to speak goes in one line, with the biggest news first. A follow is the smallest.
 
-A follower is thanked once, even if they follow again, until you restart the hub. More than five new followers in a second are
+A follower is thanked once, even if they follow again, until you restart the hub. Many new followers at once are
 a crowd, as follow bots bring. The line then says how many there were, without names.
 
 ## What it needs
@@ -42,10 +42,7 @@ in your Twitch settings, and empty `client_id`.
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `who` | `main` | Who says thanks, for each kind of event that does not set its own, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
-| `phrasebook` | `"phrasebook.toml"` | The file with your own lines, next to `pulse.toml` |
+They are under `[events]` in [`pulse.toml`](settings.md#pulsetoml).
 
 ### Each kind by itself
 
@@ -63,12 +60,6 @@ least = 5
 The kinds are `follow`, `sub`, `resub`, `gift`, `gifts` and `raid`. `gifts` is several gift subs at once, and a crowd of new
 followers belongs to `follow`.
 
-| Setting | Default | Does |
-|---|---|---|
-| `on` | `true` | With `false` nobody says anything about it |
-| `who` | the `who` of `[events]` | Who says thanks for this kind |
-| `least` | none | Anything smaller is passed over: viewers for `raid`, subs for `gifts`, months for `resub`. The other kinds have no size |
-
 When several things happen at once, whoever does the biggest news says the line. What is off or too small is not in it.
 
 ### Your own lines
@@ -84,18 +75,7 @@ language = "Spanish"
 who = ["shintaro"]
 ```
 
-Only `event` and `text` are needed. [The page of `[idle]`](idle.md#settings) explains the rest, which is the same for every line.
-
-| `event` | For | Is filled in |
-|---|---|---|
-| `sub` | a new sub | `{name}` |
-| `resub` | a sub that goes on | `{name}`, `{months}` |
-| `gift` | one gift sub | `{name}`, `{to}` |
-| `gifts` | several gift subs at once | `{name}`, `{count}` |
-| `raid` | a raid | `{name}`, `{count}` |
-| `follow` | a new follower | `{name}` |
-| `follows` | a crowd of new followers | `{count}` |
-| `also` | what is added when several things happen at once | `{names}` |
+Only `event` and `text` are needed. The top of that file explains the rest, and its end says what is filled in for each event.
 
 Your line replaces the built-in ones for its event, but only in its `language` and for those in its `who`. So with the line above,
 Shintaro says only that about a raid in Spanish, and everybody else keeps the built-in lines.

@@ -1,4 +1,4 @@
-//! The look of the overlay. The name is a prop, so the hub's snapshot carries it and a page
+//! Sets the look of the overlay. The name is a prop, so the hub's snapshot carries it and a page
 //! opened later looks like the others.
 
 use pulse_core::themes;

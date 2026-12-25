@@ -5,25 +5,13 @@ The world is the canvas over your picture. It is always there, and the game show
 
 ## Components
 
-A component reads what is true, such as an open vote, and draws it its own way. Each is on when its table is in `world.toml`. The file
-that comes with Pulse turns on the first four:
-
-| Table | Shows | Needs in `pulse.toml` |
-|---|---|---|
-| `[components.wires]` | [the telephone line](#the-wires), and all the news on it | nothing. Each feature that is on adds its part |
-| `[components.chat]` | the lines of chat | `[chat]` |
-| `[components.persona]` | the picture of who talks | a persona |
-| `[components.caption]` | what a persona and you say | a persona |
-| `[components.vote-card]` | a vote, as rows | `[vote]` |
-| `[components.job-card]` | a session or a task | `[session]` or `[task]` |
-| `[components.work-card]` | what Claude thinks about, and what it used | `[backstage]` |
-| `[components.question-card]` | the window with a viewer's question | `[desk]` |
-| `[components.hint-card]` | a hint | `[hints]` |
+A component reads what is true, such as an open vote, and draws it its own way. Each is on when its table is in
+[`world.toml`](settings.md#worldtoml), which says what each one shows. At first the wires, chat, the persona and the captions are on.
 
 If two of them show the same thing, you see it twice. So turn on a card where you do not want the wires, or turn the wires off. A
 component without the feature that it needs is told in the hub's window at the start, and by `--check`.
 
-[The overlay](overlay.md#the-components) says where each one is, and how to move it.
+[The overlay](overlay.md#the-components) says where each one is, what it needs, and how to move it.
 
 ## The wires
 
@@ -31,7 +19,7 @@ component without the feature that it needs is told in the hub's window at the s
 position.
 
 Each message in chat is a bird, except those of [accounts that you ignore](twitch.md#ignore-bots). It lands on the line, the line
-shakes, and it flies off after 45 seconds. There are 12 birds for messages at most. When the line is full, the bird that has sat
+shakes, and after a while it flies off. When the line is full, the bird that has sat
 longest hops for a new message and stays. In a [vote](vote.md) a bird flies to the sign of each answer that gets a vote. A page that
 you open later starts with an empty line.
 
@@ -54,22 +42,22 @@ type `!effect rain`. Chat can choose one in a [vote](vote.md) on the weather.
 
 An effect is about the whole world. What is on screen does not react to it.
 
-All effects are on without a table. The file `world/effects.toml` lists them, with the words for each in English and Spanish, and how
+All effects are on without a table. [The list of effects](settings.md#the-effects) has them, with the words for each in English and Spanish, and how
 long it lasts.
 
 What happens on Twitch brings effects too:
 
-- A new **follower** sends a **spark** along the top of the picture. It takes three seconds, because follows come often.
-- A **sub**, a resub or a gift lights **lanterns** along the top for 15 seconds.
-- A **raid** launches **fireworks** over the whole picture for 14 seconds. Its viewers land on the line as a flock, one bird for
-  each and at most 24, and the line sags under them. They leave after 45 seconds. On a tall
+- A new **follower** sends a **spark** along the top of the picture. It is short, because follows come often.
+- A **sub**, a resub or a gift lights **lanterns** along the top.
+- A **raid** launches **fireworks** over the whole picture. Its viewers land on the line as a flock, one bird for
+  each up to a limit, and the line sags under them. On a tall
   canvas the line is short, and those who find no room fly by.
 
-A **persona** brings an effect when she says a line of yours [that names it](idle.md#settings).
+A **persona** brings an effect when she says a line of yours [that names it](idle.md).
 
 You can open an effect to **viewers**, who then type `!effect rain`. See [Open an effect to viewers](#open-an-effect-to-viewers).
 
-They show no name. If [`[events]`](events.md) is on, a persona says who it was. Rain, wind and static take three minutes. The
+They show no name. If [`[events]`](events.md) is on, a persona says who it was. Rain, wind and static are long. The
 others are short, and can pass over them.
 
 Only one long effect is on at a time, and after its end the same one rests for a while. An effect that you ask for
@@ -129,23 +117,7 @@ A component is a program that runs in the page. It can see all that is on screen
 
 ## Settings
 
-All of them are in `world.toml`:
-
-| Setting | Default | Does |
-|---|---|---|
-| `theme` | `"plain"` | [How everything looks](overlay.md#change-the-look) |
-| `x`, `y`, `width`, `height` | as in [the table](overlay.md#the-components) | In the table of a component: where it is, in percent of the canvas. Only for the source with everything |
-| `viewers_rest_seconds` | `120` | How long all viewers wait after an effect that one of them brought |
-
-For one effect, add a table with its name, such as `[effects.static]`:
-
-| Setting | Default | Does |
-|---|---|---|
-| `on` | `true` | `false` turns this effect off for everybody |
-| `by` | as in the list | What brings it: `"vote"`, `"host"`, which is you, `"viewer"`, `"persona"`, `"follow"`, `"sub"`, `"resub"`, `"gift"`, `"gifts"` or `"raid"` |
-| `seconds` | as in the list | How long it lasts, 3 to 3600. From 30 on it is a long one, and only one of those is on at a time |
-| `rest_seconds` | as in the list | The least time from its end until it may come again, 0 to 86400 |
-| `least` | none | An event that is smaller does not bring it: viewers for `"raid"`, subs for `"gifts"`, months for `"resub"` |
+All of them are in [`world.toml`](settings.md#worldtoml). To change one effect, add a table with its name, such as `[effects.static]`.
 
 `by` replaces the whole list of that effect. So this makes it rain in a raid, also when you or a vote bring it, and leaves the
 fireworks to you:
