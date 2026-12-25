@@ -99,6 +99,7 @@ its name and that key from you.
 - A pass is a door. The hub refuses whatever it does not name, and `nope` says why. Give each program its own.
 - If only this program may say a topic, add `sole = ["room.heat"]` to its pass. The hub then does not start with a second pass that may say it.
 - **What a program put on screen goes when it leaves.** At once if the hub started it, and otherwise after a few seconds in which it may join again. With `keeps = true` in its pass
-  it stays. To let something go by itself, add `ttl_ms` beside `props`.
+  it stays, which a script that shows something and ends needs. To let something go by itself, add `ttl_ms` beside `props`.
+- To do the job of something that comes with Pulse, such as the vote, leave its table out and give your program that name and those topics.
 - `*` stands for one word of a topic, and `**` at its end for all that follow: `room.*`, `room.**`.
 - What comes with Pulse uses the same topics, so your program can hear chat too. They are all in the [list of nodes and topics](../nodes.md).
