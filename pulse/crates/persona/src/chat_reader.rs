@@ -1,4 +1,4 @@
-//! Which chat line the persona may read aloud. Anything from chat that the persona says
+//! Picks the chat line that a persona may read aloud. Anything from chat that the persona says
 //! is public, so it is bounded here, before it is offered.
 
 use crate::host_gate::is_host;

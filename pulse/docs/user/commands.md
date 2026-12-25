@@ -4,11 +4,8 @@ Type a command in your chat, or say it without the `!`. With an open mic, start 
 
 ## Who can command
 
-Only you. Pulse knows you by the broadcaster badge of your own channel. To command from another account, set its number:
-
-| Setting | Default | Does |
-|---|---|---|
-| `user_id` under `[host]` | none | The Twitch user id, a number, of the account that may also command |
+Only you. Pulse knows you by the broadcaster badge of your own channel. To command from another account, put its
+Twitch user id, a number, in `user_id` under `[host]` in [`pulse.toml`](settings.md#pulsetoml).
 
 Commands need [a persona](persona.md). Saying them needs [`[mic]`](mic.md). A command whose feature is off
 does nothing.

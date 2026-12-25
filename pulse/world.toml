@@ -4,7 +4,7 @@
 # or its table says "example", the value is not a default.
 
 #theme = "plain"             # plain, signal-ghost, amber-terminal or frutiger-aero
-#viewers_rest_seconds = 120  # after an effect that a viewer brought
+#viewers_rest_seconds = 120  # all viewers wait so long after an effect that one of them brought
 
 # ---- Components. A table turns one on. To turn it off, put a # before each of its lines ----
 #
@@ -37,8 +37,8 @@
 # ---- Effects. All are on. A table changes one, by its name in world/effects.toml ----
 
 #[effects.fireworks]
-#on = true
+#on = true                   # false turns it off for everybody
 #by = ["raid"]               # example. Without it, as in that file, and so for the next two
 #seconds = 20                # example, 3 to 3600
 #rest_seconds = 60           # example
-#least = 10                  # example. A smaller raid brings none. Only for raid, gifts and resub
+#least = 10                  # example. A smaller one does not bring it: viewers of a raid, subs of gifts, months of a resub

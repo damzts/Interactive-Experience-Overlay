@@ -1,3 +1,5 @@
+//! Sums up what chat wrote, aloud and as open questions, and keeps the memory of the streams. One call to Claude does both.
+
 use crate::ResponderNode;
 use crate::{
     budget::Budget,

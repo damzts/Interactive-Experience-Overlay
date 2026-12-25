@@ -13,20 +13,9 @@ lines in English and Spanish for everybody, and some that only Ene, Shintaro or 
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `who` | `main` | Who says the lines, like `["ene", "shintaro"]`. Several take turns, see [who does what](persona.md#who-does-what) |
-| `seconds` | `90` | How long it is quiet before somebody says a line |
-| `phrasebook` | `"phrasebook.toml"` | The file with the lines, next to `pulse.toml` |
+They are under `[idle]` in [`pulse.toml`](settings.md#pulsetoml).
 
-In the phrasebook, before the lines:
-
-| Setting | Default | Does |
-|---|---|---|
-| `cooldown_minutes` | `30` | A line is not said again within this |
-| `weights` | 1 for each mood | How often each mood comes up. `0` silences a mood |
-
-Then comes a `[[line]]` table for each line:
+The lines are in `phrasebook.toml`. Its first lines explain everything that you can set there. A line looks like this:
 
 ```toml
 [[line]]
@@ -34,15 +23,6 @@ text = "Podría estar en mi casa. Con un refresco bien frío."
 language = "Spanish"
 who = ["shintaro"]
 ```
-
-| Setting | Default | Does |
-|---|---|---|
-| `text` | none, you must set it | What is said |
-| `language` | any | `"English"` or `"Spanish"`. Only a persona that has it in its [`languages`](persona.md#settings) says the line. A persona without `languages` speaks English |
-| `who` | everybody | The ids of the personas who may say it |
-| `mood` | `"neutral"` | `neutral`, `happy`, `sad` or `excited`. It picks the picture |
-| `event` | none | Makes it a line for [a raid, a sub or a follow](events.md#your-own-lines), and not for when it is quiet |
-| `effect` | none | The name of [an effect of the world](world.md#effects) that comes when the line is said, like `"rain"`. Not for a line with `event` |
 
 For a line in a third language, leave `language` out and set `who`.
 

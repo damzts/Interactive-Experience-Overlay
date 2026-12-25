@@ -39,28 +39,11 @@ If the mic and the voices use `"nemo"` on the same device, one server does it al
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `engine` | none, set this or `listen` | What hears you, `"whisper"` or `"nemo"`. It stands for the programs below, which only a program of your own needs |
-| `device` | the card if it is set up | `"gpu"` or `"cpu"`, [where the engine runs](#graphics-card-or-processor) |
-| `model` | `"turbo"` on the card, `"base"` on the processor | Whisper only. `"turbo"`, `"small"` or `"base"`. Get another one with `setup-whisper.ps1 -Model small` |
-| `threads` | `4` | Whisper only, on the processor. `8` is faster, and `2` leaves more for a game |
-| `name_boost` | `2.0` | NeMo only. 0 to 5, how strongly it is [taught the names](#the-names). From 3 up it writes them where nobody said them |
-| `open` | `true` | `false` starts with the mic closed |
-| `min_level` | `250` | 1 to 32767. Higher ignores more noise |
-| `hold_key` | `"F9"` | Hold it to talk without saying a name, also while the mic is closed. Without a name it is for `main` |
-| `open_key` | `"F10"` | Opens or closes the mic, with a high or a low beep |
-| `language` | `"auto"` | The language you speak, like `"es"`, if it often takes one for another |
-| `listen` | none | The program that prints what you said. With it, `record` and `transcribe` are not used |
-| `record` | `listen.ps1`, if you set `transcribe` | The program that records, and its arguments |
-| `transcribe` | none | The program that turns a recording into text. `{wav}` becomes the file |
-| `server` | none | A program that stays running for `listen` or `transcribe` to ask. The hub starts it again if it stops, or if it gives no answer three times in a row |
-| `needs_name` | `true` | An open mic acts only on a line that names a persona. With `false`, a line without a name is for `main` |
-| `captions` | `true` | `false` hides your words from viewers |
+They are under `[mic]` in [`pulse.toml`](settings.md#pulsetoml).
 
 ### The names
 
-Everything about a name is in the table of [the persona](persona.md#settings):
+Everything about a name is in the table of [the persona](persona.md):
 
 ```toml
 [persona.ene]
@@ -77,7 +60,7 @@ heard_as = ["eni", "inn"]        # what the mic writes when you say one of them
 ### The keys and the pauses
 
 The mic is open whichever window has the focus. A word in your caption can still change until you pause. A persona only acts on a
-line that starts or ends with its name. A breath does not end what you say, a pause of 0.7 seconds does.
+line that starts or ends with its name. A breath does not end what you say, a pause does.
 
 A key is a name like `F9`, `M`, `5`, `Ctrl+Shift+M`, `Mouse4` or `Mouse5`, and `""` is no key. The open key no longer
 reaches other programs, so do not pick a letter you type.
@@ -96,10 +79,7 @@ server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "wh
 listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-Server", "http://127.0.0.1:7790/inference", "-HoldKey", "F9", "-OpenKey", "F10"]
 ```
 
-| Add | To | Does |
-|---|---|---|
-| `"-OverRoom", "5"` | `listen.ps1` | Takes only what is this many times louder than the room for speech. It is 3 at first |
-| `"-ServerSeconds", "20"` | `listen.ps1` | Waits longer than 10 seconds for the words of a recording |
+The first lines of `listen.ps1` list what else you can add to it.
 
 `record.ps1` can take the place of `listen.ps1` in `record`. It has no open mic, only a key to hold (`-Key`).
 

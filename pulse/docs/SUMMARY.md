@@ -6,6 +6,7 @@
 
 - [Start here](user/start.md)
 - [All features](user/features.md)
+- [All settings](user/settings.md)
 - [Commands](user/commands.md)
 - [When something is wrong](user/trouble.md)
 

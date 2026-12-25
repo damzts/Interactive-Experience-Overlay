@@ -1,6 +1,6 @@
 # They put their heads together
 
-When something real has happened on stream, `[huddle]` lets your personas talk it over aloud, in two to four lines. It ends in
+When something real has happened on stream, `[huddle]` lets your personas talk it over aloud, in a few lines. It ends in
 something for you: an idea that you could try, a question that only you can answer, or a [bet](#bets) on what happens next. It **costs money**: each huddle is one
 request to Claude.
 
@@ -36,8 +36,8 @@ the same. A restart or `!forget` drops it. If nobody knows how a job ended, nobo
 After a recap that left an open question or a wish of several people, after a session or a task that ended, after a vote that
 somebody won, and when you ask. Nothing starts one by the clock.
 
-They wait until nobody has talked for 3 seconds. If you speak, chat is answered or a vote opens, the talk is over, and only what it
-ends in is said in the next quiet moment. After five minutes without one it is dropped.
+They wait for a short silence. If you speak, chat is answered or a vote opens, the talk is over, and only what it
+ends in is said in the next quiet moment. If none comes in time, it is dropped.
 
 A huddle must build on notes that exist. Pulse drops one that does not, that tells a number which is in no note, or that repeats an
 earlier idea. **Pulse cannot check everything.** A model may still say that something happened which did not.
@@ -48,11 +48,7 @@ At least two [personas](persona.md), [`[digest]`](digest.md) with `remember`, an
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `model` | `"sonnet"` | `"opus"`, `"sonnet"` or `"haiku"`, see [models](claude.md#models) |
-| `gap_minutes` | `15` | The least time between two. You may ask for one sooner |
-| `max_usd` | `0.5` | The most to spend in any 24 hours. With Sonnet that is about 20 huddles or more, calculated and not measured |
+They are under `[huddle]` in [`pulse.toml`](settings.md#pulsetoml).
 
 ## If it does not work
 

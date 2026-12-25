@@ -37,9 +37,10 @@ What only OBS or a live stream can show, such as a new picture, has to be looked
 4. **Speaking.** Send an offer to [the mouth](speaking.md#the-mouth). If it speaks as somebody, give it a `who`.
 5. **Showing.** Say a [fact](world.md#facts-and-components), and add it to a component.
 6. **Viewers.** If they can use it, add its hint. If they see it, bring it into the demo.
-7. **Docs.** Add a page to the user part, and a paragraph to the page here that it belongs to.
+7. **Docs.** Add a page to the user part, and a paragraph to the page here that it belongs to. Settings are explained in the example
+   settings and nowhere else.
 
-Then run the tests. They name what is still missing: a row in [the list of nodes](nodes.md), a line in the example settings, or a page.
+Then run the tests. They name what is still missing, such as a line in the example settings or a page.
 
 A new **component** is a folder. A new **effect** is one file and an entry in the list of effects. A new **theme** is one file. None of them
 needs a change in Rust.
@@ -63,10 +64,26 @@ If an old setting no longer exists, the hub does not start and names the line. I
 
 The pages are plain Markdown in `docs`. They read the same on GitHub and on the site.
 
-- **`docs/user`** says what something does and how to use it. **`docs/developer`** says how it works and why. A fact is on one page only.
+**The code and the config files win.** The docs explain ideas, and never repeat a value. So most changes need no change here:
+
+| You change | Update |
+|---|---|
+| a setting or its default | the code, and the config file with its comment. A test compares them, and the site shows the file |
+| a limit in `system.toml` | nothing else |
+| a node, a topic, or where a component is | nothing by hand. Run the command below |
+| how something works or why | its page |
+
+```
+BLESS=1 cargo test -p pulse-hub made_from_the_code
+```
+
+In PowerShell, run `$env:BLESS = 1` first, and `Remove-Item Env:BLESS` after it. This writes the tables that are made from the code. CI fails if they
+are old. What a node is comes from the first sentence of its file.
+
+- **`docs/user`** says what something does and how to use it. **`docs/developer`** says how it works and why.
 - **`docs/SUMMARY.md`** is the menu, and the only place with an order. A new page must be in it.
 - Each feature has a page of its own. If two features need to share one, the split between them is wrong.
-- **Describe ideas and not code.** Name a file only if the reader has to open or change it. Exact limits belong in `system.toml` or in a table of settings.
+- **Describe ideas and not code.** Name a file only if the reader has to open or change it. Do not write a limit or a default.
 - Give a measured number with its date, and say so if something was not measured.
 
 To see the site while you write, install [mdBook](https://rust-lang.github.io/mdBook/guide/installation.html), run `mdbook serve` in the `pulse` folder,

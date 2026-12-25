@@ -3,7 +3,7 @@
 # An "example" is not a default. What is on screen is in world.toml.
 
 #bind = "127.0.0.1:7777"
-#origins = []                # other addresses that may open the overlay, for OBS on another PC
+#origins = []                # other addresses that may open the overlay, for OBS on another PC. Then `bind` is that address too
 
 # ---- 1. Your personas ----
 
@@ -29,14 +29,14 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral 
 #[persona.ene.voice]
 #engine = "supertonic"       # example. supertonic (setup-voice.ps1) | nemo (setup-nemo.ps1)
 #voice = 1                   # example. supertonic: 0 to 9 | nemo: "Aria", "Jason", "John", "Leo", "Sofia"
-#volume = 1.0                # 0 to 1
-#robot = 0.0                 # 0 to 1
-#pitch = 0.0                 # -12 to 12, supertonic
-#speed = 1.05                # 0.5 to 2, supertonic
-#steps = 3                   # example. 1 to 50, supertonic. More is cleaner and slower
+#volume = 1.0                # 0 to 1. 1 is as loud as the voice is made
+#robot = 0.0                 # 0 to 1. How much it sounds like a machine
+#pitch = 0.0                 # -12 to 12, supertonic. Spanish gets hard to follow from 5 up
+#speed = 1.05                # 0.5 to 2, supertonic. Higher is faster
+#steps = 3                   # example. 1 to 50, supertonic. More is cleaner and slower. With 2 it loses words
 #threads = 4                 # example. 1 to 64, supertonic
-#command = []                # a program of your own in place of `engine`
-#server = []
+#command = []                # a program of your own in place of `engine`. {out} becomes the file to write
+#server = []                 # a program that stays running for `command` to ask. It is started again if it stops
 
 #[persona.shintaro]          # example of a second persona, with the other engine
 #name = "Shintaro"
@@ -51,104 +51,104 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral 
 # ---- 2. Your channel. Free ----
 
 [twitch]
-channel = "your_channel"
+channel = "your_channel"     # as in the address of your Twitch page, without #
 #client_id = ""              # of your app on dev.twitch.tv, to thank new followers
-#ignore = []                 # like ["nightbot"]
+#ignore = []                 # accounts whose chat is shown and nothing else, like ["nightbot"]
 
 [host]
 #user_id = "number-of-your-other-account"   # example. Another account that may command
 
 [chat]
-#lines = 8                   # 1 to 8
-#seconds = 8
-#commands = true             # false hides lines like !vote
+#lines = 8                   # 1 to 8. Messages on screen at once
+#seconds = 8                 # a message stays, if no newer one takes its place
+#commands = true             # false hides lines like !vote. They work all the same
 
 #[mic]
 #engine = "whisper"          # example. whisper (setup-whisper.ps1), best with names | nemo (setup-nemo.ps1), fastest
 #device = "gpu"              # example. gpu | cpu
-#language = "auto"           # auto | es | en | another code
+#language = "auto"           # auto | es | en | another code. Set it if one language is often taken for another
 #model = "turbo"             # example. turbo | small | base, whisper. Get it with setup-whisper.ps1 -Model
-#threads = 4                 # example. 1 to 64, whisper
+#threads = 4                 # example. 1 to 64, whisper on the processor. More is faster, less leaves more for a game
 #name_boost = 2.0            # 0 to 5, nemo. How strongly it is taught the names. From 3 it invents them
 #hold_key = "F9"             # hold to talk without a name. "" is no key
 #open_key = "F10"            # opens and closes the mic
 #open = true                 # false starts with the mic closed
-#min_level = 250             # 1 to 32767. Higher ignores more noise
+#min_level = 250             # 1 to 32767. Higher ignores more noise. Try 500 if noise becomes words
 #needs_name = true           # false: `main` also acts on what names nobody
 #captions = true             # false hides your words from viewers
-#listen = []                 # programs of your own in place of `engine`
-#record = []
-#transcribe = []
-#server = []
+#listen = []                 # a program of your own in place of `engine`. It prints what you said
+#record = []                 # or two programs: one that records,
+#transcribe = []             # and one that turns the recording {wav} into text
+#server = []                 # a program that stays running for them to ask. It is started again if it stops or hangs
 
 [reader]                     # reads chat aloud
 #who = []                    # ids of personas who take turns. Empty is `main`, in every table
-#every = 1                   # messages. 0 is only on !read
-#gap_seconds = 10            # 10 or more
-#viewer_gap_seconds = 20
+#every = 1                   # new messages from one that is read to the next. 0 is only on !read
+#gap_seconds = 10            # 10 or more. The least time between two
+#viewer_gap_seconds = 20     # before the same viewer is read again
 
 [idle]                       # talks when it is quiet
 #who = []
-#seconds = 90
-#phrasebook = "phrasebook.toml"
+#seconds = 90                # of quiet before somebody says a line
+#phrasebook = "phrasebook.toml" # the file with the lines
 
 [events]                     # thanks people
 #who = []
-#phrasebook = "phrasebook.toml"
+#phrasebook = "phrasebook.toml" # the file with lines of your own
 #[events.raid]               # follow | sub | resub | gift | gifts | raid
-#on = true
+#on = true                   # false says nothing about it
 #who = ["ene"]               # example
-#least = 5                   # example. For raid, gifts and resub
+#least = 5                   # example. Smaller ones are passed over: viewers of a raid, subs of gifts, months of a resub
 
 [vote]
 #who = []
-#about = ["weather", "theme"]
+#about = ["weather", "theme"] # what to ask about, in turn. ["weather"] keeps chat away from your theme
 #every_minutes = 15          # 0 is only on !vote
-#seconds = 60
-#min_voters = 3
-#show_seconds = 12
+#seconds = 60                # 10 or more. How long a vote is open
+#min_voters = 3              # with fewer nothing changes
+#show_seconds = 12           # the result stays on screen
 
 [hints]                      # a card with one thing that viewers can do
-#every_minutes = 10
+#every_minutes = 10          # 1 or more
 
 # ---- 3. Claude on your API key. It costs money ----
 
 #[claude]
 #api_key = "paste-your-key-here"   # example, see docs/user/claude.md
-#max_usd_per_day = 3.0       # example. For everything on this key
+#max_usd_per_day = 3.0       # example. In 24 hours, for everything on this key together
 
 #[responder]                 # answers you, and viewers who name a persona
 #model = "haiku"             # haiku | sonnet | opus, in every table
-#gap_seconds = 30
-#viewer_gap_seconds = 120
-#max_usd = 0.5               # in 24 hours
+#gap_seconds = 30            # between two answers to viewers. You never wait
+#viewer_gap_seconds = 120    # before the same viewer is answered again
+#max_usd = 0.5               # in 24 hours, here and in the next two tables
 
 #[digest]                    # recaps chat, and remembers earlier streams
 #who = []
 #model = "haiku"
 #every_minutes = 10          # 0 is only on !digest
-#min_messages = 8
+#min_messages = 8            # with fewer new ones there is no recap by itself
 #ask = true                  # puts chat's open questions to you
-#ask_every_minutes = 4
-#remember = true
-#day_ends = 5                # the hour, 0 to 23
-#tidy_model = "sonnet"
+#ask_every_minutes = 4       # 1 or more
+#remember = true             # false turns off the memory of earlier streams
+#day_ends = 5                # the hour, 0 to 23, at which a day of the memory ends
+#tidy_model = "sonnet"       # who tidies up a day of the memory
 #max_usd = 0.5
 
 #[huddle]                    # personas talk to each other. Needs two, and [digest]
 #model = "sonnet"
-#gap_minutes = 15
+#gap_minutes = 15            # between two. You may ask for one sooner
 #max_usd = 0.5
 
 #[backstage]                 # shows what Claude thinks about, and what it used
 
 #[desk]                      # shows the question a persona works on. Needs [responder]
-#cooldown_seconds = 0
+#cooldown_seconds = 0        # from the end of one window to the next. Questions are answered all the same
 
 # ---- 4. Jobs for Claude on your GitHub repository ----
 
 #[github]                    # example, see docs/user/github.md
-#github_token = "paste-your-token-here"
+#github_token = "paste-your-token-here" # for this repository only
 #repo = "https://github.com/you/your_repo"
 #base = "main"               # the branch that work starts from and goes into
 
@@ -156,28 +156,28 @@ channel = "your_channel"
 #who = []
 #confirm = true              # false starts one without a code
 #model = "opus"
-#effort = "high"             # example. Without it the model decides. low | medium | high | xhigh | max
-#at_once = 2                 # 1 to 4
+#effort = "high"             # example. Without it the model decides. low | medium | high | xhigh | max. More costs more
+#at_once = 2                 # 1 to 4 at the same time. The others wait
 #max_usd = 5.0               # for one session
-#max_usd_per_day = 10.0
-#on_stream = true            # false shows viewers nothing
-#full_report = true          # false hides the report from viewers
-#show_seconds = 60
-#[session.agents.coder]      # example, see docs/user/session.md
-#description = "Builds features and fixes bugs. Changes code and opens a pull request."
-#instructions = "Make the smallest change that does the job, with tests."
-#skills = ["skills/pulse-dev"]
-#opens = ["pull_request", "issue"]
-#model = "opus"
+#max_usd_per_day = 10.0      # for all of them, in 24 hours
+#on_stream = true            # false keeps the job and the result in the hub's window
+#full_report = true          # false keeps the report in the hub's window
+#show_seconds = 60           # the result stays at least so long. A long report stays until it was read
+#[session.agents.coder]      # example, see docs/user/session.md. The name is one word in small letters
+#description = "Builds features and fixes bugs. Changes code and opens a pull request." # decides which jobs it gets
+#instructions = "Make the smallest change that does the job, with tests." # how it should work
+#skills = ["skills/pulse-dev"] # folders with a SKILL.md, or pdf, docx, xlsx, pptx
+#opens = ["pull_request", "issue"] # what it may open on GitHub
+#model = "opus"              # these three as in [session], for this agent only
 #effort = "high"
 #max_usd = 5.0
 
 #[task]                      # on your Claude subscription, see docs/user/task.md
 #routine = "trig_YourRoutineId"            # example
 #routine_token = "paste-your-token-here"   # example
-#instructions = ""
+#instructions = ""           # how Claude should work. It goes with every task
 #who = []
-#confirm = true
+#confirm = true              # this and the rest as in [session]
 #on_stream = true
 #full_report = true
 #show_seconds = 60

@@ -1,4 +1,4 @@
-//! Turns the host's `!command` into `host.cmd`. Everyone else's chat stays data.
+//! Turns what the host types or says into `host.cmd`. Everyone else's chat stays data.
 
 use pulse_core::{
     Language,

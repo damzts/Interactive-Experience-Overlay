@@ -1,4 +1,4 @@
-//! The host's words on screen while they are being said, so viewers can follow both sides.
+//! Shows the host's words while they are being said, so viewers can follow both sides.
 
 use crate::mouth::est_ms;
 use pulse_core::text::denied;

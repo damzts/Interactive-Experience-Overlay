@@ -1,8 +1,9 @@
-//! Fails when `docs/developer/nodes.md` and the code disagree about what exists, when a table of `pulse.toml`
-//! has no page, when a page is not in the menu of the site or points at nothing, or when it uses a word that is not used.
+//! Writes the tables of the docs that are made from the code, and fails when they are old. Fails too when a table of
+//! `pulse.toml` has no page, when a page is not in the menu of the site or points at nothing, or when it uses a word that is
+//! not used. `BLESS=1 cargo test -p pulse-hub made_from_the_code` writes the tables.
 
 use super::{setup, start::start};
-use pulse_core::config::Config;
+use pulse_core::{components, config::Config};
 use pulse_hub::{Hub, Pass};
 use pulse_wire::{topic, twitch};
 use std::{fs, net::TcpListener, path::Path, path::PathBuf};
@@ -86,29 +87,21 @@ fn table<'a>(doc: &'a str, first: &str) -> Vec<Vec<&'a str>> {
         .collect()
 }
 
-fn known_tag(tag: &str) -> bool {
-    tag == "(built)"
-        || tag == "(later)"
-        || tag.strip_prefix("(planned M").and_then(|r| r.strip_suffix(')')).is_some_and(|m| m.parse::<u8>().is_ok())
-}
-
-/// `stage.put/remove` is shorthand for `stage.put` and `stage.remove`.
-fn expand(cell: &str) -> Vec<String> {
-    let mut parts = cell.trim_matches('`').split('/');
-    let head = parts.next().unwrap_or_default().to_string();
-    let stem = head.rsplit_once('.').map_or("", |(s, _)| s).to_string();
-    std::iter::once(head).chain(parts.map(|verb| format!("{stem}.{verb}"))).collect()
-}
-
-/// The name of every node that is written in a crate of features.
-fn written() -> Vec<String> {
+/// The name of every node in a crate of features, with the first sentence of its file.
+fn written() -> Vec<(String, String)> {
     let mut sources = vec![];
     for name in ["twitch", "persona", "world", "agents"] {
         files(&root().join("crates").join(name).join("src"), "rs", &mut sources);
     }
-    let texts = sources.iter().map(|path| fs::read_to_string(path).unwrap()).collect::<Vec<_>>().join("\n");
-    let who = |line: &str| Some(line.trim().strip_prefix("const WHO: &str = \"")?.strip_suffix("\";")?.to_string());
-    texts.lines().filter_map(who).collect()
+    let node = |path: &PathBuf| {
+        let text = fs::read_to_string(path).unwrap();
+        let who = |line: &str| Some(line.trim().strip_prefix("const WHO: &str = \"")?.strip_suffix("\";")?.to_string());
+        let about =
+            text.lines().map_while(|line| line.strip_prefix("//!")).map(str::trim).collect::<Vec<_>>().join(" ");
+        let first = about.split_once(". ").map_or(about.as_str(), |(first, _)| first).trim_end_matches('.');
+        Some((text.lines().find_map(who)?, first.to_string()))
+    };
+    sources.iter().filter_map(node).collect()
 }
 
 /// Topic constants declared in `wire`.
@@ -128,74 +121,94 @@ fn wire_topics() -> Vec<String> {
         .collect()
 }
 
-/// Where `doc` and the code disagree, with the nodes that Pulse `starts` and the names of all that are `written`.
-fn problems(doc: &str, starts: &[Pass], written: &[String]) -> Vec<String> {
-    let mut found = vec![];
-    let nodes = table(doc, "Node");
-    let topics = table(doc, "Topic");
-    if nodes.is_empty() || topics.is_empty() {
-        return vec!["node or topic table is missing".into()];
-    }
-    for row in &nodes {
-        let (name, tag) = (row[0].trim_matches('`'), *row.last().unwrap());
-        if !known_tag(tag) {
-            found.push(format!("node {name}: unknown status {tag:?}"));
-        }
-        // The overlay is a page and joins from outside.
-        let is_there = if name == "overlay" {
-            root().join("world/index.html").exists()
-        } else {
-            starts.iter().any(|node| node.who == name)
-        };
-        if tag == "(built)" && !is_there {
-            found.push(format!("node {name} is tagged built but nothing starts it"));
-        }
-    }
-    for who in written.iter().filter(|who| starts.iter().all(|node| node.who != **who)) {
-        found.push(format!("node {who} is written but nothing starts it, or not with every setting on"));
-    }
-    for Pass { who, say, hear, peek, .. } in starts {
-        let Some(row) = nodes.iter().find(|row| row[0].trim_matches('`') == *who) else {
-            found.push(format!("node {who} is not in the table"));
-            continue;
-        };
-        for (does, code, doc) in [("publishes", cell(say, &[]), row[2]), ("subscribes to", cell(hear, peek), row[3])] {
-            if code != doc {
-                found.push(format!("node {who} {does} {code}, the table says {doc}"));
-            }
-        }
-    }
-    let declared = wire_topics();
-    let mut documented = vec![];
-    for row in &topics {
-        let tag = *row.last().unwrap();
-        for topic in expand(row[0]) {
-            if !known_tag(tag) {
-                found.push(format!("topic {topic}: unknown status {tag:?}"));
-            }
-            if tag == "(built)" && !declared.contains(&topic) {
-                found.push(format!("topic {topic} is tagged built but wire has no constant"));
-            }
-            documented.push(topic);
-        }
-    }
-    for topic in declared.iter().filter(|t| !documented.contains(t)) {
-        found.push(format!("wire declares {topic} but the topic map omits it"));
-    }
-    found
-}
+const NODES: &str = "docs/developer/nodes.md";
+const OVERLAY: &str = "docs/user/overlay.md";
 
 fn read(page: &str) -> String {
-    fs::read_to_string(root().join(page)).unwrap_or_else(|why| panic!("{page}: {why}"))
+    let text = fs::read_to_string(root().join(page)).unwrap_or_else(|why| panic!("{page}: {why}"));
+    text.replace("\r\n", "\n")
 }
 
-fn design() -> String {
-    read("docs/developer/nodes.md")
+/// Every node with what it is, hears and says.
+fn node_table(nodes: &[Pass], written: &[(String, String)]) -> String {
+    let mut rows: Vec<String> = nodes
+        .iter()
+        .map(|node| {
+            let about = written.iter().find(|(who, _)| *who == node.who).map_or("", |(_, about)| about);
+            assert!(!about.is_empty(), "the file of {} does not say in its first line what it is", node.who);
+            format!("| `{}` | {about} | {} | {} |", node.who, cell(&node.hear, &node.peek), cell(&node.say, &[]))
+        })
+        .collect();
+    rows.sort();
+    format!("| Node | What it is | Hears | Says |\n|---|---|---|---|\n{}", rows.join("\n"))
+}
+
+/// Every topic with who says it and who hears it.
+fn topic_table(nodes: &[Pass]) -> String {
+    let mut topics = wire_topics();
+    topics.sort();
+    let who = |topic: &str, of: fn(&Pass) -> Vec<String>| {
+        let those = nodes.iter().filter(|node| topic::matches_any(&of(node), topic));
+        let mut names: Vec<String> = those.map(|node| node.who.clone()).collect();
+        names.sort();
+        cell(&names, &[])
+    };
+    let row = |topic: &String| {
+        let (said, heard) = (who(topic, |n| n.say.clone()), who(topic, |n| [&n.hear[..], &n.peek].concat()));
+        format!("| `{topic}` | {said} | {heard} |")
+    };
+    format!("| Topic | Said by | Heard by |\n|---|---|---|\n{}", topics.iter().map(row).collect::<Vec<_>>().join("\n"))
+}
+
+/// Where each component is, and how big that is on the usual canvas.
+fn component_table() -> String {
+    let row = |one: &components::Component| {
+        let at = one.position.map_or([0.0, 0.0, 100.0, 100.0], |p| [p.x, p.y, p.width, p.height]);
+        let needs: Vec<String> = one.needs.iter().map(|table| format!("`[{table}]`")).collect();
+        let needs = if needs.is_empty() { "nothing".into() } else { needs.join(" or ") };
+        let pixels = |percent: f64, of: f64| (percent * of / 100.0).round();
+        let [x, y, width, height] = at;
+        let (wide, high) = (pixels(width, 1920.0), pixels(height, 1080.0));
+        format!("| `{}` | {needs} | {x}% | {y}% | {width}% | {height}% | {wide} x {high} |", one.name)
+    };
+    format!(
+        "| Component | Needs | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |\n\
+         |---|---|---|---|---|---|---|\n{}",
+        components::all().iter().map(row).collect::<Vec<_>>().join("\n")
+    )
+}
+
+/// `doc` with this table in the place that is marked for it.
+fn with_table(doc: &str, name: &str, table: &str) -> String {
+    let mark = format!("<!-- made from the code: {name} -->\n");
+    let (before, rest) = doc.split_once(&mark).unwrap_or_else(|| panic!("no page has a place for {name}"));
+    let (_, after) = rest.split_once("<!-- end -->").expect("the place has an end");
+    format!("{before}{mark}\n{table}\n\n<!-- end -->{after}")
 }
 
 #[tokio::test]
-async fn design_matches_the_code() {
-    assert_eq!(problems(&design(), &nodes("matches").await, &written()), Vec::<String>::new());
+async fn tables_made_from_the_code_are_current() {
+    let nodes = nodes("matches").await;
+    let list = with_table(&read(NODES), "nodes", &node_table(&nodes, &written()));
+    let list = with_table(&list, "topics", &topic_table(&nodes));
+    let overlay = with_table(&read(OVERLAY), "components", &component_table());
+    for (page, made) in [(NODES, list), (OVERLAY, overlay)] {
+        if std::env::var_os("BLESS").is_some() {
+            fs::write(root().join(page), &made).unwrap();
+        }
+        assert!(read(page) == made, "{page} is old, run `BLESS=1 cargo test -p pulse-hub made_from_the_code`");
+    }
+}
+
+#[tokio::test]
+async fn every_node_that_is_written_starts_and_every_topic_is_used() {
+    let nodes = nodes("starts").await;
+    for (who, _) in written() {
+        assert!(nodes.iter().any(|node| node.who == who), "nothing starts {who}, or not with every setting on");
+    }
+    for topic in wire_topics() {
+        assert!(nodes.iter().any(|node| topic::matches_any(&node.say, &topic)), "no node may say {topic}");
+    }
 }
 
 /// Those that read chat and keep none of its words: two gates that pass a command on at once, and two that count.
@@ -222,28 +235,6 @@ async fn whoever_reads_chat_hears_what_was_removed() {
     }
     nodes.push(Pass { who: "butler".into(), hear: vec!["twitch.chat".into()], ..Pass::default() });
     assert_eq!(never_forget(&nodes), ["butler"]);
-}
-
-#[tokio::test]
-async fn a_wrong_tag_or_a_node_that_is_left_out_is_caught() {
-    let (nodes, written) = (nodes("wrong").await, written());
-    let problems = |doc: &str| problems(doc, &nodes, &written);
-    let wrong = design().replace("| nothing visible | (built) |", "| nothing visible | (done) |");
-    assert!(problems(&wrong).iter().any(|p| p.contains("unknown status")));
-    let early = design().replace("| `idle` | Mind |", "| `doorman` | Mind |");
-    assert!(problems(&early).iter().any(|p| p.contains("doorman is tagged built")));
-    let more = design()
-        .replace("| `host-mic` | Sense | `host.heard`, `host.hearing` |", "| `host-mic` | Sense | `host.cmd` |");
-    assert!(problems(&more).iter().any(|p| p.contains("host-mic publishes `host.heard`")));
-    let gone = design().replace("| `twitch.chat` | twitch |", "| `twitch.gone` | twitch |");
-    assert!(problems(&gone).iter().any(|p| p.contains("omits")));
-
-    let design = design();
-    let without_now: Vec<&str> = design.lines().filter(|line| !line.starts_with("| `now` | Mind |")).collect();
-    assert_eq!(problems(&without_now.join("\n")), ["node now is not in the table"]);
-    let forgotten = [&written[..], &["butler".into()]].concat();
-    let found = self::problems(&design, &nodes, &forgotten);
-    assert!(found.len() == 1 && found[0].starts_with("node butler is written but nothing starts it"), "{found:?}");
 }
 
 /// Every name that may stand at the top level of `pulse.toml`, as its own error lists them.
@@ -445,4 +436,14 @@ fn a_link_that_leads_nowhere_is_caught() {
     let docs = root().join("docs/user");
     let doc = "# Here\n[a](#here) [b](overlay.md#the-components) [c](https://x.y/z) [d](gone.md) [e](overlay.md#gone) [f](#gone)";
     assert_eq!(broken_links(doc, &docs), ["gone.md#", "overlay.md#gone", "#gone"]);
+}
+
+#[test]
+fn no_page_repeats_the_settings() {
+    let mut pages = vec![];
+    files(&root().join("docs"), "md", &mut pages);
+    for page in &pages {
+        let doc = fs::read_to_string(page).unwrap();
+        assert!(!doc.contains("| Setting | Default"), "{}: explain it in the config file", page.display());
+    }
 }

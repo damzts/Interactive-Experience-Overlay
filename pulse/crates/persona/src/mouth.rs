@@ -1,4 +1,4 @@
-//! One output, many sources. The mouth is idle or speaking one line; everything else
+//! Decides which line is said next, one at a time. The mouth is idle or speaking one line; everything else
 //! waits in a queue or is dropped, and every line ends in exactly one `done`. `Mouth`
 //! reads no clock: the time comes in with each call.
 

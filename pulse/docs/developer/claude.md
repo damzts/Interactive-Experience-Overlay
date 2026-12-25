@@ -33,7 +33,7 @@ You talk to a persona, or a viewer writes a name. The responder asks Claude and 
 
 - **You never wait for a viewer.** Your answer and one viewer's are made side by side.
 - **A viewer must write a name**, because each answer costs money.
-- **They remember the last few things that were said**, for ten minutes. An answer to a viewer may use what other viewers asked, which was public, but
+- **They remember the last few things that were said**, for some minutes. An answer to a viewer may use what other viewers asked, which was public, but
   never your words. You may have turned your captions off.
 - **An answer that takes too long is given up.** On a stream, late is the same as wrong. On 22 December 2026, 90 answers of Haiku took 1.0 second at the
   median and 1.3 at most, and with a lookup in the memory 1.4 and 4.9.
@@ -43,9 +43,9 @@ You talk to a persona, or a viewer writes a name. The responder asks Claude and 
 Pulse never records chat. But a persona who has forgotten yesterday is dull. The solution is one step in between: **the recap.**
 
 ```
- chat of ten minutes ──▶ one call to Claude ──┬─▶ a spoken recap
+ chat since the last ──▶ one call to Claude ──┬─▶ a spoken recap
    (in memory only)                           ├─▶ open questions, for you
-                                              └─▶ at most three notes ──▶ a text file for the day
+                                              └─▶ at most a few notes ──▶ a text file for the day
                                                                                │
                             each request to Claude  ◀── today, a line per day ─┘
 ```

@@ -61,15 +61,7 @@ A task made from an [idea of your personas](huddle.md#do-that-one) always waits 
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `routine`, `routine_token` | none, you must set them | [The routine](#set-it-up) that does your tasks |
-| `instructions` | none | How Claude should work. It goes with every task |
-| `who` | `main` | Who tells you about tasks, like `["ene", "shintaro"]`. They take turns, and one task stays with one persona. See [who does what](persona.md#who-does-what) |
-| `confirm` | `true` | `false` starts a task as soon as you ask for it, without a code. Then anybody whom an open mic hears can start one |
-| `on_stream` | `true` | `false` keeps the job and the result in the hub's window |
-| `full_report` | `true` | `false` keeps the text of the pull request or issue in the hub's window |
-| `show_seconds` | `60` | The least time that the result stays on screen. A long text stays until it has been read |
+They are under `[task]` in [`pulse.toml`](settings.md#pulsetoml).
 
 A task has no agents. Whatever you say goes to Claude word for word, so `instructions` can hold the roles that you want:
 
@@ -110,7 +102,7 @@ can tell what it is doing at the moment or what it uses.
 | The task's page on claude.ai says `403`, or that Claude has no GitHub access | Install the Claude GitHub App, as in [step 2](#set-it-up). If it is there, connect GitHub again |
 | "There is no open task" | Your newest task opened no pull request, or it is merged or closed. Ask for a new task |
 | Another round opens a second pull request | Your routine has an old prompt. [Paste it again](#set-it-up), as in step 3 |
-| A persona says that the task failed after two hours | Nothing with the task's id was opened. Open the link in the hub's window to see why |
+| A persona says that the task failed after a long time | Nothing with the task's id was opened. Open the link in the hub's window to see why |
 
 ---
 

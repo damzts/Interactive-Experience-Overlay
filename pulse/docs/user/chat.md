@@ -1,9 +1,9 @@
 # Chat on screen
 
-`[chat]` shows the newest messages of your chat for some seconds each. When chat is too fast to read, as in a raid, it
+`[chat]` shows the newest messages of your chat for a short time each. When chat is too fast to read, as in a raid, it
 shows only the newest ones. Viewers keep the colours that they chose on Twitch.
 
-At most 15 new lines appear in a second. A line is cut when it gets too long for its place. `!clear` wipes them all.
+Only so many new lines appear in a second as can be read. A line is cut when it gets too long for its place. `!clear` wipes them all.
 
 ## What it needs
 
@@ -11,11 +11,7 @@ At most 15 new lines appear in a second. A line is cut when it gets too long for
 
 ## Settings
 
-| Setting | Default | Does |
-|---|---|---|
-| `lines` | `8` | Messages on screen at once, 1 to 8 |
-| `seconds` | `8` | How long a message stays, if no newer one takes its place |
-| `commands` | `true` | `false` hides messages that begin with a command, such as `!vote`, `!1` or `!discord`. They work all the same |
+They are under `[chat]` in [`pulse.toml`](settings.md#pulsetoml).
 
 To move or resize it, see [the overlay](overlay.md).
 
