@@ -27,6 +27,19 @@ use std::{
 };
 use tokio::task::{JoinHandle, spawn_blocking};
 
+/// The pass that a node brings with it.
+pub fn pass_of<N: Node>() -> Pass {
+    let owned = |topics: &[&str]| topics.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    Pass {
+        who: N::WHO.into(),
+        say: owned(N::MAY.say),
+        hear: owned(N::MAY.hear),
+        peek: owned(N::MAY.peek),
+        rate: N::MAY.rate.map(Rate),
+        ..Default::default()
+    }
+}
+
 /// Joins the node that `make` returns through the same session loop as a remote node, and keeps
 /// it up. Returns once it has been accepted, so anything said afterwards reaches it. Only
 /// this first start can fail.
@@ -36,15 +49,7 @@ where
     F: FnMut() -> Result<N, Error> + Send + 'static,
 {
     let node = make()?;
-    let owned = |topics: &[&str]| topics.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-    hub.bus().admit(Pass {
-        who: N::WHO.into(),
-        say: owned(N::MAY.say),
-        hear: owned(N::MAY.hear),
-        peek: owned(N::MAY.peek),
-        rate: N::MAY.rate.map(Rate),
-        ..Default::default()
-    })?;
+    hub.bus().admit(pass_of::<N>())?;
     let seat = join::<N>(&hub).await?;
     tokio::spawn(supervise(hub, make, node, seat));
     Ok(())
@@ -128,11 +133,19 @@ pub fn keep_program<F>(
 where
     F: FnMut() -> std::io::Result<Running> + Send + 'static,
 {
-    let who = who.into();
+    let running = start()?;
+    keep_running(hub, who.into(), answers, start, running);
+    Ok(())
+}
+
+/// Keeps up what runs already.
+fn keep_running<F>(hub: Arc<Hub>, who: String, answers: Arc<Answers>, mut start: F, mut running: Running)
+where
+    F: FnMut() -> std::io::Result<Running> + Send + 'static,
+{
     let mut waits = Waits::new(hub.bus().limits());
     // Longer each time, or one that loads slowly would be started again for ever.
     let mut loading = Backoff::new(waits.well, waits.well * LOADS);
-    let mut running = start()?;
     answers.started(loading.step());
     tokio::spawn(async move {
         loop {
@@ -172,11 +185,11 @@ where
             answers.started(loading.step());
         }
     });
-    Ok(())
 }
 
 /// Starts each program that has a `run` in its pass, and keeps it up. `at` is where the hub listens, and `home` the folder of
-/// the settings. Like a node, only its first start can fail.
+/// the settings. Like a node, only its
+/// first start can fail, and then none of them runs on.
 pub fn programs(hub: &Arc<Hub>, at: SocketAddr, home: &Path) -> Result<(), Error> {
     // Nobody can call an address that stands for all of them.
     let ip = match at.ip() {
@@ -186,14 +199,18 @@ pub fn programs(hub: &Arc<Hub>, at: SocketAddr, home: &Path) -> Result<(), Error
     };
     let url = format!("ws://{}/ws", SocketAddr::new(ip, at.port()));
     let passes = hub.bus().passes().to_vec();
+    let mut started = vec![];
     for pass in passes.into_iter().filter(|pass| !pass.run.is_empty()) {
         let (who, url, home) = (pass.who.clone(), url.clone(), home.to_path_buf());
         let start = move || {
             let key = pass.key.as_ref().and_then(Secret::reveal).unwrap_or_default();
             joins(&pass.run, &home, &url, &pass.who, key)
         };
-        keep_program(hub.clone(), who.clone(), Arc::default(), start)
-            .map_err(|e| format!("cannot start `run` of the [[pass]] for {who}: {e}"))?;
+        let running = start().map_err(|e| format!("cannot start `run` of the [[pass]] for {who}: {e}"))?;
+        started.push((who, start, running));
+    }
+    for (who, start, running) in started {
+        keep_running(hub.clone(), who, Arc::default(), start, running);
     }
     Ok(())
 }

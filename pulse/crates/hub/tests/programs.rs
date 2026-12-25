@@ -7,6 +7,7 @@ use pulse_wire::Down;
 use serde_json::json;
 use std::{
     env,
+    io::ErrorKind,
     path::Path,
     sync::Arc,
     time::{Duration, Instant},
@@ -24,6 +25,16 @@ async fn lamp() {
     let id = format!("lamp-{}", std::process::id());
     link.say("stage.put", json!({"id": id, "kind": "lamp", "props": {}})).await.unwrap();
     while !matches!(link.recv().await, Ok(Some(Down::Signal(_)) | None) | Err(_)) {}
+}
+
+/// Says that it is there by a connection, and holds that for as long as it runs.
+#[test]
+#[ignore = "the hub starts it"]
+fn stays() {
+    let url = env::var("PULSE_URL").unwrap();
+    let _there = std::net::TcpStream::connect(url.trim_start_matches("ws://").trim_end_matches("/ws")).unwrap();
+    // The input ends when the hub lets go of it.
+    let _ = std::io::stdin().read_line(&mut String::new());
 }
 
 fn pass(keeps: bool, run: Vec<String>) -> Pass {
@@ -78,6 +89,31 @@ async fn what_it_shows_stays_if_its_pass_says_so() {
     until("another one", || seen(&hub).0 == 2).await;
     assert_eq!(seen(&hub).1, 0);
     hub.say("test", "lamp.break", json!({}), None).unwrap();
+}
+
+#[tokio::test]
+async fn if_one_cannot_start_none_of_the_others_runs_on() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let me = env::current_exe().unwrap().display().to_string();
+    let stays = pass(false, [me.as_str(), "stays", "--exact", "--ignored"].map(String::from).to_vec());
+    let missing = Pass { who: "other".into(), ..pass(false, vec!["no-such-program".into()]) };
+    let hub = Hub::new(Passes::new(vec![stays, missing]));
+    let why = programs(&hub, listener.local_addr().unwrap(), Path::new("")).unwrap_err().to_string();
+    assert!(why.contains("the [[pass]] for other"), "{why}");
+    // It calls before it looks at its input, so it always gets this far.
+    listener.set_nonblocking(true).unwrap();
+    let began = Instant::now();
+    let mut held = loop {
+        match listener.accept() {
+            Ok((held, _)) => break held,
+            Err(_) => assert!(began.elapsed() < Duration::from_secs(10), "it never called"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    held.set_nonblocking(false).unwrap();
+    held.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let end = std::io::Read::read(&mut held, &mut [0]);
+    assert!(!matches!(&end, Err(e) if [ErrorKind::TimedOut, ErrorKind::WouldBlock].contains(&e.kind())), "it runs on");
 }
 
 #[tokio::test]
