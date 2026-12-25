@@ -26,10 +26,11 @@ Ask in this order:
 
 1. Add its topics to `wire`.
 2. Write the node. Keep its decisions free of network and clock, and test those. The hub makes a new node when one breaks, so what must survive is handed in or is in a file.
-3. Add its table, and explain each setting in the example settings.
-4. To speak, send an offer. To show something, say a fact.
-5. If viewers can use it, add its hint. If they see it, bring it into the demo.
-6. Add it to [Turn things on](../use/turn-on.md), and to the page in depth that it belongs to.
+3. Start it from a function that gets a `Place`, as in `features.rs` of `crates/world`. Then it can run in the hub or in a program of its own. What it needs from the hub has to come as a signal.
+4. Add its table, and explain each setting in the example settings.
+5. To speak, send an offer. To show something, say a fact.
+6. If viewers can use it, add its hint. If they see it, bring it into the demo.
+7. Add it to [Turn things on](../use/turn-on.md), and to the page in depth that it belongs to.
 
 The tests name what is still missing.
 

@@ -7,7 +7,7 @@ use pulse_agents::{
 };
 use pulse_hub::{
     Hub,
-    host::{host, keep_program},
+    host::{Inside, host, keep_program},
     unheard,
 };
 use pulse_link::{
@@ -26,11 +26,11 @@ use pulse_settings::{
     Language,
     cast::{Cast, Voice},
     config::Config,
-    effects, system, themes, viewers,
+    effects, system, themes,
 };
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
-use pulse_wire::{vote::Subject, world::By};
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_wire::world::By;
+use pulse_world::{Backstage, ChatWall, DeskNode, Herald, ThemeNode, WorldKeeper, features};
 use std::{
     collections::HashMap,
     path::Path,
@@ -117,18 +117,7 @@ impl Start<'_> {
         }
         // Of what is shown and names nobody.
         let language = cast.map_or(Language::default(), |cast| cast.main().language());
-        if let Some(hints) = &config.hints {
-            let node = move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language));
-            host(self.hub(), node).await?;
-        }
-        if let Some(vote) = &config.vote {
-            let mut vote = vote.clone();
-            let weathers = config.weathers();
-            vote.about.retain(|subject| *subject != Subject::Weather || !weathers.is_empty());
-            tracing::info!(seed, "ties in a vote are seeded");
-            let node = move || Ok(VoteNode::new(vote.clone(), weathers.clone(), cast.cloned(), seed));
-            host(self.hub(), node).await?;
-        }
+        features::start(config, seed, &Inside(self.hub())).await?;
         if config.backstage.is_some() {
             let desk = config.desk.is_some();
             host(self.hub(), move || Ok(Backstage::new(language).beside_desk(desk))).await?;

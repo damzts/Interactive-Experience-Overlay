@@ -6,6 +6,7 @@ pub mod backstage;
 pub mod chat_wall;
 pub mod crowd;
 pub mod desk;
+pub mod features;
 pub mod herald;
 pub mod hints;
 pub mod theme;
