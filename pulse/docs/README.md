@@ -7,27 +7,12 @@ It runs on your PC. OBS shows it as a web page over your game.
 
 **In one sentence, for others:** Pulse is a loop between a streamer, a live audience and an AI, with characters who are the face and the voice of it.
 
-## Two ways to read this
+## Three parts
 
-**You want to use it.** [Start here](user/start.md), then turn on one thing at a time from [all features](user/features.md). If something is wrong, there is
-[a page for that](user/trouble.md).
-
-**You want to understand or change it.** Read [the big picture](developer/big-picture.md). It takes a few minutes and explains the five ideas behind
-everything else.
-
-## Who does what
-
-| From | To | How |
+| Part | Pages | For when |
 |---|---|---|
-| You | the personas | Your mic, or a `!command` in chat. Nobody else can give commands |
-| Viewers | the personas | Chat. They say a name to get an answer |
-| Viewers | the picture | Votes, and effects that you open to them |
-| The personas | viewers | One line at a time, with a caption, a picture and a voice |
-| The personas | each other | A huddle about something that happened |
-| You | Claude | Questions, recaps, and jobs on GitHub |
-| Claude | you and viewers | A persona says what it wrote. It never speaks by itself |
+| **Use it** | 1 to 5 | you want it to run, now |
+| **Features in depth** | 6 to 10 | you want to know how a feature behaves, or why it did something |
+| **Concepts** | 11 to 20 | you want to understand Pulse, explain it, or change it |
 
-## What it costs
-
-The overlay, the personas, their voices, your mic, votes and thanks are free and run on your PC. Answers, recaps, huddles and sessions use a Claude API key and
-[cost money](user/claude.md), each with a limit. Tasks use your Claude subscription.
+Each page stands by itself. To find a word or a message, use the search at the top.

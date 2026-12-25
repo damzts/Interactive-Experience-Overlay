@@ -8,7 +8,7 @@
 
 # ---- Components. A table turns one on. To turn it off, put a # before each of its lines ----
 #
-# Your own go in a folder my-world beside this file, see docs/user/world.md.
+# Your own go in a folder my-world beside this file, see docs/features/screen.md.
 #
 # In OBS, one source with the plain address shows all of them. For one source each, add ?area= and the
 # name, such as ?area=chat. There OBS says where it is and how big.

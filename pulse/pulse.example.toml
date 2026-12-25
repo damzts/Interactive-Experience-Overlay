@@ -1,4 +1,4 @@
-# Copy this file to pulse.toml. Restart the hub after a change. Each feature has a page in docs/user/.
+# Copy this file to pulse.toml. Restart the hub after a change. docs/features/ says how each feature behaves.
 # A [table] turns its feature on. `#key = value` is a setting at its default: delete the # to change it.
 # An "example" is not a default. What is on screen is in world.toml.
 
@@ -114,7 +114,7 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 # ---- 3. Claude on your API key. It costs money ----
 
 #[claude]
-#api_key = "paste-your-key-here"   # example, see docs/user/claude.md
+#api_key = "paste-your-key-here"   # example, see docs/features/claude.md
 #max_usd_per_day = 3.0       # example. In 24 hours, for everything on this key together
 
 #[responder]                 # answers you, and viewers who name a persona
@@ -147,7 +147,7 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 
 # ---- 4. Jobs for Claude on your GitHub repository ----
 
-#[github]                    # example, see docs/user/github.md
+#[github]                    # example, see docs/features/jobs.md
 #github_token = "paste-your-token-here" # for this repository only
 #repo = "https://github.com/you/your_repo"
 #base = "main"               # the branch that work starts from and goes into
@@ -163,7 +163,7 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 #on_stream = true            # false keeps the job and the result in the hub's window
 #full_report = true          # false keeps the report in the hub's window
 #show_seconds = 60           # the result stays at least so long. A long report stays until it was read
-#[session.agents.coder]      # example, see docs/user/session.md. The name is one word in small letters
+#[session.agents.coder]      # example, see docs/features/jobs.md. The name is one word in small letters
 #description = "Builds features and fixes bugs. Changes code and opens a pull request." # decides which jobs it gets
 #instructions = "Make the smallest change that does the job, with tests." # how it should work
 #skills = ["skills/pulse-dev"] # folders with a SKILL.md, or pdf, docx, xlsx, pptx
@@ -172,7 +172,7 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 #effort = "high"
 #max_usd = 5.0
 
-#[task]                      # on your Claude subscription, see docs/user/task.md
+#[task]                      # on your Claude subscription, see docs/features/jobs.md
 #routine = "trig_YourRoutineId"            # example
 #routine_token = "paste-your-token-here"   # example
 #instructions = ""           # how Claude should work. It goes with every task

@@ -226,7 +226,7 @@ mood = "happy"
 # --- When somebody subscribes, raids or follows ---
 #
 # Your personas have lines for all of this in both languages, so you need none here. A line of yours replaces the
-# built-in ones for its event, in its language and for its `who`. To keep quiet about an event, see docs/user/events.md.
+# built-in ones for its event, in its language and for its `who`. To keep quiet about an event, see docs/features/personas.md.
 #
 # event = "follow"    a new follower: {name}. It needs `client_id` under [twitch]
 # event = "follows"   too many of them to name: {count}

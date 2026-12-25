@@ -20,7 +20,7 @@ Then open `http://127.0.0.1:7777`. It shows made-up viewers, connects to nothing
 
 | You want to | Read |
 |---|---|
-| run it on your stream | [Start here](docs/user/start.md) |
-| see what it can do | [All features](docs/user/features.md) |
-| understand how it works | [The big picture](docs/developer/big-picture.md) |
-| change it | [Changing Pulse](docs/developer/changing-pulse.md) |
+| run it on your stream | [Start](docs/use/start.md) |
+| see what it can do | [Turn things on](docs/use/turn-on.md) |
+| understand how it works | [The big picture](docs/concepts/big-picture.md) |
+| change it | [Changing Pulse](docs/concepts/changing-pulse.md) |

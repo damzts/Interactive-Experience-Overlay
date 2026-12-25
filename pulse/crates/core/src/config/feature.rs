@@ -50,7 +50,7 @@ impl Need {
             Self::TwoPersonas => (config.persona.len() > 1, "two personas or more: add another table [persona.<id>]"),
             Self::Key => (config.claude.api_key.reveal().is_some(), "`api_key` under [claude]"),
             Self::GitHub => {
-                (config.github.is_some(), "a table [github] with `repo` and `base`, see docs/user/github.md")
+                (config.github.is_some(), "a table [github] with `repo` and `base`, see docs/features/jobs.md")
             }
             Self::Memory => (
                 config.digest.as_ref().is_some_and(|digest| digest.remember),
