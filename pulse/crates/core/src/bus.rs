@@ -465,8 +465,8 @@ impl Bus {
             && peer.session.pass.role != Role::World
         {
             self.parts.stopped(&peer.session.who, "it left");
-            // The shell sees to a node that it started itself.
-            if peer.trust == Trust::Key {
+            // The shell sees to a node that it started itself. One may be back before the hub lets go of its old link.
+            if peer.trust == Trust::Key && !self.is_here(&peer.session.who) {
                 self.away.insert(peer.session.who, now.mono_ms + self.limits.rejoin_ms);
             }
         }

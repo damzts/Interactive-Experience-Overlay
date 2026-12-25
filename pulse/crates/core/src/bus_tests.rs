@@ -602,6 +602,23 @@ fn what_a_program_put_on_stage_goes_when_it_stays_away() {
 }
 
 #[test]
+fn what_a_program_shows_stays_if_it_is_back_before_its_old_link_is_gone() {
+    let mut bus = bus(Limits { rejoin_ms: 100, ..small() });
+    let old = join(&mut bus, "other", json!({}));
+    // Too long a frame has the hub close the link, and then the name is free again.
+    let long = json!({"t": "say", "topic": "stage.put", "body": "x".repeat(small().frame)}).to_string();
+    bus.frame(old, &long, Now::at(0));
+    let new = join(&mut bus, "other", json!({}));
+    put(&mut bus, new, json!({"id": "a", "kind":"x"}));
+    bus.leave(old, Now::at(10));
+    bus.expire(Now::at(200));
+    assert_eq!(on_stage(&mut bus, 200), ["a"]);
+    bus.leave(new, Now::at(200));
+    bus.expire(Now::at(300));
+    assert_eq!(on_stage(&mut bus, 300), [""; 0]);
+}
+
+#[test]
 fn a_pass_may_say_that_it_stays() {
     let passes = "pass = [{ who = 'node', key = 'k', say = ['stage.*'], keeps = true }, \
                   { who = 'world', role = 'world', key = 'k', hear = ['stage.**'] }]";
