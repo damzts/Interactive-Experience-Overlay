@@ -21,7 +21,7 @@ struct Seat {
 impl Drop for Seat {
     fn drop(&mut self) {
         tracing::info!("left");
-        self.hub.bus().leave(self.id);
+        self.hub.bus().leave(self.id, now());
     }
 }
 

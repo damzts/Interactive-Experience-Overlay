@@ -28,6 +28,12 @@ pub struct Pass {
     /// May change or remove props it does not own.
     #[serde(default)]
     pub stage_admin: bool,
+    /// The program and its arguments, for the hub to start and keep up. The hub makes its key.
+    #[serde(default)]
+    pub run: Vec<String>,
+    /// What it put on stage stays when it leaves.
+    #[serde(default)]
+    pub keeps: bool,
     #[serde(default)]
     pub say: Vec<String>,
     #[serde(default)]
@@ -74,6 +80,13 @@ impl Passes {
     pub fn reserving(mut self, topics: &'static [&'static str]) -> Self {
         self.reserved = topics;
         self
+    }
+
+    /// A new key for each program that the hub starts, so that only that one can join under its name.
+    pub fn give_keys(&mut self, mut make: impl FnMut() -> String) {
+        for pass in self.passes.iter_mut().filter(|pass| !pass.run.is_empty()) {
+            pass.key = Some(make().into());
+        }
     }
 
     /// Adds the pass a built-in node brings with it.

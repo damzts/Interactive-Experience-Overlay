@@ -49,7 +49,7 @@ async fn joined(hub: &Hub) {
 }
 
 fn cut(hub: &Hub) {
-    (0..10).for_each(|session| hub.bus().leave(session));
+    (0..10).for_each(|session| hub.bus().leave(session, pulse_hub::hub::now()));
 }
 
 fn tell(hub: &Hub, news: &str) {

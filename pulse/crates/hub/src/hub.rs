@@ -59,7 +59,8 @@ impl Hub {
         Self::with_limits(passes, Limits::default())
     }
 
-    pub fn with_limits(passes: Passes, limits: Limits) -> Arc<Self> {
+    pub fn with_limits(mut passes: Passes, limits: Limits) -> Arc<Self> {
+        passes.give_keys(random_hex);
         let hub = Arc::new(Self {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),

@@ -210,6 +210,12 @@ async fn main() {
         eprintln!("pulse: {e}");
         exit(2)
     }
+    // They can call from now on, and are answered as soon as the hub serves.
+    let at = listener.local_addr().unwrap_or(setup.bind);
+    if let Err(e) = pulse_hub::host::programs(&hub, at, &setup.home) {
+        eprintln!("pulse: {e}");
+        exit(2)
+    }
     tracing::info!("hub up on http://{}", setup.bind);
     axum::serve(listener, gate::router(hub)).await.expect("serve");
 }

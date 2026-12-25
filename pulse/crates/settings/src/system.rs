@@ -19,6 +19,7 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("hub", "chain_width", 64.0, 1_024.0),
     ("hub", "restart_seconds", 1.0, 60.0),
     ("hub", "restart_most_seconds", 1.0, 600.0),
+    ("hub", "rejoin_seconds", 1.0, 600.0),
     ("mouth", "queue", 1.0, 100.0),
     ("mouth", "gap_seconds", 0.0, 60.0),
     ("mouth", "repeat_seconds", 0.0, 3_600.0),

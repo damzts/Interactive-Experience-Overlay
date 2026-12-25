@@ -326,8 +326,20 @@ impl Config {
         }
         on.iter().try_for_each(|(_, table)| table.check(self))?;
         self.claude.check()?;
-        if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
-            return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
+        for pass in &self.passes {
+            match (pass.key.as_ref().and_then(Secret::reveal), pass.run.is_empty()) {
+                (None, true) => return Err(format!("the [[pass]] for {} needs a `key`, or a `run`", pass.who)),
+                (Some(_), false) => {
+                    return Err(format!(
+                        "the [[pass]] for {} has a `run`, so the hub makes its key. Delete `key`",
+                        pass.who
+                    ));
+                }
+                _ => {}
+            }
+            if !pass.run.is_empty() && self.passes.iter().filter(|other| other.who == pass.who).count() > 1 {
+                return Err(format!("there are two [[pass]] for {}, and the hub starts it only once", pass.who));
+            }
         }
         lint(&self.passes, &RESERVED)
     }
@@ -556,6 +568,8 @@ mod tests {
             ("[hints]\nevery_minutes = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
+            ("[[pass]]\nwho = 'x'\nkey = 'k'\nrun = ['p']", "Delete `key`"),
+            ("[[pass]]\nwho = 'x'\nrun = ['p']\n[[pass]]\nwho = 'x'\nkey = 'k'", "two [[pass]] for x"),
         ];
         let with_a_persona = [
             ("[reader]\ngap_seconds = 9", "at least 10"),

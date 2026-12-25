@@ -5,18 +5,23 @@
 //! while it keeps failing, up to a maximum, and it is never given up, because a stream lasts for
 //! hours. The other nodes run on meanwhile. The same holds for a program that a node only asks.
 
-use crate::{hub::Hub, session::serve};
+use crate::{
+    hub::{Hub, now},
+    session::serve,
+};
 use futures_util::FutureExt;
-use pulse_core::{Limits, Pass, Trust, rate::Rate};
+use pulse_core::{Limits, Pass, Secret, Trust, rate::Rate};
 use pulse_link::{
     Backoff, Error, Join, Link, Node,
     node::run,
-    program::{Answers, Running},
+    program::{Answers, Running, joins},
 };
 use pulse_wire::{Down, part, stage};
 use serde_json::json;
 use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     panic::AssertUnwindSafe,
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -114,10 +119,16 @@ const LOADS: u32 = 10;
 
 /// Keeps a program up that others ask, such as a voice that stays loaded. `start` runs it, and
 /// only the first time can fail. One that hangs is replaced if somebody tells `answers` of it.
-pub fn keep_program<F>(hub: Arc<Hub>, who: &'static str, answers: Arc<Answers>, mut start: F) -> std::io::Result<()>
+pub fn keep_program<F>(
+    hub: Arc<Hub>,
+    who: impl Into<String>,
+    answers: Arc<Answers>,
+    mut start: F,
+) -> std::io::Result<()>
 where
     F: FnMut() -> std::io::Result<Running> + Send + 'static,
 {
+    let who = who.into();
     let mut waits = Waits::new(hub.bus().limits());
     // Longer each time, or one that loads slowly would be started again for ever.
     let mut loading = Backoff::new(waits.well, waits.well * LOADS);
@@ -125,7 +136,7 @@ where
     answers.started(loading.step());
     tokio::spawn(async move {
         loop {
-            tell(&hub, who, None);
+            tell(&hub, &who, None);
             let started = Instant::now();
             let (mut why, hung) = loop {
                 if let Some(why) = running.ended() {
@@ -143,9 +154,15 @@ where
             let mut ran = if hung && !answers.any() { Duration::ZERO } else { started.elapsed() };
             // The next one needs its port. This waits for it to end.
             let _ = spawn_blocking(move || drop(running)).await;
+            // What it said last is still being taken in.
+            let asked = Instant::now();
+            while hub.bus().is_here(&who) && asked.elapsed() < LOOK * 4 {
+                tokio::time::sleep(LOOK / 10).await;
+            }
+            hub.bus().clear_after(&who, now());
             running = loop {
-                tell(&hub, who, Some(&why));
-                waits.next(who, &why, ran).await;
+                tell(&hub, &who, Some(&why));
+                waits.next(&who, &why, ran).await;
                 ran = Duration::ZERO;
                 match start() {
                     Ok(again) => break again,
@@ -155,6 +172,29 @@ where
             answers.started(loading.step());
         }
     });
+    Ok(())
+}
+
+/// Starts each program that has a `run` in its pass, and keeps it up. `at` is where the hub listens, and `home` the folder of
+/// the settings. Like a node, only its first start can fail.
+pub fn programs(hub: &Arc<Hub>, at: SocketAddr, home: &Path) -> Result<(), Error> {
+    // Nobody can call an address that stands for all of them.
+    let ip = match at.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+        IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+        ip => ip,
+    };
+    let url = format!("ws://{}/ws", SocketAddr::new(ip, at.port()));
+    let passes = hub.bus().passes().to_vec();
+    for pass in passes.into_iter().filter(|pass| !pass.run.is_empty()) {
+        let (who, url, home) = (pass.who.clone(), url.clone(), home.to_path_buf());
+        let start = move || {
+            let key = pass.key.as_ref().and_then(Secret::reveal).unwrap_or_default();
+            joins(&pass.run, &home, &url, &pass.who, key)
+        };
+        keep_program(hub.clone(), who.clone(), Arc::default(), start)
+            .map_err(|e| format!("cannot start `run` of the [[pass]] for {who}: {e}"))?;
+    }
     Ok(())
 }
 

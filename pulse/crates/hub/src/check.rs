@@ -46,6 +46,10 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     let key = || claude(setup).map(drop).map_err(|_| "`api_key` under [claude] is not a key. Paste it again".into());
     let with_key = on.iter().filter(|feature| feature.needs.contains(&Need::Key));
     more.extend(with_key.map(|feature| (format!("[{}] key, not tried", feature.name), key())));
+    let programs = setup.passes.all().iter().filter(|pass| !pass.run.is_empty());
+    more.extend(
+        programs.map(|pass| (format!("[[pass]] {}, its `run`", pass.who), program::find(&pass.run, &setup.home))),
+    );
     more.extend(jobs(setup).await);
 
     let about = |what: &str, name: &str| {

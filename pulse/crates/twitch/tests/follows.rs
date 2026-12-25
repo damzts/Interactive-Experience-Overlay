@@ -94,7 +94,7 @@ impl Stream {
     fn drop_node(&self) {
         let mut bus = self.hub.bus();
         let node = (0..10).find(|id| bus.who(*id) == Some("twitch")).expect("it has joined");
-        bus.leave(node);
+        bus.leave(node, pulse_hub::hub::now());
         drop(bus);
         // Its session looks up only when there is something to do.
         self.fake.chat("lost", "Cy", "nobody hears this");

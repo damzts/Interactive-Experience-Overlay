@@ -8,9 +8,11 @@
 # A program of your own joins with a pass, see docs/use/connect.md. Take the "# " off, and add one for each program.
 # [[pass]]
 # who = "thermometer"
-# key = "any-long-word"
+# run = ["node", "thermometer.mjs"]   # the hub starts it. Without this, start it yourself and give it a `key` here
 # say = ["room.heat", "stage.put"]
 # hear = []
+# sole = []                            # topics that nobody else may say
+# keeps = false                        # true: what it put on screen stays when it leaves
 
 # ---- 1. Your personas ----
 

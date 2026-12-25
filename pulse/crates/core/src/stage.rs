@@ -138,6 +138,10 @@ impl Stage {
         Ok(())
     }
 
+    pub fn has_of(&self, who: &str) -> bool {
+        self.props.values().any(|prop| prop.owner == who)
+    }
+
     /// Removes and names every prop whose time is up.
     pub fn expire(&mut self, now: Now) -> Vec<String> {
         let mut due: Vec<String> = self
