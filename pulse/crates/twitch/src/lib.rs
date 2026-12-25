@@ -4,6 +4,7 @@
 //!
 //! Chat and follows run separately, so losing one never drops the other.
 
+pub mod features;
 pub mod follows;
 pub mod irc;
 pub mod login;

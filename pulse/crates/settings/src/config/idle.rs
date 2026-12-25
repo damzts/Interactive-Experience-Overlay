@@ -3,7 +3,7 @@ use crate::cast::Who;
 use serde::Deserialize;
 
 /// She says a host-written line when it has been quiet.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Idle {
     pub who: Who,

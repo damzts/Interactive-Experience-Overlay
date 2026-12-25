@@ -4,6 +4,7 @@
 mod built_in;
 pub mod chat_asker;
 pub mod chat_reader;
+pub mod features;
 pub mod host_caption;
 pub mod host_gate;
 pub mod host_mic;

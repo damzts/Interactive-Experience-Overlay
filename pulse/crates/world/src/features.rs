@@ -1,33 +1,40 @@
-//! The features that can run in any place. Each has one function here, which starts what its table asks for.
+//! Starts the nodes of this crate that are on. It does not know where they run.
 
-use crate::{HintsNode, VoteNode};
+use crate::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use pulse_link::{Error, Place};
-use pulse_settings::{
-    config::{Config, Hints, Vote},
-    viewers,
-};
+use pulse_settings::{Given, viewers};
 use pulse_wire::vote::Subject;
 
-/// Starts those that are on. Listeners come before those who speak to them.
-pub async fn start(config: &Config, seed: u64, place: &impl Place) -> Result<(), Error> {
-    if let Some(table) = &config.hints {
-        hints(table, config, place).await?;
+/// Listeners come before those who speak to them.
+pub async fn start(given: Given<'_>, place: &impl Place) -> Result<(), Error> {
+    let Given { config, cast, seed, .. } = given;
+    let language = given.language();
+    if let Some(chat) = config.chat.clone() {
+        place.node(move || Ok(ChatWall::new(&chat))).await?;
     }
-    if let Some(table) = &config.vote {
-        vote(table, config, seed, place).await?;
+    let theme = config.world.theme.clone();
+    place.node(move || Ok(ThemeNode::new(theme.clone()))).await?;
+    let (effects, rest) = (config.effects(), config.world.viewers_rest_seconds);
+    let kept = effects.clone();
+    place.node(move || Ok(WorldKeeper::new(kept.clone()).viewers_rest(rest))).await?;
+    place.node(move || Ok(Herald::new(effects.clone()))).await?;
+    if let Some(hints) = &config.hints {
+        let (every, can) = (hints.every_minutes, viewers::can(config));
+        place.node(move || Ok(HintsNode::new(every, &can, language))).await?;
+    }
+    if let Some(mut vote) = config.vote.clone() {
+        let (weathers, cast) = (config.weathers(), cast.cloned());
+        vote.about.retain(|subject| *subject != Subject::Weather || !weathers.is_empty());
+        tracing::info!(seed, "ties in a vote are seeded");
+        place.node(move || Ok(VoteNode::new(vote.clone(), weathers.clone(), cast.clone(), seed))).await?;
+    }
+    if config.backstage.is_some() {
+        let desk = config.desk.is_some();
+        place.node(move || Ok(Backstage::new(language).beside_desk(desk))).await?;
+    }
+    if let Some(desk) = &config.desk {
+        let cooldown_ms = desk.cooldown_seconds.saturating_mul(1_000);
+        place.node(move || Ok(DeskNode::new(cooldown_ms, language))).await?;
     }
     Ok(())
-}
-
-async fn hints(table: &Hints, config: &Config, place: &impl Place) -> Result<(), Error> {
-    let (every, can) = (table.every_minutes, viewers::can(config));
-    let language = config.cast()?.map(|cast| cast.main().language()).unwrap_or_default();
-    place.node(move || Ok(HintsNode::new(every, &can, language))).await
-}
-
-async fn vote(table: &Vote, config: &Config, seed: u64, place: &impl Place) -> Result<(), Error> {
-    let (mut table, weathers, cast) = (table.clone(), config.weathers(), config.cast()?);
-    table.about.retain(|subject| *subject != Subject::Weather || !weathers.is_empty());
-    tracing::info!(seed, "ties in a vote are seeded");
-    place.node(move || Ok(VoteNode::new(table.clone(), weathers.clone(), cast.clone(), seed))).await
 }

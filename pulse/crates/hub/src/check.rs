@@ -1,10 +1,11 @@
 //! `pulse --check`: whether what the config names is there, before the stream needs it. It reads
 //! and looks. It runs no program and no node, and asks nobody but GitHub, where looking is free.
 
-use super::{Setup, claude, fake_github, phrasebook, twitch_login};
+use super::{Setup, claude, fake_github};
 use pulse_agents::{check_github, check_skills};
 use pulse_hub::gate;
 use pulse_link::program;
+use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
     cast::Cast,
     config::{Feature, Need},
@@ -98,7 +99,7 @@ fn world(setup: &Setup) -> String {
 fn twitch(setup: &Setup) -> Vec<Found> {
     let Some(twitch) = &setup.config.twitch else { return vec![] };
     let follows = match twitch.client_id() {
-        Some(id) => ("[twitch] login for follows, not tried".into(), login::missing(&twitch_login(setup), id)),
+        Some(id) => ("[twitch] login for follows, not tried".into(), login::missing(&login::file(&setup.home), id)),
         None => ("[twitch] no news of follows, because there is no `client_id`".into(), Ok(())),
     };
     vec![(format!("[twitch] {}, not looked up on Twitch", twitch.channel), Ok(())), follows]
@@ -156,7 +157,7 @@ fn mic(setup: &Setup) -> Vec<Found> {
 fn lines(setup: &Setup, cast: &Cast) -> Vec<Found> {
     let config = &setup.config;
     let mut found = vec![];
-    let book = |file: &str| phrasebook(setup, file, cast, 0);
+    let book = |file: &str| Phrasebook::open(setup.given(Some(cast), 0), file, cast);
     for (table, file) in [
         ("idle", config.idle.as_ref().map(|t| &t.phrasebook)),
         ("events", config.events.as_ref().map(|t| &t.phrasebook)),

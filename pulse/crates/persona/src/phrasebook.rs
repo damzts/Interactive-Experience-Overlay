@@ -6,7 +6,7 @@
 use crate::{built_in::BUILT_IN, mouth::MAX_CHARS};
 use pulse_link::rng::Rng;
 use pulse_settings::{
-    Language,
+    Given, Language,
     cast::{Cast, Persona, Who},
     effects,
 };
@@ -197,6 +197,16 @@ pub struct Phrasebook {
 }
 
 impl Phrasebook {
+    /// The host's lines from `file`. A demo has only the built-in ones.
+    pub fn open(given: Given, file: &str, cast: &Cast) -> Result<Self, String> {
+        if given.demo {
+            return Self::parse("", cast, given.seed);
+        }
+        let path = given.home.join(file);
+        let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        Self::parse(&text, cast, given.seed).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
     pub fn parse(text: &str, cast: &Cast, seed: u64) -> Result<Self, String> {
         let file: File = toml::from_str(text).map_err(|e| e.to_string())?;
         if let Some(events) = &file.events {

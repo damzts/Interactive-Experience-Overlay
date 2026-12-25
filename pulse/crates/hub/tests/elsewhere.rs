@@ -5,10 +5,11 @@ use pulse_wire::{Down, Signal};
 use serde_json::{Value, json};
 use std::{
     fs,
-    net::TcpListener,
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
     path::PathBuf,
     process::{Child, Command},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::time::timeout;
 
@@ -113,6 +114,79 @@ async fn a_program_of_yours_can_take_the_place_of_a_feature() {
 
     mine.say("host.now", json!({})).await.unwrap();
     assert!(matches!(mine.recv().await, Ok(Some(Down::Nope { .. }))), "it may do no more than the feature");
+}
+
+/// What `/healthz` says of the nodes that are there, and of the parts that stopped.
+fn health(url: &str) -> Value {
+    let at = url.trim_start_matches("ws://").trim_end_matches("/ws");
+    let mut stream = TcpStream::connect(at).unwrap();
+    write!(stream, "GET /healthz HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut said = String::new();
+    stream.read_to_string(&mut said).unwrap();
+    serde_json::from_str(said.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+/// All that can leave the hub's program.
+const MOVABLE: [&str; 17] = [
+    "backstage",
+    "chat-asker",
+    "chat-reader",
+    "chat-wall",
+    "desk",
+    "herald",
+    "hints",
+    "host-caption",
+    "host-gate",
+    "idle",
+    "now",
+    "thanks",
+    "theme",
+    "twitch",
+    "viewer-gate",
+    "vote",
+    "world-keeper",
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn everything_that_needs_only_the_hub_can_leave_it_at_once() {
+    // Nobody answers there, which is not the business of this test.
+    let nobody = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let home = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("elsewhere-all");
+    fs::create_dir_all(&home).unwrap();
+    let passes: String =
+        MOVABLE.iter().map(|who| format!("[[pass]]\nwho = '{who}'\nrun = ['pulse', '--node']\n")).collect();
+    // It reads its input until that closes, and hears nothing.
+    let listens = if cfg!(windows) { "['cmd', '/c', 'sort']" } else { "['cat']" };
+    let on = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[claude]\napi_key = 'none'\n[twitch]\nchannel = 'c'\n\
+              [chat]\n[reader]\n[idle]\n[events]\n[vote]\n[hints]\n[digest]\n[responder]\n[desk]\n[backstage]\n\
+              [mic]\nlisten = LISTEN\n";
+    fs::write(home.join("pulse.toml"), format!("{}{passes}", on.replace("LISTEN", listens))).unwrap();
+    fs::write(home.join("phrasebook.toml"), "").unwrap();
+    fs::write(home.join("world.toml"), "[effects.rain]\nby = ['viewer']").unwrap();
+    let at = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pulse"));
+    command.args(["--config", "pulse.toml", "--bind", &at]).current_dir(&home);
+    let child = command.env("PULSE_FAKE_TWITCH", nobody.to_string()).spawn().unwrap();
+    let mut pulse = Pulse { child, url: format!("ws://{at}/ws") };
+    let url = pulse.url.clone();
+    let is_up = || TcpStream::connect(&at).is_ok();
+    let names = |health: &Value| -> Vec<String> {
+        health["nodes"].as_array().unwrap().iter().map(|node| node["who"].as_str().unwrap().into()).collect()
+    };
+    let missing = || -> Vec<&str> {
+        let there = names(&health(&url));
+        MOVABLE.into_iter().filter(|who| !there.iter().any(|name| name == who)).collect()
+    };
+    let began = Instant::now();
+    while !is_up() || !missing().is_empty() {
+        assert!(pulse.child.try_wait().unwrap().is_none(), "the hub ended");
+        assert!(began.elapsed() < Duration::from_secs(20), "never there: {:?}", missing());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // Twitch says that it is not in the chat, which is true.
+    let parts = health(&pulse.url)["parts"].clone();
+    let stopped = parts.as_array().unwrap().iter().filter(|part| part["stops"] != 0 && part["who"] != "twitch");
+    assert_eq!(stopped.count(), 0, "{parts}");
 }
 
 #[test]

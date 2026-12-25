@@ -8,13 +8,12 @@ mod start;
 
 use pulse_hub::{Hub, Passes, gate};
 use pulse_link::place::Apart;
-use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
+    Given,
     cast::Cast,
     config::{Config, RESERVED, Shown},
     own, system,
 };
-use pulse_world::features;
 use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -49,6 +48,12 @@ struct Setup {
     demo: bool,
     /// Connected to instead of Twitch, for tests.
     fake_twitch: Option<SocketAddr>,
+}
+
+impl Setup {
+    fn given<'a>(&'a self, cast: Option<&'a Cast>, seed: u64) -> Given<'a> {
+        Given { config: &self.config, cast, home: &self.home, seed, demo: self.demo }
+    }
 }
 
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
@@ -128,16 +133,6 @@ fn beside(home: &Path, file: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// Reads the host's lines from `file`. A demo has only the built-in ones.
-fn phrasebook(setup: &Setup, file: &str, cast: &Cast, seed: u64) -> Result<Phrasebook, String> {
-    if setup.demo {
-        return Phrasebook::parse("", cast, seed);
-    }
-    let path = setup.home.join(file);
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    Phrasebook::parse(&text, cast, seed).map_err(|e| format!("{}: {e}", path.display()))
-}
-
 /// The model account, if a key was given.
 fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigError> {
     let Some(key) = setup.config.claude.api_key.reveal() else { return Ok(None) };
@@ -145,11 +140,6 @@ fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigE
     // No retries, so that one request is never billed twice.
     let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(longest).build()?;
     Ok(Some(client))
-}
-
-/// The owner's login on Twitch.
-fn twitch_login(setup: &Setup) -> PathBuf {
-    setup.home.join("cache").join("twitch-login.json")
 }
 
 /// A server on this PC in place of the real one, for tests. Only a debug build looks for it.
@@ -190,7 +180,7 @@ async fn main() {
         // What it prints is seen in the window of the hub, and only the hub writes the file.
         keep_log::start(None);
         let why = match Apart::from_env() {
-            Ok(place) => match features::start(&setup.config, pulse_hub::hub::now().unix_ms, &place).await {
+            Ok(place) => match start::anywhere(&setup, &place).await {
                 Ok(()) => format!("{} cannot run by itself, or its table is not in the config", place.who),
                 Err(e) => format!("{}: {e}", place.who),
             },

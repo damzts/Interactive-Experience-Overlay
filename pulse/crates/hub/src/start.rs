@@ -1,7 +1,7 @@
 //! Starts every feature that is on, one function for each crate or side. Listeners come before those who speak to them.
 //! Each node is given as a way to make it, so that the hub can make another one.
 
-use super::{Setup, claude, fake_github, phrasebook, twitch_login};
+use super::{Setup, claude, fake_github};
 use pulse_agents::{
     Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day,
 };
@@ -11,26 +11,21 @@ use pulse_hub::{
     unheard,
 };
 use pulse_link::{
-    Error,
+    Error, Place,
     program::{Answers, keep},
 };
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
-    ViewerGate, VoiceNode,
-    host_gate::Names,
+    MouthNode, Presenter, VoiceNode,
     host_mic::HostMic,
     presenter::Pictures,
     voice::{self, Synth},
 };
 use pulse_settings::{
-    Language,
     cast::{Cast, Voice},
     config::Config,
-    effects, system, themes,
+    system, themes,
 };
-use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
-use pulse_wire::world::By;
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, ThemeNode, WorldKeeper, features};
+use pulse_twitch::login;
 use std::{
     collections::HashMap,
     path::Path,
@@ -43,8 +38,6 @@ struct Start<'a> {
     hub: &'a Arc<Hub>,
     setup: &'static Setup,
     config: &'static Config,
-    /// Of every random choice.
-    seed: u64,
     /// The speech servers that run, by their lines. The mic and voices with the same one share it.
     servers: &'a Mutex<HashMap<Vec<String>, Arc<Answers>>>,
 }
@@ -57,23 +50,43 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
     let cast: Option<&'static Cast> = config.cast()?.map(|cast| &*Box::leak(Box::new(cast)));
     let servers = Mutex::default();
     hub.bus().vet("theme", themes::vet);
-    let start = Start { hub, setup, config, seed, servers: &servers };
-    start.world(cast).await?;
+    // In a demo every feature is made up, so none is missing.
+    let waiting = if setup.demo { vec![] } else { config.waiting() };
+    for told in waiting.into_iter().chain(config.off_but_seen()) {
+        tracing::info!("{told}");
+    }
+    let start = Start { hub, setup, config, servers: &servers };
+    let (given, place) = (setup.given(cast, seed), &Inside(hub.clone()));
+    // Listeners come before those who speak to them.
+    pulse_world::features::start(given, place).await?;
     // Everything here speaks through a persona, so `Config` refuses it without one.
     if let Some(cast) = cast {
         start.on_stage(cast).await?;
-        start.personas(cast).await?;
+        pulse_persona::features::talk(given, place).await?;
         // Before anybody can spend something.
         let day = Day::open(config.claude.max_usd_per_day, &setup.home);
         let known = start.agents(cast, &day).await?;
         start.jobs(cast, known, day).await?;
-        start.host_side(cast).await?;
+    }
+    pulse_persona::features::listen(given, place).await?;
+    if let Some(cast) = cast {
+        start.mic().await?;
         // Last, so that everybody hears it.
         if setup.demo {
             host(hub.clone(), || Ok(DemoNode::new(cast, &config.effects()))).await?;
         }
     }
-    start.twitch().await
+    pulse_twitch::features::start(given, setup.fake_twitch, place).await
+}
+
+/// Starts everything that needs nothing but the hub, for a program that runs only one of them.
+pub async fn anywhere(setup: &Setup, place: &impl Place) -> Result<(), Error> {
+    let cast = setup.config.cast()?;
+    let given = setup.given(cast.as_ref(), pulse_hub::hub::now().unix_ms);
+    pulse_world::features::start(given, place).await?;
+    pulse_persona::features::talk(given, place).await?;
+    pulse_persona::features::listen(given, place).await?;
+    pulse_twitch::features::start(given, setup.fake_twitch, place).await
 }
 
 impl Start<'_> {
@@ -95,38 +108,6 @@ impl Start<'_> {
         keep_program(self.hub(), who, answers.clone(), move || keep(&line, &home))?;
         servers.insert(server.to_vec(), answers.clone());
         Ok(answers)
-    }
-
-    async fn world(self, cast: Option<&'static Cast>) -> Result<(), Error> {
-        let Self { config, seed, .. } = self;
-        if let Some(chat) = &config.chat {
-            host(self.hub(), || Ok(ChatWall::new(chat))).await?;
-        }
-        host(self.hub(), || Ok(ThemeNode::new(config.world.theme.clone()))).await?;
-        // In a demo every feature is made up, so none is missing.
-        let waiting = if self.setup.demo { vec![] } else { config.waiting() };
-        for told in waiting.into_iter().chain(config.off_but_seen()) {
-            tracing::info!("{told}");
-        }
-        let keeper = || Ok(WorldKeeper::new(config.effects()).viewers_rest(config.world.viewers_rest_seconds));
-        host(self.hub(), keeper).await?;
-        host(self.hub(), || Ok(Herald::new(config.effects()))).await?;
-        let open = effects::open_to(&config.effects(), By::Viewer);
-        if !open.is_empty() {
-            host(self.hub(), move || Ok(ViewerGate::new(config.host.user_id.clone(), open.clone()))).await?;
-        }
-        // Of what is shown and names nobody.
-        let language = cast.map_or(Language::default(), |cast| cast.main().language());
-        features::start(config, seed, &Inside(self.hub())).await?;
-        if config.backstage.is_some() {
-            let desk = config.desk.is_some();
-            host(self.hub(), move || Ok(Backstage::new(language).beside_desk(desk))).await?;
-        }
-        if let Some(desk) = &config.desk {
-            let node = move || Ok(DeskNode::new(desk.cooldown_seconds.saturating_mul(1_000), language));
-            host(self.hub(), node).await?;
-        }
-        Ok(())
     }
 
     /// Their pictures, their voices and the mouth, which says what the others ask for.
@@ -172,33 +153,6 @@ impl Start<'_> {
         Ok(())
     }
 
-    /// What they say without a model.
-    async fn personas(self, cast: &'static Cast) -> Result<(), Error> {
-        let Self { setup, config, seed, .. } = self;
-        if let Some(reader) = &config.reader {
-            let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
-            let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
-            let host_id = &config.host.user_id;
-            host(self.hub(), move || {
-                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, cast, host_id.clone());
-                Ok(node.by(reader.who.clone()))
-            })
-            .await?;
-        }
-        if let Some(idle) = &config.idle {
-            tracing::info!(seed, "phrasebook picks are seeded");
-            let book = phrasebook(setup, &idle.phrasebook, cast, seed)?;
-            let gap_ms = idle.seconds.saturating_mul(1_000);
-            host(self.hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()))).await?;
-        }
-        if let Some(events) = &config.events {
-            tracing::info!(seed, "lines for events are seeded");
-            let book = phrasebook(setup, &events.phrasebook, cast, seed)?;
-            host(self.hub(), move || Ok(ThanksNode::new(events.clone(), book.clone(), &cast.deny))).await?;
-        }
-        Ok(())
-    }
-
     /// Gives what they know of the stream, for the jobs.
     async fn agents(self, cast: &'static Cast, day: &Day) -> Result<Known, Error> {
         let Self { setup, config, .. } = self;
@@ -207,12 +161,6 @@ impl Start<'_> {
         let past = remembers.map(|digest| Past::open(&setup.home, &cast.deny).ending_at(digest.day_ends));
         let known = Known::new(past.clone());
         if let Some(digest) = &config.digest {
-            if digest.ask {
-                let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
-                let host_id = &config.host.user_id;
-                let asker = move || Ok(ChatAskerNode::new(gap_ms, cast, host_id.clone()).by(digest.who.clone()));
-                host(self.hub(), asker).await?;
-            }
             let (client, budget) = (claude(setup)?, day.budget(digest.max_usd, &setup.home, "digest"));
             let public = config.mic.as_ref().is_none_or(|mic| mic.captions);
             host(self.hub(), move || {
@@ -232,21 +180,16 @@ impl Start<'_> {
         }
         if let Some(huddle) = &config.huddle {
             let (client, budget) = (claude(setup)?, day.budget(huddle.max_usd, &setup.home, "huddle"));
-            let (known, agents) = (known.clone(), self.session_agents());
+            let (known, agents) = (known.clone(), config.session_agents());
             host(self.hub(), move || {
                 let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
                 let node = node.watched(watched).knowing(known.clone()).handing_to(agents.clone());
                 let login = config.twitch.as_ref().is_some_and(|twitch| twitch.client_id().is_some());
-                Ok(node.counting(config.twitch.is_some(), login && twitch_login(setup).exists()))
+                Ok(node.counting(config.twitch.is_some(), login && login::file(&setup.home).exists()))
             })
             .await?;
         }
         Ok(known)
-    }
-
-    /// The names of those that a session can be given to.
-    fn session_agents(self) -> Vec<String> {
-        self.config.session.iter().flat_map(|session| session.agents.keys().cloned()).collect()
     }
 
     async fn jobs(self, cast: &'static Cast, known: Known, day: Day) -> Result<(), Error> {
@@ -273,24 +216,10 @@ impl Start<'_> {
         Ok(())
     }
 
-    /// What the host says, types and is told.
-    async fn host_side(self, cast: &'static Cast) -> Result<(), Error> {
+    /// What the host says.
+    async fn mic(self) -> Result<(), Error> {
         let Self { setup, config, .. } = self;
-        host(self.hub(), || Ok(NowNode::new(cast))).await?;
-        let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
-        let names = Names {
-            effects: effects::open_to(&config.effects(), By::Host),
-            agents: self.session_agents().into_iter().collect(),
-            huddle: config.huddle.is_some(),
-        };
-        host(self.hub(), move || {
-            Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).knowing(names.clone()))
-        })
-        .await?;
         if let Some(mic) = &config.mic {
-            if mic.captions {
-                host(self.hub(), || Ok(HostCaption::new(&cast.deny))).await?;
-            }
             let answers = self.serve("mic server", &mic.server, &setup.home)?;
             host(self.hub(), move || {
                 let answers = answers.clone();
@@ -302,26 +231,5 @@ impl Start<'_> {
             .await?;
         }
         Ok(())
-    }
-
-    async fn twitch(self) -> Result<(), Error> {
-        let Some(twitch) = &self.config.twitch else { return Ok(()) };
-        let fake = self.setup.fake_twitch;
-        let reader = Reader::new(pulse_twitch::Config {
-            channel: twitch.channel.clone(),
-            irc_url: fake.map_or(pulse_twitch::IRC_URL.into(), |at| format!("ws://{at}/irc")),
-            ignored: Ignored { logins: twitch.ignore.clone(), host_id: self.config.host.user_id.clone() },
-            follows: twitch.client_id().map(|client_id| follows::Config {
-                client_id: client_id.into(),
-                login: twitch_login(self.setup),
-                urls: fake.map_or_else(Default::default, |at| follows::Urls {
-                    id: format!("http://{at}/oauth2"),
-                    api: format!("http://{at}/helix"),
-                    events: format!("ws://{at}/ws"),
-                }),
-            }),
-            timing: Default::default(),
-        });
-        host(self.hub(), move || Ok(TwitchNode::start(reader.clone()))).await
     }
 }
