@@ -5,6 +5,13 @@
 #bind = "127.0.0.1:7777"
 #origins = []                # other addresses that may open the overlay, for OBS on another PC. Then `bind` is that address too
 
+# A program of your own joins with a pass, see docs/use/connect.md. Take the "# " off, and add one for each program.
+# [[pass]]
+# who = "thermometer"
+# key = "any-long-word"
+# say = ["room.heat", "stage.put"]
+# hear = []
+
 # ---- 1. Your personas ----
 
 [cast]

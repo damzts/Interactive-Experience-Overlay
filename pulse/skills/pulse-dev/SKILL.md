@@ -1,11 +1,11 @@
 ---
 name: pulse-dev
-description: How to build, test and change Pulse, the Rust stream overlay in the pulse/ folder. Use for any work that reads or changes code under pulse/.
+description: How to build, test and change Pulse, the Rust hub and overlay in the pulse/ folder. Use for any work that reads or changes code under pulse/.
 ---
 
 # Working on Pulse
 
-Pulse is a persona-driven interaction loop between a host, a live audience, and background AI.
+Pulse is a hub: programs join it, information flows between them, and a page shows what is true now. The stream features (Twitch, personas, Claude) are nodes that come with it.
 
 Work from the `pulse/` folder. Read only what the work touches:
 

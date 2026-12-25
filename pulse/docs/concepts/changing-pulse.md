@@ -4,10 +4,11 @@
 
 Ask in this order:
 
-1. Is it another way to show what is known already? It is a **component**: a folder.
-2. Does the owner turn it on? It is a **feature**. What decides something in it is a node.
-3. Is it there while something is true? It is a **prop**.
-4. Does it happen, and pass? It is an **effect**: a file and an entry in a list.
+1. Can it be a program of its own? Then it **joins with a pass**, and Pulse does not change.
+2. Is it another way to show what is known already? It is a **component**: a folder.
+3. Does the owner turn it on? It is a **feature**. What decides something in it is a node.
+4. Is it there while something is true? It is a **prop**.
+5. Does it happen, and pass? It is an **effect**: a file and an entry in a list.
 
 ## Where things are
 
@@ -17,7 +18,7 @@ Ask in this order:
 | `crates/core` | the rules of the hub, and reading the settings. No network |
 | `crates/hub` | the program itself: connections, the start, `--check` |
 | `crates/link` | what a node needs to connect, and to run other programs |
-| `crates/twitch`, `crates/persona`, `crates/world`, `crates/agents` | the nodes, by side. Only `agents` calls a model |
+| `crates/twitch`, `crates/persona`, `crates/world`, `crates/agents` | the nodes that come with Pulse, by side. Only `agents` calls a model |
 | `world` | the page in OBS, in plain JavaScript without a build step |
 
 ## Add a feature
