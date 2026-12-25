@@ -2,7 +2,7 @@
 //! `pulse.toml` is on no page, when a page is not in the menu of the site, is too long or points at nothing, or when it uses a
 //! word that is not used. `BLESS=1 cargo test -p pulse-hub made_from_the_code` writes the tables.
 
-use super::{setup, start::start};
+use super::{check::built_in, setup, start::start};
 use pulse_hub::{Hub, Pass};
 use pulse_settings::{components, config::Config};
 use pulse_wire::{stage, topic, twitch};
@@ -210,6 +210,35 @@ async fn every_node_that_is_written_starts_and_every_topic_is_used() {
     }
     for topic in wire_topics() {
         assert!(nodes.iter().any(|node| topic::matches_any(&node.say, &topic)), "no node may say {topic}");
+    }
+}
+
+#[tokio::test]
+async fn a_check_knows_which_nodes_start() {
+    let home = std::env::current_exe().unwrap().with_file_name("drift-check");
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("phrasebook.toml"), "").unwrap();
+    let persona = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
+    let some = "[[pass]]\nwho = 'lamp'\nkey = 'k'\n".to_string();
+    let rain = "[effects.rain]\nby = ['viewer']";
+    for (toml, world) in [
+        (everything(), rain),
+        (everything(), ""),
+        (some, ""),
+        (persona.into(), ""),
+        (format!("{persona}[claude]\napi_key = 'k'\n[digest]\nask = false\n[vote]\n"), rain),
+    ] {
+        fs::write(home.join("pulse.toml"), &toml).unwrap();
+        fs::write(home.join("world.toml"), world).unwrap();
+        let config = Config::read(&toml, Some(world)).unwrap();
+        let sorted = |passes: Vec<Pass>| {
+            let mut names: Vec<String> = passes.into_iter().map(|pass| pass.who).collect();
+            names.sort();
+            names
+        };
+        let told = [built_in(&config), config.passes().all().to_vec()].concat();
+        assert_eq!(sorted(told), sorted(starts(&home, &[]).await), "add it to `built_in`");
     }
 }
 
