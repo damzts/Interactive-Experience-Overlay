@@ -206,7 +206,9 @@ impl Table for TaskTable {
 
     fn check(&self, config: &Config) -> Result<(), String> {
         if self.routine.is_empty() || self.routine_token.reveal().is_none() {
-            return Err("[task] needs `routine` and `routine_token`. docs/user/task.md says how to make them".into());
+            return Err(
+                "[task] needs `routine` and `routine_token`. docs/features/jobs.md says how to make them".into()
+            );
         }
         if !self.routine.strip_prefix("trig_").is_some_and(|id| id.chars().all(|c| c.is_ascii_alphanumeric())) {
             return Err("[task] `routine` must be only the id in the routine's address, like \"trig_01AB\"".into());

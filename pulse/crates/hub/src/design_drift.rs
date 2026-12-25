@@ -1,6 +1,6 @@
 //! Writes the tables of the docs that are made from the code, and fails when they are old. Fails too when a table of
-//! `pulse.toml` has no page, when a page is not in the menu of the site or points at nothing, or when it uses a word that is
-//! not used. `BLESS=1 cargo test -p pulse-hub made_from_the_code` writes the tables.
+//! `pulse.toml` is on no page, when a page is not in the menu of the site, is too long or points at nothing, or when it uses a
+//! word that is not used. `BLESS=1 cargo test -p pulse-hub made_from_the_code` writes the tables.
 
 use super::{setup, start::start};
 use pulse_core::{components, config::Config};
@@ -76,17 +76,6 @@ fn files(dir: &Path, ext: &str, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Cells of every row of the table whose header starts with `| {first} |`.
-fn table<'a>(doc: &'a str, first: &str) -> Vec<Vec<&'a str>> {
-    let header = format!("| {first} |");
-    doc.lines()
-        .skip_while(|l| !l.starts_with(&header))
-        .skip(2)
-        .take_while(|l| l.starts_with('|'))
-        .map(|l| l.trim_matches('|').split('|').map(str::trim).collect())
-        .collect()
-}
-
 /// The name of every node in a crate of features, with the first sentence of its file.
 fn written() -> Vec<(String, String)> {
     let mut sources = vec![];
@@ -121,8 +110,8 @@ fn wire_topics() -> Vec<String> {
         .collect()
 }
 
-const NODES: &str = "docs/developer/nodes.md";
-const OVERLAY: &str = "docs/user/overlay.md";
+const NODES: &str = "docs/nodes.md";
+const SCREEN: &str = "docs/features/screen.md";
 
 fn read(page: &str) -> String {
     let text = fs::read_to_string(root().join(page)).unwrap_or_else(|why| panic!("{page}: {why}"));
@@ -191,8 +180,8 @@ async fn tables_made_from_the_code_are_current() {
     let nodes = nodes("matches").await;
     let list = with_table(&read(NODES), "nodes", &node_table(&nodes, &written()));
     let list = with_table(&list, "topics", &topic_table(&nodes));
-    let overlay = with_table(&read(OVERLAY), "components", &component_table());
-    for (page, made) in [(NODES, list), (OVERLAY, overlay)] {
+    let screen = with_table(&read(SCREEN), "components", &component_table());
+    for (page, made) in [(NODES, list), (SCREEN, screen)] {
         if std::env::var_os("BLESS").is_some() {
             fs::write(root().join(page), &made).unwrap();
         }
@@ -228,7 +217,7 @@ async fn whoever_reads_chat_hears_what_was_removed() {
     assert_eq!(
         never_forget(&nodes),
         Vec::<&str>::new(),
-        "hear `twitch.removed` and forget it, see docs/developer/safety.md"
+        "hear `twitch.removed` and forget it, see docs/concepts/trust.md"
     );
     for who in KEEP_NO_CHAT {
         assert!(nodes.iter().any(|node| node.who == who), "{who} is gone, so take it off the list");
@@ -271,45 +260,28 @@ fn names(text: &str, setting: &str) -> bool {
     [format!("`{setting}`"), format!("`[{setting}]`"), format!("`[{setting}.")].iter().any(|form| text.contains(form))
 }
 
-const FEATURES: &str = "docs/user/features.md";
+/// Those that no feature is turned on with: what features share, and `[[pass]]` for programs outside the hub.
+const NO_FEATURE: [&str; 6] = ["bind", "origins", "cast", "host", "github", "pass"];
 
-/// Every name in `settings` that the table of `index` under this header has, with the page that it links to.
-fn pages(index: &str, header: &str, settings: &[String]) -> Vec<(String, String)> {
-    let rows = table(index, header);
-    let page = |name: &String| {
-        let row = rows.iter().find(|row| names(row[usize::from(header == "Feature")], name))?;
-        let cell = row[usize::from(header == "Setting")];
-        Some((name.clone(), format!("docs/user/{}", links(cell).next()?.0)))
-    };
-    settings.iter().filter_map(page).collect()
-}
-
-/// Pages that are about more than one feature.
-fn shared(features: &[(String, String)]) -> Vec<&str> {
-    // `[cast]` turns nothing on. It is what the personas share.
-    let features = || features.iter().filter(|(name, _)| name != "cast").map(|(_, page)| page.as_str());
-    features().filter(|page| features().filter(|other| other == page).count() > 1).collect()
+/// Settings that `doc` says nothing about.
+fn unnamed(doc: &str, settings: &[String]) -> Vec<String> {
+    settings.iter().filter(|name| !names(doc, name)).cloned().collect()
 }
 
 #[test]
-fn every_table_has_a_page_and_no_two_features_share_one() {
-    let (index, settings) = (read(FEATURES), settings());
-    let features = pages(&index, "Feature", &settings);
-    assert!(features.iter().any(|(name, _)| name == "twitch"), "{features:?}");
-    let all = [&features[..], &pages(&index, "Setting", &settings)].concat();
-    // `[[pass]]` is for programs outside the hub.
-    for name in settings.iter().filter(|name| *name != "pass") {
-        let (_, page) =
-            all.iter().find(|(is, _)| is == name).unwrap_or_else(|| panic!("{FEATURES} has no row for {name}"));
-        assert!(names(&read(page), name), "{page} says nothing about {name}");
-    }
-    assert_eq!(shared(&features), Vec::<&str>::new(), "two features on one page mean that the split is wrong");
-}
-
-#[test]
-fn two_features_on_one_page_are_caught() {
-    let wrong = read(FEATURES).replace("](hints.md)", "](vote.md)");
-    assert_eq!(shared(&pages(&wrong, "Feature", &settings())), ["docs/user/vote.md"; 2]);
+fn every_feature_can_be_found() {
+    let settings = settings();
+    let mut pages = vec![];
+    files(&root().join("docs/features"), "md", &mut pages);
+    let depth: String = pages.iter().map(|page| fs::read_to_string(page).unwrap()).collect();
+    let tables: Vec<String> = settings.into_iter().filter(|name| name != "pass").collect();
+    let explained: Vec<String> = tables.iter().filter(|name| *name != "host").cloned().collect();
+    assert_eq!(unnamed(&depth, &explained), Vec::<String>::new(), "no page in docs/features is about these");
+    assert!(names(&read("docs/use/commands.md"), "host"));
+    let list = read("docs/use/turn-on.md");
+    let features: Vec<String> = tables.into_iter().filter(|name| !NO_FEATURE.contains(&name.as_str())).collect();
+    assert_eq!(unnamed(&list, &features), Vec::<String>::new(), "docs/use/turn-on.md leaves these out");
+    assert_eq!(unnamed(&list.replace("`[vote]`", ""), &features), ["vote"]);
 }
 
 /// Pages of `docs` that the menu leaves out, or has more than once.
@@ -327,7 +299,7 @@ fn every_page_is_in_the_menu_once() {
     let pages: Vec<String> = found.iter().map(name).filter(|page| page != "SUMMARY.md").collect();
     let menu = read("docs/SUMMARY.md");
     assert_eq!(not_once(&menu, &pages), Vec::<String>::new());
-    assert_eq!(not_once(&menu.replace("(user/vote.md)", "(user/chat.md)"), &pages).len(), 2);
+    assert_eq!(not_once(&menu.replace("(use/start.md)", "(use/commands.md)"), &pages).len(), 2);
 }
 
 /// Links that work in the repository and not on the site, which has only the folder `docs`.
@@ -345,8 +317,8 @@ fn no_link_leaves_the_site() {
         let doc = fs::read_to_string(page).unwrap();
         assert_eq!(leaving(&doc, page, &docs), Vec::<&str>::new(), "{}", page.display());
     }
-    let doc = "[a](chat.md) [b](../README.md) [c](../../README.md) [d](#here)";
-    assert_eq!(leaving(doc, &docs.join("user/vote.md"), &docs), ["../../README.md"]);
+    let doc = "[a](start.md) [b](../README.md) [c](../../README.md) [d](#here)";
+    assert_eq!(leaving(doc, &docs.join("use/commands.md"), &docs), ["../../README.md"]);
 }
 
 #[test]
@@ -402,7 +374,7 @@ fn misnamed(doc: &str, unused: &[&str]) -> Vec<String> {
 
 #[test]
 fn no_page_uses_a_word_that_is_not_used() {
-    let words = read("docs/developer/big-picture.md");
+    let words = read("docs/concepts/big-picture.md");
     let unused = unused_words(&words);
     let mut pages = ["README.md", "task-routine.md", "pulse.example.toml"].map(|name| root().join(name)).to_vec();
     files(&root().join("docs"), "md", &mut pages);
@@ -421,21 +393,34 @@ fn a_word_that_is_not_used_is_caught() {
     assert_eq!(misnamed(doc, &unused), ["Short Scenes.", "A `world node`, here"]);
 }
 
+/// The most words on a page of each part. The first is for a quick look, and a concept is one idea.
+const LENGTH: [(&str, usize); 3] = [("use", 800), ("features", 1600), ("concepts", 700)];
+
+/// Links from a page to others, so that each can be read by itself.
+const MOST_LINKS: usize = 2;
+
 #[test]
-fn the_pages_for_developers_stay_short_enough_to_read() {
-    let mut pages = vec![];
-    files(&root().join("docs/developer"), "md", &mut pages);
-    for page in &pages {
-        let words = fs::read_to_string(page).unwrap().split_whitespace().count();
-        assert!(words <= 1500, "{} has {words} words. Split it, or leave out what the code says", page.display());
+fn a_page_is_short_and_stands_by_itself() {
+    for (part, most) in LENGTH {
+        let mut pages = vec![];
+        files(&root().join("docs").join(part), "md", &mut pages);
+        assert!(!pages.is_empty(), "{part}");
+        for page in &pages {
+            let doc = fs::read_to_string(page).unwrap();
+            let words = doc.split_whitespace().count();
+            assert!(words <= most, "{} has {words} words, and {most} is the most in {part}", page.display());
+            let others = links(&doc).filter(|(file, _)| !file.is_empty()).count();
+            assert!(others <= MOST_LINKS, "{} sends the reader to {others} other places", page.display());
+        }
     }
 }
 
 #[test]
 fn a_link_that_leads_nowhere_is_caught() {
-    let docs = root().join("docs/user");
-    let doc = "# Here\n[a](#here) [b](overlay.md#the-components) [c](https://x.y/z) [d](gone.md) [e](overlay.md#gone) [f](#gone)";
-    assert_eq!(broken_links(doc, &docs), ["gone.md#", "overlay.md#gone", "#gone"]);
+    let docs = root().join("docs/features");
+    let doc =
+        "# Here\n[a](#here) [b](screen.md#components) [c](https://x.y/z) [d](gone.md) [e](screen.md#gone) [f](#gone)";
+    assert_eq!(broken_links(doc, &docs), ["gone.md#", "screen.md#gone", "#gone"]);
 }
 
 #[test]

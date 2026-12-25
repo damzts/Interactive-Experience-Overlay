@@ -1,5 +1,5 @@
 # How Pulse behaves inside. You need nothing of this to stream. It is beside pulse.toml, and holds no keys.
-# What it means and what follows from it is in docs/user/system.md. Restart the hub after a change, there is nothing to build.
+# Restart the hub after a change, there is nothing to build.
 #
 # Each line says what the value may be. With another one the hub does not start, and `pulse --check` says why.
 

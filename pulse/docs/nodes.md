@@ -1,6 +1,6 @@
 # List of nodes and topics
 
-This page is made from the code, so nobody has to keep it up to date. To understand it, read [the hub, nodes and signals](signals.md) first.
+This page is made from the code, so nobody has to keep it up to date.
 
 ## Nodes
 
