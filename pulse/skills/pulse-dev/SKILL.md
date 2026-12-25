@@ -13,7 +13,7 @@ Work from the `pulse/` folder. Read only what the work touches:
 |---|---|
 | anything, for the first time | `docs/concepts/big-picture.md` and `docs/concepts/signals.md` |
 | one feature | the page in `docs/features/` that it is on |
-| `crates/hub`, `crates/core`, `crates/wire`, `crates/link` | `docs/concepts/truth.md`, `docs/concepts/failure.md` and `docs/concepts/trust.md` |
+| `crates/hub`, `crates/core`, `crates/settings`, `crates/wire`, `crates/link` | `docs/concepts/truth.md`, `docs/concepts/failure.md` and `docs/concepts/trust.md` |
 | `crates/twitch`, the mic or commands | `docs/features/hearing.md` and `docs/concepts/trust.md` |
 | `crates/persona` | `docs/features/personas.md` and `docs/concepts/one-mouth.md` |
 | `crates/world`, `world/` | `docs/features/screen.md` and `docs/concepts/truth.md` |

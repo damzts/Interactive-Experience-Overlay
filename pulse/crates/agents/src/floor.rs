@@ -2,7 +2,7 @@
 //! first. What a huddle ends in can stand alone, so it is still said after an interruption, and the
 //! talk before it is not. It reads no clock.
 
-use pulse_core::system;
+use pulse_settings::system;
 use pulse_wire::persona::Outcome;
 use std::collections::VecDeque;
 

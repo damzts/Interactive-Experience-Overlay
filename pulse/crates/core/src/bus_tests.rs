@@ -1,7 +1,11 @@
 //! Protocol rules, driven through frames exactly as a node would send them.
 
 use crate::bus::{Bus, Limits, Next, SessionId, Trust};
-use crate::{clock::Now, config::Config, rate::Rate};
+use crate::{
+    clock::Now,
+    pass::{Pass, Passes},
+    rate::Rate,
+};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -16,12 +20,20 @@ pass = [
 ]
 "#;
 
+fn passes_of(text: &str) -> Passes {
+    #[derive(serde::Deserialize)]
+    struct File {
+        pass: Vec<Pass>,
+    }
+    Passes::new(toml::from_str::<File>(text).unwrap().pass)
+}
+
 fn bus(limits: Limits) -> Bus {
     bus_with(PASSES, limits)
 }
 
 fn bus_with(passes: &str, limits: Limits) -> Bus {
-    Bus::new(Config::parse(passes).unwrap().passes(), limits, "boot-1".into())
+    Bus::new(passes_of(passes), limits, "boot-1".into())
 }
 
 fn join(bus: &mut Bus, who: &str, extra: Value) -> SessionId {
@@ -416,14 +428,16 @@ fn images_only_load_from_the_hub() {
 }
 
 #[test]
-fn a_theme_is_a_known_name_because_it_becomes_an_address() {
+fn a_kind_with_a_vet_is_on_stage_only_if_that_agrees() {
     let mut bus = bus(Limits::default());
+    bus.vet("lamp", |props| props.contains_key("lit").then_some(()).ok_or("is it lit?".into()));
     let [node, ..] = writers(&mut bus);
-    let mut theme = |props: Value| put(&mut bus, node, json!({"id":"t","kind":"theme","props":props}));
-    for bad in [json!({"name":"../world"}), json!({"name":"neon"}), json!({"name":1}), json!({})] {
-        assert_eq!(theme(bad.clone())["code"], "bad_body", "{bad}");
-    }
-    assert_eq!(theme(json!({"name":"signal-ghost"}))["t"], "ack");
+    let mut lamp = |kind: &str, props: Value| put(&mut bus, node, json!({"id":kind,"kind":kind,"props":props}));
+    let refused = lamp("lamp", json!({}));
+    assert_eq!((&refused["code"], &refused["why"]), (&json!("bad_body"), &json!("is it lit?")));
+    assert_eq!(lamp("lamp", json!({"lit": true}))["t"], "ack");
+    assert_eq!(lamp("lamp", json!({"lit": null}))["code"], "bad_body", "what is left counts, not what was sent");
+    assert_eq!(lamp("other", json!({}))["t"], "ack");
 }
 
 #[test]

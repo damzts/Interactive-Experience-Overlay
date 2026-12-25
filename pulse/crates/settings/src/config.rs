@@ -40,6 +40,8 @@ use crate::{
     effects::{self, Effect},
     engine::{self, Nemo},
     jobs::{GitHub, SessionTable, TaskTable},
+};
+use pulse_core::{
     lint::lint,
     pass::{Pass, Passes},
     secret::{Secret, explain},
@@ -92,6 +94,25 @@ pub struct Config {
     #[serde(default, rename = "pass")]
     passes: Vec<Pass>,
 }
+
+/// Topics of the features that mean something only from the right node, so at most one may say each. This holds while
+/// that feature is off too.
+pub const RESERVED: [&str; 14] = [
+    "twitch.chat",
+    "twitch.ignored",
+    "twitch.event",
+    "twitch.removed",
+    "host.heard",
+    "host.hearing",
+    "host.cmd",
+    "host.now",
+    "persona.speak",
+    "persona.done",
+    "cue.audio",
+    "vote.open",
+    "vote.result",
+    "vote.soon",
+];
 
 /// A feature with nothing to set.
 #[derive(Debug, Default, Deserialize)]
@@ -308,11 +329,11 @@ impl Config {
         if let Some(pass) = self.passes.iter().find(|p| p.key.as_ref().and_then(Secret::reveal).is_none()) {
             return Err(format!("the [[pass]] for {} needs a `key`", pass.who));
         }
-        lint(&self.passes)
+        lint(&self.passes, &RESERVED)
     }
 
     pub fn passes(&self) -> Passes {
-        Passes::new(self.passes.clone())
+        Passes::new(self.passes.clone()).reserving(&RESERVED)
     }
 }
 

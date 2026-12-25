@@ -1,8 +1,8 @@
 //! Keeps what is true of the world, and for how long: how lively chat is, and the effects that others ask for. It is given only that a
 //! message happened, never who wrote it or what.
 
-use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::effects::Effect;
 use pulse_wire::{
     Signal,
     stage::{self, CrowdProps, EffectProps},

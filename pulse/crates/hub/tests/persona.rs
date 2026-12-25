@@ -1,9 +1,6 @@
 //! `!say`, `!shush`, `!read` and idle lines through the real hub, with the passes the nodes bring.
 
-use pulse_core::{
-    Limits,
-    cast::{Cast, Persona, Shared, Who},
-};
+use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
@@ -11,6 +8,7 @@ use pulse_persona::{
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
+use pulse_settings::cast::{Cast, Persona, Shared, Who};
 use pulse_wire::{Down, Signal, cue, persona, stage};
 use pulse_world::WorldKeeper;
 use serde_json::{Value, json};

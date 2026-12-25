@@ -9,12 +9,12 @@ use pulse_agents::{
     TaskRunner,
     floor::{Floor, hold_ms, start_ms},
 };
-use pulse_core::jobs::TaskTable;
 use pulse_link::{Node, Out, steady_ms};
 use pulse_persona::{
     MouthNode,
     mouth::{self, Act, Mouth},
 };
+use pulse_settings::jobs::TaskTable;
 use pulse_wire::{
     Signal,
     persona::{Kind, Mood},

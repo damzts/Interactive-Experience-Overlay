@@ -2,13 +2,13 @@
 //! is public, so it is bounded here, before it is offered.
 
 use crate::host_gate::is_host;
-use pulse_core::{
+use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{
     Language,
     cast::{Cast, Who},
     system,
     text::{clean, denied},
 };
-use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     host::{self, Command},

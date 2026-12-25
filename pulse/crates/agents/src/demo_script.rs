@@ -1,7 +1,7 @@
 //! What happens in a round of `pulse --demo`, and when. All of it is written here, and nobody in it exists.
 
 use crate::cloud::Step;
-use pulse_core::Language;
+use pulse_settings::Language;
 use pulse_wire::{
     claude::Work,
     persona::Mood,

@@ -3,9 +3,10 @@
 //! word that is not used. `BLESS=1 cargo test -p pulse-hub made_from_the_code` writes the tables.
 
 use super::{setup, start::start};
-use pulse_core::{components, config::Config};
 use pulse_hub::{Hub, Pass};
-use pulse_wire::{topic, twitch};
+use pulse_settings::{components, config::Config};
+use pulse_wire::{stage, topic, twitch};
+use serde_json::json;
 use std::{fs, net::TcpListener, path::Path, path::PathBuf};
 
 /// The example with every setting on, except for what the test's own folder does not have.
@@ -187,6 +188,18 @@ async fn tables_made_from_the_code_are_current() {
         }
         assert!(read(page) == made, "{page} is old, run `BLESS=1 cargo test -p pulse-hub made_from_the_code`");
     }
+}
+
+/// The hub knows no theme, so it checks one only because a feature asks it to.
+#[tokio::test]
+async fn a_theme_that_is_not_there_never_gets_on_stage() {
+    let hub = Hub::new(Default::default());
+    let setup = setup(["--dev-open".to_string()].into_iter()).unwrap_or_else(|why| panic!("{why}"));
+    start(&hub, Box::leak(Box::new(setup))).await.unwrap();
+    let wear = |name: &str| json!({"id": "look", "kind": "theme", "props": {"name": name}});
+    assert!(hub.say("x", stage::PUT, wear("../world"), None).unwrap_err().why.contains("small letters"));
+    assert_eq!(hub.say("x", stage::PUT, wear("neon"), None).unwrap_err().why, "\"neon\" is no theme");
+    hub.say("x", stage::PUT, wear("plain"), None).unwrap();
 }
 
 #[tokio::test]

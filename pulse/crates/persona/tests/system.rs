@@ -1,7 +1,7 @@
 //! That the mouth goes by `system.toml`. It has a program of its own, because the file is read once.
 
-use pulse_core::system;
 use pulse_persona::mouth::{Act, Line, Mouth};
+use pulse_settings::system;
 use pulse_wire::persona::{Kind, Mood};
 
 #[test]

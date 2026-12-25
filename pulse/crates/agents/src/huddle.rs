@@ -12,8 +12,8 @@ use crate::{
     watch::Watch,
 };
 use anthropic::Client;
-use pulse_core::{Language, cast::Cast, config, system};
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{Language, cast::Cast, config, system};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
@@ -416,7 +416,7 @@ impl Node for HuddleNode {
 mod tests {
     use super::*;
     use crate::known::Told;
-    use pulse_core::cast::{Persona, Shared};
+    use pulse_settings::cast::{Persona, Shared};
 
     /// A bet of Ene against Kaz on the session under way, which ends like this.
     fn ends(well: bool, may_run: bool) -> Option<String> {

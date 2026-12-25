@@ -3,8 +3,8 @@
 //! counted result acts.
 
 use crate::crowd::Crowd;
-use pulse_core::{Language, cast::Cast, config::Vote, effects::Effect, system, themes};
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
+use pulse_settings::{Language, cast::Cast, config::Vote, effects::Effect, system, themes};
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command},
@@ -335,7 +335,7 @@ impl Node for VoteNode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::cast::{Persona, Shared};
+    use pulse_settings::cast::{Persona, Shared};
     use serde_json::Value;
 
     const MINUTE: u64 = 60_000;

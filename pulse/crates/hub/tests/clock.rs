@@ -2,10 +2,10 @@
 //! shared by all tests of a file.
 
 use pulse_core::Passes;
-use pulse_core::cast::{Cast, Persona, Shared};
 use pulse_hub::{Hub, host};
 use pulse_link::{CLOCK_MOVED, unix_ms};
 use pulse_persona::{HostGate, MouthNode};
+use pulse_settings::cast::{Cast, Persona, Shared};
 use serde_json::json;
 use std::{
     sync::atomic::Ordering::Relaxed,

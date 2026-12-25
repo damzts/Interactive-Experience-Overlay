@@ -3,8 +3,8 @@
 //! `max_usd` under `[responder]` if that is less, and it does not count toward the hub's own.
 
 use pulse_agents::{ResponderNode, budget::Budget};
-use pulse_core::config::{Config, Responder};
 use pulse_link::{Node, Out};
+use pulse_settings::config::{Config, Responder};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{

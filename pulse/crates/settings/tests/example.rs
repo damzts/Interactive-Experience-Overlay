@@ -1,7 +1,7 @@
 //! `pulse.example.toml` has one rule: `#key = value`, without a space, is a setting at its default. These
 //! tests turn all of them on, and look for each setting that `Config` knows.
 
-use pulse_core::{components, config::Config};
+use pulse_settings::{components, config::Config};
 use std::collections::BTreeMap;
 
 const EXAMPLE: &str = include_str!("../../../pulse.example.toml");

@@ -10,13 +10,14 @@ use crate::{
     private::Private,
     recall::repeats,
 };
-use pulse_core::{
-    Language, Secret,
+use pulse_core::Secret;
+use pulse_link::{Out, PRIVATE, unix_ms};
+use pulse_settings::{
+    Language,
     cast::{Cast, Who},
     jobs::{GitHub, SessionTable, TaskTable},
     system,
 };
-use pulse_link::{Out, PRIVATE, unix_ms};
 use pulse_wire::{
     Signal, host,
     job::{self, Job},
@@ -738,7 +739,7 @@ impl News {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::cast::{Persona, Shared};
+    use pulse_settings::cast::{Persona, Shared};
 
     #[test]
     fn a_cancel_is_for_what_it_names_or_for_everything() {

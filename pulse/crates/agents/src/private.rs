@@ -1,7 +1,8 @@
 //! What must not reach viewers in text that an agent or the host wrote: keys, passwords, addresses
 //! and the like. It would rather hide something harmless than show a secret.
 
-use pulse_core::{Secret, jobs::GitHub, text::denied};
+use pulse_core::Secret;
+use pulse_settings::{jobs::GitHub, text::denied};
 use regex::{Captures, Regex};
 use std::sync::LazyLock;
 

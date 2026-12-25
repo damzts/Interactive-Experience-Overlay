@@ -5,7 +5,7 @@ use crate::{
     github::{Pull, http},
     job::Unstarted,
 };
-use pulse_core::jobs::TaskTable;
+use pulse_settings::jobs::TaskTable;
 use serde::Deserialize;
 use serde_json::json;
 

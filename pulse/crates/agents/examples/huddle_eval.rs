@@ -14,7 +14,7 @@ use pulse_agents::{
     budget::{Budget, price},
     huddle_script::{Cause, Huddle, one, worst_case},
 };
-use pulse_core::{
+use pulse_settings::{
     cast::{Cast, Persona, Shared},
     config::Model,
 };

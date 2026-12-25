@@ -8,11 +8,11 @@ use pulse_agents::{
     known::Known,
     past::Past,
 };
-use pulse_core::{
+use pulse_link::{Node, Out};
+use pulse_settings::{
     cast::{Cast, Persona, Shared},
     config::{Model, Responder},
 };
-use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{

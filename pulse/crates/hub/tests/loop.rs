@@ -1,6 +1,6 @@
-use pulse_core::config::Config;
 use pulse_hub::{Hub, gate, host};
 use pulse_link::{Join, Link};
+use pulse_settings::config::Config;
 use pulse_wire::{Code, Down};
 use pulse_world::ChatWall;
 use serde_json::{Value, json};

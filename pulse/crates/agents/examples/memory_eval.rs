@@ -11,11 +11,11 @@
 
 use anthropic::transport::mock::MockHttpClient;
 use pulse_agents::{Known, Past, ResponderNode, budget::Budget};
-use pulse_core::{
+use pulse_link::{Node, Out};
+use pulse_settings::{
     cast::{Cast, Persona, Shared},
     config::{Model, Responder},
 };
-use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{

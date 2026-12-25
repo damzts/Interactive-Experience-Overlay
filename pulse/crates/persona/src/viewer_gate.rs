@@ -2,8 +2,8 @@
 //! list, and `world-keeper` decides whether it happens.
 
 use crate::host_gate::wish;
-use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out};
+use pulse_settings::effects::Effect;
 use pulse_wire::{
     Signal, twitch,
     world::{self, Ask, By},

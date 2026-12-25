@@ -1,7 +1,7 @@
 //! What the personas say about events when the host wrote no lines of their own for them.
 
 use crate::phrasebook::Event;
-use pulse_core::Language::{self, English, Spanish};
+use pulse_settings::Language::{self, English, Spanish};
 
 /// Every event in every language. Nobody's gender is known, so no line assumes one.
 pub const BUILT_IN: [(Event, Language, [&str; 3]); 16] = [

@@ -2,7 +2,6 @@
 //! It is a projection of `stage.*` signals, so a late joiner gets `stage + tail`
 //! and every page converges on the same picture.
 
-use crate::themes;
 use crate::{clock::Now, refusal::Refusal};
 use pulse_wire::{Code, stage};
 use serde::de::DeserializeOwned;
@@ -37,8 +36,12 @@ impl By<'_> {
     }
 }
 
+/// Says why a prop cannot be on stage. A feature gives one for a kind that the page has to trust.
+pub type Vet = fn(&Map<String, Value>) -> Result<(), String>;
+
 #[derive(Debug, Default)]
 pub struct Stage {
+    vets: HashMap<&'static str, Vet>,
     props: HashMap<String, Prop>,
 }
 
@@ -58,6 +61,10 @@ fn hub_path(src: &str) -> bool {
 }
 
 impl Stage {
+    pub fn vet(&mut self, kind: &'static str, vet: Vet) {
+        self.vets.insert(kind, vet);
+    }
+
     /// Applies `stage.*`, returning the body to publish. Refusals change nothing.
     /// Any other topic is not the stage's business.
     pub fn apply(&mut self, topic: &str, body: Value, by: By, now: Now, n: u64) -> Result<Value, Refusal> {
@@ -124,11 +131,8 @@ impl Stage {
         {
             return Err(bad("src must be a path under /media/ or /cue/"));
         }
-        if next.kind == "theme" {
-            let look = parse::<stage::ThemeProps>(&Value::Object(next.props.clone()))?;
-            if !themes::all().contains(&look.name) {
-                return Err(bad(format!("{:?} is no theme", look.name.name())));
-            }
+        if let Some(vet) = self.vets.get(next.kind.as_str()) {
+            vet(&next.props).map_err(bad)?;
         }
         self.props.insert(put.id, next);
         Ok(())

@@ -2,8 +2,8 @@
 //! `world/effects.toml` and `[effects.<name>]`, and `world-keeper` decides whether it happens.
 //! It also puts a raid on the stage, by its size alone.
 
-use pulse_core::effects::Effect;
 use pulse_link::{Grant, Node, Out};
+use pulse_settings::effects::Effect;
 use pulse_wire::{
     Signal,
     stage::{self, RaidProps},
@@ -48,7 +48,7 @@ impl Node for Herald {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::{config::Config, effects};
+    use pulse_settings::{config::Config, effects};
     use pulse_wire::twitch::User;
     use serde_json::Value;
 

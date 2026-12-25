@@ -1,8 +1,8 @@
 //! Tells viewers what they can do, one card at a time. It costs nothing: every text is here.
 
 use crate::{crowd::Crowd, vote::about};
-use pulse_core::{Language, system, viewers::Can};
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{Language, system, viewers::Can};
 use pulse_wire::{
     Signal, digest, responder,
     stage::{self, NoticeProps},

@@ -12,7 +12,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use pulse_core::{Trust, config::Shown};
+use pulse_core::Trust;
+use serde_json::Value;
 use std::{path::Path as FsPath, sync::Arc};
 
 pub fn router(hub: Arc<Hub>) -> Router {
@@ -145,12 +146,12 @@ struct WorldPass<'a> {
     who: String,
     key: String,
     world: String,
-    components: &'a [Shown],
+    components: &'a Value,
 }
 
 /// Changes whenever any world file does, or what is on the canvas. A page loads each module once, so without this
 /// it would keep drawing with the old code after the hub is upgraded.
-fn world_build(components: &[Shown], own: u64) -> String {
+fn world_build(components: &Value, own: u64) -> String {
     let mut names: Vec<_> = <World as rust_embed::RustEmbed>::iter().collect();
     names.sort();
     let mut build = 0xcbf2_9ce4_8422_2325_u64;
@@ -159,7 +160,7 @@ fn world_build(components: &[Shown], own: u64) -> String {
             build = (build ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
         }
     };
-    add(format!("{components:?}{own}").as_bytes());
+    add(format!("{components}{own}").as_bytes());
     for name in names {
         let Some(file) = <World as rust_embed::RustEmbed>::get(&name) else { continue };
         add(name.as_bytes());

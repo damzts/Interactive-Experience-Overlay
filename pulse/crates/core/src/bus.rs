@@ -1,7 +1,6 @@
 //! The bus: who is connected, what each of them is still owed, and the log they share.
 //! Frames go in as text and come out as text, so every rule is testable without a socket.
 
-use crate::system;
 use crate::{
     clock::Now,
     log::HUB,
@@ -11,13 +10,13 @@ use crate::{
     rate::{Bucket, Rate},
     refusal::Refusal,
     session::{Session, View},
-    stage::By,
+    stage::{By, Vet},
 };
 use pulse_wire::{Code, Down, PROTOCOL, Signal, Up, cue, part, stage, topic};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
-    sync::Arc,
+    sync::{Arc, LazyLock},
 };
 
 const MAX_WORLD_KEYS: usize = 32;
@@ -36,7 +35,7 @@ pub enum Trust {
     InProcess,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     /// Live frames a node may fall behind by.
     pub queue: usize,
@@ -68,11 +67,36 @@ pub struct Limits {
     pub chain_width: usize,
 }
 
-/// What `system.toml` says. The rest is part of how the hub and a page talk.
+/// `[hub]` of `system.toml`.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Tuning {
+    pub signals_per_second: u32,
+    pub queue: usize,
+    pub log: usize,
+    pub chain_length: u8,
+    pub chain_width: usize,
+    pub restart_seconds: u64,
+    pub restart_most_seconds: u64,
+}
+
+/// As in the file that Pulse was built with.
 impl Default for Limits {
     fn default() -> Self {
-        let system = system::get();
-        let hub = &system.hub;
+        #[derive(serde::Deserialize)]
+        struct File {
+            hub: Tuning,
+        }
+        static SHIPPED: LazyLock<Tuning> = LazyLock::new(|| {
+            let file: File = toml::from_str(include_str!("../../../system.toml")).expect("a test reads it");
+            file.hub
+        });
+        Self::tuned(&SHIPPED)
+    }
+}
+
+impl Limits {
+    /// What the owner may set. The rest is part of how the hub and a page talk.
+    pub fn tuned(hub: &Tuning) -> Self {
         Self {
             queue: hub.queue,
             rate: Rate(hub.signals_per_second),
@@ -85,7 +109,7 @@ impl Default for Limits {
             restart_ms: hub.restart_seconds * 1_000,
             restart_max_ms: hub.restart_most_seconds * 1_000,
             log: hub.log,
-            causes: system.causes(),
+            causes: 128 * 1024,
             chain_length: hub.chain_length,
             chain_width: hub.chain_width,
         }
@@ -194,6 +218,11 @@ impl Bus {
     /// Lets a built-in node join, with the pass it brings.
     pub fn admit(&mut self, pass: Pass) -> Result<(), String> {
         self.passes.admit(pass)
+    }
+
+    /// Has `vet` look at every prop of this kind before it is on stage.
+    pub fn vet(&mut self, kind: &'static str, vet: Vet) {
+        self.log.vet(kind, vet);
     }
 
     /// Those of the file and those of the built-in nodes.

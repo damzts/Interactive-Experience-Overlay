@@ -86,6 +86,7 @@ the hub knows the cause.
 ## Good to know
 
 - A pass is a door. The hub refuses whatever it does not name, and `nope` says why. Give each program its own.
+- If only this program may say a topic, add `sole = ["room.heat"]` to its pass. The hub then does not start with a second pass that may say it.
 - If the connection closes, join again. What you put on screen stays there. To let it go by itself, add `ttl_ms` beside `props`.
 - `*` stands for one word of a topic, and `**` at its end for all that follow: `room.*`, `room.**`.
 - What comes with Pulse uses the same topics, so your program can hear chat too. They are all in the [list of nodes and topics](../nodes.md).

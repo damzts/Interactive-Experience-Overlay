@@ -2,7 +2,7 @@
 //! never written down, and it is bounded because it goes with every request.
 
 use crate::claude::quoted;
-use pulse_core::system;
+use pulse_settings::system;
 use pulse_wire::twitch::{Origin, Removed};
 use serde_json::json;
 use std::collections::VecDeque;

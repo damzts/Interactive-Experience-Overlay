@@ -10,6 +10,7 @@ path = "src/main.rs"
 [dependencies]
 pulse-wire.workspace = true
 pulse-core.workspace = true
+pulse-settings.workspace = true
 pulse-link.workspace = true
 pulse-twitch = { path = "../twitch" }
 pulse-persona = { path = "../persona" }

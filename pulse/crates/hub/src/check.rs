@@ -3,13 +3,13 @@
 
 use super::{Setup, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{check_github, check_skills};
-use pulse_core::{
+use pulse_hub::gate;
+use pulse_link::program;
+use pulse_settings::{
     cast::Cast,
     config::{Feature, Need},
     own, system,
 };
-use pulse_hub::gate;
-use pulse_link::program;
 use pulse_twitch::login;
 use std::{net::TcpListener, path::Path};
 
@@ -230,7 +230,7 @@ pub fn print(found: &[Found]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::config::Plain;
+    use pulse_settings::config::Plain;
 
     #[tokio::test]
     async fn a_feature_that_is_only_on_the_list_has_a_line() {

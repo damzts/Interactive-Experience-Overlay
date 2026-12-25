@@ -1,8 +1,9 @@
 //! A node that runs as its own program: it survives a lost link and a restarted hub.
 
-use pulse_core::{Limits, config::Config};
+use pulse_core::Limits;
 use pulse_hub::{Hub, gate};
 use pulse_link::{Grant, Node, Out, node::remote};
+use pulse_settings::config::Config;
 use pulse_wire::Signal;
 use serde_json::json;
 use std::{sync::Arc, time::Duration};

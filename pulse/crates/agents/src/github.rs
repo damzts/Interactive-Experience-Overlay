@@ -4,7 +4,7 @@ use crate::{
     issue::{ISSUE_CHARS, Issue, Unfit},
     job::Finished,
 };
-use pulse_core::jobs::GitHub;
+use pulse_settings::jobs::GitHub;
 use regex::Regex;
 use reqwest::{RequestBuilder, StatusCode};
 use serde::{

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/wire", "crates/core", "crates/hub", "crates/link", "crates/twitch", "crates/persona", "crates/world", "crates/agents"]
+members = ["crates/wire", "crates/core", "crates/settings", "crates/hub", "crates/link", "crates/twitch", "crates/persona", "crates/world", "crates/agents"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,4 +15,5 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 pulse-wire = { path = "crates/wire" }
 pulse-core = { path = "crates/core" }
+pulse-settings = { path = "crates/settings" }
 pulse-link = { path = "crates/link" }

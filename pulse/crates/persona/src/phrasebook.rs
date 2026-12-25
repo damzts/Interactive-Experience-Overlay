@@ -4,12 +4,12 @@
 //! same choices.
 
 use crate::{built_in::BUILT_IN, mouth::MAX_CHARS};
-use pulse_core::{
+use pulse_link::rng::Rng;
+use pulse_settings::{
     Language,
     cast::{Cast, Persona, Who},
     effects,
 };
-use pulse_link::rng::Rng;
 use pulse_wire::{persona::Mood, twitch::Alert};
 use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
@@ -305,7 +305,7 @@ fn built_in(own: &[Phrase], cast: &Cast) -> Vec<Phrase> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use pulse_core::cast::Shared;
+    use pulse_settings::cast::Shared;
 
     const BOOK: &str = "cooldown_minutes = 1\nweights = { happy = 9, sad = 0 }\n\
         line = [{ text = 'a' }, { text = 'b', mood = 'happy' }, { text = 'c', mood = 'sad' }]";

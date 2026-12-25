@@ -6,13 +6,13 @@ mod design_drift;
 mod keep_log;
 mod start;
 
-use pulse_core::{
-    cast::Cast,
-    config::{Config, Shown},
-    own, system,
-};
 use pulse_hub::{Hub, Passes, gate};
 use pulse_persona::phrasebook::Phrasebook;
+use pulse_settings::{
+    cast::Cast,
+    config::{Config, RESERVED, Shown},
+    own, system,
+};
 use std::{
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -81,11 +81,11 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     // What runs without a pulse.toml. The world may still have its file.
     let bare = || world.as_deref().map_or_else(|| Ok(Config::open()), |text| Config::open().with_world(text));
     let (config, passes) = if open {
-        (bare()?, Passes::open())
+        (bare()?, Passes::open().reserving(&RESERVED))
     } else if demo {
         // It works without a file, but not without the one that was asked for.
         let owners = if named || Path::new(&path).exists() { read()? } else { bare()? };
-        (Config::demo(owners), Passes::default())
+        (Config::demo(owners), Passes::default().reserving(&RESERVED))
     } else {
         let config = read()?;
         let passes = config.passes();
@@ -189,14 +189,14 @@ async fn main() {
             eprintln!("  {off}\n");
         }
     }
-    let hub = Hub::new(std::mem::take(&mut setup.passes));
+    let hub = Hub::with_limits(std::mem::take(&mut setup.passes), system::get().limits());
     hub.allow_origins(setup.config.origins.clone());
     let own = setup.home.join(own::FOLDER);
     if own.is_dir() {
         hub.serve_own(own);
     }
     let world = &setup.config.world;
-    hub.show(if setup.demo { world.placeable() } else { world.shown() });
+    hub.show(&if setup.demo { world.placeable() } else { world.shown() });
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)

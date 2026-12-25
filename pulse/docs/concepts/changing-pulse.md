@@ -15,7 +15,8 @@ Ask in this order:
 | Folder | Holds |
 |---|---|
 | `crates/wire` | the topics and what each signal contains |
-| `crates/core` | the rules of the hub, and reading the settings. No network |
+| `crates/core` | the rules of the hub. No network, and it knows no feature: to need one here is a sign that something is in the wrong place |
+| `crates/settings` | reading the files of the owner, and what several features need |
 | `crates/hub` | the program itself: connections, the start, `--check` |
 | `crates/link` | what a node needs to connect, and to run other programs |
 | `crates/twitch`, `crates/persona`, `crates/world`, `crates/agents` | the nodes that come with Pulse, by side. Only `agents` calls a model |

@@ -2,8 +2,8 @@
 //! dollar, so a price per million tokens in dollars is a whole number per token.
 
 use crate::session_runner;
-use pulse_core::{config::Model, system};
 use pulse_link::unix_ms;
+use pulse_settings::{config::Model, system};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     collections::BTreeMap,

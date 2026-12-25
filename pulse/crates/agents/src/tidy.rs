@@ -13,7 +13,7 @@ use crate::{
 };
 use anthropic::Client;
 use chrono::NaiveDate;
-use pulse_core::{config::Model, system};
+use pulse_settings::{config::Model, system};
 use pulse_wire::twitch::Origin;
 use serde::Deserialize;
 use serde_json::{Value, json};

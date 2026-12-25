@@ -6,8 +6,8 @@ use anthropic::{
 };
 use common::{asked_of_kaz, asks, cast, cmd, github, home, issue, kept, picks, run, said, served, until};
 use pulse_agents::{Known, Past, SessionRunner, budget::Day};
-use pulse_core::jobs::SessionTable;
 use pulse_link::{Node, Out, steady_ms};
+use pulse_settings::jobs::SessionTable;
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
