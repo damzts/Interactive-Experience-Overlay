@@ -103,18 +103,6 @@ impl Passes {
         })
     }
 
-    /// Whether the file has a pass for a built-in node, which then runs elsewhere. One that says nothing of what it may say
-    /// and hear gets what `built_in` has.
-    pub fn runs_elsewhere(&mut self, built_in: Pass) -> Result<bool, String> {
-        let Some(at) = self.passes.iter().position(|pass| pass.who == built_in.who) else { return Ok(false) };
-        let pass = &mut self.passes[at];
-        if pass.say.is_empty() && pass.hear.is_empty() && pass.peek.is_empty() {
-            let Pass { say, hear, peek, .. } = built_in;
-            (pass.say, pass.hear, pass.peek, pass.rate) = (say, hear, peek, pass.rate.or(built_in.rate));
-        }
-        lint(&self.passes, self.reserved).map(|()| true)
-    }
-
     /// The pass for a node the hub started itself, which needs no key.
     pub fn named(&self, who: &str) -> Option<Pass> {
         self.passes.iter().find(|p| p.who == who).cloned()

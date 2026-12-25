@@ -228,11 +228,6 @@ impl Bus {
         self.passes.admit(pass)
     }
 
-    /// Whether this built-in node runs in another program, by the file.
-    pub fn runs_elsewhere(&mut self, built_in: Pass) -> Result<bool, String> {
-        self.passes.runs_elsewhere(built_in)
-    }
-
     /// Has `vet` look at every prop of this kind before it is on stage.
     pub fn vet(&mut self, kind: &'static str, vet: Vet) {
         self.log.vet(kind, vet);

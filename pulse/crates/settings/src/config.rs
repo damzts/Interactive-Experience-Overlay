@@ -344,11 +344,6 @@ impl Config {
         lint(&self.passes, &RESERVED)
     }
 
-    /// The names of those that a session can be given to.
-    pub fn session_agents(&self) -> Vec<String> {
-        self.session.iter().flat_map(|session| session.agents.keys().cloned()).collect()
-    }
-
     pub fn passes(&self) -> Passes {
         Passes::new(self.passes.clone()).reserving(&RESERVED)
     }

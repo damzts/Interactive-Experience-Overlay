@@ -94,20 +94,6 @@ the hub knows the cause.
 While you write a program, or if it runs on its own, leave out `run` and give its pass a key: `key = "any-long-word"`. Then the program needs the address `ws://127.0.0.1:7777/ws`,
 its name and that key from you.
 
-## Take the place of a feature
-
-Most of what comes with Pulse can leave the hub's program. Keep the table of the feature, and add a pass with the name of its node. It needs no `say` or `hear`, because it gets those of the feature:
-
-```toml
-[[pass]]
-who = "vote"
-run = ["pulse", "--node"]
-```
-
-`pulse` is Pulse itself, which then runs only this feature. Put a program of yours there, and it does the job instead.
-
-Not yet: `mouth`, `presenter`, `voice`, `host-mic` and all that use Claude. The hub does not start with a pass for one of these.
-
 ## Good to know
 
 - A pass is a door. The hub refuses whatever it does not name, and `nope` says why. Give each program its own.

@@ -2,13 +2,11 @@
 
 pub mod backoff;
 pub mod node;
-pub mod place;
 pub mod program;
 pub mod rng;
 
 pub use backoff::Backoff;
 pub use node::{Grant, Node, Out};
-pub use place::Place;
 
 use futures_util::{SinkExt, StreamExt};
 pub use pulse_wire::Resume;

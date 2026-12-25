@@ -12,7 +12,7 @@ use crate::{
 use futures_util::FutureExt;
 use pulse_core::{Limits, Pass, Secret, Trust, rate::Rate};
 use pulse_link::{
-    Backoff, Error, Join, Link, Node, Place,
+    Backoff, Error, Join, Link, Node,
     node::run,
     program::{Answers, Running, joins},
 };
@@ -36,54 +36,18 @@ where
     F: FnMut() -> Result<N, Error> + Send + 'static,
 {
     let node = make()?;
-    hub.bus().admit(pass_of::<N>())?;
-    let seat = join::<N>(&hub).await?;
-    tokio::spawn(supervise(hub, make, node, seat));
-    Ok(())
-}
-
-/// What a node brings with it.
-fn pass_of<N: Node>() -> Pass {
     let owned = |topics: &[&str]| topics.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-    Pass {
+    hub.bus().admit(Pass {
         who: N::WHO.into(),
         say: owned(N::MAY.say),
         hear: owned(N::MAY.hear),
         peek: owned(N::MAY.peek),
         rate: N::MAY.rate.map(Rate),
         ..Default::default()
-    }
-}
-
-/// The hub's own process, for nodes that could be anywhere. One that has a pass in the file is left to whoever joins with it.
-pub struct Inside(pub Arc<Hub>);
-
-impl Place for Inside {
-    async fn node<N, F>(&self, make: F) -> Result<(), Error>
-    where
-        N: Node,
-        F: FnMut() -> Result<N, Error> + Send + 'static,
-    {
-        if self.0.bus().runs_elsewhere(pass_of::<N>())? {
-            tracing::info!(who = N::WHO, "runs in another program, by its [[pass]]");
-            return Ok(());
-        }
-        host(self.0.clone(), make).await
-    }
-}
-
-/// The name of this program in a `run`.
-const ITSELF: &str = "pulse";
-
-/// The program and arguments of a `run`, where `pulse` is this very program.
-pub fn command(run: &[String]) -> Vec<String> {
-    let mut command = run.to_vec();
-    if let Some(name) = command.first_mut().filter(|name| *name == ITSELF)
-        && let Ok(me) = std::env::current_exe()
-    {
-        *name = me.display().to_string();
-    }
-    command
+    })?;
+    let seat = join::<N>(&hub).await?;
+    tokio::spawn(supervise(hub, make, node, seat));
+    Ok(())
 }
 
 /// A node's end of its link, and the hub's side of it, which ends once the name is free again.
@@ -226,7 +190,7 @@ pub fn programs(hub: &Arc<Hub>, at: SocketAddr, home: &Path) -> Result<(), Error
         let (who, url, home) = (pass.who.clone(), url.clone(), home.to_path_buf());
         let start = move || {
             let key = pass.key.as_ref().and_then(Secret::reveal).unwrap_or_default();
-            joins(&command(&pass.run), &home, &url, &pass.who, key)
+            joins(&pass.run, &home, &url, &pass.who, key)
         };
         keep_program(hub.clone(), who.clone(), Arc::default(), start)
             .map_err(|e| format!("cannot start `run` of the [[pass]] for {who}: {e}"))?;

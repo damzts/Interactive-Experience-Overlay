@@ -63,11 +63,6 @@ fn load(file: &Path, client_id: &str) -> Result<Option<Kept>, String> {
     Ok(Some(kept).filter(|kept| kept.client_id == client_id))
 }
 
-/// The owner's login on Twitch, below the folder of the settings.
-pub fn file(home: &Path) -> PathBuf {
-    home.join("cache").join("twitch-login.json")
-}
-
 /// What the owner has to do before follows can work, as far as the file tells.
 pub fn missing(file: &Path, client_id: &str) -> Result<(), String> {
     let why = match load(file, client_id) {

@@ -7,9 +7,8 @@ mod keep_log;
 mod start;
 
 use pulse_hub::{Hub, Passes, gate};
-use pulse_link::place::Apart;
+use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
-    Given,
     cast::Cast,
     config::{Config, RESERVED, Shown},
     own, system,
@@ -21,7 +20,7 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --check | --demo | --node]
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --check | --demo]
 
   --config FILE   what to run, instead of pulse.toml
   --bind ADDR     the address of the overlay, instead of `bind` in the config
@@ -29,7 +28,6 @@ const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --
   --demo          shows the overlay with made-up viewers, votes, a raid, a job and Claude, round after round, to place it
                   in OBS. It needs no pulse.toml. If there is one, only its personas and its address count. It
                   connects to nothing, costs nothing and keeps nothing
-  --node          runs one feature and joins the hub that started it, for the `run` of a [[pass]] with its name
   --dev-open      any program on this PC may say anything, for development";
 
 struct Setup {
@@ -42,22 +40,14 @@ struct Setup {
     open: bool,
     /// Only look whether everything is there.
     check: bool,
-    /// Only run the node that the hub started this program for.
-    node: bool,
     /// The config is that of [`Config::demo`].
     demo: bool,
     /// Connected to instead of Twitch, for tests.
     fake_twitch: Option<SocketAddr>,
 }
 
-impl Setup {
-    fn given<'a>(&'a self, cast: Option<&'a Cast>, seed: u64) -> Given<'a> {
-        Given { config: &self.config, cast, home: &self.home, seed, demo: self.demo }
-    }
-}
-
 fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
-    let (mut path, mut bind, mut open, mut check, mut demo, mut node) = (None, None, false, false, false, false);
+    let (mut path, mut bind, mut open, mut check, mut demo) = (None, None, false, false, false);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
@@ -65,11 +55,10 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
             "--dev-open" => open = true,
             "--check" => check = true,
             "--demo" => demo = true,
-            "--node" => node = true,
             _ => return Err(USAGE.into()),
         }
     }
-    if demo && (open || check) || node && (demo || open || check) {
+    if demo && (open || check) {
         return Err(USAGE.into());
     }
     let named = path.is_some();
@@ -107,7 +96,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     if open && !bind.ip().is_loopback() {
         return Err("--dev-open only binds a loopback address".into());
     }
-    Ok(Setup { bind, passes, config, home, open, check, node, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
+    Ok(Setup { bind, passes, config, home, open, check, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
 }
 
 /// What the demo shows and a stream would not, so that nobody places an empty source.
@@ -133,6 +122,16 @@ fn beside(home: &Path, file: &str) -> Result<Option<String>, String> {
     }
 }
 
+/// Reads the host's lines from `file`. A demo has only the built-in ones.
+fn phrasebook(setup: &Setup, file: &str, cast: &Cast, seed: u64) -> Result<Phrasebook, String> {
+    if setup.demo {
+        return Phrasebook::parse("", cast, seed);
+    }
+    let path = setup.home.join(file);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    Phrasebook::parse(&text, cast, seed).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// The model account, if a key was given.
 fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigError> {
     let Some(key) = setup.config.claude.api_key.reveal() else { return Ok(None) };
@@ -140,6 +139,11 @@ fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigE
     // No retries, so that one request is never billed twice.
     let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(longest).build()?;
     Ok(Some(client))
+}
+
+/// The owner's login on Twitch.
+fn twitch_login(setup: &Setup) -> PathBuf {
+    setup.home.join("cache").join("twitch-login.json")
 }
 
 /// A server on this PC in place of the real one, for tests. Only a debug build looks for it.
@@ -175,19 +179,6 @@ async fn main() {
     });
     if setup.check {
         exit(if check::print(&check::check(&setup).await) { 0 } else { 1 })
-    }
-    if setup.node {
-        // What it prints is seen in the window of the hub, and only the hub writes the file.
-        keep_log::start(None);
-        let why = match Apart::from_env() {
-            Ok(place) => match start::anywhere(&setup, &place).await {
-                Ok(()) => format!("{} cannot run by itself, or its table is not in the config", place.who),
-                Err(e) => format!("{}: {e}", place.who),
-            },
-            Err(e) => e.to_string(),
-        };
-        eprintln!("pulse: {why}");
-        exit(1)
     }
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
