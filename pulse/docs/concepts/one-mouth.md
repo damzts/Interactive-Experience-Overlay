@@ -25,7 +25,7 @@ A persona is a name, a character, pictures and a voice. It is data. All personas
 
 So a second persona is a few lines in a file. It costs nothing more, shares the memory, and cannot talk over the first, because there is still only one mouth.
 
-**They do not answer each other by themselves.** Two characters who react to each other never stop, and each turn costs money. They talk only in a huddle, which has a cause, a fixed length and one call for all of it.
+**They do not answer each other by themselves.** Two characters who react to each other never stop, and each turn costs money.
 
 ## Voices and ears are programs
 

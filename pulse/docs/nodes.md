@@ -23,17 +23,16 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `herald` | Asks for the effects of what happens on Twitch | `twitch.event` | `world.ask`, `stage.put` |
 | `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | `stage.put` |
 | `host-caption` | Shows the host's words while they are being said, so viewers can follow both sides | `host.heard`, `host.hearing` | `stage.put` |
-| `host-gate` | Turns what the host types or says into `host.cmd` | `twitch.chat`, `host.heard` | `host.cmd`, `world.ask` |
+| `host-gate` | Turns what the host types into `host.cmd`, and what the host says to a persona into talk | `twitch.chat`, `host.heard` | `host.cmd`, `world.ask` |
 | `host-mic` | Hears the host's mic, through programs that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
-| `huddle` | The personas put their heads together about something that happened, aloud, and it ends in an idea or a question for the host, or in a bet, which Pulse checks later | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.event`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek), `twitch.chat` (peek) | `persona.offer.huddle`, `claude.done` |
 | `idle` | Says a line of the phrasebook when it has been quiet for long enough | `persona.speak`, `persona.done` | `persona.offer.thought`, `world.ask` |
 | `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done` |
 | `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `host.cmd` | `host.now`, `persona.offer.attention`, `stage.put`, `stage.remove` |
 | `presenter` | Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | `stage.put`, `stage.remove` |
 | `responder` | Answers the host, and a viewer who speaks to a persona by name, as the one who was named | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` |
 | `rules` | Says something when it hears something, as each `[[when]]` of `pulse.toml` tells it | what they name | what they name |
-| `session-runner` | Hands a job to one of the host's own agents, on the API key: a session | `host.cmd`, `persona.speak`, `host.heard` (peek) | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` |
-| `task-runner` | Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task | `host.cmd`, `persona.speak`, `host.heard` (peek) | `persona.offer.attention`, `task.*`, `stage.put` |
+| `session-runner` | Hands a job to one of the host's own agents, on the API key: a session | `host.cmd` | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` |
+| `task-runner` | Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task | `host.cmd` | `persona.offer.attention`, `task.*`, `stage.put` |
 | `thanks` | Thanks people for subs, gifts, raids and new followers | `twitch.event`, `persona.done` | `persona.offer.attention` |
 | `theme` | Sets the look of the overlay | `host.cmd`, `vote.result` | `stage.put` |
 | `twitch` | Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub, and `twitch.event` for subs, gifts and raids, and `twitch.removed` for what a moderator took away | none | `twitch.**`, `part.status` |
@@ -52,44 +51,43 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 
 | Topic | Said by | Heard by |
 |---|---|---|
-| `claude.done` | `chat-digest`, `demo`, `huddle`, `responder`, `session-runner` | `backstage`, `desk` |
+| `claude.done` | `chat-digest`, `demo`, `responder`, `session-runner` | `backstage`, `desk` |
 | `claude.start` | `chat-digest`, `demo`, `responder` | `backstage` |
 | `claude.thinking` | `chat-digest`, `demo`, `responder` | `backstage`, `desk` |
 | `cue.audio` | `voice` | `mouth`, `presenter` |
 | `cue.stop` | `voice` | none |
-| `digest.ready` | `chat-digest` | `chat-asker`, `huddle` |
+| `digest.ready` | `chat-digest` | `chat-asker` |
 | `digest.unavailable` | `chat-digest` | `hints` |
-| `host.cmd` | `host-gate` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `huddle`, `mouth`, `now`, `responder`, `session-runner`, `task-runner`, `theme`, `vote` |
-| `host.heard` | `host-mic` | `chat-asker`, `host-caption`, `host-gate`, `huddle`, `session-runner`, `task-runner` |
-| `host.hearing` | `host-mic` | `chat-asker`, `host-caption`, `huddle` |
-| `host.now` | `now` | `chat-digest`, `huddle`, `responder` |
+| `host.cmd` | `host-gate` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `mouth`, `now`, `responder`, `session-runner`, `task-runner`, `theme`, `vote` |
+| `host.heard` | `host-mic` | `chat-asker`, `host-caption`, `host-gate` |
+| `host.hearing` | `host-mic` | `chat-asker`, `host-caption` |
+| `host.now` | `now` | `chat-digest`, `responder` |
 | `part.status` | `twitch`, `voice` | none |
-| `persona.done` | `mouth` | `chat-asker`, `chat-reader`, `desk`, `huddle`, `idle`, `presenter`, `thanks`, `voice` |
+| `persona.done` | `mouth` | `chat-asker`, `chat-reader`, `desk`, `idle`, `presenter`, `thanks`, `voice` |
 | `persona.offer.attention` | `chat-asker`, `demo`, `now`, `session-runner`, `task-runner`, `thanks` | `mouth` |
 | `persona.offer.digest` | `chat-digest`, `demo` | `mouth` |
-| `persona.offer.huddle` | `huddle` | `mouth` |
 | `persona.offer.read` | `chat-reader` | `mouth` |
 | `persona.offer.reply` | `demo`, `responder`, `vote` | `chat-digest`, `mouth` |
 | `persona.offer.thought` | `chat-asker`, `idle` | `mouth` |
-| `persona.speak` | `mouth` | `chat-asker`, `chat-digest`, `chat-reader`, `desk`, `huddle`, `idle`, `mouth`, `presenter`, `responder`, `session-runner`, `task-runner`, `voice` |
+| `persona.speak` | `mouth` | `chat-asker`, `chat-digest`, `chat-reader`, `desk`, `idle`, `mouth`, `presenter`, `responder`, `voice` |
 | `responder.asked` | `demo`, `responder` | `desk` |
 | `responder.thinking` | `demo`, `responder` | `presenter` |
 | `responder.unavailable` | `responder` | `desk`, `hints`, `presenter` |
-| `session.done` | `demo`, `session-runner` | `evening`, `huddle` |
-| `session.failed` | `demo`, `session-runner` | `huddle` |
+| `session.done` | `demo`, `session-runner` | `evening` |
+| `session.failed` | `demo`, `session-runner` | none |
 | `session.start` | `demo`, `session-runner` | none |
 | `stage.clear` | `chat-wall` | none |
 | `stage.put` | `backstage`, `chat-wall`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
 | `stage.remove` | `backstage`, `chat-wall`, `desk`, `now`, `presenter`, `world-keeper` | none |
-| `task.done` | `task-runner` | `evening`, `huddle` |
-| `task.failed` | `task-runner` | `huddle` |
+| `task.done` | `task-runner` | `evening` |
+| `task.failed` | `task-runner` | none |
 | `task.start` | `task-runner` | none |
-| `twitch.chat` | `demo`, `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `hints`, `host-gate`, `huddle`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
-| `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `huddle`, `thanks` |
+| `twitch.chat` | `demo`, `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `hints`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
+| `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `thanks` |
 | `twitch.ignored` | `twitch` | `chat-wall` |
-| `twitch.removed` | `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `huddle`, `mouth`, `responder` |
-| `vote.open` | `vote` | `huddle` |
-| `vote.result` | `vote` | `chat-digest`, `evening`, `huddle`, `theme` |
+| `twitch.removed` | `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `mouth`, `responder` |
+| `vote.open` | `vote` | none |
+| `vote.result` | `vote` | `chat-digest`, `evening`, `theme` |
 | `vote.soon` | `vote` | `hints` |
 | `world.ask` | `herald`, `host-gate`, `idle`, `viewer-gate`, `vote` | `world-keeper` |
 

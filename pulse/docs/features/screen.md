@@ -146,7 +146,7 @@ a moderator removes the message, the window goes blank and closes.
 
 `[backstage]` shows viewers that Claude works, what it thinks about, and what it used since the hub started. It never shows a question, an answer or a viewer's name.
 
-The lamp on the pole is lit for answers and recaps, and stays dark for huddles and sessions. Tasks do not count. While a
+The lamp on the pole is lit for answers and recaps, and stays dark for sessions. Tasks do not count. While a
 session and a task are both on screen, what Claude thinks about is hidden to make room.
 
 ## The demo

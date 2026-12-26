@@ -26,7 +26,7 @@ pub fn all() -> &'static [Theme] {
     &ALL
 }
 
-/// The theme called that, typed or spoken: `Amber terminal.` is `amber-terminal`.
+/// The theme called that, however it is typed: `Amber terminal` is `amber-terminal`.
 pub fn named(text: &str) -> Option<&'static Theme> {
     let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
     let name = words.collect::<Vec<_>>().join("-").to_lowercase();

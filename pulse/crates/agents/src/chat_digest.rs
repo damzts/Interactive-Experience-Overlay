@@ -207,19 +207,16 @@ impl DigestNode {
     }
 
     /// Keeps what a recap found worth it. True if some of it is from chat.
-    fn remember(&self, notes: &[Noted], viewers: &[(Origin, String)]) -> bool {
-        let Some(past) = &self.past else { return false };
-        let mut of_chat = false;
+    fn remember(&self, notes: &[Noted], viewers: &[(Origin, String)]) {
+        let Some(past) = &self.past else { return };
         // A shorter name is also a word that anybody may use.
         let names: Vec<String> =
             viewers.iter().map(|(_, name)| name.clone()).filter(|name| name.chars().count() > 2).collect();
         for note in notes.iter().take(MAX_NOTES).filter(|note| !denied(&note.text, &names)) {
             if let Some((from, who)) = source(note, viewers) {
-                of_chat |= from == CHAT;
                 past.add_from(from, &note.text, who);
             }
         }
-        of_chat
     }
 
     /// Tidies a day of the memory that is over or full, one at a time.
@@ -379,7 +376,9 @@ impl DigestNode {
         let gone = |from: &Origin| removed.iter().any(|r| r.covers(from));
         let any_gone = viewers.iter().any(|(from, _)| gone(from));
         // Nobody can tell what in it came from the message that was removed.
-        let noted = !any_gone && !forget && !answered.iter().any(gone) && self.remember(&summary.notes, &viewers);
+        if !any_gone && !forget && !answered.iter().any(gone) {
+            self.remember(&summary.notes, &viewers);
+        }
         let questions = summary.questions.into_iter().filter_map(|q| {
             let (about, viewer) = asked_by(&q.n).unzip();
             // Nobody's question may be the one that was removed.
@@ -390,7 +389,6 @@ impl DigestNode {
             summary: summary.summary.clone(),
             questions: questions.collect(),
             covers: viewers.len() as u32,
-            noted,
         });
         let text = match self.cast.get(Some(&by)).language() {
             Language::English => format!("Chat recap: {}", summary.summary),

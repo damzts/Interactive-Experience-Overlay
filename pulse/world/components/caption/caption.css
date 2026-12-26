@@ -44,11 +44,8 @@
 .speech[data-caption="glitch"] { --split: 0.05em; font-family: "Cascadia Mono", Consolas, monospace; }
 .speech[data-caption="glitch"] > div { text-shadow: calc(-1 * var(--split)) 0 #ff2f6d, var(--split) 0 #22e6ff, var(--shade); animation: arrive 0.3s steps(3) backwards, tear 2.8s 0.3s steps(1) infinite; }
 
-/* A line of chat read aloud is a quotation, and what the personas say to each other is an aside. */
+/* A line of chat read aloud is a quotation. */
 .speech[data-tone="read"] p { display: inline-block; text-align: left; padding-left: 0.5em; border-left: 0.14em solid currentColor; }
-.speech[data-tone="huddle"] { font-size: calc(2.8 * var(--u)); }
-.speech[data-tone="huddle"] > div { outline: 0.08em dashed var(--bright); outline-offset: 0.2em; }
-.speech[data-tone="huddle"]:is([data-caption="theme"], [data-caption="plain"]) > div { padding-inline: 0.8em; background-color: color-mix(in srgb, var(--under) 45%, transparent); }
 
 /* How the words come. */
 .speech span { display: inline-block; max-width: 100%; animation: 0.35s var(--at) ease-out backwards; }

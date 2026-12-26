@@ -42,10 +42,6 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("asker", "answer_seconds", 10.0, 300.0),
     ("asker", "pause_seconds", 1.0, 30.0),
     ("asker", "waiting", 1.0, 20.0),
-    ("huddle", "quiet_seconds", 1.0, 60.0),
-    ("huddle", "holds_minutes", 1.0, 60.0),
-    ("huddle", "pace_minutes", 1.0, 60.0),
-    ("huddle", "earlier", 0.0, 100.0),
     ("memory", "exchanges", 1.0, 30.0),
     ("memory", "minutes", 1.0, 120.0),
     ("memory", "talk_bytes", 500.0, 8_000.0),
@@ -76,7 +72,6 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("claude", "lookup_haiku_seconds", 2.0, 60.0),
     ("claude", "answer_tokens", 500.0, 16_000.0),
     ("claude", "recap_tokens", 500.0, 16_000.0),
-    ("claude", "huddle_tokens", 500.0, 16_000.0),
     ("claude", "tidy_tokens", 500.0, 16_000.0),
     ("claude", "pick_tokens", 500.0, 16_000.0),
     ("claude.price", "input", 0.01, 1_000.0),
@@ -92,7 +87,6 @@ pub struct System {
     pub world: World,
     pub hints: Hints,
     pub asker: Asker,
-    pub huddle: Huddle,
     pub memory: Memory,
     pub jobs: Jobs,
     pub twitch: Twitch,
@@ -153,14 +147,6 @@ pub struct Asker {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct Huddle {
-    pub quiet_seconds: u64,
-    pub holds_minutes: u64,
-    pub pace_minutes: u64,
-    pub earlier: usize,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct Memory {
     pub exchanges: usize,
     pub minutes: u64,
@@ -212,7 +198,6 @@ pub struct Claude {
     lookup_haiku_seconds: u64,
     pub answer_tokens: u64,
     pub recap_tokens: u64,
-    pub huddle_tokens: u64,
     pub tidy_tokens: u64,
     pub pick_tokens: u64,
     price: Prices,

@@ -273,8 +273,8 @@ fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_sta
         ("my-world/themes/night.css", ""),
         (
             "my-world/effects.toml",
-            "[[effect]]\nname = 'snow'\nenglish = { called = 'snow', say = ['let it snow'] }\n\
-             spanish = { called = 'nieve', say = [] }\nseconds = 9\nrest_seconds = 0\nby = ['host']",
+            "[[effect]]\nname = 'snow'\nenglish = 'snow'\nspanish = 'nieve'\n\
+             seconds = 9\nrest_seconds = 0\nby = ['host']",
         ),
     ];
     let (code, said) = check("own", "[chat]", &files, 0);

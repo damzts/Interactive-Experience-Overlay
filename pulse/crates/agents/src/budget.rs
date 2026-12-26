@@ -414,10 +414,10 @@ mod tests {
 
         std::fs::write(home.join("cache/spent-digest.json"), "[[17").unwrap();
         let day = Day::open(Some(0.5), &home);
-        assert_eq!(day.budget(0.4, &home, "huddle").reserve(1), Err(DAY_FULL), "nobody knows what was spent");
+        assert_eq!(day.budget(0.4, &home, "responder").reserve(1), Err(DAY_FULL), "nobody knows what was spent");
         let digest = day.budget(0.1, &home, "digest");
         assert_eq!(digest.reserve(1), Err(FULL), "but it was no more than its own limit");
-        assert_eq!(day.budget(0.4, &home, "huddle").reserve(10 * CENT - 1), Ok(()));
+        assert_eq!(day.budget(0.4, &home, "responder").reserve(10 * CENT - 1), Ok(()));
     }
 
     #[test]

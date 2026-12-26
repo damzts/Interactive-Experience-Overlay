@@ -1,6 +1,6 @@
 # Jobs: sessions and tasks
 
-You say what you want done, and Claude does it on your GitHub repository while you stream. The result is a pull request or an issue. Claude is told never to merge.
+You type what you want done in your chat, and Claude does it on your GitHub repository while you stream. The result is a pull request or an issue. Claude is told never to merge.
 
 | | Session | Task |
 |---|---|---|
@@ -49,7 +49,7 @@ You can have both.
    max_usd = 1.0
    ```
 
-3. Restart the hub and say "session for the coder, fix the typo in the README".
+3. Restart the hub and type `!session coder fix the typo in the README`.
 
 `description` decides which jobs an agent gets if you name none. `instructions` say how to work. `skills` are folders with a `SKILL.md`.
 
@@ -70,25 +70,24 @@ Claude now calls a routine a **scheduled task**, also when it has no schedule.
    routine_token = "..."
    ```
 
-5. Restart the hub and say "new task, fix one typo in the README".
+5. Restart the hub and type `!task fix one typo in the README`.
 
 When `task-routine.md` changes, paste it into your routine again.
 
 ## How a job goes
 
 1. **You ask.** She repeats what she understood.
-2. **You confirm** the code that the hub's window shows. Only you see that window, so a voice on your speakers or a guest cannot start a job.
+2. **You confirm** the code that the hub's window shows. Only you see that window.
 3. **It runs.** Claude asks you nothing. It decides, and says in the pull request what it chose.
 4. **She tells you the result**, and the report scrolls by on the card.
 
-With `confirm = false` a job starts at once. Two things need a code all the same: an idea of your personas, and words that the mic heard just after a persona spoke. With an open mic, a guest could then start one
-too.
+With `confirm = false` a job starts at once.
 
 If Pulse cannot see how a job is going, she says so and goes on looking. It may be fine.
 
 ## Do an issue
 
-"Do issue 127" gives Claude the title and text of that issue. You can add to it: "do issue 127 and also add a test".
+`!task do issue 127` gives Claude the title and text of that issue. You can add to it: `!task do issue 127 and also add a test`.
 
 - **Only issues that are all yours count**: written by the account that owns the repository, and never edited by anybody else. An organization's issues never count. What you paste in counts as yours.
 - Claude never gets the comments and can read no other issue. A very long issue is refused, not cut.
@@ -99,7 +98,7 @@ If Pulse cannot see how a job is going, she says so and goes on looking. It may 
 **Several at once.** `at_once` says how many may run. The others wait and start by themselves. Money can make one wait too, because each session sets its whole `max_usd` aside until it ends. They do not know of each
 other, so two can end in a conflict on GitHub.
 
-**To stop one**, say "cancel the session". If she cannot know which one, she names them and stops none. What was spent is spent.
+**To stop one**, type `!cancel session`. If she cannot know which one, she names them and stops none. What was spent is spent.
 
 **Cost.** A session can end a little over its limit, by one request.
 
@@ -107,7 +106,7 @@ other, so two can end in a conflict on GitHub.
 
 ## More about tasks
 
-**Another round.** "On the task, make it smaller" goes on with the pull request of your newest task, until it is merged or closed. Each round knows only what is in the pull request and what you say now.
+**Another round.** `!round make it smaller` goes on with the pull request of your newest task, until it is merged or closed. Each round knows only what is in the pull request and what you say now.
 
 **Your instructions.** `instructions` goes with every task. Skills are read from the repository, so a folder that is only on your PC does nothing.
 
@@ -135,7 +134,6 @@ one. Add your own secret words to `deny`.
 | "Careful, GitHub does not protect the base branch" | Protect it. The job starts all the same |
 | "I won't pass on issue 127" | It is not all yours. Say what you want in your own words |
 | "I can't read issue 127" | The hub's window says why. The token needs **Issues** |
-| Nothing starts when you say it | Say "session" with an agent's name, or "new session". Alone it is an ordinary word |
 | `must be only the id` | Set `routine` to the `trig_...` part of the address |
 | `firing the routine failed: 401` | Generate a new token and paste it |
 | The task's page says `403`, or no GitHub access | Install the Claude GitHub App. If it is there, connect GitHub again |

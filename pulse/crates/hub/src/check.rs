@@ -2,7 +2,7 @@
 //! and looks. It runs no program and no node, and asks nobody but GitHub, where looking is free.
 
 use super::{Setup, claude, fake_github, phrasebook, twitch_login};
-use pulse_agents::{DigestNode, HuddleNode, ResponderNode, SessionRunner, TaskRunner, check_github, check_skills};
+use pulse_agents::{DigestNode, ResponderNode, SessionRunner, TaskRunner, check_github, check_skills};
 use pulse_hub::{Pass, gate, host::pass_of};
 use pulse_link::program;
 use pulse_persona::{
@@ -108,7 +108,6 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
         (config.digest.is_some(), pass_of::<DigestNode>()),
         (config.digest.as_ref().is_some_and(|digest| digest.ask), pass_of::<ChatAskerNode>()),
         (config.responder.is_some(), pass_of::<ResponderNode>()),
-        (config.huddle.is_some(), pass_of::<HuddleNode>()),
         (config.session.is_some(), pass_of::<SessionRunner>()),
         (config.task.is_some(), pass_of::<TaskRunner>()),
         (config.mic.is_some(), pass_of::<HostMic>()),

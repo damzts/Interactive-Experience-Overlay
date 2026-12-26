@@ -161,11 +161,6 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 #tidy_model = "sonnet"       # who tidies up a day of the memory
 #max_usd = 0.5
 
-#[huddle]                    # personas talk to each other. Needs two, and [digest]
-#model = "sonnet"
-#gap_minutes = 15            # between two. You may ask for one sooner
-#max_usd = 0.5
-
 #[backstage]                 # shows what Claude thinks about, and what it used
 
 #[desk]                      # shows the question a persona works on. Needs [responder]

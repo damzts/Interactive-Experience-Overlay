@@ -33,7 +33,7 @@ fn a_file_with_everything() -> String {
     let (voice, record, server) = (leaves("ran-voice"), leaves("ran-mic"), leaves("ran-mic-server"));
     format!(
         "[twitch]\nchannel = 'fakechannel'\n[host]\nuser_id = 'FAKE-HOST'\n[chat]\n[reader]\n[idle]\n[events]\n\
-         [claude]\napi_key = 'FAKE-KEY'\n[digest]\n[responder]\n[huddle]\n[backstage]\n[desk]\n\
+         [claude]\napi_key = 'FAKE-KEY'\n[digest]\n[responder]\n[backstage]\n[desk]\n\
          [github]\ngithub_token = 'FAKE-TOKEN'\nrepo = 'https://github.com/fake/fake'\nbase = 'fake'\n\
          [session.agents.coder]\ndescription = 'x'\n[task]\nroutine = 'trig_01'\nroutine_token = 'FAKE-ROUTINE'\n\
          [mic]\nrecord = {record}\ntranscribe = {record}\nserver = {server}\n\
@@ -111,7 +111,6 @@ fn a_demo_starts_nothing_that_reaches_outside_whatever_is_in_the_file() {
     let outside = [
         "chat-digest",
         "host-mic",
-        "huddle",
         "mic server",
         "responder",
         "session-runner",

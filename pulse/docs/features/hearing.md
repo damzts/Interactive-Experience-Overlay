@@ -4,8 +4,8 @@ Two things come in from outside: your Twitch chat and your voice.
 
 ## Who may do what
 
-Your chat messages and your speech go through one gate, which turns "clear chat", "limpia el chat" and `!clear` into the same command. The rest of Pulse does not
-care how you gave it. If it is no command, it is talk for a persona.
+Your chat messages and your speech go through one gate. What you type after a `!` is a command. **What you say is talk for a persona, and never a command.** So a word that was misheard, or a guest at
+your mic, can clear nothing and start nothing.
 
 Pulse knows you by the broadcaster badge or your Twitch user id, never by a name. Viewers have a gate of their own, which can only bring the effects that you opened to them.
 
@@ -46,13 +46,13 @@ The login can only read who follows you. It renews itself, and ends if you do no
 - **You are captioned while you talk**, and those words can still change. A persona acts once, on the finished sentence. A pause ends it, a breath does not.
 - **An open mic needs a name** at the start or the end, because each answer costs money. With the key to hold, you need none.
 - **It stays on while a persona talks**, so nothing you say is lost. Use headphones, or its voice is captioned as yours.
-- **If you close it halfway through a sentence, nothing happens.** Half a command is worse than none.
+- **If you close it halfway through a sentence, nothing happens.**
 
 ### Two engines
 
 | `engine` | Setup | Good for |
 |---|---|---|
-| `"whisper"` | `setup-whisper.ps1` | names and short commands |
+| `"whisper"` | `setup-whisper.ps1` | names and short sentences |
 | `"nemo"` | `setup-nemo.ps1` | speed and long sentences. It often misses names. It can also speak |
 
 The setup takes the build for your NVIDIA card if there is one. Add `-Device cpu` for the other. `device = "cpu"` leaves the card to your game. `device = "gpu"` insists on it, and the hub says so if
@@ -76,7 +76,7 @@ Any program can listen if it prints a line for each thing you say. The first lin
 
 ```toml
 [mic]
-server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Device", "auto", "-Language", "auto", "-Prompt", "Hey Ene, how are you? Ene, clear chat."]
+server = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "whisper-server.ps1", "-Device", "auto", "-Language", "auto", "-Prompt", "Hey Ene, how are you?"]
 listen = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "listen.ps1", "-Server", "http://127.0.0.1:7790/inference", "-HoldKey", "F9", "-OpenKey", "F10"]
 ```
 

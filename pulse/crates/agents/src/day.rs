@@ -10,6 +10,10 @@ use std::{collections::HashSet, path::Path};
 /// Any other word is as good as the next: a feature that has something to remember brings its own.
 pub(crate) const CHAT: &str = "chat";
 
+/// What the personas thought up and asked while there were huddles. Files from then still have such notes.
+pub(crate) const IDEA: &str = "idea";
+pub(crate) const QUESTION: &str = "question";
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Note<'a> {
     /// `20:31`, or nothing.

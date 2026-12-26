@@ -231,8 +231,7 @@ mod tests {
 
     /// Two long ones and two short ones. Only a vote brings the first of those.
     fn effects() -> Effects {
-        let words = json!({"called": "x", "say": []});
-        let effect = |name: &str, seconds: u64, by: &[&str]| json!({"name": name, "english": words, "spanish": words, "seconds": seconds, "rest_seconds": 10, "by": by});
+        let effect = |name: &str, seconds: u64, by: &[&str]| json!({"name": name, "english": "x", "spanish": "x", "seconds": seconds, "rest_seconds": 10, "by": by});
         let all = ["vote", "host", "viewer"];
         let list = json!([
             effect("rain", 60, &all),

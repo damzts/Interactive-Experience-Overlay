@@ -19,11 +19,6 @@
               "type": "string"
             },
             {
-              "const": "huddle",
-              "description": "The personas among themselves. Plays only in silence.",
-              "type": "string"
-            },
-            {
               "const": "digest",
               "description": "The recap of chat. Rare, so it goes ahead of single replies.",
               "type": "string"
@@ -647,7 +642,6 @@
             {
               "enum": [
                 "digest",
-                "huddle",
                 "session"
               ],
               "type": "string"
@@ -702,7 +696,6 @@
             {
               "enum": [
                 "digest",
-                "huddle",
                 "session"
               ],
               "type": "string"
@@ -772,7 +765,6 @@
             {
               "enum": [
                 "digest",
-                "huddle",
                 "session"
               ],
               "type": "string"
@@ -811,7 +803,6 @@
             {
               "enum": [
                 "digest",
-                "huddle",
                 "session"
               ],
               "type": "string"
@@ -948,10 +939,6 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
-        },
-        "noted": {
-          "description": "It left a note of what several people in chat want or share.",
-          "type": "boolean"
         },
         "questions": {
           "description": "Questions chat asked that nobody has answered.",
@@ -1204,11 +1191,6 @@
             {
               "const": "thought",
               "description": "Filler. Plays only in silence.",
-              "type": "string"
-            },
-            {
-              "const": "huddle",
-              "description": "The personas among themselves. Plays only in silence.",
               "type": "string"
             },
             {

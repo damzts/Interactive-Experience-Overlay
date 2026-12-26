@@ -7,7 +7,7 @@ The picture is on screen only while its persona works on an answer or talks. Wit
 words are.
 
 With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme. With many
-personas the colours begin again. A chat message read aloud has a bar beside it like a quotation, a line of a huddle has a dashed frame, and a line because it is quiet is slanted.
+personas the colours begin again. A chat message read aloud has a bar beside it like a quotation, and a line because it is quiet is slanted.
 
 ## Add one
 
@@ -71,7 +71,7 @@ rest_seconds = 300
 - **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat, says no quiet line and asks no question of chat. If others are in `who`,
   they take the turn. No call to Claude is made for a viewer who is passed over.
 
-A rest never holds back an answer to you, a thank-you, a recap, a result or a huddle. How often each of these comes is set in the table of its feature.
+A rest never holds back an answer to you, a thank-you, a recap or a result. How often each of these comes is set in the table of its feature.
 
 ## Which line comes next
 
@@ -81,8 +81,7 @@ Only one line is said at a time. Features offer lines, and the most important on
 2. a recap
 3. an answer, or the result of a vote
 4. a chat message read aloud
-5. a line of a huddle
-6. a line because it is quiet, or a question from chat
+5. a line because it is quiet, or a question from chat
 
 A line is dropped if it waited too long, repeats another, is too long, or has a word from `deny`. What you ask for skips the pauses and may repeat. Only `!shush`
 cuts a line that is being said.
