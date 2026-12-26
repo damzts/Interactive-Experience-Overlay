@@ -73,7 +73,7 @@ function browser(t) {
   t.after(() => { globalThis.requestAnimationFrame = before; });
   const drawn = () => ({ setAttribute(name, value) { this[name] = value; } });
   const el = () => {
-    const paths = Array.from({ length: 4 }, drawn);
+    const paths = Array.from({ length: 5 }, drawn);
     return { isConnected: true, dataset: {}, style: {}, firstChild: null, innerHTML: "", paths, querySelectorAll: () => paths };
   };
   const run = (most = 2000) => { for (let i = 0; i < most; i++) { const f = frames.shift(); if (!f) return i; f((now.ms += 16)); } return Infinity; };
@@ -164,6 +164,29 @@ test("of several effects the strongest counts, and never for more than all of it
   setAir(b, {}, 0);
   setAir(a, { wet: 1, wind: 0.2 }, 0);
   assert.deepEqual([air("wet"), air("wind")], [0, 0]);
+});
+
+test("the line sways in the wind and drips in the wet, and is still again after it", async (t) => {
+  const { el, run, setAir, wake } = await weather(t);
+  const [{ default: line }, { place }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js")]);
+  const [wire, effect] = [el(), el()], drips = () => wire.paths[4].d;
+  line(wire);
+  run();
+  const still = place("line").at(80)[1];
+  const moves = (frames) => Array.from({ length: frames }, () => (run(1), Math.abs(place("line").at(80)[1] - still))).reduce((a, b) => Math.max(a, b));
+  setAir(effect, { wind: 1 }, 1);
+  wake();
+  assert.ok(moves(300) > 0.2 && moves(300) < 1.2, "it is seen, and what hangs from it can be read");
+  assert.ok(!drips(), "it is dry");
+  setAir(effect, { wet: 1 }, 1);
+  assert.ok(moves(600) < 1.2 && moves(60) < 0.05, "rain does not move it");
+  assert.match(drips(), /^M[^NZ]+Z/);
+  assert.doesNotMatch(drips(), /NaN|undefined/);
+  setAir(effect, { wet: 1 }, 0);
+  assert.ok(run() < 400, "no frame is drawn when it is over");
+  assert.equal(drips(), "");
+  assert.ok(Math.abs(place("line").at(80)[1] - still) < 0.02);
+  wire.isConnected = false;
 });
 
 test("what hangs from the line never covers what hung there before, and rises when that goes", async (t) => {

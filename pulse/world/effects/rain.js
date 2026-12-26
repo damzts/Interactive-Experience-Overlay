@@ -1,6 +1,7 @@
 // It rains from the top of the picture.
 import { width } from "../kit.js";
 
+export const AIR = { wet: 1 };
 export const SKY = "linear-gradient(#1b2b45f2, #24395acc 50%, #24395a66)";
 const DROPS = 150, FALLING = 110;
 

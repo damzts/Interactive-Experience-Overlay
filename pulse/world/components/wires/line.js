@@ -1,21 +1,25 @@
 // The telephone line over the top of the picture, a string under tension: whatever touches it is seen to travel.
-import { animate, offer, place, width } from "../../kit.js";
+import { air, animate, offer, place, width } from "../../kit.js";
 
 const N = 96, LEFT = -4, TENSION = 85 * 85, SMOOTH = 26, DRAG = 2.6, STEP = 1 / 120;
 /** Seats are this far apart, about the length of a bird. The first ones are clear of what the page shows on the right. */
 const SEAT = 4.7, FIRST = 9, NEAR = 0.38;
+/** How hard the wind pulls at it. How far apart the drops are in the wet, how far one falls, and how long it takes. */
+const BLOWS = 60, APART = 11, FALLS = 20, FALLS_S = 1.8;
 
 /** @param {HTMLElement} el */
 export default function line(el) {
   if (el.firstChild) return;
   el.innerHTML = `<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round">
     <path stroke="var(--under)" stroke-width="0.7" opacity="0.6"/><path stroke="var(--wire)" stroke-width="0.24" opacity="0.6"/>
-    <path stroke="var(--under)" stroke-width="1.15" opacity="0.8"/><path stroke="var(--wire)" stroke-width="0.46"/></svg>`;
-  const [thinUnder, thin, under, wire] = el.querySelectorAll("path");
+    <path stroke="var(--under)" stroke-width="1.15" opacity="0.8"/><path stroke="var(--wire)" stroke-width="0.46"/><path fill="var(--wire)" stroke="var(--under)" stroke-width="0.16"/></svg>`;
+  const [thinUnder, thin, under, wire, wet] = el.querySelectorAll("path");
   const y = new Float64Array(N), v = new Float64Array(N), load = new Float64Array(N);
   /** Who is on it, where, and how heavy. @type {Map<HTMLElement, { x: number, weight: number }>} */
   const held = new Map();
-  let right = 0, end = 0;
+  /** The drops on it and under it. `t` goes from 0 to 1, and in the first half one grows. */
+  const drops = Array.from({ length: 24 }, () => ({ x: 0, y: 0, t: Math.random() }));
+  let right = 0, end = 0, wetness = 0;
 
   const node = (/** @type {number} */ x) => Math.min(N - 2, Math.max(1, ((x - LEFT) / (right - LEFT)) * (N - 1)));
   /** Where it hangs with nothing on it. Its ends are held. @param {number} x */
@@ -48,12 +52,28 @@ export default function line(el) {
     for (const path of [thinUnder, thin]) path.setAttribute("d", high);
   }
 
+  /** @param {number} x @returns {[number, number]} */
+  function at(x) {
+    const i = node(x), a = Math.floor(i);
+    return [x, still(x) + y[a] + (y[a + 1] - y[a]) * (i - a)];
+  }
+
+  /** The wetter it is, the more drops. @param {number} dt @param {number} much */
+  function drip(dt, much) {
+    let all = "";
+    for (const drop of drops.slice(0, (much * (right - LEFT)) / APART)) {
+      drop.t += dt / FALLS_S;
+      if (drop.t > 1 || !drop.x) Object.assign(drop, { t: drop.t % 1, x: 2 + Math.random() * (right - 4), y: 0 });
+      if (drop.t < 0.5 || !drop.y) drop.y = at(drop.x)[1];
+      const fall = Math.max(0, 2 * drop.t - 1) ** 2, r = 0.7 * Math.min(1, 3 * much, 3 * drop.t) * (1 - fall);
+      if (r > 0.2) all += `M${drop.x.toFixed(2)} ${(drop.y + fall * FALLS).toFixed(2)}c${[r, 1.4 * r, r, 2.4 * r, 0, 2.4 * r, -r, 0, -r, -r, 0, -2.4 * r].map((n) => n.toFixed(2)).join(" ")}Z`;
+    }
+    wet.setAttribute("d", all);
+  }
+
   measure();
   offer(el, "line", {
-    at(x) {
-      const i = node(x), a = Math.floor(i);
-      return [x, still(x) + y[a] + (y[a + 1] - y[a]) * (i - a)];
-    },
+    at,
     ends: () => [2, Math.min(right, width()) - 2.5],
     seat(who, flock) {
       const taken = [...held].filter(([other]) => other !== who).map(([, spot]) => spot.x);
@@ -82,9 +102,10 @@ export default function line(el) {
       for (let i = -2; i <= 2; i++) if (c + i > 0 && c + i < N - 1) v[c + i] += force / (1 + Math.abs(i));
     },
   });
-  animate(el, (dt) => {
+  animate(el, (dt, now) => {
     measure();
-    load.fill(0);
+    const wind = air("wind") * (0.6 + 0.4 * Math.sin(now / 610));
+    for (let i = 0; i < N; i++) load[i] = wind * BLOWS * Math.sin(i / 6 + now / 190);
     for (const [who, { x, weight }] of held) {
       if (!who.isConnected) {
         held.delete(who);
@@ -97,6 +118,9 @@ export default function line(el) {
     let busy = false;
     for (let left = dt || STEP; left > 0; left -= STEP) busy = swing(Math.min(STEP, left));
     draw();
-    return busy;
+    const much = air("wet");
+    if (much || wetness) drip(dt, much);
+    wetness = much;
+    return busy || wind > 0 || much > 0;
   });
 }

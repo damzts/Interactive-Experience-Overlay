@@ -81,7 +81,7 @@ yourself while viewers do not see it, add `alone = true` and open `http://127.0.
 An effect crosses the whole picture once and ends by itself. Rain, wind and static are long. A spark for a follower, lanterns for a sub or gift, and
 fireworks for a raid are short.
 
-The rest heeds the weather: in the wind chat leans.
+The rest heeds the weather: in the wind the line sways, birds turn to it and chat leans, and in the rain the line drips.
 
 You, a vote, an event, a viewer, or a line of your phrasebook can ask for one. One place decides whether it happens:
 
