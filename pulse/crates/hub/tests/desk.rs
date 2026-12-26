@@ -10,7 +10,7 @@ use pulse_settings::{
     cast::{Cast, Persona, Shared},
     config::Responder,
 };
-use pulse_wire::Down;
+use pulse_wire::{Down, Signal};
 use pulse_world::DeskNode;
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
@@ -53,12 +53,19 @@ fn ask(hub: &Hub) {
     hub.say("twitch", "twitch.chat", body, None).unwrap();
 }
 
+/// The mouth tells on the stage whether anybody talks, whenever it gets to it. That is no window.
+fn is_of_the_mouth(signal: &Signal) -> bool {
+    signal.topic == "stage.put" && signal.body["kind"] == "voice"
+}
+
 /// What is heard until the window is gone.
 async fn until_closed(link: &mut Link) -> Vec<(String, Value)> {
     let mut seen = vec![];
     while seen.last().is_none_or(|(topic, _)| topic != "stage.remove") {
         let frame = tokio::time::timeout(Duration::from_secs(10), link.recv()).await.expect("the window closes");
-        if let Down::Signal(s) = frame.unwrap().expect("open") {
+        if let Down::Signal(s) = frame.unwrap().expect("open")
+            && !is_of_the_mouth(&s)
+        {
             seen.push((s.topic, s.body));
         }
     }
@@ -111,7 +118,8 @@ async fn a_removed_question_leaves_at_once() {
     let mut open = false;
     while !open {
         let frame = tokio::time::timeout(Duration::from_secs(10), link.recv()).await.expect("a window opens");
-        open = matches!(frame.unwrap().expect("open"), Down::Signal(s) if s.topic == "stage.put");
+        open =
+            matches!(frame.unwrap().expect("open"), Down::Signal(s) if s.topic == "stage.put" && !is_of_the_mouth(&s));
     }
     hub.say("twitch", "twitch.removed", json!({"kind":"message","id":"m2"}), None).unwrap();
     let seen = until_closed(&mut link).await;
