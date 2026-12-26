@@ -298,7 +298,7 @@ mod tests {
         let talk = |args: &str, to: Option<&str>| {
             Some(Cmd { cmd: Command::Talk, args: args.into(), to: to.map(str::to_string) })
         };
-        for text in ["shush", "Clear chat.", "!clear", "confirm 1 2 3 4", "New task, fix the readme."] {
+        for text in ["shush", "Clear chat.", "!clear", "New task, fix the readme."] {
             assert_eq!(asked(text, true, &cast), talk(text, None), "{text:?}");
             assert_eq!(asked(&format!("Oye Kaz, {text}"), false, &cast), talk(text, Some("kaz")), "{text:?}");
             assert_eq!(asked(text, false, &cast), None, "it names nobody");

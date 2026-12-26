@@ -23,13 +23,13 @@ talks it into something, the result is a strange sentence, and not a command.
 
 ## From words to work
 
-A job changes your repository, so words are not enough:
+A job changes your repository, so it is guarded more than the rest:
 
-- **Only you can ask for one.** You type it in your chat, and confirm it with a code that only you can see, unless you turned that off.
+- **Only you can ask for one.** You type it in your chat. Nothing that is said aloud or by a viewer can start one.
 - **Issues are written by strangers.** So Claude gets only an issue that you wrote and nobody else edited. If GitHub does not say, it counts as no.
 - **An instruction is no lock.** Claude is told not to merge, but the token could do more. Only GitHub's own rules protect your main branch.
 
-Stopping is easier than starting. `!cancel` needs no code.
+`!cancel` stops a session at any time. A task you stop on its own page.
 
 ## Nothing is kept
 

@@ -39,12 +39,9 @@ impl GitHub {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionTable {
-    /// Who tells the host and viewers about one, from its code to its result.
+    /// Who tells the host and viewers about one, from its start to its result.
     #[serde(default)]
     pub who: Who,
-    /// Whether one starts only after the host repeats a code.
-    #[serde(default = "yes")]
-    pub confirm: bool,
     /// Used by every agent that does not set its own.
     #[serde(default)]
     pub model: Model,
@@ -181,12 +178,9 @@ pub struct TaskTable {
     /// Goes with every task, after what the routine's own prompt says.
     #[serde(default)]
     pub instructions: String,
-    /// Who tells the host and viewers about one, from its code to its result.
+    /// Who tells the host and viewers about one, from its start to its result.
     #[serde(default)]
     pub who: Who,
-    /// Whether one starts only after the host repeats a code.
-    #[serde(default = "yes")]
-    pub confirm: bool,
     /// Whether viewers see and hear the goal and the result.
     #[serde(default = "yes")]
     pub on_stream: bool,

@@ -66,7 +66,6 @@ found_bytes = 4000          # 500 to 16000. Room for them
 [jobs]
 look_seconds = 10           # 5 to 60. How often Pulse looks how a job is doing
 lost_looks = 6              # 2 to 60. After so many failed looks in a row it says so
-code_minutes = 5            # 1 to 60. How long the code of a job is good
 task_minutes = 120          # 10 to 1440. A task of which nothing was seen by then counts as failed
 
 # The connection to Twitch, and new followers.

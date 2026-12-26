@@ -2,7 +2,7 @@
 //! Each node is given as a way to make it, so that the hub can make another one.
 
 use super::{Setup, check::rules, claude, fake_github, phrasebook, twitch_login};
-use pulse_agents::{Codes, DemoNode, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day};
+use pulse_agents::{DemoNode, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day};
 use pulse_hub::{
     Hub,
     host::{host, host_with, keep_program},
@@ -263,13 +263,12 @@ impl Start<'_> {
     async fn jobs(self, cast: &'static Cast, known: Known, day: Day) -> Result<(), Error> {
         let Self { setup, config, .. } = self;
         let Some(github) = &config.github else { return Ok(()) };
-        let codes = Codes::default();
         if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
-            let (watched, known, codes) = (config.backstage.is_some(), known.clone(), codes.clone());
+            let (watched, known) = (config.backstage.is_some(), known.clone());
             host(self.hub(), move || {
                 let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
                 let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                Ok(node.watched(watched).within(day.clone()).sharing(codes.clone()).knowing(known.clone()))
+                Ok(node.watched(watched).within(day.clone()).knowing(known.clone()))
             })
             .await?;
         }
@@ -277,7 +276,7 @@ impl Start<'_> {
             host(self.hub(), move || {
                 let node = TaskRunner::new(task, github, cast, &setup.home)?;
                 let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                Ok(node.sharing(codes.clone()).knowing(known.clone()))
+                Ok(node.knowing(known.clone()))
             })
             .await?;
         }

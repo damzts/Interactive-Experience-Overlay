@@ -76,12 +76,10 @@ When `task-routine.md` changes, paste it into your routine again.
 
 ## How a job goes
 
-1. **You ask.** She repeats what she understood.
-2. **You confirm** the code that the hub's window shows. Only you see that window.
+1. **You ask**, and it starts at once.
+2. **She repeats** what she understood. If that is wrong, type `!cancel`.
 3. **It runs.** Claude asks you nothing. It decides, and says in the pull request what it chose.
 4. **She tells you the result**, and the report scrolls by on the card.
-
-With `confirm = false` a job starts at once.
 
 If Pulse cannot see how a job is going, she says so and goes on looking. It may be fine.
 
@@ -91,7 +89,7 @@ If Pulse cannot see how a job is going, she says so and goes on looking. It may 
 
 - **Only issues that are all yours count**: written by the account that owns the repository, and never edited by anybody else. An organization's issues never count. What you paste in counts as yours.
 - Claude never gets the comments and can read no other issue. A very long issue is refused, not cut.
-- It is read once, before the code. The hub's window shows exactly what Claude gets.
+- It is read once, when you ask. The hub's window shows exactly what Claude gets.
 
 ## More about sessions
 

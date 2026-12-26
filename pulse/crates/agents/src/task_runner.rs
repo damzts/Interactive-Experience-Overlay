@@ -1,5 +1,4 @@
-//! Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task. It
-//! starts once the host repeats a code that is printed only in this program's log. Nothing tells a
+//! Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task. Nothing tells a
 //! program how a task goes, so it is over when a pull request or issue with its id is on GitHub.
 //! While its pull request is open, the host can ask for more rounds on it. Each is a run of its own,
 //! with its own id. One runs at a time.
@@ -8,16 +7,13 @@ use crate::{
     budget::{load, save},
     github::{Pull, Repo},
     issue::Goal,
-    job::{
-        Call, Came, Cleared, Codes, End, Finished, Given, Looked, News, Shown, Subject, TASK as KIND, Unstarted,
-        Waiting, code, poll_ms,
-    },
+    job::{Call, Came, End, Finished, Looked, News, Shown, Subject, TASK as KIND, Unstarted, new_id, poll_ms},
     job_words::{Line, Note},
     known::{Cost, Known, Told},
     routine::{self, Routine},
 };
 use pulse_core::Secret;
-use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
+use pulse_link::{Grant, Node, Out, PRIVATE, unix_ms};
 use pulse_settings::{
     cast::Cast,
     jobs::{GitHub, TaskTable},
@@ -72,7 +68,6 @@ struct Run {
     shown: Shown,
 }
 
-#[derive(Clone)]
 struct Asked {
     goal: Goal,
     /// The pull request to go on with, if it is another round.
@@ -86,7 +81,6 @@ enum State {
         goal: Goal,
         re: u64,
     },
-    Confirming(Waiting<Asked>),
     Busy(Box<Run>),
 }
 
@@ -106,14 +100,11 @@ enum Reply {
 }
 
 pub struct TaskRunner {
-    confirm: bool,
     token: Secret,
     routine: Routine,
     repo: Repo,
     file: PathBuf,
     news: News,
-    codes: Codes,
-    new_code: fn() -> String,
     state: State,
     /// What the newest task opened, if that is a pull request. It may be merged or closed by now.
     pull: Option<u64>,
@@ -138,31 +129,22 @@ impl TaskRunner {
             }
             Some(job) => {
                 tracing::info!(task = %job.id, "following a task from before the restart");
-                news.told_by(None);
+                news.next_teller();
                 State::Busy(Box::new(Run { shown: news.show(job.subject()), job }))
             }
             None => State::Free,
         };
         Ok(Self {
-            confirm: table.confirm,
             token: github.github_token.clone(),
             routine: Routine::of(table, &github.base)?,
             repo: Repo::of(github)?,
             file,
             news,
-            codes: Codes::default(),
-            new_code: code,
             state,
             pull,
             call: Call::none(),
             next_poll: 0,
         })
-    }
-
-    /// Replaces the source of confirmation codes, so a test can know them.
-    pub fn coded(mut self, new_code: fn() -> String) -> Self {
-        self.new_code = new_code;
-        self
     }
 
     /// Asks `url` instead of claude.ai and GitHub, so a test can answer.
@@ -175,12 +157,6 @@ impl TaskRunner {
     /// Leaves out the look at GitHub before the first task, for tests.
     pub fn trusting_github(mut self) -> Self {
         self.news.trusting();
-        self
-    }
-
-    /// Shares the codes with the other nodes that wait for one.
-    pub fn sharing(mut self, codes: Codes) -> Self {
-        self.codes = codes;
         self
     }
 
@@ -206,16 +182,11 @@ impl TaskRunner {
         written.is_ok()
     }
 
-    fn command(&mut self, cmd: &Cmd, re: u64, now: u64, out: &mut Out) {
+    fn command(&mut self, cmd: &Cmd, re: u64, out: &mut Out) {
         match cmd.cmd {
             Command::Task | Command::Round => {
-                // One that is under way stays with whoever told of it so far.
-                if !matches!(self.state, State::Busy(_)) {
-                    self.news.told_by(cmd.to.clone());
-                }
-                self.ask(cmd.args.trim(), cmd.cmd == Command::Round, re, now, out);
+                self.ask(cmd.args.trim(), cmd.cmd == Command::Round, re, out);
             }
-            Command::Confirm => self.confirm(&cmd.args, re, now, out),
             Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(re, out),
             Command::Forget => self.news.told_to_forget(&cmd.args),
             _ => {}
@@ -223,8 +194,12 @@ impl TaskRunner {
     }
 
     /// `more` is another round on the pull request of the newest task.
-    fn ask(&mut self, goal: &str, more: bool, re: u64, now: u64, out: &mut Out) {
-        let busy = matches!(self.state, State::Busy(_));
+    fn ask(&mut self, goal: &str, more: bool, re: u64, out: &mut Out) {
+        let busy = !matches!(self.state, State::Free);
+        // One that is under way stays with whoever told of it so far.
+        if !busy {
+            self.news.next_teller();
+        }
         if self.news.refuses(goal, &self.token, busy, re, out) {
             return;
         }
@@ -238,7 +213,7 @@ impl TaskRunner {
         let goal = Goal::said(goal);
         let look = self.news.look(&goal);
         if look.is_none() && pull.is_none() {
-            return self.prepare(Asked { goal, pull: None }, re, now, out);
+            return self.start(Asked { goal, pull: None }, re, out);
         }
         self.state = State::Looking { goal, re };
         let repo = self.repo.clone();
@@ -285,38 +260,12 @@ impl TaskRunner {
         }
     }
 
-    fn prepare(&mut self, asked: Asked, re: u64, now: u64, out: &mut Out) {
-        let code = self.codes.draw(KIND, self.new_code);
-        let goal = &asked.goal;
-        let next = self.news.next_step(self.confirm, &code);
-        let on = asked.pull.as_ref().map_or_else(String::new, |pull| format!(", on pull request {}", pull.number));
-        tracing::info!(target: PRIVATE, "task asked: {:?}{on}, on your Claude subscription. {next}", goal.words());
-        let line = Line::Ready { agent: None, goal: self.news.repeated(goal) };
-        match Waiting::new(asked, code, now).without_code(self.confirm) {
-            Ok(cleared) => self.start(cleared, re, out),
-            Err(waiting) => {
-                self.state = State::Confirming(waiting);
-                self.news.say(&line, Mood::Neutral, Some(re), out);
-            }
-        }
-    }
-
-    fn confirm(&mut self, said: &str, re: u64, now: u64, out: &mut Out) {
-        let State::Confirming(waiting) = &mut self.state else { return };
-        let given = waiting.given(said, KIND, &self.codes, now);
-        self.news.unconfirmed(&given, re, out);
-        match given {
-            Given::Right(cleared) => self.start(cleared, re, out),
-            Given::Dropped => self.state = State::Free,
-            Given::Wrong | Given::NotOurs => {}
-        }
-    }
-
-    fn start(&mut self, cleared: Cleared<Asked>, re: u64, out: &mut Out) {
-        // The code makes its id one that nobody can guess.
-        let (Asked { goal, pull }, code) = cleared.take();
-        let began = unix_ms();
-        let id = format!("{}-{code}", began / 1_000);
+    fn start(&mut self, asked: Asked, re: u64, out: &mut Out) {
+        let Asked { goal, pull } = asked;
+        let on = pull.as_ref().map_or_else(String::new, |pull| format!(", on pull request {}", pull.number));
+        let stop = self.news.how_to_stop();
+        tracing::info!(target: PRIVATE, "task asked: {:?}{on}, on your Claude subscription. {stop}", goal.words());
+        let (began, id) = (unix_ms(), new_id());
         let job = Running {
             id: id.clone(),
             goal: goal.words().into(),
@@ -342,7 +291,7 @@ impl TaskRunner {
     fn cancel(&mut self, re: u64, out: &mut Out) {
         match &mut self.state {
             State::Free => {}
-            State::Looking { .. } | State::Confirming(_) => {
+            State::Looking { .. } => {
                 self.state = State::Free;
                 self.news.say(&Line::Cancelling, Mood::Neutral, Some(re), out);
             }
@@ -368,14 +317,14 @@ impl TaskRunner {
         self.keep();
     }
 
-    fn take(&mut self, reply: Reply, re: Option<u64>, now: u64, out: &mut Out) {
+    fn take(&mut self, reply: Reply, re: Option<u64>, out: &mut Out) {
         let reply = match reply {
             Reply::Looked(looked, pull) => {
                 let State::Looking { goal, re } = &self.state else { return };
                 let (goal, re) = (goal.clone(), *re);
                 self.state = State::Free;
                 if let Some(asked) = self.goes_on(looked, pull, goal, re, out) {
-                    self.prepare(asked, re, now, out);
+                    self.start(asked, re, out);
                 }
                 return;
             }
@@ -441,7 +390,7 @@ impl Node for TaskRunner {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(cmd) = sig.read::<Cmd>() {
-            self.command(&cmd, sig.n, steady_ms(), out);
+            self.command(&cmd, sig.n, out);
         }
     }
 
@@ -449,7 +398,7 @@ impl Node for TaskRunner {
         match self.call.came() {
             Came::NotYet => return,
             Came::Idle => {}
-            Came::Reply(reply, re) => self.take(reply, re, now, out),
+            Came::Reply(reply, re) => self.take(reply, re, out),
         }
         let State::Busy(run) = &self.state else { return };
         let job = &run.job;

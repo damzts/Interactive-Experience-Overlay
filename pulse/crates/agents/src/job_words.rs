@@ -10,10 +10,8 @@ pub(crate) enum Line {
     NotSetUp,
     Busy,
     TooLong,
-    /// Neither who nor what is known. These can be sent.
+    /// It is not known who or what. These can be sent.
     SayWho(Vec<String>),
-    /// What is to be done is known, so a name is enough.
-    Who(Vec<String>),
     Missing(Missing),
     /// The issue that the host named is not handed over.
     Unfit(Unfit),
@@ -26,19 +24,12 @@ pub(crate) enum Line {
         merged: bool,
     },
     NothingLeftToday,
-    /// It waits for its code.
-    Ready {
-        agent: Option<String>,
-        goal: Option<String>,
-    },
-    WrongCode,
-    Dropped,
     CannotStart,
     Started {
         agent: Option<String>,
         goal: Option<String>,
     },
-    /// It was confirmed, and starts once there is room.
+    /// It starts once there is room.
     Waits {
         agent: String,
         goal: Option<String>,
@@ -127,8 +118,6 @@ impl Line {
             (Spanish, Self::TooLong) => format!("Esa {job} es demasiado larga."),
             (English, Self::SayWho(names)) => format!("Say who should do it, and what: {}.", names.join(", ")),
             (Spanish, Self::SayWho(names)) => format!("Di quién debe hacerlo, y qué: {}.", names.join(", ")),
-            (English, Self::Who(names)) => format!("Who should do it: {}?", names.join(", ")),
-            (Spanish, Self::Who(names)) => format!("¿Quién debe hacerlo: {}?", names.join(", ")),
             (English, Self::Missing(Missing::Token)) => "GitHub does not accept the token. Check the console.".into(),
             (Spanish, Self::Missing(Missing::Token)) => "GitHub no acepta el token. Revisa la consola.".into(),
             (English, Self::Missing(Missing::Repo)) => "GitHub can't find the repository. Check the console.".into(),
@@ -175,22 +164,6 @@ impl Line {
             }
             (English, Self::NothingLeftToday) => format!("The {job} budget for today is used up."),
             (Spanish, Self::NothingLeftToday) => format!("Se acabó el presupuesto de hoy para otra {job}."),
-            (English, Self::Ready { agent: Some(agent), goal }) => {
-                format!("{} ready for the {agent}{} The code is on your screen.", capital(job), repeated(goal))
-            }
-            (Spanish, Self::Ready { agent: Some(agent), goal }) => {
-                format!("{} lista para {agent}{} El código está en tu pantalla.", capital(job), repeated(goal))
-            }
-            (English, Self::Ready { agent: None, goal }) => {
-                format!("{} ready{} The code is on your screen.", capital(job), repeated(goal))
-            }
-            (Spanish, Self::Ready { agent: None, goal }) => {
-                format!("{} lista{} El código está en tu pantalla.", capital(job), repeated(goal))
-            }
-            (English, Self::WrongCode) => format!("That is not the code for the {job}."),
-            (Spanish, Self::WrongCode) => format!("Ese no es el código de la {job}."),
-            (English, Self::Dropped) => format!("I dropped that {job}."),
-            (Spanish, Self::Dropped) => format!("Descarté esa {job}."),
             (English, Self::CannotStart) => "I can't start that. Check the console.".into(),
             (Spanish, Self::CannotStart) => "No puedo empezar eso. Revisa la consola.".into(),
             (English, Self::Started { agent: Some(agent), goal }) => format!("The {agent} is on it{}", repeated(goal)),
@@ -311,11 +284,10 @@ mod tests {
         for goal in ["x".repeat(REPEATED_CHARS), "x".repeat(REPEATED_CHARS - 1) + "…"] {
             for (kind, agent) in [(SESSION, Some("a".repeat(20))), (TASK, None)] {
                 let (agent, goal) = (agent.clone(), Some(goal.clone()));
-                for line in [Line::Ready { agent: agent.clone(), goal: goal.clone() }, Line::Started { agent, goal }] {
-                    for language in [English, Spanish] {
-                        let text = line.text(language, kind);
-                        assert!(text.chars().count() <= 200 && !text.contains("…."), "{text}");
-                    }
+                for language in [English, Spanish] {
+                    let line = Line::Started { agent: agent.clone(), goal: goal.clone() };
+                    let text = line.text(language, kind);
+                    assert!(text.chars().count() <= 200 && !text.contains("…."), "{text}");
                 }
             }
         }
