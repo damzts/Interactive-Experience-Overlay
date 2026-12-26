@@ -3,6 +3,9 @@
 import { pictures } from "./image.js";
 import { known } from "./number.js";
 
+/** How long world.js leaves it on the page after its end. */
+export const LEAVE_MS = 300;
+
 /** More than one can count at a glance, and each is an element. */
 const MOST = 20;
 /** @param {any} value */

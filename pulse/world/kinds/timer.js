@@ -2,6 +2,9 @@
 // The time to a moment, or since one.
 import { short } from "./number.js";
 
+/** How long world.js leaves it on the page after its end. */
+export const LEAVE_MS = 300;
+
 /** Milliseconds of 1970, or a date. @param {any} when */
 const moment = (when) => (typeof when === "number" ? when : Number(when) || Date.parse(when));
 

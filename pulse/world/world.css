@@ -103,6 +103,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 
 /* Components that are only a table in world.toml. The words are the owner's, so their letters stay as they are. */
 .drawn { display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
+.drawn > [data-leaving] { opacity: 0; transition: opacity 0.3s; }
 /* Several share the height, and one alone has all of it. */
 :is(.image, .count) { flex: 1 1 0; min-height: 0; }
 :is(.image, .count)[hidden] { display: none; }

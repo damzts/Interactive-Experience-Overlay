@@ -2,6 +2,9 @@
 // A picture of the owner, from the folder `media`. One that is not there is nothing.
 import { known } from "./number.js";
 
+/** How long world.js leaves it on the page after its end. */
+export const LEAVE_MS = 300;
+
 /** Where the hub serves it. @param {any} file */
 export const address = (file) => (file ? `/media/${String(file).split("/").map(encodeURIComponent).join("/")}` : "");
 
