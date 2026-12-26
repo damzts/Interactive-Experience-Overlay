@@ -5,6 +5,7 @@ mod chat;
 mod claude;
 mod desk;
 mod digest;
+mod draw;
 mod events;
 mod feature;
 mod hints;

@@ -8,7 +8,7 @@
 
 # ---- Components. A table turns one on. To turn it off, put a # before each of its lines ----
 #
-# Your own go in a folder my-world beside this file, see docs/features/screen.md.
+# Your own go in a folder my-world beside this file, see docs/features/own.md.
 #
 # In OBS, one source with the plain address shows all of them. For one source each, add ?area= and the
 # name, such as ?area=chat. There OBS says where it is and how big.
@@ -33,6 +33,15 @@
 #[components.work-card]      # what Claude thinks about and what it used. Needs [backstage]
 #[components.question-card]  # needs [desk]
 #[components.hint-card]      # needs [hints]
+
+# One of your own, without a file. `shows` is the kind of the fact that a program says, and {name} is a value in it. `as` is number,
+# text, list, trend or timer. What each of them takes is in docs/features/own.md.
+#[components.room]           # example
+#x = 4
+#y = 70
+#width = 22
+#height = 14
+#draw = { shows = "room", as = "number", title = "Room", value = "{celsius}", unit = "°C" }
 
 # ---- Effects. All are on. A table changes one, by its name in world/effects.toml ----
 

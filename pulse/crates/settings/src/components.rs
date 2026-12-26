@@ -51,11 +51,22 @@ impl Position {
 #[include = "*/component.toml"]
 struct Folders;
 
+/// The page itself has parts with these names.
+const TAKEN: [&str; 2] = ["effects", "theme"];
+
+pub(crate) fn named(name: &str) -> Result<(), String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+        return Err("a component has a name of small letters and `-`".into());
+    }
+    if TAKEN.contains(&name) {
+        return Err("the page has a part of that name already, so give it another name".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn parse(name: &str, text: &str) -> Result<Component, String> {
     let mut component: Component = toml::from_str(text).map_err(|e| e.to_string())?;
-    if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
-        return Err("a folder has a name of small letters and `-`".into());
-    }
+    named(name)?;
     component.position.iter().try_for_each(Position::check)?;
     component.name = name.into();
     Ok(component)

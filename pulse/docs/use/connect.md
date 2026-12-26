@@ -49,28 +49,22 @@ The first `say` is news, for other programs. The second is what is true now, for
 
 ## 3. Show it
 
-A **component** draws it. Make the folder `my-world/components/room` beside `pulse.toml`, with an empty `room.css` and these two files.
-
-`component.toml`:
+A **component** draws it. In `world.toml`, a table is enough:
 
 ```toml
-shows = ["room"]
-position = { x = 4, y = 4, width = 24, height = 14 }
+[components.room]
+x = 4
+y = 4
+[components.room.draw]
+shows = "room"
+as = "number"
+title = "Room"
+value = "{celsius}"
+unit = "°C"
 ```
 
-`room.js`:
-
-```js
-import { from } from "../../facts.js";
-import * as card from "../../kinds/card.js";
-
-export const kinds = { card };
-export default from({
-  room: ({ celsius }) => [{ kind: "card", props: { title: "Room", text: `${celsius} °C` } }],
-});
-```
-
-Then turn it on in `world.toml` with `[components.room]`.
+`shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a text, a list, a trend and a timer. [Show your own
+things](../features/own.md) explains them, and how to draw something of your own.
 
 ## 4. Run it
 

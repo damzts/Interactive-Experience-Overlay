@@ -1,0 +1,147 @@
+use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
+
+/// What a setting is, or a text with `{name}` where a value of the fact goes.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(untagged, expecting = "a number or a text")]
+pub enum Fill {
+    Number(f64),
+    Text(String),
+}
+
+/// How a component of the owner draws the facts of one kind, without a file of its own. It is named after the shape of what
+/// it draws and never after what that means, so that it fits anything. `world/drawn.js` does it.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "as", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Draw {
+    /// One value, with a bar if there is a most.
+    Number {
+        shows: String,
+        title: Option<Fill>,
+        value: Fill,
+        unit: Option<Fill>,
+        least: Option<Fill>,
+        most: Option<Fill>,
+        /// It takes the colour of a failure there. Without these no value is good or bad.
+        warn_above: Option<Fill>,
+        warn_below: Option<Fill>,
+    },
+    Text {
+        shows: String,
+        title: Option<Fill>,
+        text: Fill,
+        note: Option<Fill>,
+    },
+    /// A line for each of several things, in their order.
+    List {
+        shows: String,
+        title: Option<Fill>,
+        /// Where they are in the fact.
+        rows: Fill,
+        /// Of each of them.
+        text: Fill,
+        value: Option<Fill>,
+        #[serde(default = "five")]
+        at_most: u32,
+    },
+    /// How a value went. The page remembers it for as long as it is open.
+    Trend {
+        shows: String,
+        title: Option<Fill>,
+        value: Fill,
+        unit: Option<Fill>,
+        least: Option<Fill>,
+        most: Option<Fill>,
+        #[serde(default = "five")]
+        minutes: u32,
+    },
+    /// To a time or since one, in milliseconds of 1970 or as a date.
+    Timer {
+        shows: String,
+        title: Option<Fill>,
+        until: Option<Fill>,
+        since: Option<Fill>,
+    },
+}
+
+fn five() -> u32 {
+    5
+}
+
+impl Draw {
+    const ROWS: RangeInclusive<u32> = 1..=20;
+    const MINUTES: RangeInclusive<u32> = 1..=240;
+
+    /// The kind of facts that it draws.
+    pub fn shows(&self) -> &str {
+        match self {
+            Self::Number { shows, .. }
+            | Self::Text { shows, .. }
+            | Self::List { shows, .. }
+            | Self::Trend { shows, .. }
+            | Self::Timer { shows, .. } => shows,
+        }
+    }
+
+    pub(super) fn check(&self) -> Result<(), String> {
+        let within = |name: &str, value: &u32, range: RangeInclusive<u32>| match range.contains(value) {
+            true => Ok(()),
+            false => Err(format!("`{name}` must be {} to {}", range.start(), range.end())),
+        };
+        match self {
+            Self::List { at_most, .. } => within("at_most", at_most, Self::ROWS),
+            Self::Trend { minutes, .. } => within("minutes", minutes, Self::MINUTES),
+            Self::Timer { until, since, .. } if until.is_some() == since.is_some() => {
+                Err("a timer needs `until` or `since`, and not both".into())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::Config;
+
+    fn room(draw: &str) -> Result<Config, String> {
+        Config::read(
+            "[chat]",
+            Some(&format!("[components.room]\nx = 40\n[components.room.draw]\nshows = 'room'\n{draw}")),
+        )
+    }
+
+    #[test]
+    fn a_table_is_a_component_without_files() {
+        let world = room("as = 'number'\nvalue = '{celsius}'\nmost = 40").unwrap().world;
+        let shown = serde_json::to_value(&world.shown()[0]).unwrap();
+        assert_eq!(
+            (&shown["name"], &shown["position"]["x"], &shown["on"]),
+            (&"room".into(), &40.0.into(), &true.into())
+        );
+        assert_eq!((&shown["draw"]["as"], &shown["draw"]["value"]), (&"number".into(), &"{celsius}".into()));
+        assert_eq!(shown["draw"]["most"], 40.0);
+        assert!(world.shows("room") && !world.shows("vote"));
+    }
+
+    #[test]
+    fn a_table_that_cannot_work_says_why() {
+        for (draw, says) in [
+            ("as = 'pie'\nvalue = 1", "`number`"),
+            ("as = 'number'", "missing field `value`"),
+            ("as = 'number'\nvalue = 1\nminutes = 3", "unknown field `minutes`"),
+            ("as = 'number'\nvalue = [1]", "a number or a text"),
+            ("as = 'list'\nrows = '{a}'\ntext = '{b}'\nat_most = 0", "[components.room] `at_most` must be 1 to 20"),
+            ("as = 'trend'\nvalue = '{a}'\nminutes = 999", "`minutes` must be 1 to 240"),
+            ("as = 'timer'", "`until` or `since`"),
+        ] {
+            let why = room(draw).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
+        let world = |text: &str| Config::read("[chat]", Some(text)).unwrap_err();
+        let draw = "draw = { shows = 'a', as = 'text', text = 'b' }";
+        assert!(world(&format!("[components.chat]\n{draw}")).contains("has a look already"));
+        assert!(world(&format!("[components.effects]\n{draw}")).contains("another name"));
+        assert!(world(&format!("[components.Room]\n{draw}")).contains("small letters"));
+        assert!(world("[components.room]").contains("give it a `draw`"));
+    }
+}

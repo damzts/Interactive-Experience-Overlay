@@ -122,42 +122,6 @@ a moderator removes the message, the window goes blank and closes.
 The lamp on the pole is lit for answers and recaps, and stays dark for huddles and sessions. Tasks do not count, because nobody tells Pulse what they used. While a
 session and a task are both on screen, what Claude thinks about is hidden to make room.
 
-## Your own components, effects and themes
-
-Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`, and nothing has to be built.
-
-```
-my-world/
-    components/clock/component.toml  clock.js  clock.css
-    effects.toml
-    effects/snow.js
-    themes/night.css
-```
-
-- **A component** is a folder. Turn it on with `[components.clock]`. This one counts messages, and its `clock.css` may be empty:
-
-  ```toml
-  # component.toml
-  shows = ["crowd"]
-  position = { x = 80, y = 85, width = 16, height = 10 }
-  ```
-
-  ```js
-  // clock.js
-  import { from } from "../../facts.js";
-  import * as card from "../../kinds/card.js";
-
-  export const kinds = { card };
-  export default from({
-    crowd: ({ messages }) => [{ kind: "card", props: { title: "Messages", text: String(messages) } }],
-  });
-  ```
-
-- **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`.
-- **A theme** sets the properties under `:root` of `world/world.css`. Then `theme = "night"` works.
-
-Each needs a name that Pulse does not use yet. A component sees all that is on screen, so use only one that you trust.
-
 ## The demo
 
 The demo runs a round of two minutes, always in the same order, so you can change something and compare. It uses your `world.toml`, your chat settings, and the names
