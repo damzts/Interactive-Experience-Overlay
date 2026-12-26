@@ -40,9 +40,11 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .card p { margin: 0.2em 0; white-space: pre-line; }
 .card p:empty { display: none; }
 .card small { font-size: 0.8em; opacity: 0.8; }
-/* A long text, such as an agent's report, goes by in the room of four lines. A short one stands still. */
-.card p[data-scroll] { max-height: var(--room, 5.2em); overflow: hidden; }
-.card p[data-scroll] span { display: block; animation: scroll linear both; }
+/* A long text, such as an agent's report, goes by in the room of four lines. A short one stands still. The soft edges are where no
+   letter of a line at rest is, so only one that comes or goes fades. They reach out of the room, and --lap takes that back. */
+p[data-scroll] { --lap: -0.1em 0 -0.3em; max-height: var(--room, 5.2em); margin: 0.1em 0 -0.1em; padding: 0.1em 0 0.3em; overflow: hidden;
+  mask: linear-gradient(#0000, #000 0.4em calc(100% - 0.3em), #0000); }
+p[data-scroll] span { display: block; animation: scroll linear both; }
 @keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(var(--room, 5.2em) - 100%))); } }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }

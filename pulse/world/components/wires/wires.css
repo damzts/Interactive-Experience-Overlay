@@ -23,7 +23,7 @@
 /* From three on each is its name and one line, and its colour says how it went. */
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) { gap: calc(0.7 * var(--u)); }
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) { display: flex; gap: 0.6em; padding-block: 0.35em; }
-#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) p { --room: 1.4em; flex: 1; max-height: 1.4em; margin: 0; }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) p { --room: 1.3em; flex: 1; max-height: 1.3em; margin: var(--lap, 0); }
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) small { display: none; }
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="thinking-"] { display: none; }
 .sign[data-hung] { font-size: 1em; visibility: visible; } /* also when no card is on the board */
