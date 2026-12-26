@@ -520,7 +520,7 @@ async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
 
 #[tokio::test]
 async fn the_host_says_what_is_on_and_she_confirms() {
-    let (hub, mut bus) = start_hearing("'host.now', 'persona.speak'").await;
+    let (hub, mut bus) = start_hearing("'host.now', 'persona.speak', 'stage.**'").await;
     let mut careful = cast();
     careful.deny = vec!["secretword".into()];
     host(hub.clone(), move || Ok(NowNode::new(&careful))).await.unwrap();
@@ -529,10 +529,15 @@ async fn the_host_says_what_is_on_and_she_confirms() {
     let seen = heard(&mut bus).await;
     assert_eq!(of(&seen, "host.now"), [&json!({"text": "Elden Ring"})]);
     assert_eq!(of(&seen, persona::SPEAK)[0]["text"], "Got it, now it's Elden Ring.");
+    let on = |seen: &[Signal]| of(seen, stage::PUT).into_iter().filter(|put| put["kind"] == "now").count();
+    assert_eq!(on(&seen), 1);
 
     chat(&hub, "7", "!now secretword");
     chat(&hub, "7", "!now");
-    assert_eq!(of(&heard(&mut bus).await, "host.now"), [&json!({"text": ""})], "unfit text changes nothing");
+    let seen = heard(&mut bus).await;
+    assert_eq!(of(&seen, "host.now"), [&json!({"text": ""})], "unfit text changes nothing");
+    assert_eq!(on(&seen), 0);
+    assert!(of(&seen, stage::REMOVE).contains(&&json!({"id": "now"})));
 }
 
 #[tokio::test]

@@ -14,7 +14,7 @@ const LOOK: &str = "[chat]\nlines = 5\n[cast]\nmain = 'ene'\nmedia = 'pics'\n\
     [persona.ene]\nname = 'Ene'\ncharacter = 'x'\navatar = { neutral = 'ene.webp' }\n\
     [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\nlanguages = ['Spanish']\navatar = { neutral = 'kaz.webp' }\n";
 
-const IN_EACH_ROUND: [&str; 36] = [
+const IN_EACH_ROUND: [&str; 37] = [
     "Captain-Biscuit is thanked",
     "Claude works",
     "Lost-Pixel is thanked",
@@ -50,6 +50,7 @@ const IN_EACH_ROUND: [&str; 36] = [
     "what Claude thinks of chat",
     "what a viewer asked",
     "what chat chose",
+    "what is on",
     "wind",
 ];
 
@@ -114,6 +115,7 @@ fn shown(signal: &Signal) -> Vec<String> {
             vec![format!("the job of the {} {is}", text(&props["who"]))]
         }
         "notice" => one("a hint"),
+        "now" => one("what is on"),
         "caption" => {
             let said = text(&props["text"]);
             let named = ["Captain-Biscuit", "Lost-Pixel", "Tea-Kettle"].into_iter().filter(|name| said.contains(name));

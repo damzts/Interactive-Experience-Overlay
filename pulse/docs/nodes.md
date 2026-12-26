@@ -27,7 +27,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `huddle` | The personas put their heads together about something that happened, aloud, and it ends in an idea or a question for the host, or in a bet, which Pulse checks later | `digest.ready`, `vote.open`, `vote.result`, `session.done`, `session.failed`, `task.done`, `task.failed`, `twitch.event`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek), `twitch.chat` (peek) | `persona.offer.huddle`, `claude.done` |
 | `idle` | Says a line of the phrasebook when it has been quiet for long enough | `persona.speak`, `persona.done` | `persona.offer.thought`, `world.ask` |
 | `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done` |
-| `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `host.cmd` | `host.now`, `persona.offer.attention` |
+| `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `host.cmd` | `host.now`, `persona.offer.attention`, `stage.put`, `stage.remove` |
 | `presenter` | Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | `stage.put`, `stage.remove` |
 | `responder` | Answers the host, and a viewer who speaks to a persona by name, as the one who was named | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` |
 | `rules` | Says something when it hears something, as each `[[when]]` of `pulse.toml` tells it | what they name | what they name |
@@ -78,8 +78,8 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `session.failed` | `demo`, `session-runner` | `huddle` |
 | `session.start` | `demo`, `session-runner` | none |
 | `stage.clear` | `chat-wall` | none |
-| `stage.put` | `backstage`, `chat-wall`, `demo`, `desk`, `herald`, `hints`, `host-caption`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
-| `stage.remove` | `backstage`, `chat-wall`, `desk`, `presenter`, `world-keeper` | none |
+| `stage.put` | `backstage`, `chat-wall`, `demo`, `desk`, `herald`, `hints`, `host-caption`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
+| `stage.remove` | `backstage`, `chat-wall`, `desk`, `now`, `presenter`, `world-keeper` | none |
 | `task.done` | `task-runner` | `huddle` |
 | `task.failed` | `task-runner` | `huddle` |
 | `task.start` | `task-runner` | none |
