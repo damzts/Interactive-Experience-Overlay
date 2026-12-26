@@ -17,7 +17,7 @@ The most important one goes first:
 4. a chat message read aloud
 5. a line because it is quiet
 
-A line is dropped if it waited too long, repeats another, is too long, or has a word from `deny`. What you ask for skips the pauses and may repeat. Only `!shush` cuts a line that is being said.
+A line is dropped if it waited too long, repeats another, is too long, or has a word from `deny`. A line because it is quiet, or one of chat read aloud, is also dropped if it comes too soon after another. What you ask for skips the pauses and may repeat. Only `!shush` cuts a line that is being said.
 
 `deny` takes whole words and phrases, so `"spic"` leaves "spicy" alone. A `*` at an end lets the word go on: `"*word*"` also finds it inside others.
 

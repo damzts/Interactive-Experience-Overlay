@@ -45,6 +45,8 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 
 `[reader]`, `[idle]`, `[vote]` and `[hints]` act on a command. The example has a `[[when]]` for each that makes it happen by itself.
 
+Whatever talks needs a persona, and so do your mic and your commands. The example has one.
+
 **A voice.** Run `powershell -ExecutionPolicy Bypass -File setup-voice.ps1` once, then add:
 
 ```toml

@@ -119,7 +119,7 @@ You merge on GitHub, and some minutes later she says that it landed. This needs 
 
 ## More about sessions
 
-**Money.** A session can end a little over its limit, by one request. If its pull request is open by then, she says so. Each session sets its whole `max_usd` aside until it ends. If the rest of `max_usd_per_day` is not enough for one more, that one starts by itself when others end. To run more at once, raise that limit, or lower
+**Money.** A session can end a little over its limit, by one request. If its pull request is open by then, she says so. Each session sets its whole `max_usd` aside until it ends. Both `max_usd_per_day`, under `[session]` and `[claude]`, must leave room for one more. If not, it starts when others end. To run more at once, raise both, or lower
 `max_usd` for an agent.
 
 **To stop one**, type `!cancel session`. If it could be several, she asks which one.
