@@ -102,10 +102,6 @@ impl Known {
         jobs.retain(|(of, _), told| *of != kind || !is_meant(told));
     }
 
-    pub(crate) fn past(&self) -> Option<&Past> {
-        self.past.as_ref()
-    }
-
     /// Keeps something for later streams, such as how a job ended. `from` is one word that says
     /// what it is, like `session` or `task`.
     pub(crate) fn remember(&self, from: &str, text: &str) {
@@ -127,28 +123,6 @@ impl Known {
     /// Drops all of a kind, because whoever told of them is gone.
     pub(crate) fn unset(&self, kind: &str) {
         self.jobs.lock().unwrap_or_else(PoisonError::into_inner).retain(|(of, _), _| *of != kind);
-    }
-
-    /// The id of the one of this kind that is under way, if it is the only one.
-    pub(crate) fn only(&self, kind: &str) -> Option<String> {
-        let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut running = jobs.iter().filter(|((of, _), told)| *of == kind && told.ended.is_none());
-        let ((_, id), _) = running.next()?;
-        running.next().is_none().then(|| id.clone())
-    }
-
-    fn is(&self, id: &str, so: fn(&Told) -> bool) -> bool {
-        let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
-        jobs.iter().any(|((_, of), told)| of == id && so(told))
-    }
-
-    pub(crate) fn is_running(&self, id: &str) -> bool {
-        self.is(id, |told| told.ended.is_none())
-    }
-
-    /// Whether nobody knows how this job ended.
-    pub(crate) fn may_run(&self, id: &str) -> bool {
-        self.is(id, |told| told.may_run)
     }
 
     /// All that are under way and what ended last, as a model gets it.
@@ -252,12 +226,11 @@ mod tests {
         let states =
             || known.newest_jobs(9).iter().map(|job| job["state"].as_str().unwrap().to_string()).collect::<String>();
         set("a", None);
-        assert_eq!(known.only("session").as_deref(), Some("a"));
         set("b", None);
-        assert_eq!((states().as_str(), known.only("session")), ("ab", None), "nobody could say which one is meant");
+        assert_eq!(states(), "ab");
         set("a", Some(1));
         set("b", None);
-        assert_eq!((states().as_str(), known.is_running("a"), known.is_running("b")), ("ab", false, true));
+        assert_eq!(states(), "ab");
         set("c", None);
         assert_eq!(states(), "bc", "a new one takes the place of what is over");
         set("b", Some(1));

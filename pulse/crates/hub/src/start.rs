@@ -2,9 +2,7 @@
 //! Each node is given as a way to make it, so that the hub can make another one.
 
 use super::{Setup, check::rules, claude, fake_github, phrasebook, twitch_login};
-use pulse_agents::{
-    Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day,
-};
+use pulse_agents::{Codes, DemoNode, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day};
 use pulse_hub::{
     Hub,
     host::{host, host_with, keep_program},
@@ -251,17 +249,6 @@ impl Start<'_> {
             host(self.hub(), move || {
                 let node = ResponderNode::new(responder.clone(), cast, client.clone(), budget.clone());
                 Ok(node.watched(watched).at_desk(desk).knowing(known.clone()))
-            })
-            .await?;
-        }
-        if let Some(huddle) = &config.huddle {
-            let (client, budget) = (claude(setup)?, day.budget(huddle.max_usd, &setup.home, "huddle"));
-            let (known, agents) = (known.clone(), self.session_agents());
-            host(self.hub(), move || {
-                let node = HuddleNode::new(huddle.clone(), cast, client.clone(), budget.clone());
-                let node = node.watched(watched).knowing(known.clone()).handing_to(agents.clone());
-                let login = config.twitch.as_ref().is_some_and(|twitch| twitch.client_id().is_some());
-                Ok(node.counting(config.twitch.is_some(), login && twitch_login(setup).exists()))
             })
             .await?;
         }

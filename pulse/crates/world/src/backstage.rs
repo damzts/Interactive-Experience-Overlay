@@ -96,8 +96,8 @@ fn thinker(language: Language, work: Work) -> Option<(&'static str, &'static str
     match work {
         Work::Reply | Work::Answer => Some((reply, answering)),
         Work::Digest => Some((recap, sums_up)),
-        // A session tells of itself, and a huddle comes as a surprise.
-        Work::Session | Work::Huddle => None,
+        // It tells of itself.
+        Work::Session => None,
     }
 }
 

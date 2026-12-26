@@ -48,13 +48,6 @@ answer_seconds = 45         # 10 to 300. What you say within this counts as the 
 pause_seconds = 3           # 1 to 30. A pause this long ends your answer
 waiting = 5                 # 1 to 20. Questions that may wait
 
-# Personas that talk with each other.
-[huddle]
-quiet_seconds = 3           # 1 to 60. Nobody must have talked for so long before the first line
-holds_minutes = 5           # 1 to 60. Without a quiet moment by then it is dropped
-pace_minutes = 10           # 1 to 60. How far back the messages of chat are counted
-earlier = 20                # 0 to 100. Ends of earlier huddles that Claude is told of, so that it brings something new
-
 # What goes with a request to Claude. More of it costs more.
 [memory]
 exchanges = 6               # 1 to 30. The last things said to a persona, with the answers
@@ -95,13 +88,12 @@ kept_megabytes = 200        # 10 to 10000. Clips that are kept, so that the same
 transcribe_seconds = 30     # 5 to 120. A `transcribe` that takes longer for a recording is stopped
 
 [claude]
-request_seconds = 60        # 20 to 300. For recaps, huddles, tidying and the start of a session
+request_seconds = 60        # 20 to 300. For recaps, tidying and the start of a session
 answer_seconds = 20         # 2 to 60. For an answer by Opus or Sonnet
 answer_haiku_seconds = 5    # 2 to 60. For an answer by Haiku
 lookup_haiku_seconds = 10   # 2 to 60. For an answer by Haiku that looks something up first
 answer_tokens = 2000        # 500 to 16000. The most that an answer may write, with what the model thinks
 recap_tokens = 4000         # 500 to 16000. The same for a recap
-huddle_tokens = 2000        # 500 to 16000. The same for a huddle
 tidy_tokens = 4000          # 500 to 16000. The same for tidying a day
 pick_tokens = 2000          # 500 to 16000. The same for choosing the agent of a session
 

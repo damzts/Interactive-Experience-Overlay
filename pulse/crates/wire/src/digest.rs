@@ -25,9 +25,6 @@ pub struct Ready {
     pub questions: Vec<Question>,
     /// How many messages went into it.
     pub covers: u32,
-    /// It left a note of what several people in chat want or share.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub noted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]

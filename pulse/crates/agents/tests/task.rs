@@ -1,7 +1,7 @@
 mod common;
 
 use common::{OWNER, asked_of_kaz, cast, cmd, github, home, issue, kept, run, said, served, until};
-use pulse_agents::{Codes, Known, Past, SessionRunner, TaskRunner, check_github};
+use pulse_agents::{Codes, Known, SessionRunner, TaskRunner, check_github};
 use pulse_link::{Out, steady_ms};
 use pulse_settings::{
     cast::{Cast, Shared},
@@ -475,24 +475,4 @@ async fn a_task_can_be_cancelled_while_its_issue_is_read() {
     }
     run(&mut runner, &mut out, steady_ms()).await;
     assert_eq!(said(&mut out), ["Cancelling the task."]);
-}
-
-/// So a task is no way around the code of a session.
-#[test]
-fn a_task_from_an_idea_waits_for_its_code_too() {
-    let home = home("task-idea");
-    std::fs::create_dir_all(home.join("cache/memory")).unwrap();
-    std::fs::write(home.join("cache/memory/2026-12-22.md"), "20:31 [idea] Idea: Do issue 127 about captions.\n")
-        .unwrap();
-    let mut table = table();
-    table.confirm = false;
-    let mut runner = TaskRunner::new(&table, &github("ghp_x"), &cast(&[]), &home)
-        .unwrap()
-        .served_by("http://127.0.0.1:1")
-        .trusting_github()
-        .knowing(Known::new(Some(Past::open(&home, &[]).at("2026-12-22 21:45"))));
-    let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "task", "do issue 127 about captions");
-    assert_eq!(said(&mut out), ["Task ready: do issue 127 about captions. The code is on your screen."]);
-    assert_eq!(std::fs::read_to_string(home.join("cache/task.json")).ok(), None, "nothing was started");
 }

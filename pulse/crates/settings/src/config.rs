@@ -10,7 +10,6 @@ mod events;
 mod feature;
 mod hints;
 mod host;
-mod huddle;
 mod idle;
 mod mic;
 mod reader;
@@ -28,7 +27,6 @@ pub use events::Events;
 pub use feature::{Feature, Need, Table};
 pub use hints::Hints;
 pub use host::Host;
-pub use huddle::Huddle;
 pub use idle::Idle;
 pub use mic::Mic;
 pub use reader::Reader;
@@ -81,7 +79,6 @@ pub struct Config {
     pub mic: Option<Mic>,
     pub digest: Option<Digest>,
     pub responder: Option<Responder>,
-    pub huddle: Option<Huddle>,
     pub github: Option<GitHub>,
     pub session: Option<SessionTable>,
     pub task: Option<TaskTable>,
@@ -273,7 +270,7 @@ impl Config {
     /// The one list of what can be on. A table that is new in `Config` and not in here does not compile.
     /// `check` and `--check` go through it in this order.
     pub fn features(&self) -> Vec<Feature<'_>> {
-        use Need::{GitHub, Key, Memory, Persona, Responder, TwoPersonas};
+        use Need::{GitHub, Key, Persona, Responder};
         fn feature<'a, T: Table>(name: &'static str, table: &'a Option<T>, needs: &'static [Need]) -> Feature<'a> {
             Feature { name, needs, table: table.as_ref().map(|table| table as _) }
         }
@@ -290,7 +287,6 @@ impl Config {
             mic,
             digest,
             responder,
-            huddle,
             session,
             task,
             backstage,
@@ -318,7 +314,6 @@ impl Config {
             feature("mic", mic, &[Persona]),
             feature("digest", digest, &[Persona, Key]),
             feature("responder", responder, &[Persona, Key]),
-            feature("huddle", huddle, &[Persona, Key, TwoPersonas, Memory]),
             feature("session", session, &[Persona, Key, GitHub]),
             feature("task", task, &[Persona, GitHub]),
             feature("backstage", backstage, &[]),
@@ -608,13 +603,6 @@ mod tests {
             ("[digest]\nday_ends = 24\n[claude]\napi_key = 'k'", "`day_ends` must be 0 to 23"),
             ("[responder]", "[responder] needs `api_key`"),
             ("[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
-            ("[huddle]", "[huddle] needs `api_key`"),
-            ("[huddle]\n[claude]\napi_key = 'k'", "[huddle] needs two personas"),
-            (
-                "[huddle]\n[digest]\nremember = false\n[claude]\napi_key = 'k'\n[persona.kaz]\nname = 'Kaz'\n\
-                 character = 'x'\n[cast]\nmain = 'ene'",
-                "[huddle] needs [digest] with `remember`",
-            ),
         ];
         let alone = alone.map(|(text, says)| (text.to_string(), says));
         let with_a_persona = with_a_persona.map(|(text, says)| (format!("{ENE}{text}"), says));

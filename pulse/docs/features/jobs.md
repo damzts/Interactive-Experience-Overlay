@@ -81,7 +81,7 @@ When `task-routine.md` changes, paste it into your routine again.
 3. **It runs.** Claude asks you nothing. It decides, and says in the pull request what it chose.
 4. **She tells you the result**, and the report scrolls by on the card.
 
-With `confirm = false` a job starts at once. An idea of your personas needs a code all the same.
+With `confirm = false` a job starts at once.
 
 If Pulse cannot see how a job is going, she says so and goes on looking. It may be fine.
 

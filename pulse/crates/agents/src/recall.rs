@@ -82,21 +82,6 @@ fn worth_it<'a>(words: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         .collect()
 }
 
-/// How much of what `one` tells is also in `other`, by its words: 1 is all of it.
-pub(crate) fn shares(one: &str, other: &str) -> f64 {
-    let (one, other) = (worth_it([one]), worth_it([other]));
-    let both = one.iter().filter(|word| other.iter().any(|w| same(w, word))).count();
-    if one.is_empty() { 0.0 } else { both as f64 / one.len() as f64 }
-}
-
-/// Whether these are most of the words that somebody said before, or a longer version of them.
-pub(crate) fn repeats(words: &str, said: &str) -> bool {
-    const MOST: f64 = 0.6;
-    // One word that both have says nothing.
-    const ENOUGH: usize = 3;
-    shares(words, said) >= MOST || worth_it([said]).len() >= ENOUGH && shares(said, words) >= MOST
-}
-
 /// The first of them, as many as may be sent.
 fn within<T>(found: impl Iterator<Item = T>, line: impl Fn(&T) -> &String) -> impl Iterator<Item = T> {
     // The brackets and the commas count as well.

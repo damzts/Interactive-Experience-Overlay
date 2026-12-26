@@ -6,8 +6,7 @@
 
 use crate::{
     claude::{Ask, ask, quoted, unhurried},
-    day::{CHAT, Note, named},
-    huddle_script::{IDEA, QUESTION},
+    day::{CHAT, IDEA, Note, QUESTION, named},
     past::{Behind, LEARNED, Past, is_learned, read, write},
     watch::Teller,
 };

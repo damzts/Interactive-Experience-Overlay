@@ -15,8 +15,6 @@ pub(crate) enum Line {
     /// What is to be done is known, so a name is enough.
     Who(Vec<String>),
     Missing(Missing),
-    /// There is no idea of today that could be handed over.
-    NoIdea,
     /// The issue that the host named is not handed over.
     Unfit(Unfit),
     SayWhat,
@@ -163,8 +161,6 @@ impl Line {
                 Unfit::Unread(number) => format!("No puedo leer el issue {number}. Revisa la consola."),
                 Unfit::Several => "Solo un issue a la vez, por favor.".into(),
             },
-            (English, Self::NoIdea) => "I have no idea from today that I could hand over.".into(),
-            (Spanish, Self::NoIdea) => "Hoy no tengo ninguna idea que pueda pasar.".into(),
             (English, Self::SayWhat) => format!("Say what the {job} is."),
             (Spanish, Self::SayWhat) => format!("Di cuál es la {job}."),
             (English, Self::NothingOpen) => format!("There is no open {job}. Ask for a new one."),

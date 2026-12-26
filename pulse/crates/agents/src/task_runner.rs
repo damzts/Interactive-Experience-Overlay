@@ -241,7 +241,7 @@ impl TaskRunner {
         if goal.is_empty() {
             return self.news.say(&Line::SayWhat, Mood::Neutral, Some(re), out);
         }
-        let goal = self.news.goal(goal);
+        let goal = Goal::said(goal);
         let look = self.news.look(&goal);
         if look.is_none() && pull.is_none() {
             return self.prepare(Asked { goal, pull: None }, re, now, out);
@@ -294,7 +294,7 @@ impl TaskRunner {
     fn prepare(&mut self, asked: Asked, re: u64, now: u64, out: &mut Out) {
         let code = self.codes.draw(KIND, self.new_code);
         let goal = &asked.goal;
-        let next = self.news.next_step(goal, self.confirm, &code);
+        let next = self.news.next_step(self.confirm, &code);
         let on = asked.pull.as_ref().map_or_else(String::new, |pull| format!(", on pull request {}", pull.number));
         tracing::info!(target: PRIVATE, "task asked: {:?}{on}, on your Claude subscription. {next}", goal.words());
         let line = Line::Ready { agent: None, goal: self.news.repeated(goal) };

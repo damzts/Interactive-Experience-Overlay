@@ -31,12 +31,9 @@ impl Table for Plain {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
     Persona,
-    TwoPersonas,
     /// The one under `[claude]`.
     Key,
     GitHub,
-    /// `remember` under `[digest]`.
-    Memory,
     Responder,
 }
 
@@ -47,15 +44,10 @@ impl Need {
             Self::Persona => {
                 (!config.persona.is_empty(), "a persona: add a table [persona.<id>], see pulse.example.toml")
             }
-            Self::TwoPersonas => (config.persona.len() > 1, "two personas or more: add another table [persona.<id>]"),
             Self::Key => (config.claude.api_key.reveal().is_some(), "`api_key` under [claude]"),
             Self::GitHub => {
                 (config.github.is_some(), "a table [github] with `repo` and `base`, see docs/features/jobs.md")
             }
-            Self::Memory => (
-                config.digest.as_ref().is_some_and(|digest| digest.remember),
-                "[digest] with `remember`, because it builds on what they remember",
-            ),
             Self::Responder => {
                 (config.responder.is_some(), "[responder], which answers the questions that its window shows")
             }

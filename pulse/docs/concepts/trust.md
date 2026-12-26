@@ -25,7 +25,7 @@ talks it into something, the result is a strange sentence, and not a command.
 
 A job changes your repository, so words are not enough:
 
-- **An idea can come from chat.** So a job made from one always needs a code that only you can see.
+- **Only you can ask for one.** You type it in your chat, and confirm it with a code that only you can see, unless you turned that off.
 - **Issues are written by strangers.** So Claude gets only an issue that you wrote and nobody else edited. If GitHub does not say, it counts as no.
 - **An instruction is no lock.** Claude is told not to merge, but the token could do more. Only GitHub's own rules protect your main branch.
 

@@ -51,7 +51,6 @@ max_usd_per_day = 3.0
 |---|---|---|
 | Answers for you, and for viewers who say a name | `[responder]` | |
 | Recaps of chat, and a memory of earlier streams | `[digest]` | `[twitch]` |
-| Personas who talk with each other about your stream | `[huddle]` | two personas, `[digest]` |
 | A window with the viewer's question | `[desk]` | `[responder]` |
 | What Claude does, on screen | `[backstage]` | one of the others here |
 

@@ -17,7 +17,7 @@
 - [Rules](features/rules.md)
 - [Personas and what they say](features/personas.md)
 - [Hearing: chat and mic](features/hearing.md)
-- [Claude: answers, recaps, huddles](features/claude.md)
+- [Claude: answers, recaps, memory](features/claude.md)
 - [Jobs: sessions and tasks](features/jobs.md)
 
 # Concepts

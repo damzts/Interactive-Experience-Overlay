@@ -417,27 +417,6 @@ async fn the_owner_may_edit_a_day_and_nothing_of_it_is_lost() {
 }
 
 #[tokio::test]
-async fn a_recap_says_whether_chat_left_a_note() {
-    for (of_chat, from) in [(true, vec![1, 2]), (false, vec![101])] {
-        let (api, home) = (MockHttpClient::new(), home(&format!("noted-{of_chat}")));
-        let mut node = remembering(&api, &past(&home), true);
-        api.push_json(200, noted(&[("Slower text would be nice.", &from)]));
-        chat(&mut node, 1, "slower please");
-        chat(&mut node, 2, "yes slower");
-        let mut out = Out::new(None);
-        node.on_signal(&signal(3, "host.cmd", json!({"cmd": "talk", "args": "slower text"})), &mut out);
-        let mut said = vec![];
-        for i in 0..100 {
-            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
-            node.on_tick(120_000 + i, &mut out);
-            said.extend(out.drain().into_iter().filter(|(topic, ..)| topic == "digest.ready"));
-        }
-        assert_eq!(said.len(), 1);
-        assert_eq!(said[0].1["noted"].as_bool().unwrap_or(false), of_chat);
-    }
-}
-
-#[tokio::test]
 async fn a_note_goes_with_a_message_that_is_removed_later() {
     let (api, home) = (MockHttpClient::new(), home("later"));
     let mut node = remembering(&api, &past(&home), true);

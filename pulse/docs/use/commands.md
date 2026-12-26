@@ -18,8 +18,6 @@ Type a command in your chat. Only you can command. What you say into the mic is 
 | `!forget <day>` | They forget that day, for good |
 | `!forget` | They forget all earlier streams, for good |
 | `!tidy` | Tidies up their notes of today |
-| `!huddle`, `!huddle <topic>` | They put their heads together |
-| `!idea`, `!idea <agent>` | Prepares their newest idea as a session |
 | `!session <agent> <goal>` | Prepares a job on your API key |
 | `!session <goal>` | The same, and Claude picks the agent |
 | `!session <agent>` | Answers "Who should do it?" |

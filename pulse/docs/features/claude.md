@@ -1,4 +1,4 @@
-# Claude: answers, recaps, huddles
+# Claude: answers, recaps, memory
 
 These features use the API key under `[claude]` and cost money. The table turns nothing on by itself. A Claude subscription does not replace the key.
 Pulse ignores an `ANTHROPIC_API_KEY` in the environment, so nothing is billed unless a key is in `pulse.toml`.
@@ -67,23 +67,6 @@ a file changes while Claude works, its result is thrown away. To have a day tidi
 **When a day ends.** `day_ends` is an hour at which you never stream. Up to `12`, a day has the date on which it began, so a stream after midnight still belongs to the day before. From `13` on, it has the date
 on which it ends.
 
-## Huddles
-
-In `[huddle]`, your personas talk over something that happened. It ends in something for you: an idea, a question, or a bet.
-
-> **Ene:** Chat asked for slower text tonight, and the coder made the captions larger.<br>
-> **Shintaro:** Then maybe size was never the problem. It could be gone before they finish it.<br>
-> **Ene:** Idea: Keep each caption on screen until the next one comes.
-
-- **It needs a cause:** a recap that left something open, a job that ended, a vote that somebody won, or you asking. Never the clock.
-- **It needs a silence.** If you start to talk, they stop, and only the end is said later.
-- **It must build on notes.** Pulse drops one that names none, that tells a number which is in no note, or that repeats an idea. It cannot check everything, so a model may still make something up.
-- **One call writes all of it**, and one unfit line drops the whole huddle.
-
-**Bets** are only on what Pulse can count: a raid, followers, messages, or whether a job ends well. One is open at a time. A restart or `!forget` drops it.
-
-**`!idea`** turns the newest idea into a session. An idea can come from chat, so it always needs your code.
-
 ## If it does not work
 
 Look in `cache/pulse.log`. The reason is on the same line.
@@ -95,4 +78,3 @@ Look in `cache/pulse.log`. The reason is on the same line.
 | `the model call failed` | For a wrong key or no credit, look in the Claude Console |
 | `a viewer got no answer`, `no reply`, `no digest` | The reason follows, such as `gap_seconds` or a limit |
 | `did nothing` after `!tidy` | There are too few new notes, or a note was added meanwhile |
-| `no huddle` | Early in a stream there may be no note yet to build on |

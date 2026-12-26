@@ -16,7 +16,7 @@ pub enum Model {
 pub struct Claude {
     /// Without one, nothing is ever sent.
     pub api_key: Secret,
-    /// The most that recaps, answers, huddles and sessions may spend together in any 24 hours. The limits of each hold too.
+    /// The most that recaps, answers and sessions may spend together in any 24 hours. The limits of each hold too.
     pub max_usd_per_day: Option<f64>,
 }
 
