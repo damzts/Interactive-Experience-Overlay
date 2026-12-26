@@ -50,7 +50,7 @@ max_usd_per_day = 3.0
 | You get | Add | It needs |
 |---|---|---|
 | Answers for you, and for viewers who say a name | `[responder]` | |
-| Recaps of chat, and a memory of earlier streams | `[digest]` | `[twitch]` |
+| Recaps of chat on `!digest`, and a memory of earlier streams | `[digest]` | `[twitch]` |
 | A window with the viewer's question | `[desk]` | `[responder]` |
 | What Claude does, on screen | `[backstage]` | one of the others here |
 

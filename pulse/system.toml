@@ -39,15 +39,6 @@ show_seconds = 20           # 5 to 120. A hint is on screen
 active_viewers = 2          # 1 to 50. With fewer there, no hint is shown
 rest_minutes = 15           # 1 to 240. What just failed is not advertised
 
-# Questions of chat that a persona asks you again.
-[asker]
-host_quiet_seconds = 8      # 1 to 120. You must have been silent for so long
-own_quiet_seconds = 4       # 0 to 120. And the personas for so long
-waits_minutes = 10          # 1 to 120. An older question is not asked any more
-answer_seconds = 45         # 10 to 300. What you say within this counts as the answer
-pause_seconds = 3           # 1 to 30. A pause this long ends your answer
-waiting = 5                 # 1 to 20. Questions that may wait
-
 # What goes with a request to Claude. More of it costs more.
 [memory]
 exchanges = 6               # 1 to 30. The last things said to a persona, with the answers

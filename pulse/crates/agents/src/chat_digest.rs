@@ -1,4 +1,4 @@
-//! Sums up what chat wrote, aloud and as open questions, and keeps the memory of the streams. One call to Claude does both.
+//! Sums up what chat wrote when the host asks, and keeps the memory of the streams. One call to Claude does both.
 
 use crate::ResponderNode;
 use crate::{
@@ -14,22 +14,19 @@ use crate::{
 };
 use anthropic::Client;
 use chrono::NaiveDate;
-use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_link::{Grant, Node, Out};
 use pulse_settings::{Language, cast::Cast, config::Digest, text::denied};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
-    digest::{self, Question, Ready, Unavailable},
+    digest::{self, Ready, Unavailable},
     host::{self, Cmd, Command, Now},
     persona::{self, Offer, Speak},
     twitch::{self, Chat, Event, Happening, Origin, Removed},
     vote,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use std::time::Duration;
-
-/// `!digest` is answered no more often than this.
-const MIN_GAP_MS: u64 = 60_000;
 
 /// How often to look whether a day of the memory needs tidying, and how long to wait after a failure.
 const LOOK_MS: u64 = 60_000;
@@ -38,16 +35,22 @@ const AGAIN_MS: u64 = 60 * 60_000;
 /// A day that is tidied, and whether it was over.
 type Turn = (NaiveDate, bool);
 
-/// Who was told to by `!tidy`, and the number of that signal.
-type Asker = (Option<String>, u64);
-
 struct Tidying {
     turn: Turn,
-    asked: Option<Asker>,
+    /// The `!tidy` that asked, if one did.
+    asked: Option<u64>,
 }
 
 const NOT_TIDIED: [&str; 2] =
     ["I could not tidy up my notes. Check the console.", "No pude ordenar mis notas. Revisa la consola."];
+
+/// Why there is no recap, in English and in Spanish.
+const BUSY: [&str; 2] = ["I am reading chat already.", "Ya estoy leyendo el chat."];
+const NOTHING_NEW: [&str; 2] = ["Chat has said nothing new.", "El chat no ha dicho nada nuevo."];
+const NO_KEY: [&str; 2] = ["I can't recap chat without an API key.", "Sin una clave de API no puedo resumir el chat."];
+const NO_MONEY: [&str; 2] =
+    ["I can't recap chat. The money for it is used up.", "No puedo resumir el chat. Se acabó el dinero para eso."];
+const FAILED: [&str; 2] = ["I could not recap chat. Check the console.", "No pude resumir el chat. Revisa la consola."];
 
 /// The most notes of one recap.
 const MAX_NOTES: usize = 3;
@@ -66,8 +69,8 @@ struct Calling {
     answered: Vec<Origin>,
     /// She was told to forget everything meanwhile.
     forget: bool,
-    /// The `!digest` that asked, if one did.
-    re: Option<u64>,
+    /// The `!digest` that asked.
+    re: u64,
 }
 
 pub struct DigestNode {
@@ -79,8 +82,6 @@ pub struct DigestNode {
     /// What the host says is on.
     now: String,
     recap: Caller<Result<Summary, String>, Calling>,
-    started: Option<u64>,
-    last_try: Option<u64>,
     made: u64,
     /// Nothing if she is not to remember.
     past: Option<Past>,
@@ -119,8 +120,6 @@ impl DigestNode {
             window: Window::default(),
             now: String::new(),
             recap: Caller::new(watch(true), &budget),
-            started: None,
-            last_try: None,
             made: 0,
             past: None,
             talk: Talk::default(),
@@ -147,8 +146,8 @@ impl DigestNode {
         self
     }
 
-    /// Everything from before and this stream too, or one day. `by` is whoever was told to.
-    fn forget(&mut self, args: &str, by: Option<String>, re: u64, out: &mut Out) {
+    /// Everything from before and this stream too, or one day.
+    fn forget(&mut self, args: &str, re: u64, out: &mut Out) {
         let Some(past) = &self.past else { return };
         let (what, today) = (Forget::read(args, past.today()), past.today());
         let text = match what {
@@ -173,11 +172,11 @@ impl DigestNode {
                 calling.forget = true;
             }
         }
-        self.reply(text, by, re, out);
+        self.reply(text, None, re, out);
     }
 
     /// Keeps what the host asked for, and says so.
-    fn keep(&mut self, fact: &str, by: Option<String>, re: u64, out: &mut Out) {
+    fn keep(&mut self, fact: &str, re: u64, out: &mut Out) {
         let Some(past) = &self.past else { return };
         let text = match past.ask_to_keep(fact) {
             Ok(()) => ["Got it. I will remember that.", "Anotado. Lo voy a recordar."],
@@ -191,10 +190,10 @@ impl DigestNode {
             ],
             Err(Kept::Unwritten) => ["I could not write that down.", "No lo pude anotar."],
         };
-        self.reply(text.map(String::from), by, re, out);
+        self.reply(text.map(String::from), None, re, out);
     }
 
-    /// Answers a command in the language of whoever says it: English, or else Spanish.
+    /// Answers a command in the language of whoever says it: English, or else Spanish. Nobody is the main one.
     fn reply(&mut self, [english, spanish]: [String; 2], by: Option<String>, re: u64, out: &mut Out) {
         let text = match self.cast.get(by.as_deref()).language() {
             Language::English => english,
@@ -247,7 +246,7 @@ impl DigestNode {
     }
 
     /// The error says why no call was made.
-    fn start_tidying(&mut self, job: Job, asked: Option<Asker>, out: &mut Out) -> Result<(), &'static str> {
+    fn start_tidying(&mut self, job: Job, asked: Option<u64>, out: &mut Out) -> Result<(), &'static str> {
         let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else {
             return Err("no API key under [digest]");
         };
@@ -260,18 +259,18 @@ impl DigestNode {
     }
 
     /// `!tidy`: today, which goes on. When it is over it is tidied like any other day.
-    fn tidy_now(&mut self, by: Option<String>, re: u64, out: &mut Out) {
+    fn tidy_now(&mut self, re: u64, out: &mut Out) {
         let Some(past) = &self.past else { return };
         let text = if self.tidying.is_busy() {
             ["I am tidying up already.", "Ya estoy ordenando."]
         } else if let Some(job) = past.so_far(&self.tidied) {
-            let Err(why) = self.start_tidying(job, Some((by.clone(), re)), out) else { return };
+            let Err(why) = self.start_tidying(job, Some(re), out) else { return };
             tracing::warn!(%why, "`!tidy` did nothing");
             NOT_TIDIED
         } else {
             ["There is nothing new to tidy up.", "No hay nada nuevo que ordenar."]
         };
-        self.reply(text.map(String::from), by, re, out);
+        self.reply(text.map(String::from), None, re, out);
     }
 
     fn end_tidying(&mut self, end: Result<(), Missed>, tidying: Tidying, now: u64, out: &mut Out) {
@@ -283,7 +282,7 @@ impl DigestNode {
         {
             self.tidied = read(&past.file(day));
         }
-        let Some((by, re)) = asked else {
+        let Some(re) = asked else {
             if let Err(why) = end {
                 self.missed(turn, why, now);
             }
@@ -297,7 +296,7 @@ impl DigestNode {
                 NOT_TIDIED
             }
         };
-        self.reply(text.map(String::from), by, re, out);
+        self.reply(text.map(String::from), None, re, out);
     }
 
     fn missed(&mut self, turn: Turn, missed: Missed, now: u64) {
@@ -322,41 +321,41 @@ impl DigestNode {
         }
     }
 
-    fn unavailable(why: impl Into<String>, re: Option<u64>, out: &mut Out) {
-        let why = why.into();
+    /// The log says why, and so does whoever was asked, in few words.
+    fn unavailable(&mut self, why: &str, says: [&str; 2], by: Option<String>, re: u64, out: &mut Out) {
         tracing::warn!(%why, "no digest");
-        let body = json!(Unavailable { why });
-        match re {
-            Some(n) => out.answer(n, digest::UNAVAILABLE, body),
-            None => out.say(digest::UNAVAILABLE, body),
-        }
+        out.answer(re, digest::UNAVAILABLE, json!(Unavailable { why: why.into() }));
+        self.reply(says.map(String::from), by, re, out);
     }
 
-    /// Starts a digest of what is in the window, or says why not. `by` is whoever the host named.
-    fn start(&mut self, now: u64, by: Option<String>, re: Option<u64>, out: &mut Out) {
-        self.last_try = Some(now);
+    /// `!digest`: what is in the window, or why not.
+    fn start(&mut self, re: u64, out: &mut Out) {
         if self.recap.is_busy() {
-            return;
+            let by = self.recap.about().map(|calling| calling.by.clone());
+            return self.reply(BUSY.map(String::from), by, re, out);
         }
+        let by = self.config.who.turn();
         let Some(client) = self.client.clone() else {
-            return Self::unavailable("no API key under [digest]", re, out);
+            return self.unavailable("no API key under [digest]", NO_KEY, by, re, out);
         };
-        if self.window.fresh() == 0 {
-            return Self::unavailable("chat has said nothing new", re, out);
+        if self.window.is_empty() {
+            return self.unavailable("chat has said nothing new", NOTHING_NEW, by, re, out);
         }
-        let (chat, viewers) = self.window.take();
-        let by = by.or_else(|| self.config.who.turn());
         let me = self.cast.get(by.as_deref());
-        let (talk, answered) = self.talk.take(&me.name);
+        // What no call was made for is still there the next time.
+        let (mut window, mut said) = (self.window.clone(), self.talk.clone());
+        let (chat, viewers) = window.take();
+        let (talk, answered) = said.take(&me.name);
         let past = self.past.as_ref().map(Past::block).unwrap_or_default();
         let (model, remember) = (self.config.model, self.past.is_some());
         let system = system(me, remember, !past.is_empty());
         let block = [on_now(&self.now), past, talk, chat].concat();
         let set_aside = match self.recap.reserve(request(model, remember, &system, &block).worst_case()) {
             Ok(set_aside) => set_aside,
-            Err(why) => return Self::unavailable(why, re, out),
+            Err(why) => return self.unavailable(why, NO_MONEY, by, re, out),
         };
         let calling = Calling { by: me.id.clone(), viewers, removed: vec![], answered, forget: false, re };
+        (self.window, self.talk) = (window, said);
         let deny = self.cast.deny.clone();
         self.recap.start(set_aside, calling, out, |teller| async move {
             summarize(&client, request(model, remember, &system, &block), &deny, &teller).await
@@ -368,28 +367,15 @@ impl DigestNode {
         let Calling { by, viewers, removed, answered, forget, re } = calling;
         let summary = match summary.unwrap_or_else(|why| Err(why.into())) {
             Ok(summary) => summary,
-            Err(why) => return Self::unavailable(why, re, out),
+            Err(why) => return self.unavailable(&why, FAILED, Some(by), re, out),
         };
         self.made += 1;
-        // Only here does a number become a name. A wrong one is nobody.
-        let asked_by = |n: &Value| viewers.get((n.as_u64()? as usize).checked_sub(1)?).cloned();
         let gone = |from: &Origin| removed.iter().any(|r| r.covers(from));
-        let any_gone = viewers.iter().any(|(from, _)| gone(from));
         // Nobody can tell what in it came from the message that was removed.
-        if !any_gone && !forget && !answered.iter().any(gone) {
+        if !viewers.iter().any(|(from, _)| gone(from)) && !forget && !answered.iter().any(gone) {
             self.remember(&summary.notes, &viewers);
         }
-        let questions = summary.questions.into_iter().filter_map(|q| {
-            let (about, viewer) = asked_by(&q.n).unzip();
-            // Nobody's question may be the one that was removed.
-            let unfit = about.as_ref().map_or(any_gone, gone);
-            (!unfit).then_some(Question { viewer, about, text: q.text })
-        });
-        let ready = json!(Ready {
-            summary: summary.summary.clone(),
-            questions: questions.collect(),
-            covers: viewers.len() as u32,
-        });
+        let ready = Ready { summary: summary.summary.clone(), covers: viewers.len() as u32 };
         let text = match self.cast.get(Some(&by)).language() {
             Language::English => format!("Chat recap: {}", summary.summary),
             Language::Spanish => format!("Resumen del chat: {}", summary.summary),
@@ -401,16 +387,8 @@ impl DigestNode {
             about: None,
             persona: Some(by),
         });
-        match re {
-            Some(n) => {
-                out.answer(n, digest::READY, ready);
-                out.answer(n, persona::OFFER_DIGEST, line);
-            }
-            None => {
-                out.say(digest::READY, ready);
-                out.say(persona::OFFER_DIGEST, line);
-            }
-        }
+        out.answer(re, digest::READY, json!(ready));
+        out.answer(re, persona::OFFER_DIGEST, line);
     }
 }
 
@@ -492,19 +470,13 @@ impl Node for DigestNode {
             if let Some(speak) = sig.read::<Speak>() {
                 self.talk.spoken(&speak.line_id);
             }
-        } else if let Some(Cmd { cmd, args, to }) = sig.read() {
+        } else if let Some(Cmd { cmd, args, .. }) = sig.read() {
             match cmd {
                 Command::Talk if self.host_is_public => self.talk.host(&args, &self.cast.deny),
-                Command::Forget => self.forget(&args, to, sig.n, out),
-                Command::Remember => self.keep(&args, to, sig.n, out),
-                Command::Tidy => self.tidy_now(to, sig.n, out),
-                Command::Digest => {
-                    let now = steady_ms();
-                    if self.last_try.is_some_and(|at| now.saturating_sub(at) < MIN_GAP_MS) {
-                        return Self::unavailable("asked again too soon", Some(sig.n), out);
-                    }
-                    self.start(now, to, Some(sig.n), out);
-                }
+                Command::Forget => self.forget(&args, sig.n, out),
+                Command::Remember => self.keep(&args, sig.n, out),
+                Command::Tidy => self.tidy_now(sig.n, out),
+                Command::Digest => self.start(sig.n, out),
                 _ => {}
             }
         }
@@ -513,12 +485,5 @@ impl Node for DigestNode {
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         self.finish(out);
         self.tidy(now, out);
-        let every = self.config.every_minutes.saturating_mul(60_000);
-        let started = *self.started.get_or_insert(now);
-        let waited = now.saturating_sub(self.last_try.unwrap_or(started)) >= every;
-        // Without a key the timer stays quiet. Only `!digest` says why there is none.
-        if every > 0 && waited && self.client.is_some() && self.window.fresh() >= self.config.min_messages {
-            self.start(now, None, None, out);
-        }
     }
 }

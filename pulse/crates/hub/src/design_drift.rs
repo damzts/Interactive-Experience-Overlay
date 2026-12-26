@@ -245,7 +245,7 @@ async fn a_check_knows_which_nodes_start() {
             "[components.flow]\nalone = true\n[components.street]",
         ),
         (persona.into(), ""),
-        (format!("{persona}[claude]\napi_key = 'k'\n[digest]\nask = false\n[vote]\n"), rain),
+        (format!("{persona}[claude]\napi_key = 'k'\n[digest]\n[vote]\n"), rain),
     ] {
         fs::write(home.join("pulse.toml"), &toml).unwrap();
         fs::write(home.join("world.toml"), world).unwrap();

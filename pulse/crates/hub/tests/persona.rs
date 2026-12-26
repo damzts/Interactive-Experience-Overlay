@@ -4,7 +4,7 @@ use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
@@ -561,17 +561,6 @@ async fn the_host_says_what_is_on_and_she_confirms() {
     assert_eq!(of(&seen, "host.now"), [&json!({"text": ""})], "unfit text changes nothing");
     assert_eq!(on(&seen), 0);
     assert!(of(&seen, stage::REMOVE).contains(&&json!({"id": "now"})));
-}
-
-#[tokio::test]
-async fn a_question_from_chat_is_put_to_the_host_when_it_is_quiet() {
-    let (hub, mut bus) = start_hearing("'persona.speak'").await;
-    host(hub.clone(), || Ok(ChatAskerNode::new(4 * 60_000, &cast(), Some("7".into())))).await.unwrap();
-    let recap = json!({"summary": "s", "questions": [{"text": "When is the boss?", "viewer": "Vee"}], "covers": 1});
-    hub.say("chat-digest", "digest.ready", recap, None).unwrap();
-    let said = heard(&mut bus).await;
-    assert_eq!(of(&said, persona::SPEAK).len(), 1);
-    assert_eq!(of(&said, persona::SPEAK)[0]["text"], "Chat wants to know: When is the boss?");
 }
 
 #[tokio::test]

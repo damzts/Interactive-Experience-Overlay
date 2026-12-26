@@ -3,14 +3,13 @@
 Pulse never records chat. It is made by people who did not agree to be stored. But a persona who has forgotten yesterday is dull. The solution is one step in between.
 
 ```
- chat since the last ──▶ one call to Claude ──┬─▶ a spoken recap
-   (in memory only)                           ├─▶ open questions, for you
-                                              └─▶ at most a few notes ──▶ a text file for the day
-                                                                               │
-                            each request to Claude  ◀── today, a line per day ─┘
+ !digest: chat ──▶ one call to Claude ──┬─▶ a spoken recap
+  since the last                        └─▶ at most a few notes ──▶ a text file for the day
+ (in memory only)                                                             │
+           each request to Claude  ◀── today, a line per day ─────────────────┘
 ```
 
-Chat is read, a few notes come out, and chat is forgotten. The notes have no names in them.
+When you ask for a recap, chat is read, a few notes come out, and chat is forgotten. The notes have no names in them. If you never ask, nothing that chat said is remembered.
 
 ## What is worth a note
 
