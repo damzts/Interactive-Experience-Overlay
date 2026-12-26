@@ -1,6 +1,9 @@
-# Connect a program
+# Your own programs
 
-Anything that opens a WebSocket can join Pulse, in any language. This page connects a thermometer and shows it on screen. It needs no Twitch, no Claude and no
+Anything that opens a WebSocket can join Pulse, in any language. That is how you bring in what Pulse does not know: the chat of another platform, an API that you ask now and then, a sensor. Your program gets the
+information and tells the hub. Rules, personas and the world can use it from then on.
+
+This page connects a thermometer and shows it on screen. It needs no Twitch, no Claude and no
 persona, only Pulse and [Node](https://nodejs.org) 22 or newer.
 
 ## 1. Give it a pass
@@ -65,7 +68,7 @@ unit = "°C"
 ```
 
 `shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a dial, a text, a list, bars, lights, a trend and a timer. [Show your own
-things](../features/own.md) explains them, and how to draw something of your own.
+things](../world/own.md) explains them, and how to draw something of your own.
 
 ## 4. Run it
 
@@ -81,7 +84,7 @@ send({ t: "join", v: 1, who: PULSE_WHO, key: PULSE_KEY, hear: ["room.heat"] });
 if (got.t === "signal") console.log(got.body.celsius);
 ```
 
-The thermometer does not change, and does not know that the fan is there. If what you say comes from something you heard, add its number: `{ t: "say", topic, body, re: got.n }`. Then
+The thermometer does not change, and does not know that anybody listens. If what you say comes from something you heard, add its number: `{ t: "say", topic, body, re: got.n }`. Then
 the hub knows the cause.
 
 ## Start it yourself

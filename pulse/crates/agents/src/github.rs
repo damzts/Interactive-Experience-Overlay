@@ -39,7 +39,7 @@ impl Missing {
     pub fn advice(self) -> &'static str {
         match self {
             Self::Token => {
-                "GitHub does not accept `github_token` under [github]. It may have expired. docs/features/jobs.md says how to make one"
+                "GitHub does not accept `github_token` under [github]. It may have expired. docs/claude/jobs.md says how to make one"
             }
             Self::Repo => {
                 "GitHub shows this token no repository at `repo` under [github]. Correct `repo`, or give the token access to it"
@@ -49,7 +49,7 @@ impl Missing {
             }
             Self::Protection => {
                 "GitHub does not protect the branch in `base` under [github], so a session or a task could push to it. \
-                 docs/features/jobs.md says how to protect it"
+                 docs/claude/jobs.md says how to protect it"
             }
         }
     }

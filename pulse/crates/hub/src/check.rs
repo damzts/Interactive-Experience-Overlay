@@ -283,7 +283,7 @@ async fn jobs(setup: &Setup) -> Vec<Found> {
     }
     if let Some(github) = &config.github {
         let is = match github.github_token.reveal() {
-            None => Err("`github_token` is empty. docs/features/jobs.md says how to make one".into()),
+            None => Err("`github_token` is empty. docs/claude/jobs.md says how to make one".into()),
             Some(_) => check_github(github, fake_github().as_deref()).await,
         };
         found.push(("[github] token, repo and base, looked up on GitHub".into(), is));

@@ -1,6 +1,7 @@
-# Jobs: sessions and tasks
+# Jobs
 
 You type what you want done in your chat, and Claude does it on your GitHub repository while you stream. The result is a pull request or an issue. Claude is told never to merge.
+A job on your API key is a **session**, and one on your Claude subscription is a **task**.
 
 | | Session | Task |
 |---|---|---|
@@ -9,8 +10,6 @@ You type what you want done in your chat, and Claude does it on your GitHub repo
 | Where | a cloud computer that Pulse sets up | a routine that you make on claude.ai |
 | At once | any number, as far as your budget goes | any number, as far as your plan goes |
 | Pulse knows | each step, and the cost | only that it began, and what is on GitHub in the end |
-
-You can have both, and the same agents can do them.
 
 ## Set up GitHub
 
@@ -58,7 +57,7 @@ When `task-routine.md` changes, paste it into your routine again.
 
 ## Agents
 
-An agent is a way to work, with a name, in a table `[agents.<name>]`. The example has a coder. Two more:
+An agent is a way to work, with a name, in a table `[agents.<name>]`. A persona talks, and an agent works. The example has a coder. Two more:
 
 ```toml
 [agents.reviewer]
@@ -101,14 +100,10 @@ refused.
 
 ## How a job goes
 
-1. **You ask**, and it starts at once.
+1. **You ask**, and it starts at once. Ask for as many as you like, and none waits for another. Two can still end in a conflict on GitHub.
 2. **She repeats** what she understood. If that is wrong, type `!cancel`.
 3. **It runs.** Claude decides by itself, and says in the pull request what it chose.
-4. **She tells you the result**, and the report scrolls by on the card.
-
-**Ask for as many as you like.** None waits for another, and Pulse tells you when one is over, also after a restart. Two can still end in a conflict on GitHub.
-
-**How the personas know.** Pulse looks every few seconds. Once a job is over, one persona says the result, and all of them know it: the last session and the last task with their reports, earlier ones in short. With `[digest]` on they remember them on later days too, and [whether each was merged](claude.md#jobs).
+4. **She tells you the result**, also after a restart, and the report scrolls by on the card. From then on all personas know it, and chat can ask.
 
 ## Do an issue
 
@@ -120,14 +115,10 @@ refused.
 
 ## More about sessions
 
-**Money.** Each session sets its whole `max_usd` aside until it ends. If the rest of `max_usd_per_day` is not enough for one more, that one starts by itself when others end. To run more at once, raise that limit, or lower
+**Money.** A session can end a little over its limit, by one request. Each session sets its whole `max_usd` aside until it ends. If the rest of `max_usd_per_day` is not enough for one more, that one starts by itself when others end. To run more at once, raise that limit, or lower
 `max_usd` for an agent.
 
 **To stop one**, type `!cancel session`. If it could be several, she asks which one.
-
-**Cost.** A session can end a little over its limit, by one request.
-
-**What your personas know.** The step, the time and the cost. Chat can ask.
 
 ## More about tasks
 

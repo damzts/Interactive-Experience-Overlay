@@ -31,7 +31,7 @@ Ask in this order:
 3. Add its table, and explain each setting in the example settings.
 4. To speak, send an offer. To show something, say a fact.
 5. If viewers can use it, add its hint. If they see it, bring it into the demo.
-6. Add it to [Turn things on](../use/turn-on.md), and to the page in depth that it belongs to.
+6. Add it to the table in [Start](../start.md), and to the page of the part that it belongs to.
 
 The tests name what is still missing.
 
@@ -46,6 +46,15 @@ The tests name what is still missing.
 | a guard for keys, or for what viewers may see | the code |
 
 An old setting that no longer exists stops the start, and the message names the line. Pulse does not read two forms of one setting.
+
+## What Pulse will not be
+
+These are decided. Only the owner reopens them.
+
+- **On a stream, viewers act only through chat.** They have no page of their own, and everybody sees and hears the same.
+- **OBS does the video**: capture and transitions.
+- **No accounts, cloud sync, admin page, installer or database.**
+- **Settings are read once, at the start.** Live reload makes a second copy of them, and the two disagree.
 
 ## Check a change
 
@@ -68,13 +77,9 @@ BLESS=1 cargo test -p pulse-hub made_from_the_code
 
 In PowerShell, run `$env:BLESS = 1` first, and `Remove-Item Env:BLESS` after it. CI fails if the tables are old.
 
-| Folder | Says |
-|---|---|
-| `docs/use` | what to do, and nothing more |
-| `docs/features` | how each feature behaves, and what to know about it |
-| `docs/concepts` | one idea on each page, and why it is so |
+The docs have a folder for each of the four parts: `inputs`, `rules`, `claude` and `world`. A feature is explained in the part that it belongs to, and `inside` says how the parts meet.
 
-`docs/SUMMARY.md` is the menu and gives the pages their numbers. **Each page stands by itself**, so link to another only if the reader cannot go on without it. Tests limit the links and the length.
+`docs/SUMMARY.md` is the menu. **Each page stands by itself**, so link to another only if the reader cannot go on without it. Tests limit the links and the length.
 Give a measured number with its date.
 
 To see the site, install [mdBook](https://rust-lang.github.io/mdBook/guide/installation.html) and run `mdbook serve` in the `pulse` folder. A merge into `develop` publishes it.
