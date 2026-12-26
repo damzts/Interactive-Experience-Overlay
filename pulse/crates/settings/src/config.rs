@@ -147,7 +147,7 @@ fn moved(text: &str) -> Option<String> {
     };
     Some(format!(
         "{says}, which is beside this file. Delete them here and set them there. [world.effects.<name>] is \
-         [effects.<name>] there. docs/features/screen.md has an example"
+         [effects.<name>] there. docs/world/effects.md has an example"
     ))
 }
 

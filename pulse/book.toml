@@ -1,7 +1,7 @@
 # The site of the docs, built with mdBook. `mdbook serve` shows it on this PC.
 [book]
 title = "Pulse"
-description = "A hub where programs join, information flows between them, and you see it"
+description = "Information comes in, rules and Claude react to it, and a world on screen shows it all happening"
 language = "en"
 src = "docs"
 

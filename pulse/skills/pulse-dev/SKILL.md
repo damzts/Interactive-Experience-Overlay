@@ -5,24 +5,23 @@ description: How to build, test and change Pulse, the Rust hub and overlay in th
 
 # Working on Pulse
 
-Pulse is a hub: programs join it, information flows between them, and a page shows what is true now. The stream features (Twitch, personas, Claude) are nodes that come with it.
+Pulse is a live hub: information comes in, rules and Claude react to it, and a world on screen shows it. Inputs, rules, Claude and the world are its four parts, and each has a folder in `docs/`.
 
 Work from the `pulse/` folder. Read only what the work touches:
 
 | You change | Read first |
 |---|---|
-| anything, for the first time | `docs/concepts/big-picture.md` and `docs/concepts/signals.md` |
-| one feature | the page in `docs/features/` that it is on |
-| `crates/hub`, `crates/core`, `crates/settings`, `crates/wire`, `crates/link` | `docs/concepts/truth.md`, `docs/concepts/failure.md` and `docs/concepts/trust.md` |
-| `crates/twitch`, the mic or commands | `docs/features/hearing.md` and `docs/concepts/trust.md` |
-| `crates/persona` | `docs/features/personas.md` and `docs/concepts/one-mouth.md` |
-| `crates/world`, `world/` | `docs/features/screen.md` and `docs/concepts/truth.md`. For tables with `draw` `docs/features/own.md`, and for `[[when]]` `docs/features/rules.md` |
-| `crates/agents` | `docs/features/claude.md`, `docs/concepts/money.md`, `docs/concepts/memory.md` and `docs/concepts/trust.md`. For sessions and tasks `docs/features/jobs.md` |
-| a new feature, node or topic | `docs/concepts/changing-pulse.md` and `docs/nodes.md` |
+| anything, for the first time | `docs/README.md` and `docs/inside/how-it-works.md` |
+| `crates/hub`, `crates/core`, `crates/settings`, `crates/wire`, `crates/link` | `docs/inside/how-it-works.md` and `docs/inside/trust.md` |
+| `crates/twitch`, the mic or commands | the page in `docs/inputs/`, `docs/rules/commands.md` and `docs/inside/trust.md` |
+| `crates/persona` | `docs/claude/personas.md` and `docs/claude/speaking.md` |
+| `crates/world`, `world/` | the pages in `docs/world/`. For `[[when]]` `docs/rules/rules.md` |
+| `crates/agents` | `docs/claude/claude.md`, `docs/claude/memory.md` and `docs/inside/trust.md`. For sessions and tasks `docs/claude/jobs.md` |
+| a new feature, node or topic | `docs/inside/changing-pulse.md` and `docs/nodes.md` |
 
-The pages in `docs/features/` and `docs/concepts/` are the contract. If the work contradicts them, change them in the same commit and say so.
+The pages in `docs/` are the contract. If the work contradicts them, change them in the same commit and say so.
 
-`docs/concepts/changing-pulse.md` says where things are, how to add a feature, and how to change the docs.
+`docs/inside/changing-pulse.md` says where things are, how to add a feature, and how to change the docs.
 
 ## Rules
 
@@ -33,7 +32,7 @@ The pages in `docs/features/` and `docs/concepts/` are the contract. If the work
 - Prefer the smallest change and concrete types. Do not add an actor framework or dependency-injection macros.
 - Comment only to say why, to give a unit or a limit that the name does not, or to warn. Never repeat the name.
 - When unsure, make the smallest assumption that fits the design and go on. If its reason is not plain from the code, add it to
-  the page in `docs/features/` that the feature is on.
+  the page in `docs/` that the feature is on.
 - The code and the config files win. The docs explain ideas and never repeat a value, a default or a limit. A setting is explained in the
   comment of its config file and nowhere else. A page stands by itself, so link to another only if the reader cannot go on without it. No line numbers, and no path unless the reader has to open that file.
 - After a change to a node, a topic or a `component.toml`, run `BLESS=1 cargo test -p pulse-hub made_from_the_code` and commit the result.

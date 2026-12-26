@@ -1,6 +1,6 @@
 # Rules
 
-A rule joins two things that know nothing of each other: when one thing is said or true, use a command or say another. It needs no program. In `pulse.toml`:
+Rules make things happen by themselves, as in a smart home: when this is said, or while that is true, do something. They need no program. In `pulse.toml`:
 
 ```toml
 [[when]]
@@ -34,7 +34,7 @@ The first acts when a raid comes. The second makes a command of your own: `!brb`
 
 ## What is true now
 
-`if` looks at the stage, where each part keeps what is true. All of it must hold: a number is the least that it may be, and anything else must be the same.
+`if` looks at the stage, the list of what is true now. Every part of Pulse keeps its state there, and every rule can see it. All of it must hold: a number is the least that it may be, and anything else must be the same.
 
 | Fact | What it is |
 |---|---|
@@ -61,6 +61,8 @@ body = { id = "hot", kind = "notice", ttl_ms = 8000, props = { title = "It is wa
 ```
 
 The wires show a `notice`, and so does `[components.hint-card]`. For a kind of your own, add a table with `draw` in `world.toml`.
+
+## All settings of a rule
 
 Add one `[[when]]` for each rule.
 
@@ -89,7 +91,7 @@ A text that is only `{celsius}` is the value itself, so a number stays a number.
 
 ## Good to know
 
-- A rule remembers nothing but how long its `if` has been true. What needs more, such as "three times in a minute", is a [program](../use/connect.md).
+- A rule remembers nothing but how long its `if` has been true. What needs more, such as "three times in a minute", is a [program](../inputs/programs.md).
 - Some topics belong to one part of Pulse, such as `persona.speak`. A rule cannot say those while that part is on.
 - A rule does not know when a moderator removes a line of chat. So do not put what viewers write on screen with one. `[chat]` does that, and takes the line away again.
 - Two rules that answer each other are stopped by the hub after a few steps.

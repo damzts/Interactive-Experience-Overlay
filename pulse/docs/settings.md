@@ -16,13 +16,13 @@ On GitHub, open the files instead: they are in the `pulse` folder.
 This is `pulse.example.toml`. A line that begins with `#` and has no space after it is a setting at its default. Delete the `#` to change it.
 
 ```toml
-{{#include ../../pulse.example.toml}}
+{{#include ../pulse.example.toml}}
 ```
 
 ## world.toml
 
 ```toml
-{{#include ../../world.toml}}
+{{#include ../world.toml}}
 ```
 
 ## The effects
@@ -30,7 +30,7 @@ This is `pulse.example.toml`. A line that begins with `#` and has no space after
 `world/effects.toml` is the list that comes with Pulse. You change one in `world.toml`.
 
 ```toml
-{{#include ../../world/effects.toml}}
+{{#include ../world/effects.toml}}
 ```
 
 ## prompts.toml
@@ -40,7 +40,7 @@ All the instructions that Claude gets are here, apart from what you write in `pu
 `git checkout prompts.toml` brings back the texts that came with Pulse.
 
 ```toml
-{{#include ../../prompts.toml}}
+{{#include ../prompts.toml}}
 ```
 
 ## system.toml
@@ -51,5 +51,5 @@ If a price of Claude changes, correct it here. Your limits are counted with thes
 and put them in again.
 
 ```toml
-{{#include ../../system.toml}}
+{{#include ../system.toml}}
 ```
