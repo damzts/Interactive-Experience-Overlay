@@ -1,3 +1,4 @@
+use super::draw::Draw;
 use crate::{
     components::{self, Component, Position},
     effects::{self, Effect},
@@ -41,11 +42,16 @@ struct Placed {
     y: Option<f64>,
     width: Option<f64>,
     height: Option<f64>,
+    /// Then it has no folder, and this says how it looks.
+    draw: Option<Draw>,
 }
 
+/// Of a component that is only a table.
+const DRAWN: Position = Position { x: 4.0, y: 4.0, width: 26.0, height: 24.0 };
+
 impl Placed {
-    fn position(&self, component: &Component) -> Result<Option<Position>, String> {
-        let Some(own) = component.position else {
+    fn position(&self, own: Option<Position>) -> Result<Option<Position>, String> {
+        let Some(own) = own else {
             let set = [self.x, self.y, self.width, self.height].iter().any(Option::is_some);
             return if set { Err("it fills the canvas, so it has no position".into()) } else { Ok(None) };
         };
@@ -69,6 +75,9 @@ pub struct Shown {
     pub on: bool,
     /// How much of the height it has by itself. Its text has the size that goes with that.
     pub height: f64,
+    /// How the page draws it. Without this it has a file for that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draw: Option<Draw>,
 }
 
 /// What the owner set for one effect. The rest is as the list says.
@@ -135,6 +144,11 @@ impl World {
         components::all().iter().filter_map(|one| Some((one, self.components.get(&one.name)?)))
     }
 
+    /// Those of the owner that are only a table.
+    fn drawn(&self) -> impl Iterator<Item = (&String, &Placed, &Draw)> {
+        self.components.iter().filter_map(|(name, placed)| Some((name, placed, placed.draw.as_ref()?)))
+    }
+
     /// The components that are on, back to front.
     pub fn shown(&self) -> Vec<Shown> {
         let mut on: Vec<_> = self.on().collect();
@@ -142,11 +156,19 @@ impl World {
         on.sort_by_key(|(one, _)| one.position.is_some());
         let shown = on.into_iter().map(|(one, placed)| Shown {
             name: one.name.clone(),
-            position: placed.position(one).unwrap_or(one.position),
+            position: placed.position(one.position).unwrap_or(one.position),
             on: true,
             height: one.position.map_or(100.0, |own| own.height),
+            draw: None,
         });
-        shown.collect()
+        let drawn = self.drawn().map(|(name, placed, draw)| Shown {
+            name: name.clone(),
+            position: placed.position(Some(DRAWN)).unwrap_or(Some(DRAWN)),
+            on: true,
+            height: DRAWN.height,
+            draw: Some(draw.clone()),
+        });
+        shown.chain(drawn).collect()
     }
 
     /// Those that are on, and then the rest for whoever asks for one by name. A demo has them all, to place them in OBS.
@@ -158,6 +180,7 @@ impl World {
             position: one.position,
             on: false,
             height: one.position.map_or(100.0, |own| own.height),
+            draw: None,
         }));
         all
     }
@@ -165,6 +188,7 @@ impl World {
     /// Whether something on the canvas draws props of this kind.
     pub(crate) fn shows(&self, kind: &str) -> bool {
         self.on().any(|(one, _)| one.shows.iter().any(|shown| shown == kind))
+            || self.drawn().any(|(_, _, draw)| draw.shows() == kind)
     }
 
     /// The components that are on and have nothing to show, each with the tables of which it needs one.
@@ -178,11 +202,29 @@ impl World {
             return Err(format!("{:?} is no theme. There are: {}", self.theme.name(), themes::names()));
         }
         for (name, placed) in &self.components {
-            let Some(one) = components::all().iter().find(|one| one.name == *name) else {
-                let names: Vec<&str> = components::all().iter().map(|one| one.name.as_str()).collect();
-                return Err(format!("[components.{name}] is no component. There are: {}", names.join(", ")));
+            let one = components::all().iter().find(|one| one.name == *name);
+            let own = match (one, &placed.draw) {
+                (Some(one), None) => one.position,
+                (None, Some(draw)) => {
+                    components::named(name)
+                        .and_then(|()| draw.check())
+                        .map_err(|e| format!("[components.{name}] {e}"))?;
+                    Some(DRAWN)
+                }
+                (Some(_), Some(_)) => {
+                    return Err(format!(
+                        "[components.{name}] has a look already. Give yours another name, or delete `draw`"
+                    ));
+                }
+                (None, None) => {
+                    let names: Vec<&str> = components::all().iter().map(|one| one.name.as_str()).collect();
+                    let names = names.join(", ");
+                    return Err(format!(
+                        "[components.{name}] is no component. There are: {names}. Or give it a `draw`"
+                    ));
+                }
             };
-            placed.position(one).map_err(|why| format!("[components.{name}] {why}"))?;
+            placed.position(own).map_err(|why| format!("[components.{name}] {why}"))?;
         }
         for (name, set) in &self.effects {
             let Some(effect) = effects::all().iter().find(|effect| effect.name == *name) else {
@@ -272,7 +314,7 @@ mod tests {
         assert_eq!(shown(""), []);
         let two = shown("[components.chat]\ny = 20\n[components.wires]");
         assert_eq!(two.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["wires", "chat"], "back to front");
-        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, height: 100.0 });
+        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, height: 100.0, draw: None });
         let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
         assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
         assert_eq!(shown("[components.chat]\nheight = 30")[0].height, own.height, "a smaller box has no smaller text");

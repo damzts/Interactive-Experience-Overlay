@@ -156,7 +156,7 @@ fn every_setting_and_component_is_in_the_world_file() {
         let why = Config::read("[chat]", Some(&format!("{table}nope = 1"))).unwrap_err();
         let (_, names) = why.split_once("unknown field `nope`").unwrap();
         for name in names.split('`').skip(1).step_by(2) {
-            let place = format!("{}{name}", table.replace("rain", ANY));
+            let place = format!("{}{name}", table.replace("rain", ANY).replace("chat", ANY));
             assert!(has(&world, &place.split('.').collect::<Vec<_>>()), "{place}");
         }
     }

@@ -1,0 +1,70 @@
+# Show your own things
+
+What a program of yours says can be on screen in two ways: with a table in `world.toml`, or with a file of your own.
+
+## Show anything, without code
+
+A program says a fact, and a table in `world.toml` says how it looks. The table names the shape of what you have, and never what it means:
+
+```toml
+[components.boss]
+x = 30
+y = 4
+[components.boss.draw]
+shows = "boss"            # the kind of the fact
+as = "number"
+title = "{name}"
+value = "{health.now}"    # a value inside another one
+most = "{health.full}"
+warn_below = 100
+```
+
+| `as` | Draws | Takes |
+|---|---|---|
+| `number` | a value, and a bar if it has a `most` | `value`, and if you like `unit`, `least`, `most`, `warn_above`, `warn_below` |
+| `text` | words | `text`, and if you like `note` |
+| `list` | a line for each of several things | `rows`, and of each row `text` and if you like `value`. `at_most` lines |
+| `trend` | how a value went | `value`, and if you like `unit`, `least`, `most`. The last `minutes` |
+| `timer` | the time to a moment or since one | `until` or `since`, in milliseconds of 1970 or as a date |
+
+- All of them can have a `title`. Every setting is a value, or a text with `{name}` where a value of the fact goes. What is not in the fact stays empty.
+- `rows` is a list, such as `"{players}"`. If its rows are plain words, each is `{it}`. If it is names with values, each is `{key}` and `{value}`.
+- No value is good or bad by itself. Only `warn_above` and `warn_below` change the colour.
+- Several facts of one kind stand below each other. The theme decides the colours.
+- A trend begins again when the page is loaded again, because only the page remembers it.
+
+## Your own components, effects and themes
+
+For a look of your own, write a component. Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`, and nothing has to be built.
+
+```
+my-world/
+    components/clock/component.toml  clock.js  clock.css
+    effects.toml
+    effects/snow.js
+    themes/night.css
+```
+
+- **A component** is a folder. Turn it on with `[components.clock]`. This one counts messages, and its `clock.css` may be empty:
+
+  ```toml
+  # component.toml
+  shows = ["crowd"]
+  position = { x = 80, y = 85, width = 16, height = 10 }
+  ```
+
+  ```js
+  // clock.js
+  import { from } from "../../facts.js";
+  import * as card from "../../kinds/card.js";
+
+  export const kinds = { card };
+  export default from({
+    crowd: ({ messages }) => [{ kind: "card", props: { title: "Messages", text: String(messages) } }],
+  });
+  ```
+
+- **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`.
+- **A theme** sets the properties under `:root` of `world/world.css`. Then `theme = "night"` works.
+
+Each needs a name that Pulse does not use yet. A component sees all that is on screen, so use only one that you trust.

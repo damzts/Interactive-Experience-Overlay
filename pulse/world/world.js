@@ -3,6 +3,7 @@
 // transparent browser source. `?area=chat` shows that component alone, so OBS can place it.
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
+import { drawn } from "./drawn.js";
 import { from } from "./facts.js";
 import { report, stir, voice, wake } from "./kit.js";
 import * as effect from "./kinds/effect.js";
@@ -37,7 +38,7 @@ const parts = [part("theme", from({ theme: () => [{ kind: "theme" }] })(), { the
 if (!only || only === "effects") parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, box("effects")));
 
 /** Puts what the hub says is on into the canvas.
- * @param {{ name: string, height: number, position: Record<string, number> | null, on: boolean }[]} components */
+ * @param {{ name: string, height: number, position: Record<string, number> | null, on: boolean, draw?: Record<string, any> }[]} components */
 async function fill(components) {
   const names = ["effects", ...components.map(({ name }) => name)];
   if (only && !names.includes(only)) report(`no ${only} here. It is misspelled, or its table in world.toml is off. There are: ${names.join(", ")}`);
@@ -48,8 +49,13 @@ async function fill(components) {
     else if (position) Object.assign(el.style, Object.fromEntries(["x", "y", "width", "height"].map((side) => [{ x: "left", y: "top" }[side] ?? side, `${position[side]}%`])));
     return el;
   });
-  const loaded = await Promise.all(mine.map(async ({ name }, i) => {
+  const loaded = await Promise.all(mine.map(async ({ name, draw }, i) => {
     try {
+      if (draw) {
+        boxes[i].classList.add("drawn");
+        const { look, kinds } = drawn(draw);
+        return [part(name, look, kinds, boxes[i])];
+      }
       const [made] = await Promise.all([import(`./components/${name}/${name}.js`), sheet(`/components/${name}/${name}.css`)]);
       const one = part(name, made.default(), made.kinds, boxes[i]);
       for (const inner of made.parts ?? []) {
