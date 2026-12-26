@@ -2,11 +2,6 @@
 bind = "127.0.0.1:7778"
 
 [[pass]]
-who = "pc"
-run = ["node", "pc.mjs"]
-say = ["pc.load", "stage.put"]
-
-[[pass]]
 who = "file"
 run = ["node", "file.mjs", "score.txt", "Score"]
 say = ["file.text", "stage.put", "stage.remove"]
@@ -19,7 +14,7 @@ say = ["door.*"]
 [[pass]]
 who = "when"
 run = ["node", "when.mjs"]
-hear = ["door.*", "pc.load"]
+hear = ["door.*"]
 say = ["stage.put"]
 
 [[pass]]

@@ -1,3 +1,0 @@
-# A number between nothing and the most it can be.
-shows = ["gauge"]
-position = { x = 4, y = 6, width = 22, height = 24 }
