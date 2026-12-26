@@ -4,7 +4,7 @@ import { drawn, fill } from "./drawn.js";
 import { way } from "./kinds/trend.js";
 import { left } from "./kinds/timer.js";
 import { lengths } from "./kinds/bars.js";
-import { address } from "./kinds/image.js";
+import image, { address } from "./kinds/image.js";
 import { lit } from "./kinds/lights.js";
 import { part, short, tone } from "./kinds/number.js";
 
@@ -118,6 +118,8 @@ const element = (tag) => ({
   style: { setProperty(_, value) { this.part = value; } },
   get firstChild() { return this.children[0]; },
   append(...all) { for (const one of all) { one.home = this; this.children.push(one); } },
+  getAttribute(name) { return this[name] ?? null; },
+  setAttribute(name, value) { this[name] = value; },
   remove() { this.home.children.splice(this.home.children.indexOf(this), 1); },
   toggleAttribute(_, on) { this.on = on; },
 });
@@ -138,4 +140,26 @@ test("bars, lights and lines keep their elements, so that a change can be seen t
   lights(other, { rows: [{ text: "Front", lit: true }, { text: "Garden" }] });
   lights(other, { rows: [{ text: "Front", lit: "off" }, { text: "Garden", lit: 1 }] });
   assert.deepEqual(other.children.slice(1).map((line) => [line.children[1].textContent, line.children[0].on]), [["Front", false], ["Garden", true]]);
+});
+
+test("a picture takes room only while it is there, and is not loaded again for nothing", (t) => {
+  globalThis.document = { createElement: element };
+  t.after(() => { delete globalThis.document; });
+  const el = element("div");
+  image(el, { file: "a.png" });
+  const [img] = el.children;
+  assert.deepEqual([img.src, el.hidden], ["/media/a.png", true], "not before it is loaded");
+  img.onload();
+  assert.equal(el.hidden, false);
+  let loads = 0;
+  img.setAttribute = (_, value) => { img.src = value; loads++; };
+  image(el, { file: "a.png" });
+  assert.equal(loads, 0);
+  image(el, { file: "b.png" });
+  assert.deepEqual([img.src, el.hidden, el.children.length], ["/media/b.png", false, 1], "the one before stays until then");
+  img.onerror();
+  assert.equal(el.hidden, true, "no such file");
+  img.onload();
+  image(el, { file: undefined });
+  assert.deepEqual([img.src, el.hidden], ["", true]);
 });
