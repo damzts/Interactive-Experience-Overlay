@@ -2,7 +2,7 @@
 //! runs inside the hub or as its own process, because both arrive as a [`Link`].
 
 use crate::{Backoff, Error, Join, Link, steady_ms};
-use pulse_wire::{Down, Resume, Signal};
+use pulse_wire::{Down, Resume, Signal, stage::Prop, topic};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -34,6 +34,8 @@ pub trait Node: Send + 'static {
     fn outside(&mut self) -> impl Future<Output = Out> + Send {
         std::future::pending()
     }
+    /// All that is on stage, when it joins and whenever it may have missed something. Only for a node that hears `stage.**`.
+    fn on_stage(&mut self, _props: Vec<Prop>, _out: &mut Out) {}
     /// Signals were missed and will not come: the hub has restarted, or its log is too short.
     fn on_reset(&mut self, _out: &mut Out) {}
 }
@@ -71,6 +73,11 @@ impl Out {
     }
 }
 
+/// Whether who hears these topics may know all that is on stage.
+pub fn sees_stage<S: AsRef<str>>(hear: &[S]) -> bool {
+    hear.iter().any(|topics| topic::covers(topics.as_ref(), "stage.**"))
+}
+
 /// Runs a node as a program of its own. It joins over a socket, joins again whenever that ends,
 /// and then first hears what it missed.
 pub async fn remote<N: Node>(url: &str, key: Option<String>, mut node: N) -> ! {
@@ -93,7 +100,8 @@ async fn session<N: Node>(
     backoff: &mut Backoff,
 ) -> Result<(), Error> {
     let hear = [N::MAY.hear, N::MAY.peek].concat().into_iter().map(String::from).collect();
-    let join = Join { who: N::WHO.into(), key: key.clone(), hear, resume: resume.clone(), stage: false };
+    let stage = sees_stage(N::MAY.hear);
+    let join = Join { who: N::WHO.into(), key: key.clone(), hear, resume: resume.clone(), stage };
     let mut link = Link::join(url, join).await?;
     let (epoch, n) = match link.recv().await? {
         Some(Down::Ready { epoch, n, .. }) => (epoch, n),
@@ -129,6 +137,10 @@ async fn drive<N: Node>(mut link: Link, node: &mut N, last: &mut u64) -> Result<
                     out = Out::new(None);
                     node.on_reset(&mut out);
                     *last = n;
+                }
+                Some(Down::Stage { props, .. }) => {
+                    out = Out::new(None);
+                    node.on_stage(serde_json::from_value(props)?, &mut out);
                 }
                 Some(Down::Nope { code, why, .. }) => {
                     tracing::warn!(who = N::WHO, ?code, %why, "node refused");

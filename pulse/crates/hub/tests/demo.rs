@@ -137,6 +137,7 @@ fn a_demo_starts_nothing_that_reaches_outside_whatever_is_in_the_file() {
     let made_up = [
         "backstage",
         "chat-wall",
+        "crowd",
         "demo",
         "desk",
         "evening",

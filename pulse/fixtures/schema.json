@@ -1,308 +1,1193 @@
 {
-  "props": {
-    "caption": {
-      "$defs": {
-        "Kind": {
-          "description": "How urgent a line is, lowest first. The topic of an offer carries it, so a pass can\nreserve a kind for one node.",
-          "oneOf": [
-            {
-              "enum": [
-                "read",
-                "reply",
-                "attention"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "thought",
-              "description": "Filler. Plays only in silence.",
-              "type": "string"
-            },
-            {
-              "const": "digest",
-              "description": "The recap of chat. Rare, so it goes ahead of single replies.",
-              "type": "string"
-            }
+  "topics": {
+    "twitch.chat": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Chat",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login the message was sent in.",
+          "type": "string"
+        },
+        "login": {
+          "description": "Sender login (lowercase). Can be renamed: never identify someone by it alone.",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "Sender's permanent Twitch id.",
+          "type": "string"
+        },
+        "display": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "emotes": {
+          "description": "The Twitch emotes in `text`, in order: the first character of each and the one after it,\ncounted in characters. Emotes from 7TV or BTTV are not among them.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "at": {
+          "description": "When Twitch received it, in unix millis. 0 if unknown.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "color": {
+          "description": "`#rrggbb`, if the sender picked one.",
+          "type": [
+            "string",
+            "null"
           ]
         },
-        "Who": {
-          "description": "A persona, among all that there are.",
-          "properties": {
-            "cast": {
-              "default": [],
-              "description": "The ids of all personas, always in the same order.",
-              "items": {
-                "type": "string"
+        "badges": {
+          "description": "Badge names such as `moderator`, `subscriber`, `broadcaster`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "action": {
+          "description": "`/me` message.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "id",
+        "room",
+        "login",
+        "user_id",
+        "display",
+        "text"
+      ]
+    },
+    "twitch.ignored": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Chat",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login the message was sent in.",
+          "type": "string"
+        },
+        "login": {
+          "description": "Sender login (lowercase). Can be renamed: never identify someone by it alone.",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "Sender's permanent Twitch id.",
+          "type": "string"
+        },
+        "display": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "emotes": {
+          "description": "The Twitch emotes in `text`, in order: the first character of each and the one after it,\ncounted in characters. Emotes from 7TV or BTTV are not among them.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
               },
-              "type": "array"
+              {
+                "type": "integer",
+                "format": "uint",
+                "minimum": 0
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "at": {
+          "description": "When Twitch received it, in unix millis. 0 if unknown.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "color": {
+          "description": "`#rrggbb`, if the sender picked one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "badges": {
+          "description": "Badge names such as `moderator`, `subscriber`, `broadcaster`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "action": {
+          "description": "`/me` message.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "id",
+        "room",
+        "login",
+        "user_id",
+        "display",
+        "text"
+      ]
+    },
+    "twitch.event": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Event",
+      "description": "Something Twitch announced in the channel.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Twitch message id.",
+          "type": "string"
+        },
+        "room": {
+          "description": "Channel login it happened in.",
+          "type": "string"
+        },
+        "at": {
+          "description": "When Twitch announced it, in unix millis. 0 if unknown.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "required": [
+        "id",
+        "room"
+      ],
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sub"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "resub"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            },
+            "months": {
+              "description": "All the months they have subscribed, not only the ones in a row.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "who",
+            "months"
+          ]
+        },
+        {
+          "description": "One sub for one viewer. The gifts of a `gift_bomb` are not told one by one.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gift"
+            },
+            "from": {
+              "description": "Absent when the giver chose to be anonymous.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/User"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "to": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "to"
+          ]
+        },
+        {
+          "description": "Subs for viewers that Twitch picks.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gift_bomb"
+            },
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/User"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "raid"
+            },
+            "from": {
+              "$ref": "#/$defs/User"
+            },
+            "viewers": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "viewers"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "follow"
+            },
+            "who": {
+              "$ref": "#/$defs/User"
+            }
+          },
+          "required": [
+            "kind",
+            "who"
+          ]
+        },
+        {
+          "description": "More followers at once than anybody could greet by name, as follow bots bring. They are\nnot told one by one.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "follows"
+            },
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "count"
+          ]
+        }
+      ],
+      "$defs": {
+        "User": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "description": "Permanent Twitch id.",
+              "type": "string"
+            },
+            "login": {
+              "description": "Lowercase, and can be renamed.",
+              "type": "string"
+            },
+            "display": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "user_id",
+            "login",
+            "display"
+          ]
+        }
+      }
+    },
+    "twitch.removed": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Removed",
+      "description": "Chat that a moderator took away. Whoever still holds it must forget it.",
+      "oneOf": [
+        {
+          "description": "One message.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "message"
             },
             "id": {
               "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "description": "All that one viewer wrote so far, after a timeout or a ban.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "viewer"
             },
-            "name": {
-              "description": "What viewers call it.",
+            "user_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "user_id"
+          ]
+        },
+        {
+          "description": "The whole chat.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "all"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "do": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Order",
+      "description": "`!say hello there` is `args: \"hello there\"` on `do.say`.",
+      "type": "object",
+      "properties": {
+        "args": {
+          "description": "The rest of the line, trimmed. Empty if there was none.",
+          "type": "string",
+          "default": ""
+        },
+        "to": {
+          "description": "The id of the persona that the host called by name. Only `talk` has it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "host.heard": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Heard",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "Empty if nothing followed `before`.",
+          "type": "string"
+        },
+        "held": {
+          "description": "Said while holding the key to talk to her, so it needs no name.",
+          "type": "boolean",
+          "default": false
+        },
+        "more": {
+          "description": "The sentence goes on in the next one, so this is only shown.",
+          "type": "boolean"
+        },
+        "before": {
+          "description": "How the sentence began, if it was cut. Each of these was already heard with `more`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "host.hearing": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Hearing",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "host.now": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Now",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "Empty when nothing is.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "part.status": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Status",
+      "description": "Said when it changes. The hub keeps the latest of each part.",
+      "type": "object",
+      "properties": {
+        "down": {
+          "description": "What is wrong, for the host. Nothing when it works. It never quotes what anybody said.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "persona.offer": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Offer",
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "persona": {
+          "description": "Who says it, by the id of its table. Nobody named means the main persona.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mood": {
+          "$ref": "#/$defs/Mood",
+          "default": "neutral"
+        },
+        "about": {
+          "description": "The chat message it repeats or answers. If that is removed, a line that waits is dropped.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "line_id",
+        "text"
+      ],
+      "$defs": {
+        "Mood": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ]
+        },
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
               "type": "string"
             }
           },
           "required": [
             "id",
-            "name"
-          ],
-          "type": "object"
+            "user_id"
+          ]
         }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What somebody says.",
-      "oneOf": [
-        {
-          "properties": {
-            "by": {
-              "const": "persona",
-              "type": "string"
-            },
-            "text": {
-              "type": "string"
-            },
-            "tone": {
-              "$ref": "#/$defs/Kind",
-              "description": "The kind of line, so that a thought can look apart from a reply."
-            },
-            "who": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Who"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "description": "Whose line it is. `null` takes away that of the line before, because all lines share one prop."
-            }
-          },
-          "required": [
-            "by",
-            "text",
-            "tone"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "by": {
-              "const": "host",
-              "type": "string"
-            },
-            "past": {
-              "description": "The host says something newer.",
-              "type": "boolean"
-            },
-            "text": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "by",
-            "text",
-            "past"
-          ],
-          "type": "object"
-        }
-      ],
-      "title": "CaptionProps"
+      }
     },
-    "crowd": {
+    "persona.speak": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "That chat is alive. It never says who wrote or what.",
+      "title": "Speak",
+      "description": "The commit: this line is being said now.",
+      "type": "object",
       "properties": {
-        "messages": {
-          "description": "How many came so far.",
+        "persona": {
+          "type": "string"
+        },
+        "line_id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/Kind"
+        },
+        "mood": {
+          "$ref": "#/$defs/Mood"
+        },
+        "est_ms": {
+          "description": "How long the line stays up.",
+          "type": "integer",
           "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
+          "minimum": 0
         }
       },
       "required": [
-        "messages"
+        "persona",
+        "line_id",
+        "text",
+        "kind",
+        "mood",
+        "est_ms"
       ],
-      "title": "CrowdProps",
-      "type": "object"
+      "$defs": {
+        "Kind": {
+          "description": "How urgent a line is, lowest first. The topic of an offer carries it, so a pass can\nreserve a kind for one node.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "read",
+                "reply",
+                "attention"
+              ]
+            },
+            {
+              "description": "Filler. Plays only in silence.",
+              "type": "string",
+              "const": "thought"
+            },
+            {
+              "description": "The recap of chat. Rare, so it goes ahead of single replies.",
+              "type": "string",
+              "const": "digest"
+            }
+          ]
+        },
+        "Mood": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ]
+        }
+      }
     },
-    "effect": {
+    "persona.done": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Something that happens in the world. The hub takes it away when it is over.",
+      "title": "Done",
+      "type": "object",
       "properties": {
-        "effect": {
-          "description": "Its name in `world/effects.toml`, by which the page finds its file.",
+        "persona": {
           "type": "string"
         },
-        "size": {
-          "description": "How many people, gifts or months are behind it so far, if that is known. It may grow while the effect is on.",
+        "line_id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "persona",
+        "line_id",
+        "outcome"
+      ],
+      "$defs": {
+        "Outcome": {
+          "type": "string",
+          "enum": [
+            "spoken",
+            "dropped"
+          ]
+        }
+      }
+    },
+    "claude.start": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Start",
+      "description": "A call began whose thinking can be followed. One `claude.done` ends it.",
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/Work"
+        }
+      },
+      "required": [
+        "work"
+      ],
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "digest",
+                "session"
+              ]
+            },
+            {
+              "description": "An answer to a viewer.",
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string",
+              "const": "answer"
+            }
+          ]
+        }
+      }
+    },
+    "claude.thinking": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Thinking",
+      "description": "What the model is working on now, in a few words of its own, already fit for viewers.",
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/Work"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "work",
+        "title"
+      ],
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "digest",
+                "session"
+              ]
+            },
+            {
+              "description": "An answer to a viewer.",
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string",
+              "const": "answer"
+            }
+          ]
+        }
+      }
+    },
+    "claude.done": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Done",
+      "description": "A call or a session ended, well or not, and this is what it used.",
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/Work"
+        },
+        "model": {
+          "description": "The model that answered. Empty if none did, or if it is not known.",
+          "type": "string"
+        },
+        "input_tokens": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "description": "Thinking included.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "thinking_tokens": {
+          "description": "Zero where the API does not say.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "usd": {
+          "description": "As the spend caps count it, so a call that was lost counts at its worst case.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "work",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "thinking_tokens",
+        "usd"
+      ],
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "digest",
+                "session"
+              ]
+            },
+            {
+              "description": "An answer to a viewer.",
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string",
+              "const": "answer"
+            }
+          ]
+        }
+      }
+    },
+    "digest.ready": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Ready",
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "covers": {
+          "description": "How many messages went into it.",
+          "type": "integer",
           "format": "uint32",
-          "minimum": 0,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "summary",
+        "covers"
+      ]
+    },
+    "digest.unavailable": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Unavailable",
+      "type": "object",
+      "properties": {
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "why"
+      ]
+    },
+    "responder.thinking": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Thinking",
+      "description": "Somebody works on an answer, to the host or to a viewer. The line with that `line_id` ends it, or a\n`responder.unavailable` with the same cause.",
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "persona": {
+          "description": "The id of whoever will say it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id",
+        "persona"
+      ]
+    },
+    "responder.asked": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Asked",
+      "description": "A viewer's question that she is making an answer to, already fit to show. The line with that\n`line_id` answers it, or a `responder.unavailable` with the same cause says that nothing will.",
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "viewer": {
+          "description": "The viewer's display name.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "about": {
+          "description": "The message. If that is removed, the question must go too.",
+          "$ref": "#/$defs/Origin"
+        }
+      },
+      "required": [
+        "line_id",
+        "viewer",
+        "text",
+        "about"
+      ],
+      "$defs": {
+        "Origin": {
+          "description": "The message that something was made from, so that it can go when the message does.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Twitch message id.",
+              "type": "string"
+            },
+            "user_id": {
+              "description": "The sender's permanent Twitch id.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "user_id"
+          ]
+        }
+      }
+    },
+    "cue.audio": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Audio",
+      "description": "The sound of a line, ready to play.",
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        },
+        "url": {
+          "description": "A path under `/cue/` on the hub.",
+          "type": "string"
+        },
+        "duration_ms": {
+          "description": "Read from the file itself, so whoever paces on it is exact.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "volume": {
+          "description": "From 0 to 1, where 1 is as loud as the clip is.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "line_id",
+        "url",
+        "duration_ms",
+        "volume"
+      ]
+    },
+    "cue.stop": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Stop",
+      "type": "object",
+      "properties": {
+        "line_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "line_id"
+      ]
+    },
+    "vote.open": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Open",
+      "type": "object",
+      "properties": {
+        "about": {
+          "$ref": "#/$defs/Subject"
+        },
+        "for_ms": {
+          "description": "How long it is open. Nothing is said at its end if nobody won.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "about",
+        "for_ms"
+      ],
+      "$defs": {
+        "Subject": {
+          "description": "What chat can be asked about.",
+          "type": "string",
+          "enum": [
+            "weather",
+            "theme"
+          ]
+        }
+      }
+    },
+    "vote.result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Outcome",
+      "description": "One answer, with the question it belongs to.",
+      "type": "object",
+      "properties": {
+        "votes": {
+          "description": "How many chose it, and how many voted at all.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "voters": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "description": "The name of an effect.",
+          "type": "object",
+          "properties": {
+            "about": {
+              "type": "string",
+              "const": "weather"
+            },
+            "pick": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "about",
+            "pick"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "about": {
+              "type": "string",
+              "const": "theme"
+            },
+            "pick": {
+              "$ref": "#/$defs/Theme"
+            }
+          },
+          "required": [
+            "about",
+            "pick"
+          ]
+        }
+      ],
+      "required": [
+        "votes",
+        "voters"
+      ],
+      "$defs": {
+        "Theme": {
+          "description": "The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and\nsingle `-`, because it becomes part of an address.",
+          "type": "string"
+        }
+      }
+    },
+    "vote.soon": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Soon",
+      "type": "object",
+      "properties": {
+        "about": {
+          "$ref": "#/$defs/Subject"
+        },
+        "in_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "about",
+        "in_ms"
+      ],
+      "$defs": {
+        "Subject": {
+          "description": "What chat can be asked about.",
+          "type": "string",
+          "enum": [
+            "weather",
+            "theme"
+          ]
+        }
+      }
+    },
+    "world.ask": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Ask",
+      "type": "object",
+      "properties": {
+        "effect": {
+          "description": "Its name in `world/effects.toml`.",
+          "type": "string"
+        },
+        "by": {
+          "description": "Without it, or if it is not for the sender to say, a program asks.",
+          "$ref": "#/$defs/By",
+          "default": "program"
+        },
+        "size": {
+          "description": "How many people, gifts or months are behind it. Without it the effect is as big as it always is.",
           "type": [
             "integer",
             "null"
-          ]
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
       },
       "required": [
         "effect"
       ],
-      "title": "EffectProps",
-      "type": "object"
-    },
-    "evening": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What stays of an evening, as counts. They only go up, and name nobody.",
-      "properties": {
-        "follows": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "jobs": {
-          "description": "Sessions and tasks that were done.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "raids": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "subs": {
-          "description": "New subs, months that were renewed, and each gift.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "votes": {
-          "description": "Those that somebody won.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "subs",
-        "follows",
-        "raids",
-        "jobs",
-        "votes"
-      ],
-      "title": "EveningProps",
-      "type": "object"
-    },
-    "flow": {
       "$defs": {
-        "FlowNode": {
-          "properties": {
-            "count": {
-              "description": "What it said in the last seconds. It may be nothing.",
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "who": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "who",
-            "count"
-          ],
-          "type": "object"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The hub itself.",
-      "properties": {
-        "nodes": {
-          "description": "Who said something since the hub started, by name.",
-          "items": {
-            "$ref": "#/$defs/FlowNode"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "nodes"
-      ],
-      "title": "FlowProps",
-      "type": "object"
-    },
-    "job": {
-      "$defs": {
-        "JobState": {
+        "By": {
+          "description": "What can trigger an effect. `Follow` and those after it are what happens on Twitch, named as in\n`[events]`.",
           "oneOf": [
             {
+              "type": "string",
               "enum": [
-                "working",
-                "done",
-                "failed"
-              ],
-              "type": "string"
+                "vote",
+                "host",
+                "follow",
+                "sub",
+                "resub",
+                "gift",
+                "gifts",
+                "raid"
+              ]
             },
             {
-              "const": "starting",
-              "description": "Nobody works on it yet.",
-              "type": "string"
+              "description": "One viewer, who types `!effect` and its name. Nothing is open to them until the owner says so.",
+              "type": "string",
+              "const": "viewer"
+            },
+            {
+              "description": "Somebody on stream, with a line that the owner wrote.",
+              "type": "string",
+              "const": "persona"
+            },
+            {
+              "description": "A program or a rule of the owner. Nothing is open to them until the owner says so.",
+              "type": "string",
+              "const": "program"
             }
           ]
         }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A session or a task.",
-      "properties": {
-        "note": {
-          "description": "The step it is on.",
-          "type": "string"
-        },
-        "read_seconds": {
-          "description": "How long it takes to read `what`, if that is too long to show at once.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "state": {
-          "$ref": "#/$defs/JobState"
-        },
-        "used": {
-          "description": "How much of its limit is used, from 0 to 1, if that is known.",
-          "format": "double",
-          "type": [
-            "number",
-            "null"
-          ]
-        },
-        "what": {
-          "description": "What was asked, and then what came of it.",
-          "type": "string"
-        },
-        "who": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "who",
-        "what",
-        "note",
-        "state"
-      ],
-      "title": "JobProps",
-      "type": "object"
-    },
+      }
+    }
+  },
+  "props": {
     "message": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "MessageProps",
       "description": "A message of chat.",
+      "type": "object",
       "properties": {
-        "about": {
-          "description": "Its id, so that a question can point to it.",
+        "name": {
+          "type": "string"
+        },
+        "text": {
           "type": "string"
         },
         "color": {
@@ -312,10 +1197,8 @@
             "null"
           ]
         },
-        "name": {
-          "type": "string"
-        },
-        "text": {
+        "about": {
+          "description": "Its id, so that a question can point to it.",
           "type": "string"
         }
       },
@@ -323,64 +1206,420 @@
         "name",
         "text",
         "about"
-      ],
-      "title": "MessageProps",
-      "type": "object"
+      ]
     },
-    "notice": {
+    "crowd": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A hint for viewers.",
+      "title": "CrowdProps",
+      "description": "That chat is alive. It never says who wrote or what.",
+      "type": "object",
       "properties": {
-        "soon": {
-          "description": "It is about something that will not wait.",
+        "messages": {
+          "description": "How many came so far.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "messages"
+      ]
+    },
+    "chat": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "ChatProps",
+      "description": "Who is in chat. It names nobody.",
+      "type": "object",
+      "properties": {
+        "viewers": {
+          "description": "How many wrote in the last minutes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "viewers"
+      ]
+    },
+    "voice": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "VoiceProps",
+      "description": "Whether anybody on stream talks.",
+      "type": "object",
+      "properties": {
+        "quiet": {
+          "description": "Nothing is being said, and nothing waits to be.",
           "type": "boolean"
+        }
+      },
+      "required": [
+        "quiet"
+      ]
+    },
+    "reader": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "ReaderProps",
+      "description": "What could be read aloud. It says neither who wrote nor what.",
+      "type": "object",
+      "properties": {
+        "waiting": {
+          "description": "New messages that are fit to say. It is 0 while the newest may not be read, because its viewer or the personas rest.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "waiting"
+      ]
+    },
+    "flow": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "FlowProps",
+      "description": "The hub itself.",
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "description": "Who said something since the hub started, by name.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FlowNode"
+          }
+        }
+      },
+      "required": [
+        "nodes"
+      ],
+      "$defs": {
+        "FlowNode": {
+          "type": "object",
+          "properties": {
+            "who": {
+              "type": "string"
+            },
+            "count": {
+              "description": "What it said in the last seconds. It may be nothing.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "who",
+            "count"
+          ]
+        }
+      }
+    },
+    "raid": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "RaidProps",
+      "description": "People who came together from another channel.",
+      "type": "object",
+      "properties": {
+        "viewers": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "viewers"
+      ]
+    },
+    "evening": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EveningProps",
+      "description": "What stays of an evening, as counts. They only go up, and name nobody.",
+      "type": "object",
+      "properties": {
+        "subs": {
+          "description": "New subs, months that were renewed, and each gift.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "follows": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "raids": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "jobs": {
+          "description": "Sessions and tasks that were done.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "votes": {
+          "description": "Those that somebody won.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "subs",
+        "follows",
+        "raids",
+        "jobs",
+        "votes"
+      ]
+    },
+    "vote": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "VoteProps",
+      "description": "A question to chat, and then its result.",
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string"
         },
         "text": {
+          "description": "How to answer, and then what came out.",
+          "type": "string"
+        },
+        "note": {
+          "description": "The time left, in words.",
+          "type": "string"
+        },
+        "seconds_left": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "state": {
+          "$ref": "#/$defs/VoteState"
+        },
+        "answers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Answer"
+          }
+        }
+      },
+      "required": [
+        "question",
+        "text",
+        "note",
+        "seconds_left",
+        "state",
+        "answers"
+      ],
+      "$defs": {
+        "VoteState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "open"
+              ]
+            },
+            {
+              "description": "One answer won.",
+              "type": "string",
+              "const": "done"
+            },
+            {
+              "description": "Too few voted.",
+              "type": "string",
+              "const": "failed"
+            }
+          ]
+        },
+        "Answer": {
+          "type": "object",
+          "properties": {
+            "call": {
+              "description": "What to type for it.",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "won": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "call",
+            "text",
+            "count",
+            "won"
+          ]
+        }
+      }
+    },
+    "job": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "JobProps",
+      "description": "A session or a task.",
+      "type": "object",
+      "properties": {
+        "who": {
+          "type": "string"
+        },
+        "what": {
+          "description": "What was asked, and then what came of it.",
+          "type": "string"
+        },
+        "note": {
+          "description": "The step it is on.",
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "used": {
+          "description": "How much of its limit is used, from 0 to 1, if that is known.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "read_seconds": {
+          "description": "How long it takes to read `what`, if that is too long to show at once.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "who",
+        "what",
+        "note",
+        "state"
+      ],
+      "$defs": {
+        "JobState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "working",
+                "done",
+                "failed"
+              ]
+            },
+            {
+              "description": "Nobody works on it yet.",
+              "type": "string",
+              "const": "starting"
+            }
+          ]
+        }
+      }
+    },
+    "work": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "WorkProps",
+      "description": "Claude works on something.",
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/Work"
+        },
+        "title": {
+          "description": "These three are empty when viewers learn only that it works.",
+          "type": "string"
+        },
+        "text": {
+          "description": "What it thinks about.",
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "work",
+        "title",
+        "text",
+        "note"
+      ],
+      "$defs": {
+        "Work": {
+          "description": "What a call is for.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "digest",
+                "session"
+              ]
+            },
+            {
+              "description": "An answer to a viewer.",
+              "type": "string",
+              "const": "reply"
+            },
+            {
+              "description": "An answer to the host, which can be made beside a viewer's.",
+              "type": "string",
+              "const": "answer"
+            }
+          ]
+        }
+      }
+    },
+    "usage": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "UsageProps",
+      "description": "What was used since the hub started.",
+      "type": "object",
+      "properties": {
+        "usd": {
+          "type": "number",
+          "format": "double"
+        },
+        "cost": {
+          "description": "The same in a few letters, or nothing if it cost nothing.",
+          "type": "string"
+        },
+        "tokens": {
           "type": "string"
         },
         "title": {
           "type": "string"
-        }
-      },
-      "required": [
-        "title",
-        "text",
-        "soon"
-      ],
-      "title": "NoticeProps",
-      "type": "object"
-    },
-    "now": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What is on, as the host says it.",
-      "properties": {
-        "since": {
-          "description": "When the host said it, in milliseconds of 1970.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
         },
         "text": {
+          "description": "All of it in one sentence.",
           "type": "string"
         }
       },
       "required": [
-        "text",
-        "since"
-      ],
-      "title": "NowProps",
-      "type": "object"
+        "usd",
+        "cost",
+        "tokens",
+        "title",
+        "text"
+      ]
     },
     "question": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "QuestionProps",
       "description": "The viewer's question that is being answered.",
+      "type": "object",
       "properties": {
-        "about": {
-          "description": "The `about` of its message.",
-          "type": [
-            "string",
-            "null"
-          ]
+        "title": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
         },
         "note": {
           "description": "What is being thought about it now.",
@@ -389,89 +1628,38 @@
             "null"
           ]
         },
-        "text": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
+        "about": {
+          "description": "The `about` of its message.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "title",
         "text"
-      ],
-      "title": "QuestionProps",
-      "type": "object"
-    },
-    "raid": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "People who came together from another channel.",
-      "properties": {
-        "viewers": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "viewers"
-      ],
-      "title": "RaidProps",
-      "type": "object"
+      ]
     },
     "speaker": {
-      "$defs": {
-        "Mood": {
-          "enum": [
-            "neutral",
-            "happy",
-            "sad",
-            "excited"
-          ],
-          "type": "string"
-        },
-        "Who": {
-          "description": "A persona, among all that there are.",
-          "properties": {
-            "cast": {
-              "default": [],
-              "description": "The ids of all personas, always in the same order.",
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "id": {
-              "type": "string"
-            },
-            "name": {
-              "description": "What viewers call it.",
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "name"
-          ],
-          "type": "object"
-        }
-      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "SpeakerProps",
       "description": "A persona who talks, or works on an answer.",
+      "type": "object",
       "properties": {
         "mood": {
           "$ref": "#/$defs/Mood"
         },
+        "talking": {
+          "type": "boolean"
+        },
         "src": {
-          "default": null,
           "description": "A picture under `/media/`. Without one only the words are shown. `null` takes away that of the line before.",
           "type": [
             "string",
             "null"
-          ]
-        },
-        "talking": {
-          "type": "boolean"
+          ],
+          "default": null
         },
         "who": {
           "anyOf": [
@@ -489,18 +1677,227 @@
         "mood",
         "talking"
       ],
-      "title": "SpeakerProps",
-      "type": "object"
-    },
-    "theme": {
       "$defs": {
-        "Theme": {
-          "description": "The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and\nsingle `-`, because it becomes part of an address.",
+        "Mood": {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "happy",
+            "sad",
+            "excited"
+          ]
+        },
+        "Who": {
+          "description": "A persona, among all that there are.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "description": "What viewers call it.",
+              "type": "string"
+            },
+            "cast": {
+              "description": "The ids of all personas, always in the same order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ]
+        }
+      }
+    },
+    "caption": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "CaptionProps",
+      "description": "What somebody says.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "const": "persona"
+            },
+            "text": {
+              "type": "string"
+            },
+            "tone": {
+              "description": "The kind of line, so that a thought can look apart from a reply.",
+              "$ref": "#/$defs/Kind"
+            },
+            "who": {
+              "description": "Whose line it is. `null` takes away that of the line before, because all lines share one prop.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Who"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "by",
+            "text",
+            "tone"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string",
+              "const": "host"
+            },
+            "text": {
+              "type": "string"
+            },
+            "past": {
+              "description": "The host says something newer.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "by",
+            "text",
+            "past"
+          ]
+        }
+      ],
+      "$defs": {
+        "Kind": {
+          "description": "How urgent a line is, lowest first. The topic of an offer carries it, so a pass can\nreserve a kind for one node.",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "read",
+                "reply",
+                "attention"
+              ]
+            },
+            {
+              "description": "Filler. Plays only in silence.",
+              "type": "string",
+              "const": "thought"
+            },
+            {
+              "description": "The recap of chat. Rare, so it goes ahead of single replies.",
+              "type": "string",
+              "const": "digest"
+            }
+          ]
+        },
+        "Who": {
+          "description": "A persona, among all that there are.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "description": "What viewers call it.",
+              "type": "string"
+            },
+            "cast": {
+              "description": "The ids of all personas, always in the same order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ]
+        }
+      }
+    },
+    "notice": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "NoticeProps",
+      "description": "A hint for viewers.",
+      "type": "object",
+      "properties": {
+        "title": {
           "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "soon": {
+          "description": "It is about something that will not wait.",
+          "type": "boolean"
         }
       },
+      "required": [
+        "title",
+        "text",
+        "soon"
+      ]
+    },
+    "now": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "NowProps",
+      "description": "What is on, as the host says it.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "since": {
+          "description": "When the host said it, in milliseconds of 1970.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "text",
+        "since"
+      ]
+    },
+    "effect": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "EffectProps",
+      "description": "Something that happens in the world. The hub takes it away when it is over.",
+      "type": "object",
+      "properties": {
+        "effect": {
+          "description": "Its name in `world/effects.toml`, by which the page finds its file.",
+          "type": "string"
+        },
+        "size": {
+          "description": "How many people, gifts or months are behind it so far, if that is known. It may grow while the effect is on.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "effect"
+      ]
+    },
+    "theme": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "ThemeProps",
       "description": "The look of every page, whichever part it shows.",
+      "type": "object",
       "properties": {
         "name": {
           "$ref": "#/$defs/Theme"
@@ -509,1360 +1906,12 @@
       "required": [
         "name"
       ],
-      "title": "ThemeProps",
-      "type": "object"
-    },
-    "usage": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What was used since the hub started.",
-      "properties": {
-        "cost": {
-          "description": "The same in a few letters, or nothing if it cost nothing.",
-          "type": "string"
-        },
-        "text": {
-          "description": "All of it in one sentence.",
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "tokens": {
-          "type": "string"
-        },
-        "usd": {
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "required": [
-        "usd",
-        "cost",
-        "tokens",
-        "title",
-        "text"
-      ],
-      "title": "UsageProps",
-      "type": "object"
-    },
-    "vote": {
-      "$defs": {
-        "Answer": {
-          "properties": {
-            "call": {
-              "description": "What to type for it.",
-              "type": "string"
-            },
-            "count": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "text": {
-              "type": "string"
-            },
-            "won": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "call",
-            "text",
-            "count",
-            "won"
-          ],
-          "type": "object"
-        },
-        "VoteState": {
-          "oneOf": [
-            {
-              "enum": [
-                "open"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "done",
-              "description": "One answer won.",
-              "type": "string"
-            },
-            {
-              "const": "failed",
-              "description": "Too few voted.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A question to chat, and then its result.",
-      "properties": {
-        "answers": {
-          "items": {
-            "$ref": "#/$defs/Answer"
-          },
-          "type": "array"
-        },
-        "note": {
-          "description": "The time left, in words.",
-          "type": "string"
-        },
-        "question": {
-          "type": "string"
-        },
-        "seconds_left": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "state": {
-          "$ref": "#/$defs/VoteState"
-        },
-        "text": {
-          "description": "How to answer, and then what came out.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "question",
-        "text",
-        "note",
-        "seconds_left",
-        "state",
-        "answers"
-      ],
-      "title": "VoteProps",
-      "type": "object"
-    },
-    "work": {
-      "$defs": {
-        "Work": {
-          "description": "What a call is for.",
-          "oneOf": [
-            {
-              "enum": [
-                "digest",
-                "session"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "reply",
-              "description": "An answer to a viewer.",
-              "type": "string"
-            },
-            {
-              "const": "answer",
-              "description": "An answer to the host, which can be made beside a viewer's.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Claude works on something.",
-      "properties": {
-        "note": {
-          "type": "string"
-        },
-        "text": {
-          "description": "What it thinks about.",
-          "type": "string"
-        },
-        "title": {
-          "description": "These three are empty when viewers learn only that it works.",
-          "type": "string"
-        },
-        "work": {
-          "$ref": "#/$defs/Work"
-        }
-      },
-      "required": [
-        "work",
-        "title",
-        "text",
-        "note"
-      ],
-      "title": "WorkProps",
-      "type": "object"
-    }
-  },
-  "topics": {
-    "claude.done": {
-      "$defs": {
-        "Work": {
-          "description": "What a call is for.",
-          "oneOf": [
-            {
-              "enum": [
-                "digest",
-                "session"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "reply",
-              "description": "An answer to a viewer.",
-              "type": "string"
-            },
-            {
-              "const": "answer",
-              "description": "An answer to the host, which can be made beside a viewer's.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A call or a session ended, well or not, and this is what it used.",
-      "properties": {
-        "input_tokens": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "model": {
-          "description": "The model that answered. Empty if none did, or if it is not known.",
-          "type": "string"
-        },
-        "output_tokens": {
-          "description": "Thinking included.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "thinking_tokens": {
-          "description": "Zero where the API does not say.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "usd": {
-          "description": "As the spend caps count it, so a call that was lost counts at its worst case.",
-          "format": "double",
-          "type": "number"
-        },
-        "work": {
-          "$ref": "#/$defs/Work"
-        }
-      },
-      "required": [
-        "work",
-        "model",
-        "input_tokens",
-        "output_tokens",
-        "thinking_tokens",
-        "usd"
-      ],
-      "title": "Done",
-      "type": "object"
-    },
-    "claude.start": {
-      "$defs": {
-        "Work": {
-          "description": "What a call is for.",
-          "oneOf": [
-            {
-              "enum": [
-                "digest",
-                "session"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "reply",
-              "description": "An answer to a viewer.",
-              "type": "string"
-            },
-            {
-              "const": "answer",
-              "description": "An answer to the host, which can be made beside a viewer's.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A call began whose thinking can be followed. One `claude.done` ends it.",
-      "properties": {
-        "work": {
-          "$ref": "#/$defs/Work"
-        }
-      },
-      "required": [
-        "work"
-      ],
-      "title": "Start",
-      "type": "object"
-    },
-    "claude.thinking": {
-      "$defs": {
-        "Work": {
-          "description": "What a call is for.",
-          "oneOf": [
-            {
-              "enum": [
-                "digest",
-                "session"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "reply",
-              "description": "An answer to a viewer.",
-              "type": "string"
-            },
-            {
-              "const": "answer",
-              "description": "An answer to the host, which can be made beside a viewer's.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "What the model is working on now, in a few words of its own, already fit for viewers.",
-      "properties": {
-        "title": {
-          "type": "string"
-        },
-        "work": {
-          "$ref": "#/$defs/Work"
-        }
-      },
-      "required": [
-        "work",
-        "title"
-      ],
-      "title": "Thinking",
-      "type": "object"
-    },
-    "cue.audio": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The sound of a line, ready to play.",
-      "properties": {
-        "duration_ms": {
-          "description": "Read from the file itself, so whoever paces on it is exact.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "line_id": {
-          "type": "string"
-        },
-        "url": {
-          "description": "A path under `/cue/` on the hub.",
-          "type": "string"
-        },
-        "volume": {
-          "description": "From 0 to 1, where 1 is as loud as the clip is.",
-          "format": "double",
-          "type": "number"
-        }
-      },
-      "required": [
-        "line_id",
-        "url",
-        "duration_ms",
-        "volume"
-      ],
-      "title": "Audio",
-      "type": "object"
-    },
-    "cue.stop": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "line_id": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "line_id"
-      ],
-      "title": "Stop",
-      "type": "object"
-    },
-    "digest.ready": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "covers": {
-          "description": "How many messages went into it.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "summary": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "summary",
-        "covers"
-      ],
-      "title": "Ready",
-      "type": "object"
-    },
-    "digest.unavailable": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "why": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "why"
-      ],
-      "title": "Unavailable",
-      "type": "object"
-    },
-    "do": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "`!say hello there` is `args: \"hello there\"` on `do.say`.",
-      "properties": {
-        "args": {
-          "default": "",
-          "description": "The rest of the line, trimmed. Empty if there was none.",
-          "type": "string"
-        },
-        "to": {
-          "description": "The id of the persona that the host called by name. Only `talk` has it.",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "title": "Order",
-      "type": "object"
-    },
-    "host.heard": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "before": {
-          "description": "How the sentence began, if it was cut. Each of these was already heard with `more`.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "held": {
-          "default": false,
-          "description": "Said while holding the key to talk to her, so it needs no name.",
-          "type": "boolean"
-        },
-        "more": {
-          "description": "The sentence goes on in the next one, so this is only shown.",
-          "type": "boolean"
-        },
-        "text": {
-          "description": "Empty if nothing followed `before`.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "text"
-      ],
-      "title": "Heard",
-      "type": "object"
-    },
-    "host.hearing": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "text"
-      ],
-      "title": "Hearing",
-      "type": "object"
-    },
-    "host.now": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "text": {
-          "description": "Empty when nothing is.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "text"
-      ],
-      "title": "Now",
-      "type": "object"
-    },
-    "part.status": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Said when it changes. The hub keeps the latest of each part.",
-      "properties": {
-        "down": {
-          "description": "What is wrong, for the host. Nothing when it works. It never quotes what anybody said.",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "title": "Status",
-      "type": "object"
-    },
-    "persona.done": {
-      "$defs": {
-        "Outcome": {
-          "enum": [
-            "spoken",
-            "dropped"
-          ],
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "line_id": {
-          "type": "string"
-        },
-        "outcome": {
-          "$ref": "#/$defs/Outcome"
-        },
-        "persona": {
-          "type": "string"
-        },
-        "why": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "persona",
-        "line_id",
-        "outcome"
-      ],
-      "title": "Done",
-      "type": "object"
-    },
-    "persona.offer": {
-      "$defs": {
-        "Mood": {
-          "enum": [
-            "neutral",
-            "happy",
-            "sad",
-            "excited"
-          ],
-          "type": "string"
-        },
-        "Origin": {
-          "description": "The message that something was made from, so that it can go when the message does.",
-          "properties": {
-            "id": {
-              "description": "Twitch message id.",
-              "type": "string"
-            },
-            "user_id": {
-              "description": "The sender's permanent Twitch id.",
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "user_id"
-          ],
-          "type": "object"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "about": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Origin"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The chat message it repeats or answers. If that is removed, a line that waits is dropped."
-        },
-        "line_id": {
-          "type": "string"
-        },
-        "mood": {
-          "$ref": "#/$defs/Mood",
-          "default": "neutral"
-        },
-        "persona": {
-          "description": "Who says it, by the id of its table. Nobody named means the main persona.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "line_id",
-        "text"
-      ],
-      "title": "Offer",
-      "type": "object"
-    },
-    "persona.speak": {
-      "$defs": {
-        "Kind": {
-          "description": "How urgent a line is, lowest first. The topic of an offer carries it, so a pass can\nreserve a kind for one node.",
-          "oneOf": [
-            {
-              "enum": [
-                "read",
-                "reply",
-                "attention"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "thought",
-              "description": "Filler. Plays only in silence.",
-              "type": "string"
-            },
-            {
-              "const": "digest",
-              "description": "The recap of chat. Rare, so it goes ahead of single replies.",
-              "type": "string"
-            }
-          ]
-        },
-        "Mood": {
-          "enum": [
-            "neutral",
-            "happy",
-            "sad",
-            "excited"
-          ],
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "The commit: this line is being said now.",
-      "properties": {
-        "est_ms": {
-          "description": "How long the line stays up.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "kind": {
-          "$ref": "#/$defs/Kind"
-        },
-        "line_id": {
-          "type": "string"
-        },
-        "mood": {
-          "$ref": "#/$defs/Mood"
-        },
-        "persona": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "persona",
-        "line_id",
-        "text",
-        "kind",
-        "mood",
-        "est_ms"
-      ],
-      "title": "Speak",
-      "type": "object"
-    },
-    "responder.asked": {
-      "$defs": {
-        "Origin": {
-          "description": "The message that something was made from, so that it can go when the message does.",
-          "properties": {
-            "id": {
-              "description": "Twitch message id.",
-              "type": "string"
-            },
-            "user_id": {
-              "description": "The sender's permanent Twitch id.",
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "user_id"
-          ],
-          "type": "object"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "A viewer's question that she is making an answer to, already fit to show. The line with that\n`line_id` answers it, or a `responder.unavailable` with the same cause says that nothing will.",
-      "properties": {
-        "about": {
-          "$ref": "#/$defs/Origin",
-          "description": "The message. If that is removed, the question must go too."
-        },
-        "line_id": {
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "viewer": {
-          "description": "The viewer's display name.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "line_id",
-        "viewer",
-        "text",
-        "about"
-      ],
-      "title": "Asked",
-      "type": "object"
-    },
-    "responder.thinking": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Somebody works on an answer, to the host or to a viewer. The line with that `line_id` ends it, or a\n`responder.unavailable` with the same cause.",
-      "properties": {
-        "line_id": {
-          "type": "string"
-        },
-        "persona": {
-          "description": "The id of whoever will say it.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "line_id",
-        "persona"
-      ],
-      "title": "Thinking",
-      "type": "object"
-    },
-    "twitch.chat": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "action": {
-          "default": false,
-          "description": "`/me` message.",
-          "type": "boolean"
-        },
-        "at": {
-          "default": 0,
-          "description": "When Twitch received it, in unix millis. 0 if unknown.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "badges": {
-          "default": [],
-          "description": "Badge names such as `moderator`, `subscriber`, `broadcaster`.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "color": {
-          "description": "`#rrggbb`, if the sender picked one.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "display": {
-          "type": "string"
-        },
-        "emotes": {
-          "description": "The Twitch emotes in `text`, in order: the first character of each and the one after it,\ncounted in characters. Emotes from 7TV or BTTV are not among them.",
-          "items": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "type": "array"
-        },
-        "id": {
-          "description": "Twitch message id.",
-          "type": "string"
-        },
-        "login": {
-          "description": "Sender login (lowercase). Can be renamed: never identify someone by it alone.",
-          "type": "string"
-        },
-        "room": {
-          "description": "Channel login the message was sent in.",
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "user_id": {
-          "description": "Sender's permanent Twitch id.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "room",
-        "login",
-        "user_id",
-        "display",
-        "text"
-      ],
-      "title": "Chat",
-      "type": "object"
-    },
-    "twitch.event": {
-      "$defs": {
-        "User": {
-          "properties": {
-            "display": {
-              "type": "string"
-            },
-            "login": {
-              "description": "Lowercase, and can be renamed.",
-              "type": "string"
-            },
-            "user_id": {
-              "description": "Permanent Twitch id.",
-              "type": "string"
-            }
-          },
-          "required": [
-            "user_id",
-            "login",
-            "display"
-          ],
-          "type": "object"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Something Twitch announced in the channel.",
-      "oneOf": [
-        {
-          "properties": {
-            "kind": {
-              "const": "sub",
-              "type": "string"
-            },
-            "who": {
-              "$ref": "#/$defs/User"
-            }
-          },
-          "required": [
-            "kind",
-            "who"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "resub",
-              "type": "string"
-            },
-            "months": {
-              "description": "All the months they have subscribed, not only the ones in a row.",
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "who": {
-              "$ref": "#/$defs/User"
-            }
-          },
-          "required": [
-            "kind",
-            "who",
-            "months"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "One sub for one viewer. The gifts of a `gift_bomb` are not told one by one.",
-          "properties": {
-            "from": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/User"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Absent when the giver chose to be anonymous."
-            },
-            "kind": {
-              "const": "gift",
-              "type": "string"
-            },
-            "to": {
-              "$ref": "#/$defs/User"
-            }
-          },
-          "required": [
-            "kind",
-            "to"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "Subs for viewers that Twitch picks.",
-          "properties": {
-            "count": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "from": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/User"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "kind": {
-              "const": "gift_bomb",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "count"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "from": {
-              "$ref": "#/$defs/User"
-            },
-            "kind": {
-              "const": "raid",
-              "type": "string"
-            },
-            "viewers": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "kind",
-            "from",
-            "viewers"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "kind": {
-              "const": "follow",
-              "type": "string"
-            },
-            "who": {
-              "$ref": "#/$defs/User"
-            }
-          },
-          "required": [
-            "kind",
-            "who"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "More followers at once than anybody could greet by name, as follow bots bring. They are\nnot told one by one.",
-          "properties": {
-            "count": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": "integer"
-            },
-            "kind": {
-              "const": "follows",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "count"
-          ],
-          "type": "object"
-        }
-      ],
-      "properties": {
-        "at": {
-          "default": 0,
-          "description": "When Twitch announced it, in unix millis. 0 if unknown.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "id": {
-          "description": "Twitch message id.",
-          "type": "string"
-        },
-        "room": {
-          "description": "Channel login it happened in.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "room"
-      ],
-      "title": "Event",
-      "type": "object"
-    },
-    "twitch.ignored": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "action": {
-          "default": false,
-          "description": "`/me` message.",
-          "type": "boolean"
-        },
-        "at": {
-          "default": 0,
-          "description": "When Twitch received it, in unix millis. 0 if unknown.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "badges": {
-          "default": [],
-          "description": "Badge names such as `moderator`, `subscriber`, `broadcaster`.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "color": {
-          "description": "`#rrggbb`, if the sender picked one.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "display": {
-          "type": "string"
-        },
-        "emotes": {
-          "description": "The Twitch emotes in `text`, in order: the first character of each and the one after it,\ncounted in characters. Emotes from 7TV or BTTV are not among them.",
-          "items": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
-              }
-            ],
-            "type": "array"
-          },
-          "type": "array"
-        },
-        "id": {
-          "description": "Twitch message id.",
-          "type": "string"
-        },
-        "login": {
-          "description": "Sender login (lowercase). Can be renamed: never identify someone by it alone.",
-          "type": "string"
-        },
-        "room": {
-          "description": "Channel login the message was sent in.",
-          "type": "string"
-        },
-        "text": {
-          "type": "string"
-        },
-        "user_id": {
-          "description": "Sender's permanent Twitch id.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "room",
-        "login",
-        "user_id",
-        "display",
-        "text"
-      ],
-      "title": "Chat",
-      "type": "object"
-    },
-    "twitch.removed": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "Chat that a moderator took away. Whoever still holds it must forget it.",
-      "oneOf": [
-        {
-          "description": "One message.",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "kind": {
-              "const": "message",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "id"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "All that one viewer wrote so far, after a timeout or a ban.",
-          "properties": {
-            "kind": {
-              "const": "viewer",
-              "type": "string"
-            },
-            "user_id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "user_id"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "The whole chat.",
-          "properties": {
-            "kind": {
-              "const": "all",
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "type": "object"
-        }
-      ],
-      "title": "Removed"
-    },
-    "vote.open": {
-      "$defs": {
-        "Subject": {
-          "description": "What chat can be asked about.",
-          "enum": [
-            "weather",
-            "theme"
-          ],
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "about": {
-          "$ref": "#/$defs/Subject"
-        },
-        "for_ms": {
-          "description": "How long it is open. Nothing is said at its end if nobody won.",
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "about",
-        "for_ms"
-      ],
-      "title": "Open",
-      "type": "object"
-    },
-    "vote.result": {
       "$defs": {
         "Theme": {
           "description": "The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and\nsingle `-`, because it becomes part of an address.",
           "type": "string"
         }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "One answer, with the question it belongs to.",
-      "oneOf": [
-        {
-          "description": "The name of an effect.",
-          "properties": {
-            "about": {
-              "const": "weather",
-              "type": "string"
-            },
-            "pick": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "about",
-            "pick"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "about": {
-              "const": "theme",
-              "type": "string"
-            },
-            "pick": {
-              "$ref": "#/$defs/Theme"
-            }
-          },
-          "required": [
-            "about",
-            "pick"
-          ],
-          "type": "object"
-        }
-      ],
-      "properties": {
-        "voters": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "votes": {
-          "description": "How many chose it, and how many voted at all.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "votes",
-        "voters"
-      ],
-      "title": "Outcome",
-      "type": "object"
-    },
-    "vote.soon": {
-      "$defs": {
-        "Subject": {
-          "description": "What chat can be asked about.",
-          "enum": [
-            "weather",
-            "theme"
-          ],
-          "type": "string"
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "about": {
-          "$ref": "#/$defs/Subject"
-        },
-        "in_ms": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "about",
-        "in_ms"
-      ],
-      "title": "Soon",
-      "type": "object"
-    },
-    "world.ask": {
-      "$defs": {
-        "By": {
-          "description": "What can trigger an effect. `Follow` and those after it are what happens on Twitch, named as in\n`[events]`.",
-          "oneOf": [
-            {
-              "enum": [
-                "vote",
-                "host",
-                "follow",
-                "sub",
-                "resub",
-                "gift",
-                "gifts",
-                "raid"
-              ],
-              "type": "string"
-            },
-            {
-              "const": "viewer",
-              "description": "One viewer, who types `!effect` and its name. Nothing is open to them until the owner says so.",
-              "type": "string"
-            },
-            {
-              "const": "persona",
-              "description": "Somebody on stream, with a line that the owner wrote.",
-              "type": "string"
-            },
-            {
-              "const": "program",
-              "description": "A program or a rule of the owner. Nothing is open to them until the owner says so.",
-              "type": "string"
-            }
-          ]
-        }
-      },
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "by": {
-          "$ref": "#/$defs/By",
-          "default": "program",
-          "description": "Without it, or if it is not for the sender to say, a program asks."
-        },
-        "effect": {
-          "description": "Its name in `world/effects.toml`.",
-          "type": "string"
-        },
-        "size": {
-          "description": "How many people, gifts or months are behind it. Without it the effect is as big as it always is.",
-          "format": "uint32",
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "effect"
-      ],
-      "title": "Ask",
-      "type": "object"
+      }
     }
   }
 }

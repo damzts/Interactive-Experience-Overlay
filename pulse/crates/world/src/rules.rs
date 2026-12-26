@@ -6,10 +6,15 @@ use pulse_settings::config::When;
 use pulse_wire::{
     Signal,
     host::{self, Cmd},
+    stage::{self, Clear, Prop, Put, Remove},
     topic, vote,
 };
 use serde_json::{Map, Value, json};
-use std::convert::Infallible;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    convert::Infallible,
+    time::Duration,
+};
 
 /// What a rule does.
 #[derive(Debug, Clone)]
@@ -24,9 +29,43 @@ pub struct Rule {
     pub does: Vec<Does>,
 }
 
+/// A rule as it stands.
+struct Stands {
+    rule: Rule,
+    /// From when it may act again. Unset for one that acts by itself and has not begun.
+    next: Option<u64>,
+    /// Since when all of its `if` holds.
+    since: Option<u64>,
+}
+
+impl Stands {
+    fn new(rule: Rule) -> Self {
+        let next = rule.when.hear.is_some().then_some(0);
+        Self { rule, next, since: None }
+    }
+
+    /// Whether it may act, as far as time and the stage go.
+    fn is_ready(&self, now: u64) -> bool {
+        let long_enough = |since| now.saturating_sub(since) >= self.rule.when.for_seconds.saturating_mul(1_000);
+        let holds = self.rule.when.facts.is_empty() || self.since.is_some_and(long_enough);
+        holds && self.next.is_some_and(|next| now >= next)
+    }
+
+    fn rest(&mut self, now: u64) {
+        self.next = Some(now.saturating_add(self.rule.when.rest_seconds.saturating_mul(1_000)));
+    }
+}
+
+/// How long the rules wait before they tell of a fact that nobody has put on stage.
+const ABSENT_MS: u64 = 60_000;
+
 pub struct RulesNode {
-    /// Each with the time from which it may speak again.
-    rules: Vec<(Rule, u64)>,
+    rules: Vec<Stands>,
+    /// The values on stage that a rule looks at, by the id of the fact and the name. No other is kept, as chat is there too.
+    facts: BTreeMap<(String, String), Value>,
+    /// When to tell of what is not there. Unset until the first tick, and after it was told.
+    tells_at: Option<u64>,
+    has_told: bool,
     /// The topics that say what they mean only from the right node.
     reserved: &'static [&'static str],
     /// The programs of the owner.
@@ -107,9 +146,104 @@ fn args(line: &str, body: &Value, trusted: bool) -> Result<String, String> {
     })
 }
 
+/// Does what a rule says, with the values of `body` in it.
+fn act(does: &[Does], body: &Value, trusted: bool, out: &mut Out) {
+    for one in does {
+        match one {
+            Does::Say { topic, body: said } => out.say(topic, fill(&Value::Object(said.clone()), body)),
+            Does::Command(cmd) => match args(&cmd.args, body, trusted) {
+                Ok(args) => out.say(&cmd.topic(), json!(Cmd { args, ..cmd.clone() }.order())),
+                Err(why) => tracing::warn!("a rule did not use !{}, because {why}", cmd.cmd.word()),
+            },
+        }
+    }
+}
+
 impl RulesNode {
     pub fn new(rules: Vec<Rule>, reserved: &'static [&'static str], programs: Vec<String>) -> Self {
-        Self { rules: rules.into_iter().map(|rule| (rule, 0)).collect(), reserved, programs }
+        let rules = rules.into_iter().map(Stands::new).collect();
+        Self { rules, facts: BTreeMap::new(), tells_at: None, has_told: false, reserved, programs }
+    }
+
+    fn wanted(&self) -> impl Iterator<Item = (&String, &String)> {
+        let facts = self.rules.iter().flat_map(|one| &one.rule.when.facts);
+        facts.flat_map(|(id, values)| values.keys().map(move |name| (id, name)))
+    }
+
+    /// What is on stage has changed.
+    fn put(&mut self, id: &str, props: &Map<String, Value>) {
+        for (name, value) in props {
+            if !self.wanted().any(|(wanted, of)| wanted == id && of == name) {
+                continue;
+            }
+            let at = (id.to_string(), name.clone());
+            if value.is_null() {
+                self.facts.remove(&at)
+            } else {
+                self.facts.insert(at, value.clone())
+            };
+        }
+    }
+
+    fn stage(&mut self, sig: &Signal, now: u64) {
+        match sig.topic.as_str() {
+            stage::PUT => {
+                if let Some(put) = sig.read::<Put>() {
+                    self.put(&put.id, &put.props);
+                }
+            }
+            stage::REMOVE => {
+                if let Some(gone) = sig.read::<Remove>() {
+                    self.facts.retain(|(id, _), _| *id != gone.id);
+                }
+            }
+            stage::CLEAR => {
+                if let Some(gone) = sig.read::<Clear>() {
+                    self.facts.retain(|(id, _), _| !gone.ids.contains(id));
+                }
+            }
+            _ => return,
+        }
+        self.look(now);
+    }
+
+    /// Notes for each rule since when its `if` holds.
+    fn look(&mut self, now: u64) {
+        let facts = &self.facts;
+        let enough = |id: &String, name: &String, wanted: &Value| {
+            let value = facts.get(&(id.clone(), name.clone()));
+            value.is_some_and(|value| match (value.as_f64(), wanted.as_f64()) {
+                (Some(value), Some(least)) => value >= least,
+                _ => value == wanted,
+            })
+        };
+        for one in &mut self.rules {
+            let holds = one.rule.when.facts.iter().all(|(id, all)| all.iter().all(|(name, is)| enough(id, name, is)));
+            one.since = if holds { one.since.or(Some(now)) } else { None };
+        }
+    }
+
+    /// The rules that act by themselves.
+    fn by_itself(&mut self, now: u64, out: &mut Out) {
+        for one in self.rules.iter_mut().filter(|one| one.rule.when.hear.is_none()) {
+            if one.next.is_none() {
+                one.rest(now);
+            }
+            if !one.is_ready(now) {
+                continue;
+            }
+            one.rest(now);
+            one.since = one.since.map(|_| now);
+            // `{chat.viewers}` is what it looked at.
+            let mut body = Map::new();
+            for (id, all) in &one.rule.when.facts {
+                let values = all
+                    .keys()
+                    .filter_map(|name| Some((name.clone(), self.facts.get(&(id.clone(), name.clone()))?.clone())));
+                body.insert(id.clone(), Value::Object(values.collect()));
+            }
+            act(&one.rule.does, &Value::Object(body), false, out);
+        }
     }
 
     /// Whether a text in this may go in a command: the owner wrote it, or a program that the owner let in. What Twitch says has
@@ -123,25 +257,17 @@ impl RulesNode {
 
     fn hear(&mut self, sig: &Signal, now: u64, out: &mut Out) {
         let trusted = self.trusts(sig);
-        for (Rule { when, does }, next) in &mut self.rules {
+        for one in &mut self.rules {
+            let when = &one.rule.when;
             let above = |(name, than)| at(&sig.body, name).and_then(Value::as_f64).is_some_and(|value| value > than);
             let is = |(name, wanted): (&String, _)| at(&sig.body, name).is_some_and(|value| same(value, wanted));
             let holds = when.above().is_none_or(above) && when.is.iter().all(is);
-            if now < *next || !topic::matches(&when.hear, &sig.topic) || !holds {
+            let hears = when.hear.as_ref().is_some_and(|hear| topic::matches(hear, &sig.topic));
+            if !hears || !holds || !one.is_ready(now) {
                 continue;
             }
-            *next = now.saturating_add(when.rest_seconds.saturating_mul(1_000));
-            for one in does {
-                match one {
-                    Does::Say { topic, body } => out.say(topic, fill(&Value::Object(body.clone()), &sig.body)),
-                    Does::Command(cmd) => match args(&cmd.args, &sig.body, trusted) {
-                        Ok(args) => out.say(&cmd.topic(), json!(Cmd { args, ..cmd.clone() }.order())),
-                        Err(why) => {
-                            tracing::warn!("a rule did not use !{}, because {why}", cmd.cmd.word());
-                        }
-                    },
-                }
-            }
+            one.rest(now);
+            act(&one.rule.does, &sig.body, trusted, out);
         }
     }
 }
@@ -151,8 +277,38 @@ impl Node for RulesNode {
     /// Its pass is made from the rules.
     const MAY: Grant = Grant::NONE;
 
+    /// Only for rules that act by themselves or look at the stage.
+    fn tick_every(&self) -> Option<Duration> {
+        let looks = |one: &Stands| one.rule.when.hear.is_none() || one.rule.when.looks_at_the_stage();
+        self.rules.iter().any(looks).then_some(Duration::from_millis(200))
+    }
+
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        self.hear(sig, steady_ms(), out);
+        let now = steady_ms();
+        self.stage(sig, now);
+        self.hear(sig, now, out);
+    }
+
+    fn on_stage(&mut self, props: Vec<Prop>, _out: &mut Out) {
+        self.facts.clear();
+        for prop in &props {
+            self.put(&prop.id, &prop.props);
+        }
+        self.look(steady_ms());
+    }
+
+    fn on_tick(&mut self, now: u64, out: &mut Out) {
+        self.by_itself(now, out);
+        if !self.has_told && now >= *self.tells_at.get_or_insert(now.saturating_add(ABSENT_MS)) {
+            self.has_told = true;
+            let absent =
+                self.wanted().filter(|(id, name)| !self.facts.contains_key(&(id.to_string(), name.to_string())));
+            let absent: BTreeSet<_> = absent.map(|(id, name)| format!("{id}.{name}")).collect();
+            if !absent.is_empty() {
+                let absent = absent.into_iter().collect::<Vec<_>>().join(", ");
+                tracing::info!("a [[when]] looks at {absent}, which nobody has put on stage yet");
+            }
+        }
     }
 }
 
@@ -198,6 +354,79 @@ mod tests {
             assert!(hears(&mut node, "twitch.event", other, 0).is_empty());
         }
         assert_eq!(hears(&mut node, "twitch.event", json!({"what": "raid", "viewers": 5.0}), 0).len(), 1);
+    }
+
+    fn puts(node: &mut RulesNode, id: &str, props: Value, now: u64) {
+        let body = json!({"id": id, "kind": id, "props": props});
+        let (topic, from) = (stage::PUT.into(), "x".into());
+        node.stage(&Signal { n: 1, at: 0, topic, from, re: None, root: 1, depth: 0, body }, now);
+    }
+
+    /// The times in seconds at which it acts by itself, up to `to`.
+    fn acts(node: &mut RulesNode, from: u64, to: u64) -> Vec<u64> {
+        let acts = |at: &u64| {
+            let mut out = Out::new(None);
+            node.by_itself(at * 1_000, &mut out);
+            !out.drain().is_empty()
+        };
+        (from..=to).filter(acts).collect()
+    }
+
+    #[test]
+    fn it_acts_by_itself_once_all_that_it_looks_at_has_held_for_long_enough() {
+        let mut node = node(
+            json!([{ "if": { "voice": { "quiet": true }, "chat": { "viewers": 2 } }, "for_seconds": 9, "do": "!clear" }]),
+        );
+        puts(&mut node, "voice", json!({"quiet": true}), 0);
+        assert!(acts(&mut node, 0, 20).is_empty(), "nobody has said how many are there");
+        puts(&mut node, "chat", json!({"viewers": 5}), 20_000);
+        assert_eq!(acts(&mut node, 20, 39), [29, 38], "again after as long");
+        puts(&mut node, "voice", json!({"quiet": false}), 40_000);
+        puts(&mut node, "voice", json!({"quiet": true}), 41_000);
+        puts(&mut node, "chat", json!({"viewers": 4}), 45_000);
+        assert_eq!(acts(&mut node, 41, 52), [50], "it begins again after a break, and not when a number changes");
+        puts(&mut node, "chat", json!({"viewers": 1}), 53_000);
+        assert!(acts(&mut node, 53, 80).is_empty());
+        puts(&mut node, "chat", json!({"viewers": 2}), 80_000);
+        puts(&mut node, "voice", json!({"quiet": null}), 81_000);
+        assert!(acts(&mut node, 81, 99).is_empty(), "it was taken away");
+    }
+
+    #[test]
+    fn it_rests_first_and_then_waits_for_the_stage() {
+        let rule =
+            json!([{ "if": { "chat": { "viewers": 2 } }, "rest_seconds": 10, "do": "!say {chat.viewers} here" }]);
+        let mut node = node(rule);
+        puts(&mut node, "chat", json!({"viewers": 2}), 0);
+        assert_eq!(acts(&mut node, 5, 26), [15, 25]);
+        puts(&mut node, "chat", json!({"viewers": 0}), 27_000);
+        assert!(acts(&mut node, 27, 50).is_empty());
+        puts(&mut node, "chat", json!({"viewers": 3}), 51_000);
+        let mut out = Out::new(None);
+        node.by_itself(51_000, &mut out);
+        assert_eq!(out.drain()[0].1, json!({"args": "3 here"}), "at once, as it has rested");
+    }
+
+    #[test]
+    fn what_it_hears_counts_only_while_the_stage_is_so() {
+        let mut node = node(json!([{ "hear": "a.b", "if": { "vote": { "state": "open" } }, "say": "c.d" }]));
+        assert!(hears(&mut node, "a.b", json!({}), 0).is_empty());
+        let prop = json!([{"id": "vote", "kind": "vote", "props": {"state": "open", "text": "x"}, "owner": "vote"}]);
+        node.on_stage(serde_json::from_value(prop).unwrap(), &mut Out::new(None));
+        assert_eq!(node.facts.len(), 1, "it keeps only what a rule looks at");
+        assert_eq!(hears(&mut node, "a.b", json!({}), steady_ms()).len(), 1);
+        let gone = Signal {
+            topic: stage::CLEAR.into(),
+            body: json!({"ids": ["vote"]}),
+            n: 1,
+            at: 0,
+            from: "x".into(),
+            re: None,
+            root: 1,
+            depth: 0,
+        };
+        node.on_signal(&gone, &mut Out::new(None));
+        assert!(hears(&mut node, "a.b", json!({}), steady_ms()).is_empty());
     }
 
     #[test]

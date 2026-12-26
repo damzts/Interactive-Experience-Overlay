@@ -21,7 +21,7 @@ use pulse_wire::{
     world::By,
 };
 use pulse_world::{
-    Backstage, ChatWall, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
+    Backstage, ChatWall, CrowdNode, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
     WorldKeeper,
 };
 use std::{collections::BTreeSet, net::TcpListener, path::Path};
@@ -80,7 +80,10 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
 /// The pass of the owner's rules, which is all that they name.
 pub fn rules(config: &Config) -> Pass {
     let say = config.when.iter().flat_map(When::says).collect();
-    let hear = config.when.iter().map(|rule| rule.hear.clone()).collect();
+    let mut hear: Vec<String> = config.when.iter().filter_map(|rule| rule.hear.clone()).collect();
+    if config.when.iter().any(When::looks_at_the_stage) {
+        hear.push("stage.**".into());
+    }
     Pass { say, hear, ..pass_of::<RulesNode>() }
 }
 
@@ -109,6 +112,7 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
         (true, pass_of::<ThemeNode>()),
         (true, pass_of::<WorldKeeper>()),
         (true, pass_of::<Herald>()),
+        (true, pass_of::<CrowdNode>()),
         (config.world.shows("flow"), pass_of::<FlowNode>()),
         (config.world.shows("evening"), pass_of::<EveningNode>()),
         (!config.when.is_empty(), rules(config)),

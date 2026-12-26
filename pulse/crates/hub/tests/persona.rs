@@ -1,16 +1,25 @@
 //! `!say`, `!shush`, `!read` and idle lines through the real hub, with the passes the nodes bring.
 
 use pulse_core::Limits;
-use pulse_hub::{Hub, Pass, Passes, host};
+use pulse_hub::{
+    Hub, Pass, Passes, host,
+    host::{host_with, pass_of},
+};
 use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
     ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
-use pulse_settings::cast::{Cast, Persona, Shared, Who};
+use pulse_settings::{
+    cast::{Cast, Persona, Shared, Who},
+    config::When,
+};
 use pulse_wire::{Down, Signal, cue, persona, stage};
-use pulse_world::WorldKeeper;
+use pulse_world::{
+    RulesNode, WorldKeeper,
+    rules::{Does, Rule},
+};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
@@ -71,11 +80,13 @@ async fn next(link: &mut Link) -> Option<Down> {
     tokio::time::timeout(Duration::from_millis(600), link.recv()).await.ok().map(|f| f.unwrap().expect("closed"))
 }
 
-/// Signals until the bus is quiet.
+/// Signals until the bus is quiet, without the mouth's own fact.
 async fn heard(link: &mut Link) -> Vec<Signal> {
     let mut all = vec![];
     while let Some(frame) = next(link).await {
-        if let Down::Signal(s) = frame {
+        if let Down::Signal(s) = frame
+            && !(s.from == MouthNode::WHO && s.topic.starts_with("stage."))
+        {
             all.push(s);
         }
     }
@@ -581,4 +592,23 @@ async fn a_voice_that_fails_says_so_once_and_says_when_it_works_again() {
     assert_eq!(statuses.len(), 2, "{statuses:?}");
     assert!(statuses[0]["down"].as_str().unwrap().contains("no-such-program"));
     assert_eq!(statuses[1], json!({"down": null}));
+}
+
+#[tokio::test]
+async fn a_rule_that_starts_late_knows_the_stage_and_speaks_when_it_is_quiet() {
+    let (hub, mut bus) = start().await;
+    let on_stage = || hub.bus().recent().any(|s| s.topic == stage::PUT && s.body["props"]["quiet"] == true);
+    while !on_stage() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let facts = json!({"if": {"voice": {"quiet": true}}, "for_seconds": 1, "do": "!say so quiet"});
+    let when: When = serde_json::from_value(facts).unwrap();
+    let does = when.commands().map(Does::Command).collect();
+    let pass = Pass { say: vec!["do.say".into()], hear: vec!["stage.**".into()], ..pass_of::<RulesNode>() };
+    let rules = vec![Rule { when, does }];
+    host_with(hub.clone(), pass, move || Ok(RulesNode::new(rules.clone(), &[], vec![]))).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    let said = heard(&mut bus).await;
+    assert_eq!(of(&said, persona::SPEAK).len(), 1);
+    assert_eq!(of(&said, persona::SPEAK)[0]["text"], "so quiet");
 }

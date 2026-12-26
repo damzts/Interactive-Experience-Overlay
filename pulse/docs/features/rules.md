@@ -1,6 +1,6 @@
 # Rules
 
-A rule joins two things that know nothing of each other: when one thing is said, use a command or say another. It needs no program. In `pulse.toml`:
+A rule joins two things that know nothing of each other: when one thing is said or true, use a command or say another. It needs no program. In `pulse.toml`:
 
 ```toml
 [[when]]
@@ -11,9 +11,14 @@ do = ["!say {viewers} people came with a raid!", "!effect rain"]
 [[when]]
 hear = "do.brb"
 do = ["!say Back in five minutes", "!clear"]
+
+[[when]]
+if = { voice.quiet = true, chat.viewers = 3 }
+rest_seconds = 900
+do = "!vote"
 ```
 
-The first acts when a raid comes. The second makes a command of your own: `!brb`.
+The first acts when a raid comes. The second makes a command of your own: `!brb`. The third acts by itself.
 
 ## Commands
 
@@ -26,6 +31,21 @@ The first acts when a raid comes. The second makes a command of your own: `!brb`
   the log says so. Texts work if you typed them, as in `do.brb`, or if a program of yours said them, and also from `host.now` and `vote.result`.
 - **Nobody answers a rule.** What a persona would tell you, such as that chat said nothing new, is only in the log. `!read` leaves the rest of each viewer and persona alone, and lines keep to the limits of the mouth.
 - **No rule with `do` can hear `persona.*`**, because what a persona says could start it again.
+
+## What is true now
+
+`if` looks at the stage, where each part keeps what is true. All of it must hold: a number is the least that it may be, and anything else must be the same.
+
+| Fact | What it is |
+|---|---|
+| `voice.quiet` | `true` while nobody on stream talks and nothing waits to be said |
+| `chat.viewers` | How many people wrote in chat in the last minutes |
+| `reader.waiting` | How many new messages could be read aloud. With `[reader]` |
+| `vote.state` | `"open"`, `"done"` or `"failed"`, while a vote is on screen. With `[vote]` |
+
+What your own program or rule puts on stage works too: `if = { room.celsius = 25 }` looks at `celsius` of the fact with the id `room`.
+
+With `hear`, the rule acts when it hears that and `if` holds. **Without `hear` it acts by itself**, again and again while `if` holds. So it needs `for_seconds` or `rest_seconds`.
 
 ## Signals
 
@@ -47,9 +67,11 @@ Add one `[[when]]` for each rule.
 | Setting | What it does |
 |---|---|
 | `hear` | The topic to wait for. `room.*` is all that begin with `room.` and have one more word |
+| `if` | What must be true on stage |
+| `for_seconds` | How long all of `if` has been true. For a rule without `hear` it counts again after each time |
 | `is` | Values of what was heard that must be exactly these |
 | `above` | One value of what was heard, and the number that it must be above |
-| `rest_seconds` | How long the rule is silent after it spoke. What comes in that time is dropped |
+| `rest_seconds` | How long the rule is silent after it spoke. What comes in that time is dropped. A rule without `hear` also waits so long at the start |
 | `do` | The commands to use |
 | `say` | In place of `do`, the topic to say |
 | `body` | What goes with `say`. `{celsius}` is a value of what was heard, and `{now.celsius}` a value inside another one |
@@ -67,7 +89,7 @@ A text that is only `{celsius}` is the value itself, so a number stays a number.
 
 ## Good to know
 
-- A rule has no memory. What needs more, such as "three times in a minute", is a [program](../use/connect.md).
+- A rule remembers nothing but how long its `if` has been true. What needs more, such as "three times in a minute", is a [program](../use/connect.md).
 - Some topics belong to one part of Pulse, such as `persona.speak`. A rule cannot say those while that part is on.
 - A rule does not know when a moderator removes a line of chat. So do not put what viewers write on screen with one. `[chat]` does that, and takes the line away again.
 - Two rules that answer each other are stopped by the hub after a few steps.

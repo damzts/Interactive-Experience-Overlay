@@ -13,7 +13,7 @@ use futures_util::FutureExt;
 use pulse_core::{Limits, Pass, Secret, Trust, rate::Rate};
 use pulse_link::{
     Backoff, Error, Join, Link, Node,
-    node::run,
+    node::{run, sees_stage},
     program::{Answers, Running, joins},
 };
 use pulse_wire::{Down, part, stage};
@@ -69,7 +69,8 @@ type Seat = (Link, JoinHandle<()>);
 
 async fn join(hub: &Arc<Hub>, pass: &Pass) -> Result<Seat, Error> {
     let hear = [&pass.hear[..], &pass.peek].concat();
-    let (mut link, end) = Link::local(Join { who: pass.who.clone(), hear, ..Default::default() }).await?;
+    let (mut link, end) =
+        Link::local(Join { who: pass.who.clone(), hear, stage: sees_stage(&pass.hear), ..Default::default() }).await?;
     let serving = tokio::spawn(serve(end, hub.clone(), Trust::InProcess));
     match link.recv().await? {
         Some(Down::Ready { .. }) => Ok((link, serving)),

@@ -27,6 +27,12 @@
 #is = { kind = "raid" }      # only if these values are exactly so
 #do = ["!say {viewers} people came with a raid!", "!clear"] # in place of `say`. One command, or a list
 
+#[[when]]                    # example. Without `hear` it acts by itself, as long as what is in `if` is true
+#if = { voice.quiet = true, chat.viewers = 3 } # nobody talks, and three or more wrote in the last minutes
+#for_seconds = 0             # how long all of that has been true
+#rest_seconds = 900          # also from the start to the first time
+#do = "!vote"
+
 # ---- 1. Your personas ----
 
 [cast]

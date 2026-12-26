@@ -441,9 +441,12 @@ for (const name of names) {
   });
 }
 
-test("every fact of the contract is shown by a component, or by the page itself", () => {
+/** What rules wait for. A table with `draw` can show them. */
+const FOR_RULES = ["chat", "voice", "reader"];
+
+test("every fact of the contract is shown by a component or by the page itself, or is for rules", () => {
   const schema = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url)));
-  assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme"].sort(), Object.keys(schema.props).sort());
+  assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme", ...FOR_RULES].sort(), Object.keys(schema.props).sort());
 });
 
 test("no component imports another, so that each can be on alone", () => {

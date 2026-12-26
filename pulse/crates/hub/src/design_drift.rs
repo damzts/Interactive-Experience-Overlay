@@ -260,8 +260,8 @@ async fn a_check_knows_which_nodes_start() {
     }
 }
 
-/// Those that read chat and keep none of its words: two gates that pass a command on at once, and two that count.
-const KEEP_NO_CHAT: [&str; 4] = ["host-gate", "viewer-gate", "vote", "hints"];
+/// Those that read chat and keep none of its words: two gates that pass a command on at once, and three that count.
+const KEEP_NO_CHAT: [&str; 5] = ["host-gate", "viewer-gate", "vote", "hints", "crowd"];
 
 /// Nodes that read chat and would not learn that a moderator took some of it away.
 fn never_forget(starts: &[Pass]) -> Vec<&str> {

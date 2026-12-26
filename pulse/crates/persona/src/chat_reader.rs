@@ -13,6 +13,7 @@ use pulse_settings::{
 use pulse_wire::{
     Signal, host,
     persona::{self, Done, Offer, Speak},
+    stage::{self, ReaderProps},
     twitch::{self, Chat, Origin, Removed},
 };
 use serde_json::json;
@@ -148,12 +149,19 @@ impl ChatReader {
         if ready { self.read_unasked(now) } else { None }
     }
 
+    /// How many messages wait, if the newest may be read unasked.
+    fn waiting(&self, now: u64) -> u32 {
+        let may = self.latest.as_ref().is_some_and(|next| {
+            let last = self.read_at.get(&next.from.user_id);
+            let rested = last.is_none_or(|at| now.saturating_sub(*at) >= self.viewer_gap_ms);
+            rested && now.saturating_sub(next.at) < system::get().chat.read_within_seconds * 1_000
+        });
+        if may && self.who.any(|id| self.rests.over(id, now)) { self.unread.max(1) as u32 } else { 0 }
+    }
+
     /// The newest line, for a rule or a program. The viewers and the personas keep their rests, as the host did not ask.
     pub fn read_unasked(&mut self, now: u64) -> Option<Offer> {
-        let next = self.latest.as_ref()?;
-        let last = self.read_at.get(&next.from.user_id);
-        let rested = last.is_none_or(|at| now.saturating_sub(*at) >= self.viewer_gap_ms);
-        if !rested || now.saturating_sub(next.at) >= system::get().chat.read_within_seconds * 1_000 {
+        if self.waiting(now) == 0 {
             return None;
         }
         let (by, ()) = self.who.turn_with(|id| self.rests.over(id, now).then_some(()))?;
@@ -164,11 +172,13 @@ impl ChatReader {
 pub struct ChatReaderNode {
     reader: ChatReader,
     host_id: Option<String>,
+    /// How many messages wait, as it is on stage.
+    waiting: Option<u32>,
 }
 
 impl ChatReaderNode {
     pub fn new(every: u64, gap_ms: u64, viewer_gap_ms: u64, cast: &Cast, host_id: Option<String>) -> Self {
-        Self { reader: ChatReader::new(every, gap_ms, viewer_gap_ms, cast), host_id }
+        Self { reader: ChatReader::new(every, gap_ms, viewer_gap_ms, cast), host_id, waiting: None }
     }
 
     pub fn by(mut self, who: Who) -> Self {
@@ -180,7 +190,7 @@ impl ChatReaderNode {
 impl Node for ChatReaderNode {
     const WHO: &str = "chat-reader";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_READ],
+        say: &[persona::OFFER_READ, stage::PUT],
         hear: &[twitch::CHAT, twitch::REMOVED, host::DO_READ, persona::SPEAK, persona::DONE],
         ..Grant::NONE
     };
@@ -220,6 +230,10 @@ impl Node for ChatReaderNode {
     fn on_tick(&mut self, now: u64, out: &mut Out) {
         if let Some(offer) = self.reader.due(now) {
             out.say(persona::OFFER_READ, json!(offer));
+        }
+        let waiting = self.reader.waiting(now);
+        if self.waiting.replace(waiting) != Some(waiting) {
+            out.say(stage::PUT, json!({"id": "reader", "kind": "reader", "props": ReaderProps { waiting }}));
         }
     }
 }
@@ -332,6 +346,7 @@ mod tests {
         reader.hear(&chat("1", "one"), 0);
         assert!(reader.read_unasked(0).is_some());
         reader.hear(&chat("1", "again"), 1_000);
+        assert_eq!([19_999, 20_000, 1_000_000].map(|now| reader.waiting(now)), [0, 1, 0]);
         assert_eq!(reader.read_unasked(19_999), None, "the viewer rests");
         assert_eq!(reader.read_unasked(1_000_000), None, "old news");
         assert!(reader.read(1_000_000).is_some(), "the host may");

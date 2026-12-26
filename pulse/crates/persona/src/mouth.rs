@@ -11,6 +11,7 @@ use pulse_wire::{
     Signal, cue,
     host::{self, Cmd, Command},
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
+    stage::{self, VoiceProps},
     twitch::{self, Origin, Removed},
 };
 use serde_json::json;
@@ -235,6 +236,10 @@ impl Mouth {
         gone.iter().map(|q| self.done(&q.line, Some("removed"), None)).collect()
     }
 
+    pub fn is_quiet(&self) -> bool {
+        self.playing.is_none() && self.queue.is_empty()
+    }
+
     /// The host's stop button: the one thing that cuts a line.
     pub fn shush(&mut self) -> Vec<Act> {
         let playing = self.playing.take().map(|p| self.done(&p.line, Some("shush"), p.n));
@@ -250,6 +255,8 @@ pub struct MouthNode {
     mouth: Mouth,
     /// The `n` of the last commands.
     commands: VecDeque<u64>,
+    /// Whether nobody talks, as it is on stage.
+    quiet: Option<bool>,
     /// The end of a line that the mouth before this one left open, and the `n` of its `speak`.
     left: Option<(Done, u64)>,
 }
@@ -257,7 +264,7 @@ pub struct MouthNode {
 impl MouthNode {
     /// `main` is the id of the persona who says what names nobody.
     pub fn new(main: &str, deny: &[String]) -> Self {
-        Self { mouth: Mouth::new(main, deny), commands: VecDeque::new(), left: None }
+        Self { mouth: Mouth::new(main, deny), commands: VecDeque::new(), quiet: None, left: None }
     }
 
     /// Takes over from a mouth that stopped. A line that has no `done` in the log gets one, because
@@ -310,7 +317,7 @@ fn say(acts: Vec<Act>, out: &mut Out) {
 impl Node for MouthNode {
     const WHO: &str = "mouth";
     const MAY: Grant = Grant {
-        say: &[persona::SPEAK, persona::DONE],
+        say: &[persona::SPEAK, persona::DONE, stage::PUT],
         hear: &["persona.offer.*", "do.*", persona::SPEAK, cue::AUDIO, twitch::REMOVED],
         ..Grant::NONE
     };
@@ -366,6 +373,10 @@ impl Node for MouthNode {
             out.answer(speak, persona::DONE, json!(done));
         }
         say(self.mouth.tick(now), out);
+        let quiet = self.mouth.is_quiet();
+        if self.quiet.replace(quiet) != Some(quiet) {
+            out.say(stage::PUT, json!({"id": "voice", "kind": "voice", "props": VoiceProps { quiet }}));
+        }
     }
 }
 

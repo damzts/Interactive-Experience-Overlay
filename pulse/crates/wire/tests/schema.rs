@@ -39,6 +39,9 @@ fn current() -> Value {
         "props": {
             "message": schema_for!(stage::MessageProps),
             "crowd": schema_for!(stage::CrowdProps),
+            "chat": schema_for!(stage::ChatProps),
+            "voice": schema_for!(stage::VoiceProps),
+            "reader": schema_for!(stage::ReaderProps),
             "flow": schema_for!(stage::FlowProps),
             "raid": schema_for!(stage::RaidProps),
             "evening": schema_for!(stage::EveningProps),
