@@ -52,7 +52,7 @@ fn everything() -> String {
         "[cast]\nmain = 'ene'\nmedia = 'pics'\n\
          [persona.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\navatar = {{ sad = 'kaz.png' }}\n\
          voice = {{ command = ['{me}', 'kaz.py', '{{out}}'] }}\n\
-         [persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n\
+         [persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\navatar = {{ neutral = 'a.png', happy = ['a.png', 'ene/b.webp'], thinking = ['c.gif'] }}\n\
          [persona.ene.voice]\ncommand = ['{me}', 'say.py', '{{out}}']\nserver = ['{me}', 'neural-voice.ps1']\n\
          [idle]\nwho = ['kaz']\n[events]\n[reader]\n\
          [mic]\nlisten = ['{me}', '-H', 'FAKE-ARG']\n\
@@ -60,11 +60,12 @@ fn everything() -> String {
     )
 }
 
-const FILES: [(&str, &str); 8] = [
+const FILES: [(&str, &str); 9] = [
     ("pics/kaz.png", ""),
     ("kaz.py", ""),
     ("pics/a.png", ""),
     ("pics/ene/b.webp", ""),
+    ("pics/c.gif", ""),
     ("phrasebook.toml", "[[line]]\ntext = 'hm'\n"),
     ("say.py", ""),
     ("neural-voice.ps1", ""),
@@ -99,6 +100,7 @@ fn a_check_names_each_thing_that_is_missing() {
     let want = [
         ("address", "bind"),
         ("[persona.ene] happy picture", "b.webp"),
+        ("[persona.ene] thinking picture", "c.gif"),
         ("[persona.ene.voice] command", "say.py"),
         ("[persona.ene.voice] server", "setup-voice.ps1"),
         ("[persona.kaz] sad picture", "kaz.png"),
