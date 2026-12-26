@@ -39,7 +39,7 @@ pub(crate) const PUBLIC_CHARS: usize = 160;
 /// Of what a persona repeats, with the words around it in a line of the mouth.
 pub(crate) const REPEATED_CHARS: usize = 120;
 const REPORT_CHARS: usize = 3_000;
-/// Between two lines that answer no command. The mouth drops what comes sooner, and two jobs may end together.
+/// Between two lines that answer no command, because many jobs may end together and the mouth has room for only so many.
 const BETWEEN_MS: u64 = 200;
 /// With one of these words `!cancel` means every job.
 const ALL: [&str; 6] = ["all", "every", "everything", "todo", "todos", "todas"];

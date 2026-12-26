@@ -13,7 +13,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 |---|---|---|---|
 | `backstage` | Tells viewers what Claude does for the stream: that it works and on what, and what was used so far | `claude.start`, `claude.thinking`, `claude.done` | `stage.put`, `stage.remove` |
 | `chat-digest` | Sums up what chat wrote when the host asks, and keeps the memory of the streams | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `do.talk`, `do.forget`, `do.remember`, `do.tidy`, `do.digest`, `host.now`, `persona.offer.reply`, `persona.speak` | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` |
-| `chat-reader` | Picks the chat line that a persona may read aloud | `twitch.chat`, `twitch.removed`, `do.read`, `persona.speak`, `persona.done` | `persona.offer.read`, `stage.put` |
+| `chat-reader` | Picks the chat line that a persona may read aloud | `twitch.chat`, `twitch.removed`, `do.read`, `persona.offer.reply`, `persona.speak`, `persona.done` | `persona.offer.read`, `stage.put` |
 | `chat-wall` | Shows the newest lines of chat for a few seconds | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `do.clear` | `stage.put`, `stage.remove`, `stage.clear` |
 | `crowd` | Counts who is writing in chat, so that a rule can wait until enough are there | `twitch.chat` | `stage.put` |
 | `demo` | `pulse --demo`: stands in for all that is outside, so that the overlay can be seen without a stream | none | `twitch.chat`, `twitch.event`, `responder.thinking`, `responder.asked`, `persona.offer.reply`, `persona.offer.digest`, `persona.offer.attention`, `claude.start`, `claude.thinking`, `claude.done`, `session.*`, `stage.put` |
@@ -84,7 +84,7 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `persona.offer.attention` | `demo`, `now`, `session-runner`, `task-runner`, `thanks` | `mouth` |
 | `persona.offer.digest` | `chat-digest`, `demo` | `mouth` |
 | `persona.offer.read` | `chat-reader` | `mouth` |
-| `persona.offer.reply` | `demo`, `responder`, `vote` | `chat-digest`, `mouth` |
+| `persona.offer.reply` | `demo`, `responder`, `vote` | `chat-digest`, `chat-reader`, `mouth` |
 | `persona.offer.thought` | `idle` | `mouth` |
 | `persona.speak` | `mouth` | `chat-digest`, `chat-reader`, `desk`, `idle`, `mouth`, `presenter`, `responder`, `voice` |
 | `responder.asked` | `demo`, `responder` | `desk` |

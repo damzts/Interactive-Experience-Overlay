@@ -55,8 +55,8 @@ fn listen(name: &str, parts: &[i32], more: &[&str]) -> String {
 }
 
 /// A recognizer at this address, which answers with the number of the question, on as many lines as whisper would.
-/// It tells of each question whether there was sound in it.
-fn recognizer() -> (String, Receiver<bool>) {
+/// It tells of each question how much there was in it, in bytes, or 0 if that was no sound.
+fn recognizer() -> (String, Receiver<usize>) {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}/inference", server.local_addr().unwrap());
     let (asked, asks) = channel();
@@ -70,7 +70,7 @@ fn recognizer() -> (String, Receiver<bool>) {
                     read => got.extend(&some[..read]),
                 }
             }
-            let _ = asked.send(got.windows(4).any(|four| four == b"RIFF"));
+            let _ = asked.send(if got.windows(4).any(|four| four == b"RIFF") { got.len() } else { 0 });
             let words = format!(" \u{e1}{n}\n sí\n");
             let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", words.len());
             stream.write_all((head + &words).as_bytes()).unwrap();
@@ -99,6 +99,7 @@ fn a_breath_cuts_a_long_sentence_and_only_a_real_pause_ends_it() {
         ("endless", &[-500, 9_000, -1_000], &[], &["more", "said"]),
         ("click", &[-500, 4_500, -300, 120, -1_000], &[], &["more", "end"]),
         ("tap", &[200], held, &[]),
+        ("late-tap", &[-400, 200], &["-Held", "-HeldAfter", "400"], &[]),
         ("held", &[1_500, -1_000, 1_500], held, &["held"]),
         ("long", &[4_500, -300, 1_500], held, &["more", "held"]),
         // Only the last clip says that the key was held, so there is one even with nothing in it.
@@ -120,9 +121,22 @@ fn a_recognizer_gets_the_sound_and_is_not_asked_again_after_the_pause() {
     let (last, looks) = lines.split_last().unwrap();
     assert!(!looks.is_empty() && looks.iter().all(|line| line.starts_with("part \u{e1}")), "{out}");
     assert_eq!(last.strip_prefix("said "), looks[looks.len() - 1].strip_prefix("part "), "the last look had it all");
-    let asks: Vec<bool> = asks.try_iter().collect();
+    let asks: Vec<usize> = asks.try_iter().collect();
     assert_eq!(asks.len(), looks.len(), "{out}");
-    assert!(asks.iter().all(|sound| *sound));
+    assert!(asks.iter().all(|sound| *sound > 0));
+}
+
+#[test]
+fn what_was_begun_while_the_key_went_down_is_in_the_held_clip() {
+    let (address, asks) = recognizer();
+    // The voice begins 60 ms after the silence, so there are 60 ms of it before the key.
+    let held = ["-Server", &address, "-Held", "-HeldAfter", "620"];
+    let out = listen("begun", &[-500, 1_500], &held);
+    let last = out.lines().last().unwrap();
+    assert!(last.starts_with("held "), "{out}");
+    // The key was down for 1380 ms, and 120 ms before that was the end of the silence.
+    let sound = asks.try_iter().last().unwrap() / (RATE * 2 / 1_000);
+    assert!((1_500..1_900).contains(&sound), "{sound} ms");
 }
 
 #[test]

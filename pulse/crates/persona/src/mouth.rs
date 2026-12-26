@@ -55,6 +55,12 @@ fn kind_gap_ms(kind: Kind) -> u64 {
         }
 }
 
+/// Whether a line that comes too soon waits for its time. Somebody paid for it or decided it, so it is not dropped for
+/// that. It still goes stale.
+fn waits(kind: Kind) -> bool {
+    matches!(kind, Kind::Reply | Kind::Attention)
+}
+
 /// How long a caption stays up: long enough to read it.
 pub fn est_ms(text: &str) -> u64 {
     (1_500 + 60 * text.chars().count() as u64).clamp(2_000, 18_000)
@@ -106,6 +112,7 @@ pub struct Mouth {
     playing: Option<Playing>,
     /// Folded text of accepted lines, for the repeat check.
     recent: Vec<(String, u64)>,
+    /// When a line of each kind was last accepted, or begun for the kinds that wait.
     last_kind: HashMap<Kind, u64>,
     last_source: HashMap<String, u64>,
 }
@@ -148,6 +155,7 @@ impl Mouth {
         } else if is_filler(line.kind) && (self.playing.is_some() || !self.queue.is_empty()) {
             Some("busy")
         } else if !line.asked
+            && !waits(line.kind)
             && (soon(self.last_kind.get(&line.kind), kind_gap_ms(line.kind))
                 || soon(self.last_source.get(&line.source), limits.gap_seconds * 1_000))
         {
@@ -157,10 +165,18 @@ impl Mouth {
         }
     }
 
-    /// Makes room for `kind` by evicting the newest line of the lowest kind below it.
-    fn evict_below(&mut self, kind: Kind) -> Option<Line> {
-        let (i, lowest) = self.queue.iter().enumerate().rev().min_by_key(|(_, q)| q.line.kind)?;
-        (lowest.line.kind < kind).then(|| self.queue.remove(i).line)
+    /// Makes room for `line` by evicting the newest of the least urgent below it. What the host asked for goes before the
+    /// rest of its kind.
+    fn evict_below(&mut self, line: &Line) -> Option<Line> {
+        let rank = |line: &Line| (line.kind, line.asked);
+        let (i, lowest) = self.queue.iter().enumerate().rev().min_by_key(|(_, q)| rank(&q.line))?;
+        (rank(&lowest.line) < rank(line)).then(|| self.queue.remove(i).line)
+    }
+
+    /// Whether a line that waits may begin.
+    fn is_due(&self, line: &Line, now: u64) -> bool {
+        let last = self.last_kind.get(&line.kind);
+        line.asked || !waits(line.kind) || last.is_none_or(|at| now.saturating_sub(*at) >= kind_gap_ms(line.kind))
     }
 
     pub fn offer(&mut self, line: Line, now: u64) -> Vec<Act> {
@@ -171,7 +187,7 @@ impl Mouth {
         }
         let limits = &system::get().mouth;
         if self.queue.len() >= limits.queue {
-            match self.evict_below(line.kind) {
+            match self.evict_below(&line) {
                 Some(evicted) => acts.push(self.done(&evicted, Some("full"), None)),
                 None => {
                     acts.push(self.done(&line, Some("full"), None));
@@ -181,7 +197,9 @@ impl Mouth {
         }
         self.recent.retain(|(_, at)| now.saturating_sub(*at) < limits.repeat_seconds * 1_000);
         self.recent.push((fold(&line.text), now));
-        self.last_kind.insert(line.kind, now);
+        if !waits(line.kind) {
+            self.last_kind.insert(line.kind, now);
+        }
         self.last_source.insert(line.source.clone(), now);
         self.queue.push(Queued { line, at: now });
         acts.extend(self.tick(now));
@@ -201,9 +219,12 @@ impl Mouth {
         acts.extend(stale.iter().map(|q| self.done(&q.line, Some("stale"), None)));
         if self.playing.is_none() {
             // Highest kind first, oldest first within it.
-            let next = self.queue.iter().enumerate().rev().max_by_key(|(_, q)| q.line.kind).map(|(i, _)| i);
-            if let Some(i) = next {
+            let due = self.queue.iter().enumerate().rev().filter(|(_, q)| self.is_due(&q.line, now));
+            if let Some((i, _)) = due.max_by_key(|(_, q)| q.line.kind) {
                 let line = self.queue.remove(i).line;
+                if waits(line.kind) {
+                    self.last_kind.insert(line.kind, now);
+                }
                 let est_ms = est_ms(&line.text);
                 acts.push(Act::Speak(Speak {
                     persona: self.speaker(&line),
@@ -395,7 +416,8 @@ mod tests {
             let mut out = Out::new(Some(n));
             let (topic, body) = (host::DO_SAY.into(), json!({ "args": format!("line {n}") }));
             node.on_signal(&Signal { n, at: 0, topic, from: from.into(), re: None, root: n, depth: 0, body }, &mut out);
-            out.drain().iter().filter(|(topic, ..)| topic == persona::DONE).count()
+            let own = format!("say-{n}");
+            out.drain().iter().filter(|(topic, body, _)| topic == persona::DONE && body["line_id"] == own).count()
         };
         let dropped = (1..40).map(|n| says(n, "lamp")).sum::<usize>();
         assert!(dropped > 0, "a program is held back");

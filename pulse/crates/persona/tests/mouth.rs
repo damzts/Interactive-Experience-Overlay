@@ -75,12 +75,25 @@ fn old_lines_and_thoughts_over_speech_are_dropped() {
 fn sources_are_rate_limited_and_repeats_and_bad_lines_dropped() {
     let mut m = Mouth::new("main", &["Bad Word".into()]);
     m.offer(line("a", Kind::Reply, "s", "hi"), 0);
-    assert_eq!(log(m.offer(line("b", Kind::Reply, "s", "yo"), 500)), ["b:rate"]);
+    assert_eq!(log(m.offer(line("r", Kind::Read, "s", "yo"), 500)), ["r:rate"]);
     assert_eq!(log(m.offer(line("c", Kind::Reply, "u", " HI "), 4_000)), ["a", "c:duplicate"]);
     assert_eq!(log(m.offer(line("d", Kind::Reply, "u", "a bad  word"), 8_000)), ["d:denied"]);
     assert_eq!(log(m.offer(line("d", Kind::Reply, "u", "a b\u{ad}ad word"), 8_000)), ["d:denied"]);
     assert_eq!(log(m.offer(line("e", Kind::Reply, "u", &"x".repeat(301)), 12_000)), ["e:too_long"]);
     assert_eq!(log(m.offer(line("f", Kind::Reply, "u", "  "), 16_000)), ["f:empty"]);
+}
+
+#[test]
+fn an_answer_that_comes_too_soon_waits_for_its_time() {
+    let mut m = Mouth::new("main", &[]);
+    assert_eq!(log(m.offer(line("a", Kind::Reply, "s", "hi"), 0)), ["+a"]);
+    assert_eq!(log(m.offer(line("b", Kind::Reply, "s", "yo"), 1)), [""; 0]);
+    assert_eq!(log(m.offer(line("r", Kind::Read, "r", "chat"), 2)), [""; 0]);
+    assert_eq!(log(m.tick(2_000)), ["a", "+r"], "somebody else may talk in the gap between two answers");
+    assert_eq!(log(m.tick(4_000)), ["r", "+b"]);
+    assert_eq!(log(m.offer(line("c", Kind::Reply, "s", "ho"), 4_001)), [""; 0]);
+    assert_eq!(log(m.tick(6_999)), ["b"]);
+    assert_eq!(log(m.tick(7_000)), ["+c"]);
 }
 
 #[test]
@@ -104,6 +117,12 @@ fn a_full_queue_keeps_the_more_urgent_line() {
         m.offer(line(&format!("q{i}"), Kind::Attention, HOST, &format!("q{i}")), 0);
     }
     assert_eq!(log(m.offer(line("low", Kind::Reply, "s", "low"), 0)), ["low:full"]);
+
+    let mut m = Mouth::new("main", &[]);
+    for i in 0..17 {
+        m.offer(line(&format!("q{i}"), Kind::Attention, "lamp", &format!("q{i}")), 0);
+    }
+    assert_eq!(log(m.offer(line("host", Kind::Attention, HOST, "host"), 0)), ["q16:full"], "a program makes room");
 }
 
 #[test]
