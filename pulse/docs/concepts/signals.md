@@ -16,9 +16,9 @@ The hub fills in the sender itself, so no node can pretend to be another.
 A node has a list of topics that it may hear and say, its **grant**. The hub refuses everything else.
 
 - **It names topics, never other nodes.** If a node is off, its topics are silent, and that is a normal state.
-- **For the most sensitive topics only one node has the right to say them**, such as your commands and what is said aloud.
+- **For the most sensitive topics only one node has the right to say them**, such as your commands and what is said aloud. A program can have topics for itself too, with `sole` in its pass.
 - **Some may only peek.** They learn that something happened and not what. The birds need to know that a message came, not what it says.
-- **Programs from outside follow the same rules.** Each needs a pass in `pulse.toml`.
+- **Your own programs follow the same rules.** The grant of each is its pass in `pulse.toml`.
 
 What decides is kept apart from what sends and waits. So the rules of a feature can be tested without a hub, a clock or a network.
 

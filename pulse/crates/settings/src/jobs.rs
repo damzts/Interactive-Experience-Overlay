@@ -4,8 +4,8 @@
 use crate::{
     cast::Who,
     config::{Config, Model, Table},
-    secret::Secret,
 };
+use pulse_core::secret::Secret;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 

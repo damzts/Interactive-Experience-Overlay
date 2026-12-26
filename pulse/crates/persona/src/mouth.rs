@@ -2,11 +2,11 @@
 //! waits in a queue or is dropped, and every line ends in exactly one `done`. `Mouth`
 //! reads no clock: the time comes in with each call.
 
-use pulse_core::{
+use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{
     system::{self, System},
     text::{denied, fold},
 };
-use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal, cue,
     host::{self, Command},

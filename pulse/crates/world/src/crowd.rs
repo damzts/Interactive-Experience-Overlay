@@ -1,6 +1,6 @@
 //! Who is writing, by `user_id` only. It is how a node knows whether chat is active.
 
-use pulse_core::system;
+use pulse_settings::system;
 use std::collections::HashMap;
 
 /// When each viewer last wrote.

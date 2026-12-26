@@ -3,12 +3,12 @@
 
 use anthropic::transport::mock::MockHttpClient;
 use pulse_agents::{Known, ResponderNode, budget::Budget};
-use pulse_core::{
+use pulse_link::{Node, Out};
+use pulse_settings::{
     cast::{Cast, Persona, Shared},
     config::Responder,
     jobs::GitHub,
 };
-use pulse_link::{Node, Out};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};

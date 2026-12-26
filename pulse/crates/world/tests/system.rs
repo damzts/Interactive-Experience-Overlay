@@ -1,6 +1,6 @@
 //! That votes and hints go by `system.toml`. It has a program of its own, because the file is read once.
 
-use pulse_core::{Language, config::Vote, system, viewers::Can};
+use pulse_settings::{Language, config::Vote, system, viewers::Can};
 use pulse_world::{hints::Hints, vote::Votes};
 
 const MINUTE: u64 = 60_000;

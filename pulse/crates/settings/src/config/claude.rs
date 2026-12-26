@@ -1,4 +1,4 @@
-use crate::secret::Secret;
+use pulse_core::secret::Secret;
 use serde::Deserialize;
 
 /// The models that a feature may use. A closed list, because the spend cap needs a price.

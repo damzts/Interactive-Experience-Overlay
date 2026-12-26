@@ -5,12 +5,12 @@
 # Use it
 
 - [Start](use/start.md)
+- [Connect a program](use/connect.md)
 - [Turn things on](use/turn-on.md)
 - [Commands](use/commands.md)
 - [When something is wrong](use/trouble.md)
-- [All settings](use/settings.md)
 
-# Features in depth
+# What comes with it
 
 - [The screen](features/screen.md)
 - [Personas and what they say](features/personas.md)
@@ -32,5 +32,7 @@
 - [Changing Pulse](concepts/changing-pulse.md)
 
 ---
+
+[All settings](use/settings.md)
 
 [List of nodes and topics](nodes.md)

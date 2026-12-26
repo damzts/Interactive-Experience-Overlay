@@ -148,7 +148,9 @@ pub fn find(command: &[String], home: &Path) -> Result<(), String> {
         };
         return Err(format!("there is no program {}. {what_to_do}", name.to_string_lossy()));
     }
-    let script = |arg: &&String| [".ps1", ".py", ".sh", ".bat", ".cmd", ".js"].iter().any(|end| arg.ends_with(end));
+    let script = |arg: &&String| {
+        [".ps1", ".py", ".sh", ".bat", ".cmd", ".js", ".mjs", ".ts"].iter().any(|end| arg.ends_with(end))
+    };
     let Some(script) = command[1..].iter().find(script) else { return Ok(()) };
     let path = home.join(script);
     if !path.is_file() {
@@ -165,6 +167,13 @@ pub fn find(command: &[String], home: &Path) -> Result<(), String> {
 /// Starts one that stays up for others to ask.
 pub fn keep(command: &[String], home: &Path) -> std::io::Result<Running> {
     program(command, home)?.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map(Running)
+}
+
+/// Starts one that joins the hub, and hands it what it needs for that. What it prints is seen in the hub's window.
+pub fn joins(command: &[String], home: &Path, url: &str, who: &str, key: &str) -> std::io::Result<Running> {
+    let mut program = program(command, home)?;
+    program.env("PULSE_URL", url).env("PULSE_WHO", who).env("PULSE_KEY", key);
+    program.stdin(Stdio::piped()).spawn().map(Running)
 }
 
 #[cfg(test)]

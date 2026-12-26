@@ -1253,6 +1253,7 @@ dependencies = [
  "http",
  "pulse-core",
  "pulse-link",
+ "pulse-settings",
  "pulse-wire",
  "regex",
  "reqwest",
@@ -1267,10 +1268,8 @@ dependencies = [
 name = "pulse-core"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "proptest",
  "pulse-wire",
- "rust-embed",
  "serde",
  "serde_json",
  "subtle",
@@ -1290,6 +1289,7 @@ dependencies = [
  "pulse-core",
  "pulse-link",
  "pulse-persona",
+ "pulse-settings",
  "pulse-twitch",
  "pulse-wire",
  "pulse-world",
@@ -1321,13 +1321,26 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "proptest",
- "pulse-core",
  "pulse-link",
+ "pulse-settings",
  "pulse-wire",
  "serde",
  "serde_json",
  "toml",
  "tracing",
+]
+
+[[package]]
+name = "pulse-settings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "pulse-core",
+ "pulse-wire",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -1341,6 +1354,7 @@ dependencies = [
  "pulse-hub",
  "pulse-link",
  "pulse-persona",
+ "pulse-settings",
  "pulse-wire",
  "reqwest",
  "rustls",
@@ -1365,8 +1379,8 @@ dependencies = [
 name = "pulse-world"
 version = "0.1.0"
 dependencies = [
- "pulse-core",
  "pulse-link",
+ "pulse-settings",
  "pulse-wire",
  "serde_json",
  "tracing",

@@ -1,9 +1,9 @@
 use crate::{
     components::{self, Component, Position},
     effects::{self, Effect},
-    secret::explain,
     themes,
 };
+use pulse_core::secret::explain;
 use pulse_wire::{stage::Theme, world::By};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, ops::RangeInclusive};

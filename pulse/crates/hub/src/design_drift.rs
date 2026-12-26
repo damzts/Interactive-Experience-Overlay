@@ -2,10 +2,11 @@
 //! `pulse.toml` is on no page, when a page is not in the menu of the site, is too long or points at nothing, or when it uses a
 //! word that is not used. `BLESS=1 cargo test -p pulse-hub made_from_the_code` writes the tables.
 
-use super::{setup, start::start};
-use pulse_core::{components, config::Config};
+use super::{check::built_in, setup, start::start};
 use pulse_hub::{Hub, Pass};
-use pulse_wire::{topic, twitch};
+use pulse_settings::{components, config::Config};
+use pulse_wire::{stage, topic, twitch};
+use serde_json::json;
 use std::{fs, net::TcpListener, path::Path, path::PathBuf};
 
 /// The example with every setting on, except for what the test's own folder does not have.
@@ -189,6 +190,18 @@ async fn tables_made_from_the_code_are_current() {
     }
 }
 
+/// The hub knows no theme, so it checks one only because a feature asks it to.
+#[tokio::test]
+async fn a_theme_that_is_not_there_never_gets_on_stage() {
+    let hub = Hub::new(Default::default());
+    let setup = setup(["--dev-open".to_string()].into_iter()).unwrap_or_else(|why| panic!("{why}"));
+    start(&hub, Box::leak(Box::new(setup))).await.unwrap();
+    let wear = |name: &str| json!({"id": "look", "kind": "theme", "props": {"name": name}});
+    assert!(hub.say("x", stage::PUT, wear("../world"), None).unwrap_err().why.contains("small letters"));
+    assert_eq!(hub.say("x", stage::PUT, wear("neon"), None).unwrap_err().why, "\"neon\" is no theme");
+    hub.say("x", stage::PUT, wear("plain"), None).unwrap();
+}
+
 #[tokio::test]
 async fn every_node_that_is_written_starts_and_every_topic_is_used() {
     let nodes = nodes("starts").await;
@@ -197,6 +210,35 @@ async fn every_node_that_is_written_starts_and_every_topic_is_used() {
     }
     for topic in wire_topics() {
         assert!(nodes.iter().any(|node| topic::matches_any(&node.say, &topic)), "no node may say {topic}");
+    }
+}
+
+#[tokio::test]
+async fn a_check_knows_which_nodes_start() {
+    let home = std::env::current_exe().unwrap().with_file_name("drift-check");
+    let _ = fs::remove_dir_all(&home);
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("phrasebook.toml"), "").unwrap();
+    let persona = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
+    let some = "[[pass]]\nwho = 'lamp'\nkey = 'k'\n".to_string();
+    let rain = "[effects.rain]\nby = ['viewer']";
+    for (toml, world) in [
+        (everything(), rain),
+        (everything(), ""),
+        (some, ""),
+        (persona.into(), ""),
+        (format!("{persona}[claude]\napi_key = 'k'\n[digest]\nask = false\n[vote]\n"), rain),
+    ] {
+        fs::write(home.join("pulse.toml"), &toml).unwrap();
+        fs::write(home.join("world.toml"), world).unwrap();
+        let config = Config::read(&toml, Some(world)).unwrap();
+        let sorted = |passes: Vec<Pass>| {
+            let mut names: Vec<String> = passes.into_iter().map(|pass| pass.who).collect();
+            names.sort();
+            names
+        };
+        let told = [built_in(&config), config.passes().all().to_vec()].concat();
+        assert_eq!(sorted(told), sorted(starts(&home, &[]).await), "add it to `built_in`");
     }
 }
 

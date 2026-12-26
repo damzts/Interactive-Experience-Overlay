@@ -1,8 +1,9 @@
 //! The hub serves the page and hands it a key that can only read the stage.
 
-use pulse_core::{Limits, config::Config, effects, themes};
+use pulse_core::Limits;
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
+use pulse_settings::{config::Config, effects, themes};
 use pulse_wire::{Code, Down};
 use std::time::Duration;
 use tokio::{
@@ -69,7 +70,7 @@ async fn a_page_is_told_what_is_on_and_reloads_when_that_changes() {
         let world = format!("[components.wires]\n[components.chat]\nx = {x}");
         let config = Config::read("[chat]", Some(&world)).unwrap();
         let hub = Hub::new(config.passes());
-        hub.show(config.world.shown());
+        hub.show(&config.world.shown());
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap().to_string();
         tokio::spawn(async move { axum::serve(l, gate::router(hub)).await.unwrap() });

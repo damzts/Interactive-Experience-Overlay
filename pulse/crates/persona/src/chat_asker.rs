@@ -2,13 +2,13 @@
 //! talking, and once the host has answered she says whose it was. No model is called.
 
 use crate::host_gate::is_host;
-use pulse_core::{
+use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{
     Language,
     cast::{Cast, Who},
     system,
     text::clean,
 };
-use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     digest::{self, Question, Ready},

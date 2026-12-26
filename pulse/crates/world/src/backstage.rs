@@ -1,8 +1,8 @@
 //! Tells viewers what Claude does for the stream: that it works and on what, and what was used so far. Speaking and drawing answers stays
 //! with others.
 
-use pulse_core::Language;
 use pulse_link::{Grant, Node, Out};
+use pulse_settings::Language;
 use pulse_wire::{
     Signal,
     claude::{self, Done, Start, Thinking, Work},

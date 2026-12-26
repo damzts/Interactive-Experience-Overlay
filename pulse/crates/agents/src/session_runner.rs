@@ -17,7 +17,8 @@ use crate::{
     watch::Watch,
 };
 use anthropic::Client;
-use pulse_core::{
+use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
+use pulse_settings::{
     Language,
     cast::Cast,
     config::Model,
@@ -25,7 +26,6 @@ use pulse_core::{
     system,
     words::{fold, that_one},
 };
-use pulse_link::{Grant, Node, Out, PRIVATE, steady_ms, unix_ms};
 use pulse_wire::{
     Signal,
     claude::{self, Done, Work},

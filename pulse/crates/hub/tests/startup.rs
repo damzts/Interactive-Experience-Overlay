@@ -117,6 +117,21 @@ fn a_check_names_each_thing_that_is_missing() {
 }
 
 #[test]
+fn a_check_refuses_a_pass_that_the_start_refuses() {
+    let pass = "[[pass]]\nwho = 'vote'\nkey = 'FAKE'\n[[pass]]\nwho = 'theme'\nkey = 'FAKE'\n";
+    let (code, said) = check("clash", &format!("[vote]\n{pass}"), &[], 0);
+    assert_eq!(code, Some(1), "{said}");
+    for who in ["vote", "theme"] {
+        let told = format!("delete the [[pass]] for {who}");
+        assert!(said.lines().any(|line| line.starts_with("BROKEN") && line.contains(&told)), "{said}");
+    }
+    assert!(!said.contains("FAKE"), "{said}");
+    // Without its table, somebody else may do what `vote` does.
+    let own = "[chat]\n[[pass]]\nwho = 'vote'\nkey = 'k'\n";
+    assert_eq!(check("own-vote", own, &[], 0).0, Some(0));
+}
+
+#[test]
 fn an_engine_of_the_mic_runs_the_scripts_that_come_with_pulse() {
     let config = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[mic]\nengine = 'nemo'\n";
     let scripts = [("listen.ps1", ""), ("nemo-server.ps1", "")];

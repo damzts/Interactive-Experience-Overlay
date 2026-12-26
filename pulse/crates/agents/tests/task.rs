@@ -2,11 +2,11 @@ mod common;
 
 use common::{OWNER, asked_of_kaz, cast, cmd, github, home, issue, kept, run, said, served, until};
 use pulse_agents::{Codes, Known, Past, SessionRunner, TaskRunner, check_github};
-use pulse_core::{
+use pulse_link::{Out, steady_ms};
+use pulse_settings::{
     cast::{Cast, Shared},
     jobs::TaskTable,
 };
-use pulse_link::{Out, steady_ms};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 

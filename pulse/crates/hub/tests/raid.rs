@@ -2,10 +2,11 @@
 
 use futures_util::{SinkExt, StreamExt};
 use pulse_agents::{DigestNode, ResponderNode, budget::Budget};
-use pulse_core::{Limits, config::Config};
+use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, gate, host::host};
 use pulse_link::{Join, Link, Node};
 use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
+use pulse_settings::config::Config;
 use pulse_twitch::{Reader, TwitchNode};
 use pulse_wire::{Down, Signal, stage, twitch};
 use pulse_world::{ChatWall, WorldKeeper};

@@ -1,8 +1,8 @@
 //! Opens one window with the viewer's question that a persona is working on. It opens because she took
 //! the question and closes when her answer ends. The page only draws it and never reports back.
 
-use pulse_core::{Language, system};
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{Language, system};
 use pulse_wire::{
     Signal,
     claude::{self, Thinking, Work},

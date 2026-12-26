@@ -10,12 +10,12 @@
 //!
 //! None of them can command anything: the host gate decides what a heard line means.
 
-use pulse_core::system;
 use pulse_link::{
     Grant, Node, Out, PRIVATE,
     program::{Answers, Running, finish, program},
     steady_ms,
 };
+use pulse_settings::system;
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
 use std::{

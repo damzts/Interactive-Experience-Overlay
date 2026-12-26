@@ -7,6 +7,7 @@ A stream goes on for hours, and nobody watches the program. So every part must b
 | A node crashes or hangs | Starts a new one, after a wait that grows |
 | A node cannot start when the hub starts | Stops and says why. You are still there to fix it |
 | A page falls behind | Gives it a fresh copy of what is true |
+| A program of yours ends | Starts it again like a node, if its pass has a `run`. What it put on screen goes |
 | Another program falls behind | Closes its connection. It joins again and is told that it missed something |
 | A node says too much | Slows down that one, never the listeners |
 | A connection drops for a moment | Repeats what was missed, but never sound. If it cannot repeat all of it, it says so |

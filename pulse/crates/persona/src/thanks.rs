@@ -5,8 +5,8 @@ use crate::{
     mouth::MAX_CHARS,
     phrasebook::{self, NAME_CHARS, Phrasebook, Word},
 };
-use pulse_core::{Language, config::Events, text::clean};
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{Language, config::Events, text::clean};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Offer},
@@ -174,7 +174,7 @@ impl Node for ThanksNode {
 mod tests {
     use super::*;
     use crate::phrasebook::tests::cast;
-    use pulse_core::config::Config;
+    use pulse_settings::config::Config;
     use pulse_wire::persona::Mood;
 
     fn user(name: &str) -> User {

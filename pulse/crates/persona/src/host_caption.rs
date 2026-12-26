@@ -1,8 +1,8 @@
 //! Shows the host's words while they are being said, so viewers can follow both sides.
 
 use crate::mouth::est_ms;
-use pulse_core::text::denied;
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::text::denied;
 use pulse_wire::{
     Signal, host,
     stage::{self, CaptionProps},

@@ -3,13 +3,13 @@
 
 use anthropic::transport::mock::MockHttpClient;
 use pulse_agents::{ResponderNode, budget::Budget};
-use pulse_core::{
-    cast::{Cast, Persona, Shared},
-    config::Responder,
-};
 use pulse_hub::{Hub, Pass, Passes, host::host};
 use pulse_link::{Join, Link};
 use pulse_persona::MouthNode;
+use pulse_settings::{
+    cast::{Cast, Persona, Shared},
+    config::Responder,
+};
 use pulse_wire::Down;
 use pulse_world::DeskNode;
 use serde_json::{Value, json};

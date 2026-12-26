@@ -1,9 +1,9 @@
 //! The async shell around the bus: one lock and the clock.
 
 use parking_lot::Mutex;
-use pulse_core::{Bus, By, Limits, Now, Passes, Refusal, config::Shown};
+use pulse_core::{Bus, By, Limits, Now, Passes, Refusal};
 use pulse_wire::Signal;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
@@ -28,7 +28,7 @@ pub fn random_hex() -> String {
 pub struct Hub {
     bus: Mutex<Bus>,
     origins: OnceLock<Vec<String>>,
-    components: OnceLock<Vec<Shown>>,
+    components: OnceLock<Value>,
     own: OnceLock<Own>,
     media: OnceLock<PathBuf>,
     cues: OnceLock<PathBuf>,
@@ -59,7 +59,8 @@ impl Hub {
         Self::with_limits(passes, Limits::default())
     }
 
-    pub fn with_limits(passes: Passes, limits: Limits) -> Arc<Self> {
+    pub fn with_limits(mut passes: Passes, limits: Limits) -> Arc<Self> {
+        passes.give_keys(random_hex);
         let hub = Arc::new(Self {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),
@@ -81,13 +82,14 @@ impl Hub {
         self.origins.get().map_or(&[], Vec::as_slice)
     }
 
-    /// What a page has on it. Only the first call counts.
-    pub fn show(&self, components: Vec<Shown>) {
-        let _ = self.components.set(components);
+    /// What a page has on it, for the page alone to understand. Only the first call counts.
+    pub fn show(&self, components: &impl serde::Serialize) {
+        let _ = self.components.set(json!(components));
     }
 
-    pub fn components(&self) -> &[Shown] {
-        self.components.get().map_or(&[], Vec::as_slice)
+    pub fn components(&self) -> &Value {
+        static NONE: Value = Value::Array(vec![]);
+        self.components.get().unwrap_or(&NONE)
     }
 
     /// The owner's own components, effects and themes, served beside those of the page.

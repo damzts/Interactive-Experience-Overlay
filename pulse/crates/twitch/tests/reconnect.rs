@@ -1,13 +1,13 @@
 //! Twitch goes away and chat resumes without a new node. Events reach her mouth.
 
 use futures_util::{SinkExt, StreamExt};
-use pulse_core::{
-    cast::{Cast, Persona, Shared},
-    config::Events,
-};
 use pulse_hub::{Hub, Pass, Trust, host, session::serve};
 use pulse_link::{Join, Link};
 use pulse_persona::{MouthNode, ThanksNode, phrasebook::Phrasebook};
+use pulse_settings::{
+    cast::{Cast, Persona, Shared},
+    config::Events,
+};
 use pulse_twitch::{Config, Reader, Timing, TwitchNode};
 use pulse_wire::Down;
 use std::{sync::Arc, time::Duration};

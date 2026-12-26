@@ -8,10 +8,7 @@ pulse-wire.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml = "0.9"
-rust-embed = { version = "8", features = ["include-exclude"] }
 subtle = "2"
-# Without its clock: whoever asks says which day it is.
-chrono = { version = "0.4", default-features = false }
 
 [dev-dependencies]
 proptest = "1"

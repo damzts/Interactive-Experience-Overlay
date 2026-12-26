@@ -1,6 +1,7 @@
 //! Turns what the host types or says into `host.cmd`. Everyone else's chat stays data.
 
-use pulse_core::{
+use pulse_link::{Grant, Node, Out};
+use pulse_settings::{
     Language,
     cast::Cast,
     effects::Effect,
@@ -8,7 +9,6 @@ use pulse_core::{
     when::one_day,
     words::{THAT_ONE, fold, politely, sound},
 };
-use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command, Heard},
@@ -484,7 +484,7 @@ impl Node for HostGate {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::{
+    use pulse_settings::{
         cast::{Persona, Shared},
         effects,
         words::that_one,

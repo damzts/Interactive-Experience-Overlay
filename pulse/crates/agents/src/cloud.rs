@@ -35,7 +35,7 @@ use anthropic::{
     },
     types::skills::versions::VersionCreateParams,
 };
-use pulse_core::{
+use pulse_settings::{
     Language::{self, English, Spanish},
     jobs::{Agent, Effort, GitHub, Opens, SessionTable},
 };

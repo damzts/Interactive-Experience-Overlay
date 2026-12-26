@@ -2,7 +2,7 @@
 //! ever held, let alone sent. What is sent has a number for each message and no names.
 
 use crate::claude::quoted;
-use pulse_core::text::{clean, shortened};
+use pulse_settings::text::{clean, shortened};
 use pulse_wire::{
     persona::Offer,
     twitch::{Chat, Origin, Removed},

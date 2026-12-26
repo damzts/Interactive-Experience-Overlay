@@ -2,7 +2,7 @@
 //! it, and the card in that of the main persona. Nothing here decides anything.
 
 use crate::{cloud::Step, github::Missing, issue::Unfit, job::Kind};
-use pulse_core::Language::{self, English, Spanish};
+use pulse_settings::Language::{self, English, Spanish};
 
 /// What a persona says about a job. Whatever others wrote in it has been through `Private`.
 #[derive(Debug, PartialEq)]

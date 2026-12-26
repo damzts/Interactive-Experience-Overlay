@@ -1,7 +1,7 @@
 //! Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer.
 
-use pulse_core::system;
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::system;
 use pulse_wire::{
     Signal, cue,
     persona::{self, Done, Mood, Outcome, Speak},

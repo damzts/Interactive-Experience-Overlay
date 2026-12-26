@@ -5,12 +5,6 @@ use super::{Setup, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{
     Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day,
 };
-use pulse_core::{
-    Language,
-    cast::{Cast, Voice},
-    config::Config,
-    effects, system, viewers,
-};
 use pulse_hub::{
     Hub,
     host::{host, keep_program},
@@ -27,6 +21,12 @@ use pulse_persona::{
     host_mic::HostMic,
     presenter::Pictures,
     voice::{self, Synth},
+};
+use pulse_settings::{
+    Language,
+    cast::{Cast, Voice},
+    config::Config,
+    effects, system, themes, viewers,
 };
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
@@ -56,6 +56,7 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
     // Kept as long as the hub, like the config that it is made from.
     let cast: Option<&'static Cast> = config.cast()?.map(|cast| &*Box::leak(Box::new(cast)));
     let servers = Mutex::default();
+    hub.bus().vet("theme", themes::vet);
     let start = Start { hub, setup, config, seed, servers: &servers };
     start.world(cast).await?;
     // Everything here speaks through a persona, so `Config` refuses it without one.

@@ -10,8 +10,8 @@ pub mod login;
 
 use futures_util::{SinkExt, StreamExt};
 use irc::Line;
-use pulse_core::system;
 use pulse_link::{Backoff, Error, Grant, Node, Out};
+use pulse_settings::system;
 use pulse_wire::{part, twitch};
 use serde_json::json;
 use std::{

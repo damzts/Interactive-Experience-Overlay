@@ -9,7 +9,7 @@ use crate::{
     day::{CHAT, Note, alike, day_of, named, of_file},
 };
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use pulse_core::{
+use pulse_settings::{
     config::Digest,
     system,
     text::{clean, shortened},

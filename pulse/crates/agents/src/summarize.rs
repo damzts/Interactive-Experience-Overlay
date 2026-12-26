@@ -6,7 +6,7 @@ use crate::{
     watch::Teller,
 };
 use anthropic::Client;
-use pulse_core::{
+use pulse_settings::{
     cast::Persona,
     config::Model,
     system,

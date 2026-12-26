@@ -1,8 +1,8 @@
 //! Says a line of the phrasebook when it has been quiet for long enough.
 
 use crate::phrasebook::Phrasebook;
-use pulse_core::cast::Who;
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::cast::Who;
 use pulse_wire::{
     Signal,
     persona::{self, Done, Offer, Speak},

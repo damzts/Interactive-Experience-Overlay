@@ -14,8 +14,8 @@ use crate::{
 };
 use anthropic::Client;
 use chrono::NaiveDate;
-use pulse_core::{Language, cast::Cast, config::Digest, text::denied};
 use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{Language, cast::Cast, config::Digest, text::denied};
 use pulse_wire::{
     Signal,
     claude::{self, Work},

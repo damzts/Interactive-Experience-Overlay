@@ -3,7 +3,7 @@
 //! that the owner wrote.
 
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
-use pulse_core::words::fold;
+use pulse_settings::words::fold;
 use std::{collections::HashSet, path::Path};
 
 /// Where a note from chat is said to be from. Only of it may a persona say no more than that chat said so.

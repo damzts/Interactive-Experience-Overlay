@@ -1,7 +1,7 @@
 //! Shows the newest lines of chat for a few seconds. It is the simplest useful node, so it is the reference for writing your own.
 
-use pulse_core::{config::Chat, system};
 use pulse_link::{Grant, Node, Out};
+use pulse_settings::{config::Chat, system};
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command},

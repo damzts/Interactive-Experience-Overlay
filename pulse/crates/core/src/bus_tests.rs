@@ -1,7 +1,11 @@
 //! Protocol rules, driven through frames exactly as a node would send them.
 
 use crate::bus::{Bus, Limits, Next, SessionId, Trust};
-use crate::{clock::Now, config::Config, rate::Rate};
+use crate::{
+    clock::Now,
+    pass::{Pass, Passes},
+    rate::Rate,
+};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -16,12 +20,20 @@ pass = [
 ]
 "#;
 
+fn passes_of(text: &str) -> Passes {
+    #[derive(serde::Deserialize)]
+    struct File {
+        pass: Vec<Pass>,
+    }
+    Passes::new(toml::from_str::<File>(text).unwrap().pass)
+}
+
 fn bus(limits: Limits) -> Bus {
     bus_with(PASSES, limits)
 }
 
 fn bus_with(passes: &str, limits: Limits) -> Bus {
-    Bus::new(Config::parse(passes).unwrap().passes(), limits, "boot-1".into())
+    Bus::new(passes_of(passes), limits, "boot-1".into())
 }
 
 fn join(bus: &mut Bus, who: &str, extra: Value) -> SessionId {
@@ -297,7 +309,7 @@ fn rejoining_does_not_refill_the_budget() {
     for _ in 0..3 {
         ask(&mut bus, first, 0);
     }
-    bus.leave(first);
+    bus.leave(first, Now::at(0));
     let again = join(&mut bus, "quiet", json!({}));
     drain(&mut bus, again);
     assert_eq!(ask(&mut bus, again, 0)["code"], "throttled");
@@ -326,7 +338,7 @@ fn put(bus: &mut Bus, id: SessionId, body: Value) -> Value {
 fn picture(bus: &mut Bus) -> Vec<Value> {
     let id = join(bus, "world#look", json!({"hear":["stage.**"],"stage":true}));
     let props = drain(bus, id).0[1]["props"].as_array().unwrap().clone();
-    bus.leave(id);
+    bus.leave(id, Now::at(0));
     props
 }
 
@@ -416,14 +428,16 @@ fn images_only_load_from_the_hub() {
 }
 
 #[test]
-fn a_theme_is_a_known_name_because_it_becomes_an_address() {
+fn a_kind_with_a_vet_is_on_stage_only_if_that_agrees() {
     let mut bus = bus(Limits::default());
+    bus.vet("lamp", |props| props.contains_key("lit").then_some(()).ok_or("is it lit?".into()));
     let [node, ..] = writers(&mut bus);
-    let mut theme = |props: Value| put(&mut bus, node, json!({"id":"t","kind":"theme","props":props}));
-    for bad in [json!({"name":"../world"}), json!({"name":"neon"}), json!({"name":1}), json!({})] {
-        assert_eq!(theme(bad.clone())["code"], "bad_body", "{bad}");
-    }
-    assert_eq!(theme(json!({"name":"signal-ghost"}))["t"], "ack");
+    let mut lamp = |kind: &str, props: Value| put(&mut bus, node, json!({"id":kind,"kind":kind,"props":props}));
+    let refused = lamp("lamp", json!({}));
+    assert_eq!((&refused["code"], &refused["why"]), (&json!("bad_body"), &json!("is it lit?")));
+    assert_eq!(lamp("lamp", json!({"lit": true}))["t"], "ack");
+    assert_eq!(lamp("lamp", json!({"lit": null}))["code"], "bad_body", "what is left counts, not what was sent");
+    assert_eq!(lamp("other", json!({}))["t"], "ack");
 }
 
 #[test]
@@ -465,7 +479,7 @@ fn a_name_is_connected_once() {
     let mut bus = bus(Limits::default());
     let first = join(&mut bus, "node", json!({}));
     assert_eq!(try_join(&mut bus, "node", json!({})).unwrap_err()["code"], "denied");
-    bus.leave(first);
+    bus.leave(first, Now::at(0));
     join(&mut bus, "node", json!({}));
 }
 
@@ -519,7 +533,7 @@ fn a_peeking_pass_learns_that_something_was_said_and_never_what() {
     assert_eq!(bodies(&mut bus, lens), [("twitch.chat".to_string(), Value::Null)]);
 
     // Catch-up after a resume is filtered the same way.
-    bus.leave(lens);
+    bus.leave(lens, Now::at(0));
     let lens = join(&mut bus, "lens", json!({"hear": ["twitch.chat"], "resume": {"epoch": "boot-1", "n": 0}}));
     assert_eq!(bodies(&mut bus, lens), [("twitch.chat".to_string(), Value::Null)]);
 }
@@ -552,6 +566,66 @@ fn only_a_page_that_hears_cues_is_audible() {
     assert!(!bus.is_audible(), "a page with only the chat");
     let page = join(&mut bus, "world#2", json!({"hear":["stage.**","cue.**"]}));
     assert!(bus.is_audible());
-    bus.leave(page);
+    bus.leave(page, Now::at(0));
     assert!(!bus.is_audible());
+}
+
+/// The ids on stage, as somebody who joins now sees them.
+fn on_stage(bus: &mut Bus, now: u64) -> Vec<String> {
+    let watch = json!({"t":"join","v":1,"who":"world","key":"k","stage":true}).to_string();
+    let id = bus.join(&watch, Trust::Key, Arc::new(|| {}), Now::at(now)).unwrap();
+    let (frames, _) = drain(bus, id);
+    bus.leave(id, Now::at(now));
+    let props = frames.iter().find(|f| f["t"] == "stage").unwrap()["props"].as_array().unwrap().clone();
+    props.iter().map(|p| p["id"].as_str().unwrap().into()).collect()
+}
+
+#[test]
+fn what_a_program_put_on_stage_goes_when_it_stays_away() {
+    let mut bus = bus(Limits { rejoin_ms: 100, ..Limits::default() });
+    let (node, other) = (join(&mut bus, "node", json!({})), join(&mut bus, "other", json!({})));
+    put(&mut bus, node, json!({"id": "a", "kind":"x"}));
+    put(&mut bus, other, json!({"id": "b", "kind":"x"}));
+    bus.leave(node, Now::at(0));
+    bus.expire(Now::at(99));
+    assert_eq!(on_stage(&mut bus, 99), ["a", "b"]);
+    // It is back in time, and leaves again later.
+    let node = join(&mut bus, "node", json!({}));
+    bus.expire(Now::at(500));
+    assert_eq!(on_stage(&mut bus, 500), ["a", "b"]);
+    bus.leave(node, Now::at(500));
+    bus.expire(Now::at(600));
+    assert_eq!(on_stage(&mut bus, 600), ["b"], "and nothing of anybody else");
+    let n = bus.n();
+    bus.expire(Now::at(900));
+    assert_eq!(bus.n(), n, "it is said once");
+}
+
+#[test]
+fn what_a_program_shows_stays_if_it_is_back_before_its_old_link_is_gone() {
+    let mut bus = bus(Limits { rejoin_ms: 100, ..small() });
+    let old = join(&mut bus, "other", json!({}));
+    // Too long a frame has the hub close the link, and then the name is free again.
+    let long = json!({"t": "say", "topic": "stage.put", "body": "x".repeat(small().frame)}).to_string();
+    bus.frame(old, &long, Now::at(0));
+    let new = join(&mut bus, "other", json!({}));
+    put(&mut bus, new, json!({"id": "a", "kind":"x"}));
+    bus.leave(old, Now::at(10));
+    bus.expire(Now::at(200));
+    assert_eq!(on_stage(&mut bus, 200), ["a"]);
+    bus.leave(new, Now::at(200));
+    bus.expire(Now::at(300));
+    assert_eq!(on_stage(&mut bus, 300), [""; 0]);
+}
+
+#[test]
+fn a_pass_may_say_that_it_stays() {
+    let passes = "pass = [{ who = 'node', key = 'k', say = ['stage.*'], keeps = true }, \
+                  { who = 'world', role = 'world', key = 'k', hear = ['stage.**'] }]";
+    let mut bus = bus_with(passes, Limits { rejoin_ms: 100, ..Limits::default() });
+    let node = join(&mut bus, "node", json!({}));
+    put(&mut bus, node, json!({"id": "a", "kind":"x"}));
+    bus.leave(node, Now::at(0));
+    bus.expire(Now::at(100_000));
+    assert_eq!(on_stage(&mut bus, 100_000), ["a"]);
 }

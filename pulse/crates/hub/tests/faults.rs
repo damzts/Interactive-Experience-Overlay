@@ -2,7 +2,7 @@
 //! node of its own is started again.
 
 use futures_util::{SinkExt, StreamExt};
-use pulse_core::{Limits, config::Config};
+use pulse_core::Limits;
 use pulse_hub::{
     Hub, Passes, gate,
     host::{host, keep_program},
@@ -12,6 +12,7 @@ use pulse_link::{
     program::{Answers, keep},
 };
 use pulse_persona::{VoiceNode, host_mic::HostMic, voice::Synth};
+use pulse_settings::config::Config;
 use pulse_wire::{Signal, cue, persona};
 use serde_json::{Value, json};
 use std::{

@@ -11,13 +11,13 @@ use crate::{
     watch::Watch,
 };
 use anthropic::Client;
-use pulse_core::{
+use pulse_link::{Grant, Node, Out, steady_ms};
+use pulse_settings::{
     cast::{Cast, Persona},
     config::{Model, Responder},
     system,
     text::{denied, shortened},
 };
-use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_wire::{
     Signal,
     claude::{self, Work},

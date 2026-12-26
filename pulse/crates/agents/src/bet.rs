@@ -1,7 +1,7 @@
 //! A bet of two personas on what happens next. It is only about what Pulse can count itself, and Pulse
 //! writes what is said of it. So what they bet is exactly what is checked, and no model says who won.
 
-use pulse_core::{Language, cast::Cast};
+use pulse_settings::{Language, cast::Cast};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -259,7 +259,7 @@ impl Open {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::cast::{Persona, Shared};
+    use pulse_settings::cast::{Persona, Shared};
 
     const ALL: [About; 5] = [Raid, Followers, Messages, Session, Task];
 

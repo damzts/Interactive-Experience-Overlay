@@ -8,8 +8,8 @@ use crate::{
     recall::Recalled,
 };
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime};
-use pulse_core::config::Digest;
 use pulse_link::unix_ms;
+use pulse_settings::config::Digest;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,

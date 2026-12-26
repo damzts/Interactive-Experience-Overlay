@@ -4,7 +4,7 @@ use pulse_agents::{
     budget::{cost, worst_case},
     floor::Floor,
 };
-use pulse_core::{Limits, config::Model, system};
+use pulse_settings::{config::Model, system};
 
 #[test]
 fn the_parts_go_by_the_file() {
@@ -12,7 +12,7 @@ fn the_parts_go_by_the_file() {
         "[hub]\nqueue = 300\nrestart_seconds = 2\n[claude.price.haiku]\ninput = 0.25\n[huddle]\nquiet_seconds = 20",
     )
     .unwrap();
-    let limits = Limits::default();
+    let limits = system::get().limits();
     assert_eq!((limits.queue, limits.restart_ms, limits.rate.0), (300, 2_000, 50));
     // A quarter of a dollar and, as the file comes, half a dollar for a million.
     assert_eq!(cost(Some(Model::Haiku), 1_000_000, 1_000_000), 750_000_000);

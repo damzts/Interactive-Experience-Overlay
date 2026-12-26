@@ -8,13 +8,14 @@ use crate::{
     job_words::Note,
     known::Told,
 };
-use pulse_core::{
-    Language, Secret,
+use pulse_core::Secret;
+use pulse_link::{Grant, Node, Out};
+use pulse_settings::{
+    Language,
     cast::{Cast, Who},
     effects::{Effect, open_to},
     jobs::GitHub,
 };
-use pulse_link::{Grant, Node, Out};
 use pulse_wire::{
     claude::{self, Done, Start, Thinking, Work},
     persona::{self, Mood, Offer},

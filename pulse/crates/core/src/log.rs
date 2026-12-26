@@ -5,7 +5,7 @@ use crate::{
     causal::CausalBudget,
     clock::Now,
     refusal::Refusal,
-    stage::{By, Stage},
+    stage::{By, Stage, Vet},
 };
 use pulse_wire::{Code, Signal, stage, topic};
 use serde_json::Value;
@@ -41,6 +41,10 @@ impl Log {
             stage: Stage::default(),
             causal: CausalBudget::default(),
         }
+    }
+
+    pub fn vet(&mut self, kind: &'static str, vet: Vet) {
+        self.stage.vet(kind, vet);
     }
 
     pub fn n(&self) -> u64 {

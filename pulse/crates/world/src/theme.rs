@@ -1,8 +1,8 @@
 //! Sets the look of the overlay. The name is a prop, so the hub's snapshot carries it and a page
 //! opened later looks like the others.
 
-use pulse_core::themes;
 use pulse_link::{Grant, Node, Out};
+use pulse_settings::themes;
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command},

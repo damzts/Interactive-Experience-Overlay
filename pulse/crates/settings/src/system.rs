@@ -1,7 +1,8 @@
 //! `system.toml`: how the parts behave. The file is the only home of these values, and the program has a copy of it for
 //! whoever has none. What follows from others is worked out here and is no value of its own.
 
-use crate::{config::Model, secret::explain};
+use crate::config::Model;
+use pulse_core::{Limits, bus::Tuning, secret::explain};
 use serde::Deserialize;
 use std::sync::OnceLock;
 use toml::{Table, Value};
@@ -18,6 +19,7 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("hub", "chain_width", 64.0, 1_024.0),
     ("hub", "restart_seconds", 1.0, 60.0),
     ("hub", "restart_most_seconds", 1.0, 600.0),
+    ("hub", "rejoin_seconds", 1.0, 600.0),
     ("mouth", "queue", 1.0, 100.0),
     ("mouth", "gap_seconds", 0.0, 60.0),
     ("mouth", "repeat_seconds", 0.0, 3_600.0),
@@ -82,7 +84,7 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
 
 #[derive(Debug, Deserialize)]
 pub struct System {
-    pub hub: Hub,
+    pub hub: Tuning,
     pub mouth: Mouth,
     pub chat: Chat,
     pub votes: Votes,
@@ -95,17 +97,6 @@ pub struct System {
     pub voice: Voice,
     pub mic: Mic,
     pub claude: Claude,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Hub {
-    pub signals_per_second: u32,
-    pub queue: usize,
-    pub log: usize,
-    pub chain_length: u8,
-    pub chain_width: usize,
-    pub restart_seconds: u64,
-    pub restart_most_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -276,6 +267,10 @@ impl System {
         (2 * self.claude.request_seconds as usize * 1_000).next_power_of_two()
     }
 
+    pub fn limits(&self) -> Limits {
+        Limits { causes: self.causes(), ..Limits::tuned(&self.hub) }
+    }
+
     /// The card of a job is renewed at each look, so it goes away by itself if this program does.
     pub fn job_card_ms(&self) -> u64 {
         6 * self.jobs.look_seconds * 1_000
@@ -412,6 +407,7 @@ mod tests {
         let system = System::parse("").unwrap();
         assert_eq!((system.question_ms(), system.longest_clip_ms(), system.causes()), (60_000, 30_000, 128 * 1024));
         assert_eq!(system.job_card_ms(), 60_000);
+        assert_eq!(system.limits(), Limits::default(), "a hub without the file");
         let slow = System::parse("[claude]\nrequest_seconds = 120\nanswer_seconds = 45").unwrap();
         assert_eq!((slow.question_ms(), slow.causes()), (85_000, 256 * 1024));
         assert_eq!(slow.claude.recap_tokens, system.claude.recap_tokens, "what a file leaves out stays");

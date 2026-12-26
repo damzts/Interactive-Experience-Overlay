@@ -28,10 +28,19 @@ pub struct Pass {
     /// May change or remove props it does not own.
     #[serde(default)]
     pub stage_admin: bool,
+    /// The program and its arguments, for the hub to start and keep up. The hub makes its key.
+    #[serde(default)]
+    pub run: Vec<String>,
+    /// What it put on stage stays when it leaves.
+    #[serde(default)]
+    pub keeps: bool,
     #[serde(default)]
     pub say: Vec<String>,
     #[serde(default)]
     pub hear: Vec<String>,
+    /// Topics that no other node may say, because what they mean depends on who said them.
+    #[serde(default)]
+    pub sole: Vec<String>,
     /// Topics it may know about without reading: the hub removes the body.
     #[serde(default)]
     pub peek: Vec<String>,
@@ -52,17 +61,32 @@ impl Pass {
 #[derive(Debug, Clone, Default)]
 pub struct Passes {
     passes: Vec<Pass>,
+    /// Topics that at most one node may say, whoever that is.
+    reserved: &'static [&'static str],
     /// Dev mode: anyone gets a pass for everything. Only `--dev-open` sets it.
     open: bool,
 }
 
 impl Passes {
     pub fn open() -> Self {
-        Self { passes: vec![], open: true }
+        Self { open: true, ..Self::default() }
     }
 
     pub fn new(passes: Vec<Pass>) -> Self {
-        Self { passes, open: false }
+        Self { passes, ..Self::default() }
+    }
+
+    /// Has at most one node say each of these.
+    pub fn reserving(mut self, topics: &'static [&'static str]) -> Self {
+        self.reserved = topics;
+        self
+    }
+
+    /// A new key for each program that the hub starts, so that only that one can join under its name.
+    pub fn give_keys(&mut self, mut make: impl FnMut() -> String) {
+        for pass in self.passes.iter_mut().filter(|pass| !pass.run.is_empty()) {
+            pass.key = Some(make().into());
+        }
     }
 
     /// Adds the pass a built-in node brings with it.
@@ -74,7 +98,7 @@ impl Passes {
             ));
         }
         self.passes.push(pass);
-        lint(&self.passes).inspect_err(|_| {
+        lint(&self.passes, self.reserved).inspect_err(|_| {
             self.passes.pop();
         })
     }

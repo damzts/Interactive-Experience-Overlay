@@ -12,8 +12,8 @@ use crate::{
     watch::Teller,
 };
 use anthropic::Client;
-use pulse_core::{Language, cast::Cast, config::Model, system, text::shortened};
 use pulse_link::unix_ms;
+use pulse_settings::{Language, cast::Cast, config::Model, system, text::shortened};
 use pulse_wire::{digest::Question, persona::Mood, twitch::Origin};
 use serde::Deserialize;
 use serde_json::{Value, json};

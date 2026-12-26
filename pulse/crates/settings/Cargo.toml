@@ -1,0 +1,14 @@
+[package]
+name = "pulse-settings"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pulse-wire.workspace = true
+pulse-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml = "0.9"
+rust-embed = { version = "8", features = ["include-exclude"] }
+# Without its clock: whoever asks says which day it is.
+chrono = { version = "0.4", default-features = false }

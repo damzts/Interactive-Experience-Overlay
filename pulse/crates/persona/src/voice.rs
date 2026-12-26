@@ -1,12 +1,12 @@
 //! Turns a line into a sound file with a program the host chooses. The line goes in on
 //! stdin, never on the command line, and clips are cached by program and text.
 
-use pulse_core::system;
 use pulse_link::{
     Grant, Node, Out,
     program::{self, Answers, finish},
     steady_ms,
 };
+use pulse_settings::system;
 use pulse_wire::{
     Signal, cue, part,
     persona::{self, Done, Outcome, Speak},

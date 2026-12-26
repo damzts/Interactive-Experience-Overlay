@@ -5,22 +5,40 @@
 //! while it keeps failing, up to a maximum, and it is never given up, because a stream lasts for
 //! hours. The other nodes run on meanwhile. The same holds for a program that a node only asks.
 
-use crate::{hub::Hub, session::serve};
+use crate::{
+    hub::{Hub, now},
+    session::serve,
+};
 use futures_util::FutureExt;
-use pulse_core::{Limits, Pass, Trust, rate::Rate};
+use pulse_core::{Limits, Pass, Secret, Trust, rate::Rate};
 use pulse_link::{
     Backoff, Error, Join, Link, Node,
     node::run,
-    program::{Answers, Running},
+    program::{Answers, Running, joins},
 };
 use pulse_wire::{Down, part, stage};
 use serde_json::json;
 use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     panic::AssertUnwindSafe,
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::task::{JoinHandle, spawn_blocking};
+
+/// The pass that a node brings with it.
+pub fn pass_of<N: Node>() -> Pass {
+    let owned = |topics: &[&str]| topics.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    Pass {
+        who: N::WHO.into(),
+        say: owned(N::MAY.say),
+        hear: owned(N::MAY.hear),
+        peek: owned(N::MAY.peek),
+        rate: N::MAY.rate.map(Rate),
+        ..Default::default()
+    }
+}
 
 /// Joins the node that `make` returns through the same session loop as a remote node, and keeps
 /// it up. Returns once it has been accepted, so anything said afterwards reaches it. Only
@@ -31,15 +49,7 @@ where
     F: FnMut() -> Result<N, Error> + Send + 'static,
 {
     let node = make()?;
-    let owned = |topics: &[&str]| topics.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-    hub.bus().admit(Pass {
-        who: N::WHO.into(),
-        say: owned(N::MAY.say),
-        hear: owned(N::MAY.hear),
-        peek: owned(N::MAY.peek),
-        rate: N::MAY.rate.map(Rate),
-        ..Default::default()
-    })?;
+    hub.bus().admit(pass_of::<N>())?;
     let seat = join::<N>(&hub).await?;
     tokio::spawn(supervise(hub, make, node, seat));
     Ok(())
@@ -114,18 +124,32 @@ const LOADS: u32 = 10;
 
 /// Keeps a program up that others ask, such as a voice that stays loaded. `start` runs it, and
 /// only the first time can fail. One that hangs is replaced if somebody tells `answers` of it.
-pub fn keep_program<F>(hub: Arc<Hub>, who: &'static str, answers: Arc<Answers>, mut start: F) -> std::io::Result<()>
+pub fn keep_program<F>(
+    hub: Arc<Hub>,
+    who: impl Into<String>,
+    answers: Arc<Answers>,
+    mut start: F,
+) -> std::io::Result<()>
+where
+    F: FnMut() -> std::io::Result<Running> + Send + 'static,
+{
+    let running = start()?;
+    keep_running(hub, who.into(), answers, start, running);
+    Ok(())
+}
+
+/// Keeps up what runs already.
+fn keep_running<F>(hub: Arc<Hub>, who: String, answers: Arc<Answers>, mut start: F, mut running: Running)
 where
     F: FnMut() -> std::io::Result<Running> + Send + 'static,
 {
     let mut waits = Waits::new(hub.bus().limits());
     // Longer each time, or one that loads slowly would be started again for ever.
     let mut loading = Backoff::new(waits.well, waits.well * LOADS);
-    let mut running = start()?;
     answers.started(loading.step());
     tokio::spawn(async move {
         loop {
-            tell(&hub, who, None);
+            tell(&hub, &who, None);
             let started = Instant::now();
             let (mut why, hung) = loop {
                 if let Some(why) = running.ended() {
@@ -143,9 +167,15 @@ where
             let mut ran = if hung && !answers.any() { Duration::ZERO } else { started.elapsed() };
             // The next one needs its port. This waits for it to end.
             let _ = spawn_blocking(move || drop(running)).await;
+            // What it said last is still being taken in.
+            let asked = Instant::now();
+            while hub.bus().is_here(&who) && asked.elapsed() < LOOK * 4 {
+                tokio::time::sleep(LOOK / 10).await;
+            }
+            hub.bus().clear_after(&who, now());
             running = loop {
-                tell(&hub, who, Some(&why));
-                waits.next(who, &why, ran).await;
+                tell(&hub, &who, Some(&why));
+                waits.next(&who, &why, ran).await;
                 ran = Duration::ZERO;
                 match start() {
                     Ok(again) => break again,
@@ -155,6 +185,33 @@ where
             answers.started(loading.step());
         }
     });
+}
+
+/// Starts each program that has a `run` in its pass, and keeps it up. `at` is where the hub listens, and `home` the folder of
+/// the settings. Like a node, only its
+/// first start can fail, and then none of them runs on.
+pub fn programs(hub: &Arc<Hub>, at: SocketAddr, home: &Path) -> Result<(), Error> {
+    // Nobody can call an address that stands for all of them.
+    let ip = match at.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+        IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+        ip => ip,
+    };
+    let url = format!("ws://{}/ws", SocketAddr::new(ip, at.port()));
+    let passes = hub.bus().passes().to_vec();
+    let mut started = vec![];
+    for pass in passes.into_iter().filter(|pass| !pass.run.is_empty()) {
+        let (who, url, home) = (pass.who.clone(), url.clone(), home.to_path_buf());
+        let start = move || {
+            let key = pass.key.as_ref().and_then(Secret::reveal).unwrap_or_default();
+            joins(&pass.run, &home, &url, &pass.who, key)
+        };
+        let running = start().map_err(|e| format!("cannot start `run` of the [[pass]] for {who}: {e}"))?;
+        started.push((who, start, running));
+    }
+    for (who, start, running) in started {
+        keep_running(hub.clone(), who, Arc::default(), start, running);
+    }
     Ok(())
 }
 

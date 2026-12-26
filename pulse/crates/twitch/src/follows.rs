@@ -3,8 +3,8 @@
 
 use crate::{Health, Said, Seen, irc, login::Login, report};
 use futures_util::StreamExt;
-use pulse_core::system;
 use pulse_link::{Backoff, Error, unix_ms};
+use pulse_settings::system;
 use pulse_wire::twitch::{EVENT, Event, Happening, User};
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};

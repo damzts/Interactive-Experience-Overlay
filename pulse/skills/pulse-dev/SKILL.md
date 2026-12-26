@@ -1,11 +1,11 @@
 ---
 name: pulse-dev
-description: How to build, test and change Pulse, the Rust stream overlay in the pulse/ folder. Use for any work that reads or changes code under pulse/.
+description: How to build, test and change Pulse, the Rust hub and overlay in the pulse/ folder. Use for any work that reads or changes code under pulse/.
 ---
 
 # Working on Pulse
 
-Pulse is a persona-driven interaction loop between a host, a live audience, and background AI.
+Pulse is a hub: programs join it, information flows between them, and a page shows what is true now. The stream features (Twitch, personas, Claude) are nodes that come with it.
 
 Work from the `pulse/` folder. Read only what the work touches:
 
@@ -13,7 +13,7 @@ Work from the `pulse/` folder. Read only what the work touches:
 |---|---|
 | anything, for the first time | `docs/concepts/big-picture.md` and `docs/concepts/signals.md` |
 | one feature | the page in `docs/features/` that it is on |
-| `crates/hub`, `crates/core`, `crates/wire`, `crates/link` | `docs/concepts/truth.md`, `docs/concepts/failure.md` and `docs/concepts/trust.md` |
+| `crates/hub`, `crates/core`, `crates/settings`, `crates/wire`, `crates/link` | `docs/concepts/truth.md`, `docs/concepts/failure.md` and `docs/concepts/trust.md` |
 | `crates/twitch`, the mic or commands | `docs/features/hearing.md` and `docs/concepts/trust.md` |
 | `crates/persona` | `docs/features/personas.md` and `docs/concepts/one-mouth.md` |
 | `crates/world`, `world/` | `docs/features/screen.md` and `docs/concepts/truth.md` |

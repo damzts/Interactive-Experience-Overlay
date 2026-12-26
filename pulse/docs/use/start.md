@@ -20,6 +20,8 @@ Open `http://127.0.0.1:7777` in a browser. Made-up viewers chat, vote and raid. 
 You now have chat on screen, votes, hints for viewers, and a persona who reads chat, thanks people and talks when it is quiet. She has captions
 and no voice yet. It needs no key and costs nothing.
 
+To use Pulse for something else than a stream, you need no channel. [Connect a program](connect.md) of your own.
+
 ## Before each stream
 
 With the hub closed, run:

@@ -2,15 +2,21 @@
 //! and looks. It runs no program and no node, and asks nobody but GitHub, where looking is free.
 
 use super::{Setup, claude, fake_github, phrasebook, twitch_login};
-use pulse_agents::{check_github, check_skills};
-use pulse_core::{
-    cast::Cast,
-    config::{Feature, Need},
-    own, system,
-};
-use pulse_hub::gate;
+use pulse_agents::{DigestNode, HuddleNode, ResponderNode, SessionRunner, TaskRunner, check_github, check_skills};
+use pulse_hub::{Pass, gate, host::pass_of};
 use pulse_link::program;
-use pulse_twitch::login;
+use pulse_persona::{
+    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
+    ViewerGate, VoiceNode, host_mic::HostMic,
+};
+use pulse_settings::{
+    cast::Cast,
+    config::{Config, Feature, Need},
+    effects, own, system,
+};
+use pulse_twitch::{TwitchNode, login};
+use pulse_wire::world::By;
+use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{net::TcpListener, path::Path};
 
 /// What was looked at, and what to do if it is broken.
@@ -46,6 +52,11 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     let key = || claude(setup).map(drop).map_err(|_| "`api_key` under [claude] is not a key. Paste it again".into());
     let with_key = on.iter().filter(|feature| feature.needs.contains(&Need::Key));
     more.extend(with_key.map(|feature| (format!("[{}] key, not tried", feature.name), key())));
+    more.extend(clashes(setup));
+    let programs = setup.passes.all().iter().filter(|pass| !pass.run.is_empty());
+    more.extend(
+        programs.map(|pass| (format!("[[pass]] {}, its `run`", pass.who), program::find(&pass.run, &setup.home))),
+    );
     more.extend(jobs(setup).await);
 
     let about = |what: &str, name: &str| {
@@ -56,6 +67,53 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     let plain = on.iter().filter(|feature| !told(feature.name));
     let plain: Vec<Found> = plain.map(|feature| (format!("[{}]", feature.name), Ok(()))).collect();
     found.into_iter().chain(plain).chain(more).collect()
+}
+
+/// The passes of the nodes that the hub starts with these settings. A test compares them with a real start.
+pub fn built_in(config: &Config) -> Vec<Pass> {
+    let cast = config.cast().ok().flatten();
+    let on_stage = cast.is_some();
+    let voices = cast.iter().flat_map(Cast::personas).any(|persona| persona.voice.is_some());
+    let viewers = !effects::open_to(&config.effects(), By::Viewer).is_empty();
+    let nodes = [
+        (true, pass_of::<ThemeNode>()),
+        (true, pass_of::<WorldKeeper>()),
+        (true, pass_of::<Herald>()),
+        (config.chat.is_some(), pass_of::<ChatWall>()),
+        (viewers, pass_of::<ViewerGate>()),
+        (config.hints.is_some(), pass_of::<HintsNode>()),
+        (config.vote.is_some(), pass_of::<VoteNode>()),
+        (config.backstage.is_some(), pass_of::<Backstage>()),
+        (config.desk.is_some(), pass_of::<DeskNode>()),
+        (on_stage, pass_of::<Presenter>()),
+        (on_stage, pass_of::<MouthNode>()),
+        (on_stage, pass_of::<NowNode>()),
+        (on_stage, pass_of::<HostGate>()),
+        (voices, pass_of::<VoiceNode>()),
+        (config.reader.is_some(), pass_of::<ChatReaderNode>()),
+        (config.idle.is_some(), pass_of::<IdleNode>()),
+        (config.events.is_some(), pass_of::<ThanksNode>()),
+        (config.digest.is_some(), pass_of::<DigestNode>()),
+        (config.digest.as_ref().is_some_and(|digest| digest.ask), pass_of::<ChatAskerNode>()),
+        (config.responder.is_some(), pass_of::<ResponderNode>()),
+        (config.huddle.is_some(), pass_of::<HuddleNode>()),
+        (config.session.is_some(), pass_of::<SessionRunner>()),
+        (config.task.is_some(), pass_of::<TaskRunner>()),
+        (config.mic.is_some(), pass_of::<HostMic>()),
+        (config.mic.as_ref().is_some_and(|mic| mic.captions), pass_of::<HostCaption>()),
+        (config.twitch.is_some(), pass_of::<TwitchNode>()),
+    ];
+    nodes.into_iter().filter_map(|(on, pass)| on.then_some(pass)).collect()
+}
+
+/// What the start refuses, because a pass of the owner gets in the way of a node that is on.
+fn clashes(setup: &Setup) -> Vec<Found> {
+    let mut passes = setup.passes.clone();
+    let refused = built_in(&setup.config).into_iter().filter_map(|pass| {
+        let what = format!("[[pass]] and `{}`, which comes with Pulse", pass.who);
+        Some((what, Err(passes.admit(pass).err()?)))
+    });
+    refused.collect()
 }
 
 fn address_and_page(setup: &Setup) -> Vec<Found> {
@@ -230,7 +288,7 @@ pub fn print(found: &[Found]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_core::config::Plain;
+    use pulse_settings::config::Plain;
 
     #[tokio::test]
     async fn a_feature_that_is_only_on_the_list_has_a_line() {
