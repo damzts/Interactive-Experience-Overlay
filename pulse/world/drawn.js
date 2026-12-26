@@ -4,15 +4,17 @@
 import { from } from "./facts.js";
 import * as bars from "./kinds/bars.js";
 import * as card from "./kinds/card.js";
+import * as count from "./kinds/count.js";
 import * as dial from "./kinds/dial.js";
 import * as image from "./kinds/image.js";
 import * as lights from "./kinds/lights.js";
 import * as list from "./kinds/list.js";
 import * as number from "./kinds/number.js";
+import { short } from "./kinds/number.js";
 import * as timer from "./kinds/timer.js";
 import * as trend from "./kinds/trend.js";
 
-const kinds = { bars, card, dial, image, lights, list, number, timer, trend };
+const kinds = { bars, card, count, dial, image, lights, list, number, timer, trend };
 
 /** `{a.b}` is `b` of `a`. @param {any} body @param {string} path */
 const at = (body, path) => path.split(".").reduce((found, name) => (found != null && Object.hasOwn(Object(found), name) ? found[name] : undefined), body);
@@ -23,10 +25,7 @@ export function fill(text, body) {
   if (typeof text !== "string") return text ?? undefined;
   const whole = /^\{([^{}]+)\}$/.exec(text);
   if (whole) return at(body, whole[1]);
-  return text.replace(/\{([^{}]+)\}/g, (_, path) => {
-    const value = at(body, path);
-    return value === null || value === undefined || typeof value === "object" ? "" : String(value);
-  });
+  return text.replace(/\{([^{}]+)\}/g, (_, path) => short(at(body, path)));
 }
 
 /** Of a list, or of names with a value each: `{ key, value }`. One that has no names in it is `{it}`. @param {any} all */
@@ -37,7 +36,7 @@ const rows = (all) => (Array.isArray(all) ? all : Object.entries(Object(all)).ma
 const POINTS = 240;
 
 /** @param {Record<string, any>} table @returns {{ look: import("./facts.js").Look, kinds: Record<string, any> }} */
-export function drawn({ as, shows, text, value, lit, rows: where, at_most, minutes, ...rest }) {
+export function drawn({ as, shows, text, value, lit, rows: where, at_most, minutes, steps, ...rest }) {
   /** @param {any} body */
   const filled = (body) => Object.fromEntries(Object.entries(rest).map(([name, one]) => [name, fill(one, body)]));
   /** What each of the rows has. @param {any} body @param {Record<string, any>} each */
@@ -48,14 +47,20 @@ export function drawn({ as, shows, text, value, lit, rows: where, at_most, minut
     number: (body) => ({ kind: "number", props: { ...filled(body), value: fill(value, body) } }),
     dial: (body) => ({ kind: "dial", props: { ...filled(body), value: fill(value, body) } }),
     text: (body) => ({ kind: "card", props: { ...filled(body), text: fill(text, body) } }),
-    image: (body) => ({ kind: "image", props: filled(body) }),
+    image: (body) => ({ kind: "image", props: steps?.length ? { file: fill(image.reached(fill(value, body), steps), body) } : filled(body) }),
+    count: (body) => ({ kind: "count", props: { ...filled(body), value: fill(value, body) } }),
     list: (body) => ({ kind: "list", props: several(body, { text, value }) }),
     bars: (body) => ({ kind: "bars", props: several(body, { text, value }) }),
     lights: (body) => ({ kind: "lights", props: several(body, { text, lit }) }),
     trend: (body) => ({ kind: "trend", props: { ...filled(body), value: fill(value, body) } }),
     timer: (body) => ({ kind: "timer", props: filled(body) }),
   };
-  const look = from({ [shows]: (body) => [looks[as](body)] })();
+  // The end of the fact itself. One that stays has none, so there is nothing to count down to.
+  const toEnd = as === "timer" && rest.until === "end";
+  const look = from({ [shows]: (body, _, end) => {
+    if (!toEnd) return [looks[as](body)];
+    return end === undefined ? [] : [{ kind: "timer", props: { ...filled(body), until: end } }];
+  } })();
   return { look: as === "trend" ? remember(look, 60_000 * minutes) : look, kinds };
 }
 

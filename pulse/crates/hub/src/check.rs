@@ -49,8 +49,14 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
         let told = setup.config.waiting().into_iter().chain(setup.config.unasked()).chain(setup.config.off_but_seen());
         told.map(|told| (told, Ok(()))).collect()
     };
+    let media = setup.config.media().map(|media| (media, setup.home.join(media)));
+    if let Some((media, dir)) = &media {
+        let is = dir.is_dir().then_some(());
+        let why = || format!("there is no folder {}. Make it or correct `media`", dir.display());
+        more.push((format!("[cast] media {media:?}"), is.ok_or_else(why)));
+    }
     if let Some(cast) = &cast {
-        more.extend(on_stage(cast, &setup.home));
+        more.extend(on_stage(cast, &setup.home, &media.map(|(_, dir)| dir).unwrap_or_default()));
     }
     more.extend(mic(setup));
     if let Some(cast) = &cast {
@@ -195,9 +201,9 @@ fn own() -> Option<String> {
 
 /// Those that effects are made of. The start refuses what is broken here, as it does an effect without its file.
 pub fn pictures(setup: &Setup) -> Vec<Found> {
-    let media = setup.config.cast().ok().flatten().and_then(|cast| cast.media);
+    let media = setup.config.media();
     let is = |file: &str| {
-        let media = media.as_ref().ok_or("it needs `media` under [cast], the folder the pictures are in")?;
+        let media = media.ok_or("it needs `media` under [cast], the folder the pictures are in")?;
         picture(&setup.home.join(media), file, "`pictures`")
     };
     let effects = setup.config.effects();
@@ -222,18 +228,9 @@ fn twitch(setup: &Setup) -> Vec<Found> {
 }
 
 /// The pictures and voices of the personas.
-fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
+fn on_stage(cast: &Cast, home: &Path, media: &Path) -> Vec<Found> {
     let mut found: Vec<Found> = vec![];
     let mut add = |what: String, is: Result<(), String>| found.push((what, is));
-    let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
-    if let Some(media) = &cast.media {
-        let is = if dir.is_dir() {
-            Ok(())
-        } else {
-            Err(format!("there is no folder {}. Make it or correct `media`", dir.display()))
-        };
-        add(format!("[cast] media {media:?}"), is);
-    }
     add(format!("[cast] main is {}", cast.main().id), Ok(()));
     for persona in cast.personas() {
         let table = format!("persona.{}", persona.id);
@@ -242,7 +239,7 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
             add(format!("[{table}] has no `avatar`, so only its words are on screen"), Ok(()));
         }
         for (what, file) in persona.avatar.all() {
-            add(format!("[{table}] {what} picture {file:?}"), picture(&dir, file, "`avatar`"));
+            add(format!("[{table}] {what} picture {file:?}"), picture(media, file, "`avatar`"));
         }
         let Some(voice) = &persona.voice else { continue };
         let writes = voice.command.iter().any(|arg| arg.contains("{out}"));

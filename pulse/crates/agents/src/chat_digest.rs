@@ -337,7 +337,7 @@ impl DigestNode {
     /// The log says why, and so does whoever was asked, in few words.
     fn unavailable(&mut self, why: &str, says: [&str; 2], by: Option<String>, re: Re, out: &mut Out) {
         tracing::warn!(%why, "no digest");
-        out.answer(re.n, digest::UNAVAILABLE, json!(Unavailable { why: why.into() }));
+        out.answer(re.n, digest::UNAVAILABLE, json!(Unavailable { why: why.into(), lasts: false }));
         self.reply(says.map(String::from), by, re, out);
     }
 

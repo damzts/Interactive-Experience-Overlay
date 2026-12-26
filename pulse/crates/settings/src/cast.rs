@@ -202,8 +202,15 @@ pub struct Shared {
     pub main: Option<String>,
     /// A line with any of these, ignoring case, is never said. Whole words, unless a `*` is at an end.
     pub deny: Vec<String>,
-    /// Folder of pictures, relative to the file.
+    /// Folder of pictures, relative to the file. It needs no persona, because a component of the owner shows pictures too.
     pub media: Option<String>,
+}
+
+impl Shared {
+    /// Whether anything in it is about personas.
+    pub(crate) fn needs_persona(&self) -> bool {
+        self.main.is_some() || !self.deny.is_empty()
+    }
 }
 
 /// Who does a job: the ids of personas, who take turns. An empty list is the main persona.
@@ -265,7 +272,6 @@ pub struct Cast {
     /// Its place in `personas`.
     main: usize,
     pub deny: Vec<String>,
-    pub media: Option<String>,
 }
 
 /// The words of a text, small and without punctuation.
@@ -327,7 +333,7 @@ impl Cast {
             let all = ids(&personas);
             format!("[cast] `main` must be one of these: {all}. It gets a line of yours that names nobody")
         })?;
-        Ok(Self { personas, main, deny, media })
+        Ok(Self { personas, main, deny })
     }
 
     pub fn personas(&self) -> &[Persona] {
