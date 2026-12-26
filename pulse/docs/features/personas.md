@@ -101,7 +101,7 @@ cuts a line that is being said.
 - **The sound comes from the page in OBS**, so it is mixed there. The caption is on time even if the clip is late, and a clip that is too late is not played.
 - **Clips are kept** in `cache/voice` and used again. They can quote chat, so delete the folder if you do not want that.
 - **Loudness:** no voice gets louder than it was made. Turn the loud one down with `volume`. If all are too quiet, raise the source in OBS.
-- **Memory:** each table with Supertonic starts a program of its own, which takes about 400 MB. NeMo speaks for all with one.
+- **Memory:** one program speaks for all with Supertonic, and one for all with NeMo. Only another number of `threads` starts a second Supertonic.
 - **To hear the voices of Supertonic**, run `powershell -ExecutionPolicy Bypass -File neural-voice.ps1 -Samples cache/voice-samples`.
 
 Any other engine fits if a program reads a line on stdin and writes a WAV file to `{out}`. Set that program as `command`. If its model loads slowly, keep it running with
