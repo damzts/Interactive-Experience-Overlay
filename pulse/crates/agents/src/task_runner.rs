@@ -23,6 +23,7 @@ use pulse_settings::{
 use pulse_wire::{
     Signal,
     host::{self, Cmd, Command},
+    job,
     persona::{self, Mood},
     stage,
 };
@@ -447,7 +448,7 @@ fn numbered(goal: &str) -> Option<(u64, &str)> {
 impl Node for TaskRunner {
     const WHO: &str = "task-runner";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_ATTENTION, "task.*", stage::PUT],
+        say: &[persona::OFFER_ATTENTION, job::TASK_START, job::TASK_DONE, job::TASK_FAILED, stage::PUT],
         hear: &[host::DO_TASK, host::DO_ROUND, host::DO_CANCEL, host::DO_FORGET],
         ..Grant::NONE
     };

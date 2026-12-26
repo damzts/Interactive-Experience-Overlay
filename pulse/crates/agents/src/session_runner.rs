@@ -27,6 +27,7 @@ use pulse_wire::{
     Signal,
     claude::{self, Done, Work},
     host::{self, Cmd, Command},
+    job,
     persona::{self, Mood},
     stage,
 };
@@ -639,7 +640,14 @@ fn told(job: &Running, state: &str) -> Told {
 impl Node for SessionRunner {
     const WHO: &str = "session-runner";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_ATTENTION, "session.*", stage::PUT, claude::DONE],
+        say: &[
+            persona::OFFER_ATTENTION,
+            job::SESSION_START,
+            job::SESSION_DONE,
+            job::SESSION_FAILED,
+            stage::PUT,
+            claude::DONE,
+        ],
         hear: &[host::DO_SESSION, host::DO_CANCEL, host::DO_FORGET],
         ..Grant::NONE
     };

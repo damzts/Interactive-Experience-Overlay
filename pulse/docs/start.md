@@ -90,4 +90,5 @@ With the hub closed, run `cargo run --release -p pulse-hub -- --check`. It says 
 - **To see what happens,** start Pulse with `--watch`. The window shows what is said, by whom, and what caused it: `room.heat (thermometer) > stage.put (rules)`. Add a topic, such as
   `--watch room.*`, to see also what is in it.
 - **During a stream,** `http://127.0.0.1:7777/healthz` on the same PC says under `down` what is wrong with a part, and under `refused` how often the hub refused what it said.
+- **If a program of yours is refused,** the hub's window says once why.
 - **After a stream,** read `cache/pulse.log`, and `cache/pulse.old.log` for the run before. No chat, no names and nothing you said is in them.

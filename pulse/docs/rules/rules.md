@@ -87,7 +87,13 @@ A text that is only `{celsius}` is the value itself, so a number stays a number.
 - **Bring an effect:** `world.ask`, with `body = { effect = "rain" }`. In `world.toml`, the effect must have `"program"` in its `by`.
 - **News for your own programs:** any topic that you make up. Another rule can hear it too.
 
-`--check` finds a rule that cannot work, and one whose command nobody would hear. `--watch` shows which one spoke and why: `room.heat (thermometer) > stage.put (rules)`.
+**To try your rules without waiting for a raid**, use `--try`. It says what each would do, or why it does nothing. It starts nothing, so Pulse may run beside it:
+
+```
+cargo run --release -p pulse-hub -- --try twitch.event kind=raid viewers=40
+```
+
+`--check` finds a rule that cannot work, one whose command nobody would hear, and one that hears a topic that nobody says. `--watch` shows which one spoke and why: `room.heat (thermometer) > stage.put (rules)`.
 
 ## Good to know
 

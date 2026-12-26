@@ -5,6 +5,7 @@ use pulse_core::{Bus, By, Limits, Now, Passes, Refusal};
 use pulse_wire::Signal;
 use serde_json::{Value, json};
 use std::{
+    collections::HashSet,
     hash::{DefaultHasher, Hash, Hasher},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, OnceLock, Weak},
@@ -33,6 +34,8 @@ pub struct Hub {
     own: OnceLock<Own>,
     media: OnceLock<PathBuf>,
     cues: OnceLock<PathBuf>,
+    /// What was refused so far, by who and why, so that each is told once.
+    refused: Mutex<HashSet<(String, String)>>,
 }
 
 struct Own {
@@ -50,6 +53,11 @@ fn list(dir: &Path, out: &mut Vec<PathBuf>) {
         }
     }
 }
+
+/// So many different refusals are told in one run.
+const MOST_REFUSALS: usize = 200;
+/// Of who or why, because both can be the words of a program.
+const REFUSAL_CHARS: usize = 200;
 
 /// How often the hub looks for props whose time is up.
 const EXPIRY_TICK: Duration = Duration::from_millis(50);
@@ -70,6 +78,7 @@ impl Hub {
             own: OnceLock::new(),
             media: OnceLock::new(),
             cues: OnceLock::new(),
+            refused: Mutex::default(),
         });
         tokio::spawn(expire(Arc::downgrade(&hub)));
         hub
@@ -146,6 +155,20 @@ impl Hub {
         self.bus.lock()
     }
 
+    /// Tells the owner once that a program did not get what it wanted. Never with what it said. True if it was new.
+    pub(crate) fn refused(&self, who: &str, why: &str) -> bool {
+        let plain = |text: &str| text.chars().filter(|c| !c.is_control()).take(REFUSAL_CHARS).collect::<String>();
+        let (who, why) = (plain(who), plain(why));
+        let mut told = self.refused.lock();
+        // The number of a signal makes it no other reason.
+        let alike = why.chars().filter(|c| !c.is_ascii_digit()).collect();
+        let is_new = told.len() < MOST_REFUSALS && told.insert((who.clone(), alike));
+        if is_new {
+            tracing::warn!("`{who}` was refused: {why}");
+        }
+        is_new
+    }
+
     /// Say something as the hub's owner, without a session.
     pub fn say(&self, from: &str, topic: &str, body: Value, re: Option<u64>) -> Result<Signal, Refusal> {
         self.bus().publish(By { who: from, admin: false }, topic, body, re, now())
@@ -158,5 +181,20 @@ async fn expire(hub: Weak<Hub>) {
         tick.tick().await;
         let Some(hub) = hub.upgrade() else { return };
         hub.bus().expire(now());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn each_refusal_is_told_once_and_only_so_many() {
+        let hub = Hub::new(Passes::default());
+        assert!(hub.refused("lamp", "re 7 is unknown"));
+        assert!(!hub.refused("lamp", "re 8 is unknown"));
+        assert!(hub.refused("lamp", "pass does not cover room.heat") && hub.refused("fan", "re 7 is unknown"));
+        let told = (0..500).filter(|n| hub.refused(&format!("p{}", "x".repeat(*n)), "no")).count();
+        assert!(told < MOST_REFUSALS);
     }
 }
