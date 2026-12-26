@@ -166,7 +166,10 @@ impl Config {
         if persona.is_empty() {
             persona = Self::open().persona;
         }
-        persona.iter_mut().for_each(|persona| persona.voice = None);
+        for persona in &mut persona {
+            persona.voice = None;
+            persona.rest_seconds = 0;
+        }
         // Everybody has a turn, so that each picture is seen.
         let who = Who::from(persona.iter().map(|persona| persona.id.clone()).collect::<Vec<_>>());
         // Only on `!vote`, and never on the theme, which is the owner's.
@@ -496,6 +499,9 @@ mod tests {
             (ENE.replace("'a tease'", "' '"), "[persona.ene] `character` is empty"),
             (ENE.replace(".ene", ".Ene"), "one word in small letters"),
             ("[persona.ene]\nname = 'Ene'".into(), "missing field `character`"),
+            (format!("{ENE}answer_letters = 39"), "[persona.ene] `answer_letters` must be 40 to 250"),
+            (format!("{ENE}answer_letters = 251"), "[persona.ene] `answer_letters` must be 40 to 250"),
+            (format!("{ENE}rest_seconds = 3601"), "[persona.ene] `rest_seconds` must be 0 to 3600"),
             (format!("{ENE}mood = 'FAKE'"), "unknown field `mood`"),
         ] {
             let why = Config::parse(&text).unwrap_err();

@@ -9,6 +9,7 @@ pub mod engine;
 pub mod jobs;
 pub mod language;
 pub mod own;
+pub mod rest;
 pub mod system;
 pub mod text;
 pub mod themes;

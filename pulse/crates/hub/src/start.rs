@@ -212,7 +212,8 @@ impl Start<'_> {
             tracing::info!(seed, "phrasebook picks are seeded");
             let book = phrasebook(setup, &idle.phrasebook, cast, seed)?;
             let gap_ms = idle.seconds.saturating_mul(1_000);
-            host(self.hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()))).await?;
+            host(self.hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()).resting(cast)))
+                .await?;
         }
         if let Some(events) = &config.events {
             tracing::info!(seed, "lines for events are seeded");

@@ -1,10 +1,7 @@
 //! Thanks people for subs, gifts, raids and new followers. Everything that arrives before she gets to
 //! speak is thanked in one line, led by the biggest news.
 
-use crate::{
-    mouth::MAX_CHARS,
-    phrasebook::{self, NAME_CHARS, Phrasebook, Word},
-};
+use crate::phrasebook::{self, MAX_CHARS, NAME_CHARS, Phrasebook, Word};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{Language, config::Events, text::clean};
 use pulse_wire::{

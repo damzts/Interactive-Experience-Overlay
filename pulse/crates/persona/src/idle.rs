@@ -2,7 +2,10 @@
 
 use crate::phrasebook::Phrasebook;
 use pulse_link::{Grant, Node, Out, steady_ms};
-use pulse_settings::cast::Who;
+use pulse_settings::{
+    cast::{Cast, Who},
+    rest::Rests,
+};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Offer, Speak},
@@ -49,6 +52,7 @@ pub struct IdleNode {
     idle: Idle,
     book: Phrasebook,
     who: Who,
+    rests: Rests,
     said: u64,
     /// The last line that brings an effect, until it is said.
     brings: Option<(String, String)>,
@@ -56,11 +60,17 @@ pub struct IdleNode {
 
 impl IdleNode {
     pub fn new(gap_ms: u64, book: Phrasebook) -> Self {
-        Self { idle: Idle::new(gap_ms), book, who: Who::default(), said: 0, brings: None }
+        Self { idle: Idle::new(gap_ms), book, who: Who::default(), rests: Rests::default(), said: 0, brings: None }
     }
 
     pub fn by(mut self, who: Who) -> Self {
         self.who = who;
+        self
+    }
+
+    /// Whoever talked is passed over for as long as the owner wants.
+    pub fn resting(mut self, cast: &Cast) -> Self {
+        self.rests = Rests::new(cast);
         self
     }
 }
@@ -79,6 +89,7 @@ impl Node for IdleNode {
             if let Some((_, effect)) = self.brings.take_if(|(line_id, _)| *line_id == speak.line_id) {
                 out.say(world::ASK, json!(Ask { effect, by: By::Persona, size: None }));
             }
+            self.rests.spoke(&speak, steady_ms());
             self.idle.speaking(steady_ms(), speak.est_ms);
         } else if sig.read::<Done>().is_some_and(|d| d.why.as_deref() == Some("shush")) {
             self.idle.cut(steady_ms());
@@ -86,8 +97,11 @@ impl Node for IdleNode {
     }
 
     fn on_tick(&mut self, now: u64, out: &mut Out) {
-        if self.idle.due(now)
-            && let Some((persona, said)) = self.who.turn_with(|id| self.book.quiet(id, now))
+        let rested = |id: Option<&str>| self.rests.over(id, now);
+        if self.who.any(rested)
+            && self.idle.due(now)
+            && let Some((persona, said)) =
+                self.who.turn_with(|id| if rested(id) { self.book.quiet(id, now) } else { None })
         {
             self.said += 1;
             let line_id = format!("idle-{}", self.said);

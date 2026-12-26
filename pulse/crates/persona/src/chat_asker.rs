@@ -6,6 +6,7 @@ use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{
     Language,
     cast::{Cast, Who},
+    rest::Rests,
     system,
     text::clean,
 };
@@ -49,6 +50,7 @@ enum Turn {
 pub struct Asker {
     cast: Cast,
     who: Who,
+    rests: Rests,
     /// Who asked the question of the moment, and so credits its viewer.
     by: Option<String>,
     /// Between two questions.
@@ -69,6 +71,7 @@ impl Asker {
         Self {
             cast: cast.clone(),
             who: Who::default(),
+            rests: Rests::new(cast),
             by: None,
             gap_ms,
             waiting: VecDeque::new(),
@@ -198,9 +201,10 @@ impl Asker {
         let quiet = self.saying.is_none()
             && waited(self.she_spoke, system::get().asker.own_quiet_seconds * 1_000)
             && waited(self.host_spoke, system::get().asker.host_quiet_seconds * 1_000)
-            && waited(self.last_asked, self.gap_ms);
+            && waited(self.last_asked, self.gap_ms)
+            && self.who.any(|id| self.rests.over(id, now));
         let what = if quiet { self.waiting.pop_front()? } else { return None };
-        self.by = self.who.turn();
+        self.by = self.who.turn_with(|id| self.rests.over(id, now).then_some(())).and_then(|(id, ())| id);
         let text = match self.language() {
             Language::English => format!("Chat wants to know: {}", what.question.text),
             Language::Spanish => format!("El chat pregunta: {}", what.question.text),
@@ -274,6 +278,7 @@ impl Node for ChatAskerNode {
             }
             persona::SPEAK => {
                 if let Some(speak) = sig.read::<Speak>() {
+                    self.asker.rests.spoke(&speak, now);
                     self.asker.speaking(&speak.line_id, now);
                 }
             }
@@ -296,6 +301,7 @@ impl Node for ChatAskerNode {
 mod tests {
     use super::*;
     use crate::phrasebook::tests::cast;
+    use pulse_wire::persona::Kind;
 
     const GAP_MS: u64 = 4 * 60_000;
 
@@ -442,5 +448,18 @@ mod tests {
         denied.cast.deny = vec!["badname".into()];
         denied.host_spoke(5_000);
         assert!(denied.due(9_000).is_none());
+    }
+
+    #[test]
+    fn a_question_waits_while_whoever_would_ask_it_rests() {
+        let mut personas = cast(&[("kaz", &[])]).personas().to_vec();
+        personas[0].rest_seconds = 60;
+        let mut asker = Asker::new(0, &Cast::new(Default::default(), personas).unwrap());
+        let (persona, line_id, text) = ("kaz".into(), "x".into(), "x".into());
+        let line = Speak { persona, line_id, text, kind: Kind::Reply, mood: Default::default(), est_ms: 1_000 };
+        asker.rests.spoke(&line, 0);
+        asker.recap(vec![question("Why?", None)], 0);
+        assert!(asker.due(60_999).is_none());
+        assert_eq!(says(&mut asker, 61_000).as_deref(), Some("Chat wants to know: Why?"));
     }
 }

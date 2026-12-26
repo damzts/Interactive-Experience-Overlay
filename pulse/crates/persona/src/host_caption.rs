@@ -47,7 +47,7 @@ impl Node for HostCaption {
         if let Some((before, _)) = self.said.take().filter(|(_, until)| now < *until) {
             out.say(stage::PUT, caption("host-caption-before", true, &before, BEFORE_MS));
         }
-        let ttl = est_ms(&text);
+        let ttl = est_ms(&text).min(12_000);
         out.say(stage::PUT, caption("host-caption", false, &text, ttl));
         if sig.topic == host::HEARD {
             self.said = Some((text, now + ttl));
