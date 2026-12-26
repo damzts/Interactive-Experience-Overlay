@@ -29,7 +29,7 @@ character = "a bored genius who would rather be at home. You answer in few words
 ```
 
 `character` goes into all that Claude writes as this persona. For several lines, use three quotes. Claude also picks the mood, which picks the picture. The rules on links,
-insults and personal details are in `prompts.toml` and go with every `character`. Change them there if your personas sound too careful.
+insults and personal details are in `prompts.toml` and go with every `character`. Change them if a persona sounds too careful.
 
 ## How one looks
 
@@ -71,7 +71,7 @@ rest_seconds = 300
 - **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat and says no quiet line. If others are in `who`,
   they take the turn. No call to Claude is made for a viewer who is passed over.
 
-A rest never holds back an answer to you, a thank-you, a recap or a result. Rules in `[[when]]` say how often a feature acts by itself.
+A rest never holds back an answer to you, a thank-you, a recap or a result. `[[when]]` says how often a feature acts by itself.
 
 ## Which line comes next
 
