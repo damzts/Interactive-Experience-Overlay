@@ -2,6 +2,8 @@
 # Run setup-voice.ps1 first. `server` of a persona's voice in pulse.toml starts this and it stays loaded.
 # `command` sends it a line as the body of a POST and gets a WAV file back, so another
 # program that answers the same way can take its place.
+# One program is enough for many voices. The address can say how a line sounds, as in /?voice=3&pitch=1&robot=0.2&speed=1.1&steps=3&language=es.
+# What it leaves out is as it was started.
 param(
     # Which of its voices, from 0. -Samples lets you hear them all.
     [int]$Voice = 0,
@@ -131,6 +133,21 @@ if ($Samples) {
     return
 }
 
+# How a line sounds. The address counts before the way we were started.
+function Read-Sound($asked) {
+    $sound = @{ language = $Language }
+    if ($asked["language"]) { $sound.language = $asked["language"] }
+    if ($sound.language -notin "es", "en") { throw "``language`` must be es or en" }
+    foreach ($one in @("voice", $Voice, 0, ($speaker.Voices - 1)), @("pitch", $Pitch, -12, 12), @("robot", $Robot, 0, 1), @("speed", $Speed, 0.5, 2), @("steps", $Steps, 1, 50)) {
+        $name, $value, $least, $most = $one
+        if ($asked[$name]) { $value = [double]::Parse($asked[$name], [Globalization.CultureInfo]::InvariantCulture) }
+        # Written so that a NaN is refused too.
+        if (-not ($value -ge $least -and $value -le $most)) { throw "``$name`` must be $least to $most" }
+        $sound[$name] = $value
+    }
+    $sound
+}
+
 # The hub holds our input open. When it closes, the hub is gone and so are we.
 $closed = [Console]::OpenStandardInput().ReadAsync((New-Object byte[] 1), 0, 1)
 $listener = New-Object System.Net.HttpListener
@@ -145,7 +162,13 @@ while (-not $closed.IsCompleted) {
         # A web page always says where it is from. None has business here.
         if ($request.Headers["Origin"] -or $request.HttpMethod -ne "POST" -or $request.ContentLength64 -gt 4096) { $response.StatusCode = 403; continue }
         $text = (New-Object IO.StreamReader($request.InputStream, [Text.Encoding]::UTF8)).ReadToEnd().Trim()
-        $wav = $speaker.Say($text, [Pulse.Sound]::LanguageOf($text, $Language), $Voice, $Speed, $Steps, $Pitch, $Robot)
+        try { $as = Read-Sound $request.QueryString } catch {
+            [Console]::Error.WriteLine("a line was not voiced: $_")
+            # Not a 500, after which curl would ask again.
+            $response.StatusCode = 400
+            continue
+        }
+        $wav = $speaker.Say($text, [Pulse.Sound]::LanguageOf($text, $as.language), $as.voice, $as.speed, $as.steps, $as.pitch, $as.robot)
         $response.ContentType = "audio/wav"
         $response.OutputStream.Write($wav, 0, $wav.Length)
     } catch {
