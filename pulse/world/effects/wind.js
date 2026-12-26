@@ -1,6 +1,7 @@
 // It blows over the whole picture from the right, and leaves fly by.
 import { width } from "../kit.js";
 
+export const AIR = { wind: 1 };
 export const SKY = "linear-gradient(#1d5a5ef0, #2b7a78c0 50%, #2b7a7860)";
 /** One in three stays for as long as it blows. The others only come with its front. */
 const LEAVES = 21, STAYS = 3;

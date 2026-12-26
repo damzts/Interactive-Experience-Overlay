@@ -77,7 +77,7 @@ function browser(t) {
     return { isConnected: true, dataset: {}, style: {}, firstChild: null, innerHTML: "", paths, querySelectorAll: () => paths };
   };
   const run = (most = 2000) => { for (let i = 0; i < most; i++) { const f = frames.shift(); if (!f) return i; f((now.ms += 16)); } return Infinity; };
-  return { el, run };
+  return { el, run, now };
 }
 
 test("the line swings when it is touched, comes to rest, and then draws no frame", async (t) => {
@@ -110,6 +110,60 @@ test("the line swings when it is touched, comes to rest, and then draws no frame
   assert.ok(Math.abs(at(x)[1] - still) < 0.1, "and springs back");
   wire.isConnected = false;
   assert.equal(place("line"), undefined, "a place is gone with its prop");
+});
+
+/** A page that has only its air. `feel` brings an effect that is on until it leaves. */
+async function weather(t) {
+  const { el, run, now } = browser(t), said = {};
+  t.mock.method(performance, "now", () => now.ms);
+  globalThis.document = { createElement: el, documentElement: { style: { setProperty: (name, value) => { said[name] = value; } } } };
+  t.after(() => { delete globalThis.document; });
+  const [{ default: effect }, { air, animate, setAir, wake }] = await Promise.all([import("./kinds/effect.js"), import("./kit.js")]);
+  const feel = async (name, seen = false) => {
+    const one = Object.assign(el(), { drew: 0, dataset: { live: "" }, replaceChildren() {}, closest: () => (seen ? null : {}), querySelector: () => el(), insertAdjacentHTML() { one.drew++; } });
+    effect(one, { effect: name });
+    await import(`./effects/${name}.js`);
+    await new Promise((done) => setTimeout(done));
+    return one;
+  };
+  return { el, run, said, air, setAir, animate, wake, feel };
+}
+
+test("a page that does not show an effect has the same air, and draws only while that changes", async (t) => {
+  const { el, run, said, air, animate, wake, feel } = await weather(t);
+  let drawn = 0;
+  animate(el(), () => { drawn = air("wind"); return false; });
+  const wind = await feel("wind");
+  run(28);
+  assert.ok(air("wind") > 0.3 && air("wind") < 0.7, `half of it after half of the time, ${air("wind")}`);
+  assert.ok(run() < 40, "and then no frame is drawn");
+  assert.deepEqual([air("wind"), said["--air-wind"], air("wet"), wind.drew], [1, "1.000", 0, 0]);
+  assert.equal(drawn, 1, "also for what moves before the effect does");
+  wind.dataset.leaving = "";
+  wake();
+  assert.ok(run() < 60);
+  assert.deepEqual([air("wind"), said["--air-wind"], drawn], [0, "", 0], "when it is over it is as if it had never been");
+  wind.isConnected = false;
+  wake();
+  run();
+  await feel("spark");
+  assert.equal(run(), 0, "an effect that does nothing to the air is nothing here");
+});
+
+test("of several effects the strongest counts, and never for more than all of it", async (t) => {
+  const { el, air, setAir } = await weather(t);
+  const [a, b] = [el(), el()];
+  setAir(a, { wet: 1, wind: 0.2 }, 0.5);
+  assert.ok(setAir(b, { wind: 9 }, 1));
+  assert.deepEqual([air("wet"), air("wind")], [0.5, 1]);
+  assert.ok(!setAir(b, { wind: 9 }, 1), "that is no news");
+  setAir(b, { wind: 9 }, 0);
+  assert.equal(air("wind"), 0.1);
+  setAir(b, { wind: "hard", wet: -1 }, 1);
+  assert.deepEqual([air("wet"), air("wind"), setAir(b, { wind: "hard", wet: -1 }, 1)], [0.5, 0.1, false], "what is no number is nothing");
+  setAir(b, {}, 0);
+  setAir(a, { wet: 1, wind: 0.2 }, 0);
+  assert.deepEqual([air("wet"), air("wind")], [0, 0]);
 });
 
 test("what hangs from the line never covers what hung there before, and rises when that goes", async (t) => {
@@ -203,6 +257,15 @@ test("an effect knows the width of the picture and nothing that is in it", () =>
     assert.deepEqual([...code.matchAll(/^import (.*) from/gm)].map((m) => m[1]), ["{ width }"], file);
     assert.doesNotMatch(code, /\b(document|globalThis|window|parentElement|closest)\b/, `${file} stays in its own element`);
   }
+});
+
+test("what an effect does to the air is something that a component heeds, and the other way round", async () => {
+  const does = await Promise.all(effects.map(async (file) => Object.entries((await import(`./effects/${file}`)).AIR ?? {})));
+  for (const [what, most] of does.flat()) assert.ok(/^[a-z]+$/.test(what) && most > 0 && most <= 1, what);
+  const root = new URL("./components/", import.meta.url);
+  const code = readdirSync(root, { recursive: true }).filter((name) => /\.(js|css)$/.test(name)).map((name) => readFileSync(new URL(String(name).replaceAll("\\", "/"), root), "utf8")).join("");
+  const heeds = [...code.matchAll(/\bair\("([a-z]+)"\)|--air-([a-z]+)/g)].map(([, js, css]) => js ?? css);
+  assert.deepEqual([...new Set(does.flat().map(([what]) => what))].sort(), [...new Set(heeds)].sort());
 });
 
 for (const file of effects) {

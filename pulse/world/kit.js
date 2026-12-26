@@ -1,6 +1,6 @@
 // @ts-check
-// What every file in kinds/ may use: one clock for all that moves, and places that are known by name. An effect uses only
-// the width of the picture.
+// What every file in kinds/ may use: one clock for all that moves, places that are known by name, and what is in the air. An effect
+// uses only the width of the picture.
 // Lengths are in hundredths of the canvas height, from the top left corner of the sky.
 
 /** What went wrong so far. @type {Set<string>} */
@@ -71,6 +71,31 @@ function tick(now) {
  * `sounds` is true once this page has played a clip, and `loud` says how loud the last one is, from 0 to 1, or null after its end.
  * @type {{ from: number | null, at: number, sounds: boolean, loud: (() => number | null) | null }} */
 export const voice = { from: null, at: 0, sounds: false, loud: null };
+
+/** What each effect that is on does to the air, and how strong it is. @type {Map<HTMLElement, { does: Record<string, number>, strength: number }>} */
+const effects = new Map();
+/** @type {Record<string, number>} */
+let felt = {};
+
+/** How much of something is in the air now, from 0 to 1, such as "wet" or "wind". It does not tell who brings it. A stylesheet reads the
+ * same as `var(--air-wind, 0)`. @param {string} what */
+export const air = (what) => felt[what] ?? 0;
+
+/** The effect in `el` does this to the air. Of several the strongest counts. True if that changed something, so that whoever drew before
+ * it in this frame draws again. @param {HTMLElement} el @param {Record<string, number>} does @param {number} strength */
+export function setAir(el, does, strength) {
+  if (strength) effects.set(el, { does, strength });
+  else effects.delete(el);
+  /** @type {Record<string, number>} */
+  const now = {};
+  for (const one of effects.values()) {
+    for (const [what, most] of Object.entries(one.does)) now[what] = Math.min(1, Math.max(now[what] ?? 0, most * one.strength || 0));
+  }
+  const changed = Object.keys({ ...felt, ...now }).filter((what) => felt[what] !== now[what]);
+  felt = now;
+  for (const what of changed) document.documentElement.style.setProperty(`--air-${what}`, what in now ? now[what].toFixed(3) : "");
+  return changed.length > 0;
+}
 
 /** Something to sit on or hang from. `along` is a spot on it, and every place has its own way to measure that.
  * @typedef {object} Place

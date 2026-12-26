@@ -1,1 +1,3 @@
 #chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
+/* In the wind each line leans into it on its foot, so that it stays in its place and can be read. */
+#chat > .text { transform: skewX(calc(-5deg * var(--air-wind, 0))); transform-origin: 0 100%; }
