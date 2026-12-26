@@ -19,6 +19,7 @@ mod memory;
 pub mod past;
 mod private;
 mod recall;
+mod record;
 pub mod responder;
 mod routine;
 pub mod session_runner;

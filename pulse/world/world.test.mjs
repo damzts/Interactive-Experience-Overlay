@@ -534,6 +534,17 @@ test("the panel has what matters most in full, and a line for each other thing",
   assert.deepEqual([rows("open"), rows("done")], [["!1", "!2"], ["!2"]]);
 });
 
+test("any number of jobs fit, with what ended first and a count of the rest", async () => {
+  const job = (id, state) => ({ id, kind: "job", props: { who: id, what: "x", note: "", state }, live: true });
+  const many = [job("old", "done"), ...Array.from({ length: 30 }, (_, i) => job(`n${i}`, "working"))];
+  for (const [name, id] of [["job-card", ""], ["panel", "job-"]]) {
+    const { default: look } = await import(`./components/${name}/${name}.js`);
+    const titles = (all) => look()(all, 0).drawn.filter((one) => one.id.startsWith(id) && one.props.title).map(({ props }) => props.title);
+    assert.deepEqual(titles(many).sort(), ["+27", "n27", "n28", "n29", "old"], name);
+    assert.equal(titles(many.slice(0, 5)).length, 5, "all of them as long as there is room");
+  }
+});
+
 test("what is drawn has its order from what it is", async () => {
   const order = (all) => [...shown(wires(), all).keys()].slice(2);
   const { default: caption } = await import("./components/caption/caption.js");

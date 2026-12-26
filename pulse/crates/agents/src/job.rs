@@ -3,10 +3,11 @@
 use crate::{
     github::{Missing, Repo},
     issue::{Goal, Issue, Unfit},
-    job_words::{self, Line, Note, remembered},
+    job_words::{self, Line, Note},
     kit::{Kit, Pack, Wish},
-    known::{Known, Told},
+    known::{Cost, Known, Told},
     private::Private,
+    record::{Entry, Opened, Stands},
 };
 use pulse_core::Secret;
 use pulse_link::{Out, PRIVATE, unix_ms};
@@ -15,6 +16,7 @@ use pulse_settings::{
     cast::{Cast, Who},
     jobs::{GitHub, SessionTable, TaskTable},
     system,
+    words::fold,
 };
 use pulse_wire::{
     job::{self, Job},
@@ -23,6 +25,7 @@ use pulse_wire::{
 };
 use serde_json::json;
 use std::{
+    collections::VecDeque,
     hash::{BuildHasher, RandomState},
     sync::mpsc::{Receiver, TryRecvError, channel},
 };
@@ -31,12 +34,20 @@ pub(crate) fn poll_ms() -> u64 {
     system::get().jobs.look_seconds * 1_000
 }
 
-const GOAL_CHARS: usize = 1_000;
 /// What fits on the card, and in a line with a few words before it.
 pub(crate) const PUBLIC_CHARS: usize = 160;
 /// Of what a persona repeats, with the words around it in a line of the mouth.
 pub(crate) const REPEATED_CHARS: usize = 120;
 const REPORT_CHARS: usize = 3_000;
+/// Between two lines that answer no command. The mouth drops what comes sooner, and two jobs may end together.
+const BETWEEN_MS: u64 = 200;
+/// With one of these words `!cancel` means every job.
+const ALL: [&str; 6] = ["all", "every", "everything", "todo", "todos", "todas"];
+/// These are in most goals, and tell none from another.
+const SMALL: [&str; 10] = ["the", "and", "for", "about", "please", "sobre", "por", "favor", "las", "los"];
+/// So many she names when `!cancel` could mean each, and so much of all their goals together.
+const NAMED: usize = 5;
+const WHICH_CHARS: usize = 100;
 /// How fast a report is read, which is a little faster than people read aloud.
 const READ_CHARS_PER_SECOND: u64 = 20;
 
@@ -101,6 +112,68 @@ impl Kind {
     pub fn is_word(self, word: &str) -> bool {
         self.words.contains(&word)
     }
+
+    /// Which of the jobs that can be cancelled `!cancel <said>` means.
+    pub fn meant(self, kit: &Kit, said: &str, open: &[Open]) -> Meant {
+        let split = |text: &str| -> Vec<String> {
+            text.split(|c: char| !c.is_alphanumeric()).map(fold).filter(|word| !word.is_empty()).collect()
+        };
+        let words = split(said);
+        let agent = words.iter().find(|word| kit.agents().contains_key(*word));
+        let is_theirs = |one: &Open| agent.is_none_or(|agent| one.agent == Some(agent.as_str()));
+        let is_named = self.is_named(said);
+        // `!cancel coder` may be about a job of the other kind.
+        if open.is_empty() || !is_named && !open.iter().any(is_theirs) {
+            return Meant::Nothing;
+        }
+        if words.iter().any(|word| ALL.contains(&word.as_str())) || !is_named && agent.is_none() {
+            return Meant::All;
+        }
+        // How many of the other words are in the goal. Without an agent that fits it is not that one.
+        let fits = |one: &Open| {
+            let goal = split(one.goal);
+            let tells = |word: &&String| word.len() > 2 && !SMALL.contains(&word.as_str()) && !self.is_word(word);
+            let hits = words.iter().filter(tells).filter(|word| Some(*word) != agent);
+            is_theirs(one).then(|| hits.filter(|word| goal.contains(word)).count())
+        };
+        let hits: Vec<Option<usize>> = open.iter().map(fits).collect();
+        let most = hits.iter().flatten().max();
+        let best: Vec<usize> = (0..open.len()).filter(|at| hits[*at].is_some() && hits[*at].as_ref() == most).collect();
+        // What was asked for just now goes before what was handed over.
+        match (best.iter().rfind(|at| open[**at].is_new), &best[..]) {
+            (Some(newest), _) => Meant::One(*newest),
+            (None, [only]) => Meant::One(*only),
+            _ => Meant::Unclear,
+        }
+    }
+}
+
+/// A job that can be cancelled.
+pub(crate) struct Open<'a> {
+    pub agent: Option<&'a str>,
+    pub goal: &'a str,
+    /// It is looked at, and was not handed over yet.
+    pub is_new: bool,
+}
+
+/// What the host wants to cancel.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Meant {
+    /// Nothing of this kind.
+    Nothing,
+    All,
+    /// The one at this place.
+    One(usize),
+    /// It could be several, or none that is there.
+    Unclear,
+}
+
+/// Who talks with the host about something that they asked for, and the command that it answers.
+#[derive(Debug, Clone)]
+pub(crate) struct Turn {
+    pub by: Option<String>,
+    /// Nothing if it comes long after the command.
+    pub re: Option<u64>,
 }
 
 pub(crate) struct Unstarted {
@@ -223,12 +296,13 @@ pub(crate) struct End {
     /// For the card. Without it the goal stays.
     text: String,
     report: Option<String>,
+    opened: Option<Opened>,
     may_run: bool,
 }
 
 impl End {
     pub fn failed(line: Line, note: Note, may_run: bool) -> Self {
-        Self { done: false, line, note, text: String::new(), report: None, may_run }
+        Self { done: false, line, note, text: String::new(), report: None, opened: None, may_run }
     }
 }
 
@@ -239,9 +313,15 @@ pub(crate) struct News {
     private: Private,
     cast: Cast,
     known: Known,
-    /// Who talks with the host about the job that they ask for, and tells about it once it starts.
+    /// Who talks with the host about the newest job.
     by: Option<String>,
     said: u64,
+    /// What answers no command and waits to be offered, and when the next may be.
+    untold: VecDeque<Offer>,
+    next_line: u64,
+    /// The look at how what earlier jobs opened stands now, and when the next is due. Nothing if nobody looks.
+    stands: Call<Vec<(u64, Stands)>>,
+    next_stands: Option<u64>,
     /// Where jobs work, if it is on GitHub.
     repo: Option<Repo>,
     base: String,
@@ -262,6 +342,10 @@ impl News {
             known: Known::default(),
             by: None,
             said: 0,
+            untold: VecDeque::new(),
+            next_line: 0,
+            stands: Call::none(),
+            next_stands: Some(0),
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
             looked: false,
@@ -277,6 +361,7 @@ impl News {
     /// As if GitHub had everything, for tests.
     pub fn trusting(&mut self) {
         self.looked = true;
+        self.next_stands = None;
     }
 
     /// What to await before a job: what is missing on GitHub, until that was seen, and the issue that
@@ -311,8 +396,8 @@ impl News {
     }
 
     /// The wish with the issue that it names, or nothing if a job must not start. Says why.
-    pub fn goes_on(&mut self, found: Looked, wish: Wish, re: u64, out: &mut Out) -> Option<Wish> {
-        if !found.missing.is_none_or(|missing| self.is_ready(missing, re, out)) {
+    pub fn goes_on(&mut self, found: Looked, wish: Wish, turn: &Turn, out: &mut Out) -> Option<Wish> {
+        if !found.missing.is_none_or(|missing| self.is_ready(missing, turn, out)) {
             return None;
         }
         match found.issue {
@@ -329,19 +414,19 @@ impl News {
                          that nobody else edited or renamed, is. Say it in your own words, or write an issue of your own"
                     );
                 }
-                self.say(&Line::Unfit(unfit), Mood::Neutral, Some(re), out);
+                self.answer(turn, &Line::Unfit(unfit), Mood::Neutral, out);
                 None
             }
         }
     }
 
     /// Says what is missing. False if a job would only fail.
-    fn is_ready(&mut self, missing: Result<Option<Missing>, String>, re: u64, out: &mut Out) -> bool {
+    fn is_ready(&mut self, missing: Result<Option<Missing>, String>, turn: &Turn, out: &mut Out) -> bool {
         match missing {
             Ok(None) => self.looked = true,
             Ok(Some(missing)) => {
                 tracing::warn!("{}", missing.advice());
-                self.say(&Line::Missing(missing), Mood::Sad, Some(re), out);
+                self.answer(turn, &Line::Missing(missing), Mood::Sad, out);
                 // What stops a job is looked for again, because the owner may mend it meanwhile.
                 self.looked = !missing.stops();
                 return self.looked;
@@ -383,8 +468,9 @@ impl News {
     }
 
     /// The next job is told by whose turn it is.
-    pub fn next_teller(&mut self) {
+    pub fn next_teller(&mut self) -> Option<String> {
         self.by = self.manner.who.turn();
+        self.by.clone()
     }
 
     /// The text as viewers may get it, or nothing if they may not.
@@ -392,20 +478,19 @@ impl News {
         self.manner.on_stream.then(|| self.private.line(text, PUBLIC_CHARS)).flatten()
     }
 
-    /// Who talks with the host about the next job.
-    pub fn teller(&self) -> Option<String> {
-        self.by.clone()
-    }
-
     pub fn language_of(&self, by: Option<&str>) -> Language {
         self.cast.get(by).language()
     }
 
     /// Something for a persona to say. It is public, so what others wrote comes here through
-    /// [`Self::public`]. `re` is the command that it answers. Without one the mouth may drop it, as
-    /// too much at once.
+    /// [`Self::public`]. `re` is the command that it answers. What answers none is said in [`Self::tick`].
     pub fn say(&mut self, line: &Line, mood: Mood, re: Option<u64>, out: &mut Out) {
         self.say_by(self.by.clone(), line, mood, re, out);
+    }
+
+    /// As [`Self::say`], by whoever talks with the host about this.
+    pub fn answer(&mut self, turn: &Turn, line: &Line, mood: Mood, out: &mut Out) {
+        self.say_by(turn.by.clone(), line, mood, turn.re, out);
     }
 
     /// As [`Self::say`], by whoever tells about this job.
@@ -424,27 +509,66 @@ impl News {
         };
         match re {
             Some(re) => out.answer(re, persona::OFFER_ATTENTION, json!(offer)),
-            None => out.say(persona::OFFER_ATTENTION, json!(offer)),
+            None => self.untold.push_back(offer),
         }
     }
 
-    /// What the host wants after `!session`, `!task` or `!round`, or nothing if no job can come of it. Says why.
-    pub fn wish(&mut self, kit: &Kit, said: &str, busy: bool, re: u64, out: &mut Out) -> Option<Wish> {
-        // One that is under way stays with whoever told of it so far.
-        if !busy {
-            self.next_teller();
+    /// Offers the next line that answers no command, when the mouth takes one.
+    pub fn tick(&mut self, now: u64, out: &mut Out) {
+        if now >= self.next_line
+            && let Some(offer) = self.untold.pop_front()
+        {
+            self.next_line = now + system::get().mouth.gap_seconds * 1_000 + BETWEEN_MS;
+            out.say(persona::OFFER_ATTENTION, json!(offer));
         }
+        self.look_what_stands(now);
+    }
+
+    /// Whether what earlier jobs opened is merged or closed by now, so that nobody tells an old state.
+    fn look_what_stands(&mut self, now: u64) {
+        if let Came::Reply(stands, _) = self.stands.came() {
+            self.known.stands(&stands);
+        }
+        let Some(repo) = self.repo.clone().filter(|_| self.set_up && self.stands.is_idle()) else { return };
+        if self.next_stands.is_none_or(|next| now < next) {
+            return;
+        }
+        let jobs = &system::get().jobs;
+        self.next_stands = Some(now + jobs.stands_minutes * 60_000);
+        let open: Vec<u64> = self.known.still_open(self.kind.name).iter().map(|one| one.number).collect();
+        if !open.is_empty() {
+            let most = jobs.stands_most;
+            self.stands.spawn(None, async move { repo.stands(open.into_iter().take(most)).await });
+        }
+    }
+
+    /// Asks which of these to cancel.
+    pub fn which_one(&mut self, open: &[Open], re: u64, out: &mut Out) {
+        let language = self.language_of(self.by.as_deref());
+        let named = open.len().min(NAMED);
+        // The newest, because the host has just asked for them.
+        let one = |one: &Open| {
+            let who = one.agent.unwrap_or(self.kind.called(language));
+            (who.to_string(), self.in_short(one.goal, WHICH_CHARS / named.max(1)))
+        };
+        let line =
+            Line::WhichOne { some: open[open.len() - named..].iter().map(one).collect(), more: open.len() - named };
+        self.say(&line, Mood::Neutral, Some(re), out);
+    }
+
+    /// What the host wants after `!session`, `!task` or `!round` and who talks with them about it, or nothing if no job
+    /// can come of it. Says why.
+    pub fn wish(&mut self, kit: &Kit, said: &str, re: u64, out: &mut Out) -> Option<(Wish, Turn)> {
+        let turn = Turn { by: self.next_teller(), re: Some(re) };
         let name = self.kind.name;
         let (line, mood) = if !self.set_up {
             tracing::warn!("a {name} needs `github_token` under [github]");
             (Line::NotSetUp, Mood::Sad)
-        } else if busy {
-            (Line::Busy, Mood::Neutral)
-        } else if said.chars().count() > GOAL_CHARS {
+        } else if said.chars().count() > system::get().jobs.goal_letters {
             (Line::TooLong, Mood::Neutral)
         } else {
             match kit.wish(said.trim()) {
-                Ok(wish) if !wish.goal.words().is_empty() => return Some(wish),
+                Ok(wish) if !wish.goal.words().is_empty() => return Some((wish, turn)),
                 Ok(Wish { agent: None, .. }) if self.kind.needs_agent => (Line::say_who(kit), Mood::Neutral),
                 Ok(_) => (Line::SayWhat, Mood::Neutral),
                 Err(why) => {
@@ -453,7 +577,7 @@ impl News {
                 }
             }
         };
-        self.say(&line, mood, Some(re), out);
+        self.answer(&turn, &line, mood, out);
         None
     }
 
@@ -474,17 +598,13 @@ impl News {
         pack.ok()
     }
 
-    pub fn cannot_start(&mut self, re: u64, out: &mut Out) {
-        self.say(&Line::CannotStart, Mood::Sad, Some(re), out);
+    pub fn cannot_start(&mut self, turn: &Turn, out: &mut Out) {
+        self.answer(turn, &Line::CannotStart, Mood::Sad, out);
     }
 
     /// A job that begins, or one from before a restart. Whoever talked with the host about it tells of it to its end.
     /// Its card comes with the first news.
-    pub fn show(&self, of: Subject) -> Shown {
-        self.show_by(self.by.clone(), of)
-    }
-
-    pub fn show_by(&self, by: Option<String>, of: Subject) -> Shown {
+    pub fn show(&self, by: Option<String>, of: Subject) -> Shown {
         let card = self.card(&of, JobState::Working, "", &Note::Working);
         Shown { of, by, card, unseen: 0 }
     }
@@ -499,10 +619,11 @@ impl News {
     }
 
     /// Says on the bus and aloud that a job began.
-    pub fn started(&mut self, job: &Shown, re: Option<u64>, out: &mut Out) {
+    /// `on` is the pull request that it goes on with.
+    pub fn started(&mut self, job: &Shown, on: Option<u64>, re: Option<u64>, out: &mut Out) {
         out.say(self.kind.start, json!(Job { id: job.of.id.clone() }));
         let goal = self.manner.on_stream.then(|| self.private.line(&job.of.goal, REPEATED_CHARS)).flatten();
-        let line = Line::Started { agent: job.of.agent.clone(), goal };
+        let line = Line::Started { agent: job.of.agent.clone(), on, goal };
         self.say_of(job, &line, Mood::Happy, re, out);
     }
 
@@ -520,7 +641,7 @@ impl News {
     }
 
     pub fn finished(&self, agent: Option<String>, came: &Finished) -> End {
-        let opened = self.private.opened(&came.report);
+        let (opened, on_github) = (self.private.opened(&came.report), self.private.on_github(&came.report));
         let shown = self.manner.on_stream && self.manner.full_report;
         let result = match (self.public(&came.on_stream), &opened) {
             (Some(result), _) => job_words::Came::Result(result),
@@ -533,6 +654,7 @@ impl News {
             note: opened.map_or(Note::Done, Note::Opened),
             text: came.on_stream.clone(),
             report: shown.then(|| self.private.report(&came.report, REPORT_CHARS)).flatten(),
+            opened: on_github,
             may_run: false,
         }
     }
@@ -546,7 +668,7 @@ impl News {
 
     /// Tells everybody how a job ended, and keeps that for later streams.
     pub fn end(&mut self, mut job: Shown, end: End, told: Told, re: Option<u64>, out: &mut Out) {
-        let End { done, line, note, text, report, may_run } = end;
+        let End { done, line, note, text, report, opened, may_run } = end;
         let (state, topic, mood) = match done {
             true => (JobState::Done, self.kind.done, Mood::Happy),
             false => (JobState::Failed, self.kind.failed, Mood::Sad),
@@ -560,15 +682,27 @@ impl News {
         self.put(&job, seconds.saturating_mul(1_000), out);
         let language = self.language_of(job.by.as_deref());
         let said = line.text(language, self.kind);
-        let told = Told { state: said.clone(), ended: Some(unix_ms()), may_run, report, ..told };
+        let ended = unix_ms();
+        // Only what viewers got, because it may be repeated.
+        if let Some(asked) = self.public(&job.of.goal) {
+            self.known.job_ended(Entry {
+                id: job.of.id.clone(),
+                kind: self.kind.name.into(),
+                agent: job.of.agent.clone(),
+                asked,
+                ended: note.ending(may_run).into(),
+                result: said.clone(),
+                opened,
+                minutes: if told.began > 0 { ended.saturating_sub(told.began) / 60_000 } else { 0 },
+                usd: if let Cost::Key { usd, .. } = told.cost { usd } else { None },
+                report: report.clone(),
+                ..Entry::default()
+            });
+        }
+        let told = Told { state: said, ended: Some(ended), may_run, report, ..told };
         self.know(&job, told);
         let Shown { of, by, .. } = job;
         out.say(topic, json!(Job { id: of.id }));
-        // Only what viewers got, because it may be repeated. What came of it goes first, as a long text is cut.
-        if let Some(goal) = self.public(&of.goal) {
-            let text = remembered(language, self.kind, of.agent.as_deref(), &said, &goal);
-            self.known.remember(self.kind.name, &text);
-        }
         self.say_by(by, &line, mood, re, out);
     }
 
@@ -610,6 +744,31 @@ mod tests {
             ("todas las tareas", false, true),
         ] {
             assert_eq!((SESSION.is_meant(said), TASK.is_meant(said)), (session, task), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_cancel_means_the_job_that_fits_best_or_asks() {
+        let agent = |description| serde_json::from_value(json!({"description": description})).unwrap();
+        let agents = [("coder", "x"), ("writer", "y")].map(|(name, what)| (name.to_string(), agent(what)));
+        let kit = Kit::new(agents.into(), Default::default(), &[], std::path::Path::new(""));
+        let one = |agent, goal, is_new| Open { agent, goal, is_new };
+        let open = [one(Some("coder"), "fix the readme", false), one(None, "fix the tests", false)];
+        let new = [one(None, "fix the readme", false), one(None, "write docs", true), one(None, "add sound", true)];
+        for (said, open, meant) in [
+            ("", &open[..], Meant::All),
+            ("all tasks", &open, Meant::All),
+            ("task", &open, Meant::Unclear),
+            ("task about the tests", &open, Meant::One(1)),
+            ("coder", &open, Meant::One(0)),
+            ("writer", &open, Meant::Nothing),
+            ("the writer's task", &open, Meant::Unclear),
+            ("task", &new, Meant::One(2)),
+            ("task docs", &new, Meant::One(1)),
+            ("task readme", &new, Meant::One(0)),
+            ("task", &[], Meant::Nothing),
+        ] {
+            assert_eq!(TASK.meant(&kit, said, open), meant, "{said:?}");
         }
     }
 

@@ -5,6 +5,7 @@ use crate::{
     claude::{Tool, quoted},
     day::{Note, named},
     past::{Past, read},
+    record::Entry,
 };
 use chrono::{Duration, NaiveDate};
 use pulse_settings::{system, when::when, words::fold};
@@ -121,7 +122,13 @@ impl Past {
         let today = self.today();
         let when = when(&words, today);
         let line = format!(" {} ", words.join(" "));
-        let before = BEFORE.iter().any(|phrase| line.contains(&format!(" {phrase} ")));
+        // "#12" is the pull request or the issue of a job.
+        let numbered = question.split_whitespace().any(|word| {
+            word.trim_start_matches('(')
+                .strip_prefix('#')
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        });
+        let before = numbered || BEFORE.iter().any(|phrase| line.contains(&format!(" {phrase} ")));
         // What there is of today is in the prompt already.
         if when.is_none_or(|when| when.from == today) && !before {
             return None;
@@ -152,6 +159,14 @@ impl Past {
                 }
             }
         }
+        for job in self.jobs() {
+            let day = job.date().filter(|day| (search.from..=search.to).contains(day));
+            if let Some(day) = day
+                && let Some(told) = self.told_job(&job, system::get().memory.found_report_letters)
+            {
+                lines.push(Line { day, text: job.words(), note: String::new(), told, score: 0.0, has_word: false });
+            }
+        }
         let folded: Vec<Vec<String>> =
             lines.iter().map(|line| line.text.split(|c: char| !c.is_alphanumeric()).map(fold).collect()).collect();
         for word in &search.words {
@@ -178,14 +193,16 @@ impl Past {
             // Many days and no word that helps, so a line about each of them.
             let days = self.days();
             let told = days.range(search.from..=search.to).rev().filter_map(|day| self.day(*day));
-            return within(told, |line| line).collect();
+            let jobs = self.jobs().into_iter().rev();
+            let jobs = jobs.filter(|job| job.date().is_some_and(|day| (search.from..=search.to).contains(&day)));
+            return within(told.chain(jobs.filter_map(|job| self.told_job(&job, 0))), |line| line).collect();
         }
         if !search.dated || search.to != search.from {
             lines.retain(|line| line.score > 0.0);
         }
         let mut best: Vec<(usize, Line)> = lines.into_iter().enumerate().collect();
         best.sort_by(|(_, a), (_, b)| b.score.total_cmp(&a.score).then(b.day.cmp(&a.day)));
-        if let Some((_, first)) = best.first().filter(|(_, line)| line.has_word) {
+        if let Some((_, first)) = best.first().filter(|(_, line)| line.has_word && !line.note.is_empty()) {
             self.was_recalled(&first.note);
         }
         let mut best: Vec<(usize, Line)> = within(best.into_iter(), |(_, line)| &line.told).collect();
@@ -197,7 +214,7 @@ impl Past {
     /// The tool for questions that nobody could tell from their words alone, and the rules for it. Nothing
     /// while there is no day to look at.
     fn tool(&self) -> Option<(Tool, &'static str)> {
-        let first = *self.days().first()?;
+        let first = self.days().first().copied().into_iter().chain(self.jobs().iter().filter_map(Entry::date)).min()?;
         let today = self.today();
         let days = json!({"type": "string", "description": "A day as YYYY-MM-DD, or empty for any"});
         let (past, most) = (self.clone(), system::get().memory.found_lines);
@@ -205,7 +222,7 @@ impl Past {
             name: "recall",
             description: format!(
                 "Searches the notes of earlier streams and jobs, from {first} to today, {}, and returns at most {most} of them. \
-                 Give a few single words that such a note would have, like the name of a game or a thing, each in English and \
+                 Give a few single words that such a note would have, like the name of a game or a thing, or the number of a pull request, each in English and \
                  in Spanish, because a note may be in either. Give days only if the question does.",
                 named(today)
             ),

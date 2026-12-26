@@ -22,12 +22,12 @@ Type a command in your chat. Only you can command. What you say into the mic is 
 | `!session <goal>` | The same, and Claude picks the agent |
 | `!task <goal>`, `!task <agent> <goal>` | Starts a job on your subscription |
 | `!task +<name> <goal>` | Adds a text or skill from `[context]`. Also after an agent, and for `!session` and `!round` |
-| `!round <goal>` | Starts another round on the pull request of your newest task |
-| `!cancel` | Stops all sessions, and stops following the task |
-| `!cancel session` | Stops it. If several run, she asks which one |
+| `!round <goal>` | Starts another round on the pull request of the task that ended last. `!round #12 <goal>` names another one |
+| `!cancel` | Stops all sessions, and stops following all tasks |
+| `!cancel session` | Stops it. If several run, she asks which one, and `!cancel session about the readme` tells her |
 | `!cancel <agent>` | Stops what that agent does |
 | `!cancel all sessions` | Stops every session |
-| `!cancel task` | Stops following it |
+| `!cancel task` | Stops following it, in the same way |
 
 - **To pick who answers**, begin with the name: `!talk Shintaro, how are you?`.
 - **A command whose feature is off** does nothing.
