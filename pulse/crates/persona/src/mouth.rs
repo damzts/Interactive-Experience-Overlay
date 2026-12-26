@@ -346,7 +346,7 @@ impl Node for MouthNode {
                         mood: Mood::Neutral,
                         source: sig.from.clone(),
                         asked: true,
-                        persona: cmd.to,
+                        persona: None,
                         about: None,
                     };
                     say(self.mouth.offer(line, steady_ms()), out);

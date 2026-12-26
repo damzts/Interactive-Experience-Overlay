@@ -68,7 +68,7 @@ rest_seconds = 300
 ```
 
 - **`answer_letters`** is how long an answer to you or to a viewer may be. Claude is told, and what is still too long is cut.
-- **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat, says no quiet line and asks no question of chat. If others are in `who`,
+- **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat and says no quiet line. If others are in `who`,
   they take the turn. No call to Claude is made for a viewer who is passed over.
 
 A rest never holds back an answer to you, a thank-you, a recap or a result. How often each of these comes is set in the table of its feature.
@@ -81,7 +81,7 @@ Only one line is said at a time. Features offer lines, and the most important on
 2. a recap
 3. an answer, or the result of a vote
 4. a chat message read aloud
-5. a line because it is quiet, or a question from chat
+5. a line because it is quiet
 
 A line is dropped if it waited too long, repeats another, is too long, or has a word from `deny`. What you ask for skips the pauses and may repeat. Only `!shush`
 cuts a line that is being said.
@@ -100,7 +100,7 @@ cuts a line that is being said.
 - **The sound comes from the page in OBS**, so it is mixed there. The caption is on time even if the clip is late, and a clip that is too late is not played.
 - **Clips are kept** in `cache/voice` and used again. They can quote chat, so delete the folder if you do not want that.
 - **Loudness:** no voice gets louder than it was made. Turn the loud one down with `volume`. If all are too quiet, raise the source in OBS.
-- **Memory:** each table with Supertonic starts a program of its own, which takes about 400 MB. NeMo speaks for all with one.
+- **Memory:** one program speaks for all with Supertonic, and one for all with NeMo. Only another number of `threads` starts a second Supertonic.
 - **To hear the voices of Supertonic**, run `powershell -ExecutionPolicy Bypass -File neural-voice.ps1 -Samples cache/voice-samples`.
 
 Any other engine fits if a program reads a line on stdin and writes a WAV file to `{out}`. Set that program as `command`. If its model loads slowly, keep it running with

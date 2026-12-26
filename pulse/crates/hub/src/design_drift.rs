@@ -18,7 +18,7 @@ fn everything() -> String {
     let example = include_str!("../../../pulse.example.toml").lines().map(on);
     let does_nothing = if cfg!(windows) { "['cmd', '/c', 'exit']" } else { "['true']" };
     let lines = example.map(|line| match line.split(" = ").next() {
-        Some(program @ ("record" | "transcribe")) => format!("{program} = {does_nothing}"),
+        Some("listen") => format!("listen = {does_nothing}"),
         // An engine starts a program at once, and only Windows has that.
         Some("engine") if !line.contains("= \"whisper\"") => format!("command = {does_nothing}"),
         Some("engine" | "device" | "voice" | "steps" | "threads") => String::new(),
@@ -245,7 +245,7 @@ async fn a_check_knows_which_nodes_start() {
             "[components.flow]\nalone = true\n[components.street]",
         ),
         (persona.into(), ""),
-        (format!("{persona}[claude]\napi_key = 'k'\n[digest]\nask = false\n[vote]\n"), rain),
+        (format!("{persona}[claude]\napi_key = 'k'\n[digest]\n[vote]\n"), rain),
     ] {
         fs::write(home.join("pulse.toml"), &toml).unwrap();
         fs::write(home.join("world.toml"), world).unwrap();

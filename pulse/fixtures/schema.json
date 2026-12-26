@@ -883,55 +883,6 @@
       "type": "object"
     },
     "digest.ready": {
-      "$defs": {
-        "Origin": {
-          "description": "The message that something was made from, so that it can go when the message does.",
-          "properties": {
-            "id": {
-              "description": "Twitch message id.",
-              "type": "string"
-            },
-            "user_id": {
-              "description": "The sender's permanent Twitch id.",
-              "type": "string"
-            }
-          },
-          "required": [
-            "id",
-            "user_id"
-          ],
-          "type": "object"
-        },
-        "Question": {
-          "properties": {
-            "about": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Origin"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The message that asked it, if that is known."
-            },
-            "text": {
-              "type": "string"
-            },
-            "viewer": {
-              "description": "The display name of who asked, if that is known.",
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          "required": [
-            "text"
-          ],
-          "type": "object"
-        }
-      },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "covers": {
@@ -940,20 +891,12 @@
           "minimum": 0,
           "type": "integer"
         },
-        "questions": {
-          "description": "Questions chat asked that nobody has answered.",
-          "items": {
-            "$ref": "#/$defs/Question"
-          },
-          "type": "array"
-        },
         "summary": {
           "type": "string"
         }
       },
       "required": [
         "summary",
-        "questions",
         "covers"
       ],
       "title": "Ready",
@@ -986,7 +929,7 @@
           "type": "string"
         },
         "to": {
-          "description": "The id of the persona that the host called by name, if any.",
+          "description": "The id of the persona that the host called by name. Only `talk` has it.",
           "type": [
             "string",
             "null"

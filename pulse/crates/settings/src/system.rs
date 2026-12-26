@@ -36,12 +36,6 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("hints", "show_seconds", 5.0, 120.0),
     ("hints", "active_viewers", 1.0, 50.0),
     ("hints", "rest_minutes", 1.0, 240.0),
-    ("asker", "host_quiet_seconds", 1.0, 120.0),
-    ("asker", "own_quiet_seconds", 0.0, 120.0),
-    ("asker", "waits_minutes", 1.0, 120.0),
-    ("asker", "answer_seconds", 10.0, 300.0),
-    ("asker", "pause_seconds", 1.0, 30.0),
-    ("asker", "waiting", 1.0, 20.0),
     ("memory", "exchanges", 1.0, 30.0),
     ("memory", "minutes", 1.0, 120.0),
     ("memory", "talk_bytes", 500.0, 8_000.0),
@@ -64,7 +58,6 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("twitch", "crowd_most_seconds", 5.0, 600.0),
     ("voice", "clip_seconds", 2.0, 120.0),
     ("voice", "kept_megabytes", 10.0, 10_000.0),
-    ("mic", "transcribe_seconds", 5.0, 120.0),
     ("claude", "request_seconds", 20.0, 300.0),
     ("claude", "answer_seconds", 2.0, 60.0),
     ("claude", "answer_haiku_seconds", 2.0, 60.0),
@@ -85,12 +78,10 @@ pub struct System {
     pub votes: Votes,
     pub world: World,
     pub hints: Hints,
-    pub asker: Asker,
     pub memory: Memory,
     pub jobs: Jobs,
     pub twitch: Twitch,
     pub voice: Voice,
-    pub mic: Mic,
     pub claude: Claude,
 }
 
@@ -136,16 +127,6 @@ pub struct Hints {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct Asker {
-    pub host_quiet_seconds: u64,
-    pub own_quiet_seconds: u64,
-    pub waits_minutes: u64,
-    pub answer_seconds: u64,
-    pub pause_seconds: u64,
-    pub waiting: usize,
-}
-
-#[derive(Debug, Deserialize)]
 pub struct Memory {
     pub exchanges: usize,
     pub minutes: u64,
@@ -181,11 +162,6 @@ pub struct Twitch {
 pub struct Voice {
     pub clip_seconds: u64,
     pub kept_megabytes: u64,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Mic {
-    pub transcribe_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]

@@ -66,7 +66,7 @@ pub enum Which {
 /// How fast Supertonic speaks when nobody says.
 pub const SPEED: f64 = 1.05;
 
-/// Where the first Supertonic voice answers. Each one after it takes the next that is free.
+/// Where the first Supertonic program answers. Each one after it takes the next port that is free.
 const VOICES_FROM: u16 = 7791;
 
 /// A script from the folder of `pulse.toml`.
@@ -121,6 +121,45 @@ impl Nemo {
     }
 }
 
+/// The Supertonic programs. A line brings its voice along, so all voices share one. Only the threads are settled when it
+/// loads, so there is one for each number of them.
+struct Supertonic {
+    /// Of whoever names a number first. It also counts for those who name none, so that they share a program.
+    named: Option<u8>,
+    ports: Vec<(Option<u8>, u16)>,
+    /// What the owner wrote for other voices, whose ports are taken.
+    written: Vec<String>,
+}
+
+impl Supertonic {
+    fn new(personas: &[Persona]) -> Self {
+        let voices = || personas.iter().filter_map(|persona| persona.voice.as_ref());
+        let ours = voices().filter(|voice| voice.engine == Some(Speaks::Supertonic));
+        Self {
+            named: ours.filter_map(|voice| voice.threads).next(),
+            ports: vec![],
+            written: voices().flat_map(|voice| voice.server.iter().chain(&voice.command)).cloned().collect(),
+        }
+    }
+
+    /// Where it answers, and the line that starts it.
+    fn server(&mut self, threads: Option<u8>) -> Result<(u16, Vec<String>), String> {
+        let threads = threads.or(self.named);
+        let known = self.ports.iter().find(|(other, _)| *other == threads).map(|(_, port)| *port);
+        let is_free = |port: &u16| {
+            !self.ports.iter().any(|(_, taken)| taken == port)
+                && !self.written.iter().any(|arg| arg.contains(&port.to_string()))
+        };
+        let port = known.or_else(|| (VOICES_FROM..).find(is_free)).ok_or("has no port left")?;
+        if known.is_none() {
+            self.ports.push((threads, port));
+        }
+        let mut args = vec![("-Port", port.to_string())];
+        args.extend(threads.map(|threads| ("-Threads", threads.to_string())));
+        Ok((port, with(script("neural-voice.ps1"), &args)))
+    }
+}
+
 /// Fills in the programs of the mic. One that the owner wrote stays.
 pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), String> {
     let ours = Mic::default();
@@ -136,31 +175,23 @@ pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), S
                 "[mic] `{name}` needs an `engine`. With programs of your own, put it into their lines"
             ));
         }
-        if mic.listen.is_empty() && mic.transcribe.is_empty() {
-            return Err("[mic] needs an `engine`, \"nemo\" or \"whisper\", or a program of your own in `listen` \
-                        or `transcribe`"
-                .into());
+        if mic.listen.is_empty() {
+            return Err("[mic] needs an `engine`, \"nemo\" or \"whisper\", or a program of your own in `listen`".into());
         }
-        if !(mic.listen.is_empty() && mic.record.is_empty()) {
-            for (name, moved) in [
-                ("hold_key", mic.hold_key != ours.hold_key),
-                ("open_key", mic.open_key != ours.open_key),
-                ("open", mic.open != ours.open),
-                ("min_level", mic.min_level != ours.min_level),
-            ] {
-                if moved {
-                    return Err(format!("[mic] `{name}` is for our own programs. Put it into the line of yours"));
-                }
+        for (name, moved) in [
+            ("hold_key", mic.hold_key != ours.hold_key),
+            ("open_key", mic.open_key != ours.open_key),
+            ("open", mic.open != ours.open),
+            ("min_level", mic.min_level != ours.min_level),
+        ] {
+            if moved {
+                return Err(format!("[mic] `{name}` is for our own programs. Put it into the line of yours"));
             }
-        }
-        if mic.listen.is_empty() && mic.record.is_empty() {
-            mic.record = ears(mic, &[]);
         }
         return Ok(());
     };
-    let written = [("listen", &mic.listen), ("record", &mic.record), ("transcribe", &mic.transcribe)];
-    if let Some((name, _)) = written.iter().find(|(_, program)| !program.is_empty()) {
-        return Err(format!("[mic] `engine` brings its own programs, so delete that or `{name}`"));
+    if !mic.listen.is_empty() {
+        return Err("[mic] `engine` brings its own programs, so delete that or `listen`".into());
     }
     if !(0.0..=5.0).contains(&mic.name_boost) {
         return Err("[mic] `name_boost` must be 0 to 5".into());
@@ -234,17 +265,11 @@ fn spelling(personas: &[Persona]) -> String {
 
 /// Fills in the programs of every voice.
 pub fn fit_voices(personas: &mut [Persona], nemo: &Nemo) -> Result<(), String> {
-    let written: Vec<String> = personas
-        .iter()
-        .filter_map(|p| p.voice.as_ref())
-        .flat_map(|v| v.server.iter().chain(&v.command))
-        .cloned()
-        .collect();
-    let mut free = (VOICES_FROM..).filter(|port| !written.iter().any(|arg| arg.contains(&port.to_string())));
+    let mut supertonic = Supertonic::new(personas);
     for persona in personas {
         let language = persona.languages.iter().find_map(|name| Language::named(name));
         let Some(voice) = &mut persona.voice else { continue };
-        fit_voice(voice, language.map(Language::code), &mut free, nemo)
+        fit_voice(voice, language.map(Language::code), &mut supertonic, nemo)
             .map_err(|why| format!("[persona.{}.voice] {why}", persona.id))?;
     }
     Ok(())
@@ -253,7 +278,7 @@ pub fn fit_voices(personas: &mut [Persona], nemo: &Nemo) -> Result<(), String> {
 fn fit_voice(
     voice: &mut Voice,
     language: Option<&str>,
-    free: &mut impl Iterator<Item = u16>,
+    supertonic: &mut Supertonic,
     nemo: &Nemo,
 ) -> Result<(), String> {
     let sound = [
@@ -324,26 +349,20 @@ fn fit_voice(
                 None => 0,
                 Some(_) => return Err("`voice` must be a number from 0 to 9".into()),
             };
-            let mut args = vec![
-                ("-Voice", number.to_string()),
-                ("-Pitch", voice.pitch.to_string()),
-                ("-Robot", voice.robot.to_string()),
-                ("-Speed", voice.speed.to_string()),
-            ];
-            args.extend(language.map(|code| ("-Language", code.to_string())));
-            for (name, arg, value, most) in
-                [("steps", "-Steps", voice.steps, 50), ("threads", "-Threads", voice.threads, 64)]
-            {
-                let Some(value) = value else { continue };
-                if !(1..=most).contains(&value) {
+            for (name, value, most) in [("steps", voice.steps, 50), ("threads", voice.threads, 64)] {
+                if value.is_some_and(|value| !(1..=most).contains(&value)) {
                     return Err(format!("`{name}` must be 1 to {most}"));
                 }
-                args.push((arg, value.to_string()));
             }
-            let port = free.next().ok_or("has no port left")?;
-            args.push(("-Port", port.to_string()));
-            voice.server = with(script("neural-voice.ps1"), &args);
-            voice.command = ask(format!("http://localhost:{port}/"));
+            let (port, server) = supertonic.server(voice.threads)?;
+            let mut address = format!(
+                "http://localhost:{port}/?voice={number}&pitch={}&robot={}&speed={}",
+                voice.pitch, voice.robot, voice.speed
+            );
+            address.extend(voice.steps.map(|steps| format!("&steps={steps}")));
+            address.extend(language.map(|code| format!("&language={code}")));
+            voice.server = server;
+            voice.command = ask(address);
         }
     }
     Ok(())
@@ -356,9 +375,9 @@ mod tests {
     const ENE: &str = "[cast]\nmain = 'ene'\n[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
     const KAZ: &str = "[persona.kaz]\nname = 'Kaz'\ncharacter = 'a grump'\nlanguages = ['English']\n";
 
-    fn mic(more: &str) -> Result<[String; 4], String> {
+    fn mic(more: &str) -> Result<[String; 2], String> {
         let mic = Config::parse(&format!("{ENE}{KAZ}[mic]\n{more}"))?.mic.unwrap();
-        Ok([mic.listen, mic.record, mic.transcribe, mic.server].map(|program| program.join(" ")))
+        Ok([mic.listen, mic.server].map(|program| program.join(" ")))
     }
 
     /// The command and the server of each voice.
@@ -371,10 +390,8 @@ mod tests {
 
     #[test]
     fn whisper_listens_with_one_program_and_knows_every_name() {
-        let [listen, record, transcribe, server] =
-            mic("engine = 'whisper'\nhold_key = 'Mouse4'\nopen_key = ''").unwrap();
+        let [listen, server] = mic("engine = 'whisper'\nhold_key = 'Mouse4'\nopen_key = ''").unwrap();
         assert!(listen.ends_with("listen.ps1 -Server http://127.0.0.1:7790/inference -HoldKey Mouse4 -OpenKey "));
-        assert!(record.is_empty() && transcribe.is_empty());
         let names = "Hey Ene, how are you? Hey Kaz, how are you?";
         assert!(
             server.ends_with(&format!("whisper-server.ps1 -Device auto -Language auto -Prompt {names}")),
@@ -383,14 +400,11 @@ mod tests {
     }
 
     #[test]
-    fn a_written_program_stays_and_a_recording_is_ours_unless_written() {
-        let [listen, record, transcribe, server] = mic("transcribe = ['curl']\nserver = ['serve']").unwrap();
-        assert!(record.ends_with("listen.ps1 -HoldKey F9 -OpenKey F10") && listen.is_empty());
-        assert_eq!([transcribe, server], ["curl", "serve"]);
-        let [listen, record, ..] = mic("listen = ['hear']").unwrap();
-        assert_eq!([listen, record], ["hear", ""]);
+    fn a_written_program_stays() {
+        assert_eq!(mic("listen = ['hear']\nserver = ['serve']").unwrap(), ["hear", "serve"]);
+        assert_eq!(mic("listen = ['hear']").unwrap(), ["hear", ""]);
         // An engine that is slow on this PC can be changed without the rest.
-        assert_eq!(mic("engine = 'whisper'\nserver = ['mine']").unwrap()[3], "mine");
+        assert_eq!(mic("engine = 'whisper'\nserver = ['mine']").unwrap()[1], "mine");
     }
 
     #[test]
@@ -475,11 +489,11 @@ mod tests {
     #[test]
     fn a_mic_that_says_two_things_is_refused() {
         for (wrong, says) in [
-            ("engine = 'whisper'\nrecord = ['x']", "delete that or `record`"),
-            ("record = ['x']\ntranscribe = ['x']\nhold_key = 'F8'", "`hold_key` is for our own programs"),
+            ("engine = 'whisper'\nlisten = ['x']", "delete that or `listen`"),
+            ("listen = ['x']\nhold_key = 'F8'", "`hold_key` is for our own programs"),
             ("engine = 'windows'", "expected `nemo` or `whisper`"),
             ("", "[mic] needs an `engine`, \"nemo\" or \"whisper\""),
-            ("record = ['x']", "[mic] needs an `engine`"),
+            ("server = ['x']", "[mic] needs an `engine`"),
             ("listen = ['x']\ndevice = 'gpu'", "`device` needs an `engine`"),
             ("engine = 'nemo'\nmodel = 'turbo'", "`model` needs `engine = \"whisper\"`"),
             ("engine = 'nemo'\nname_boost = 9", "`name_boost` must be 0 to 5"),
@@ -494,16 +508,25 @@ mod tests {
     }
 
     #[test]
-    fn each_supertonic_voice_has_its_own_server() {
-        let two = voices("engine = 'supertonic', voice = 1, pitch = 3, robot = 0.6", "engine = 'supertonic'").unwrap();
-        let [(ene, enes), (kaz, kazs)] = two.as_slice() else { panic!("{two:?}") };
-        assert!(enes.ends_with("neural-voice.ps1 -Voice 1 -Pitch 3 -Robot 0.6 -Speed 1.05 -Port 7791"), "{enes}");
-        assert!(kazs.ends_with("-Voice 0 -Pitch 0 -Robot 0 -Speed 1.05 -Language en -Port 7792"), "{kazs}");
-        assert!(ene.contains("-o {out}") && ene.ends_with("http://localhost:7791/"));
-        assert!(kaz.ends_with("http://localhost:7792/"));
+    fn all_supertonic_voices_share_a_program_and_each_line_says_which_it_is() {
+        let two = |ene: &str, kaz: &str| {
+            let voice = |more: &str| format!("engine = 'supertonic'{more}");
+            <[_; 2]>::try_from(voices(&voice(ene), &voice(kaz)).unwrap()).unwrap()
+        };
+        let [(ene, enes), (kaz, kazs)] = two(", voice = 1, pitch = 3, robot = 0.6, steps = 5", "");
+        assert!(enes.ends_with("neural-voice.ps1 -Port 7791") && kazs == enes, "{enes} {kazs}");
+        let asks = "-o {out} http://localhost:7791/?voice=1&pitch=3&robot=0.6&speed=1.05&steps=5";
+        assert!(ene.ends_with(asks), "{ene}");
+        assert!(kaz.ends_with("7791/?voice=0&pitch=0&robot=0&speed=1.05&language=en"), "{kaz}");
+        // Whoever names no threads goes where the others are.
+        let [(_, enes), (_, kazs)] = two("", ", threads = 2");
+        assert!(enes.ends_with("-Port 7791 -Threads 2") && kazs == enes, "{enes} {kazs}");
+        let [(_, enes), (kaz, kazs)] = two(", threads = 6", ", threads = 2");
+        assert!(enes.ends_with("-Port 7791 -Threads 6") && kazs.ends_with("-Port 7792 -Threads 2"), "{enes} {kazs}");
+        assert!(kaz.contains("localhost:7792/?voice=0"), "{kaz}");
         let written = "command = ['curl', 'http://localhost:7791/']";
         assert!(
-            voices(written, "engine = 'supertonic', device = 'cpu'").unwrap()[1].0.ends_with(":7792/"),
+            voices(written, "engine = 'supertonic', device = 'cpu'").unwrap()[1].0.contains(":7792/"),
             "that port is taken"
         );
     }

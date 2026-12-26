@@ -116,8 +116,14 @@ impl ChatReader {
         }
     }
 
-    /// The newest fit line, once. This is also what `!read` asks for, `by` whoever the host named.
-    pub fn read(&mut self, by: Option<String>, now: u64) -> Option<Offer> {
+    /// The newest fit line, once, by whoever's turn it is. This is what `!read` asks for.
+    pub fn read(&mut self, now: u64) -> Option<Offer> {
+        self.latest.as_ref()?;
+        let by = self.who.turn();
+        self.read_by(by, now)
+    }
+
+    fn read_by(&mut self, persona: Option<String>, now: u64) -> Option<Offer> {
         let next = self.latest.take()?;
         self.unread = 0;
         self.last_read = Some(now);
@@ -125,7 +131,6 @@ impl ChatReader {
         self.read_at.insert(next.from.user_id.clone(), now);
         self.reads += 1;
         let line_id = format!("read-{}", self.reads);
-        let persona = by.or_else(|| self.who.turn());
         let text = says(self.cast.get(persona.as_deref()).language(), &next.name, &next.words);
         let about = Some(next.from.clone());
         self.offered = Some((line_id.clone(), next));
@@ -148,7 +153,7 @@ impl ChatReader {
             return None;
         }
         let (by, ()) = self.who.turn_with(|id| self.rests.over(id, now).then_some(()))?;
-        self.read(by, now)
+        self.read_by(by, now)
     }
 }
 
@@ -200,8 +205,8 @@ impl Node for ChatReaderNode {
             if let Some(done) = sig.read::<Done>() {
                 self.reader.finished(&done, now);
             }
-        } else if let Some(cmd) = sig.read::<host::Cmd>().filter(|c| c.cmd == Command::Read)
-            && let Some(offer) = self.reader.read(cmd.to, now)
+        } else if sig.read::<host::Cmd>().is_some_and(|c| c.cmd == Command::Read)
+            && let Some(offer) = self.reader.read(now)
         {
             out.say(persona::OFFER_READ, json!(offer));
         }
@@ -239,23 +244,23 @@ mod tests {
         let mut reader = reads(0);
         reader.hear(&chat("1", "one"), 0);
         for why in ["full", "stale", "rate"] {
-            let read = reader.read(None, 0).expect(why);
+            let read = reader.read(0).expect(why);
             assert_eq!(read.text, "U1 says: one");
             reader.finished(&ended(&read.line_id, Some(why)), 0);
         }
-        let read = reader.read(None, 0).unwrap();
+        let read = reader.read(0).unwrap();
         reader.hear(&chat("2", "two"), 1);
         reader.finished(&ended(&read.line_id, Some("full")), 2);
-        let read = reader.read(None, 3).unwrap();
+        let read = reader.read(3).unwrap();
         assert_eq!(read.text, "U2 says: two", "a newer one goes first");
         reader.finished(&ended(&read.line_id, None), 4);
-        assert_eq!(reader.read(None, 5), None, "it was read");
+        assert_eq!(reader.read(5), None, "it was read");
 
         reader.hear(&chat("3", "three"), 6);
-        let read = reader.read(None, 7).unwrap();
+        let read = reader.read(7).unwrap();
         reader.forget(&Removed::Viewer { user_id: "3".into() });
         reader.finished(&ended(&read.line_id, Some("full")), 8);
-        assert_eq!(reader.read(None, 9), None, "a moderator removed it");
+        assert_eq!(reader.read(9), None, "a moderator removed it");
     }
 
     #[test]
@@ -317,23 +322,23 @@ mod tests {
     }
 
     #[test]
-    fn readers_take_turns_and_one_that_the_host_names_goes_first() {
+    fn readers_take_turns_and_nobody_loses_one_when_there_is_nothing_to_read() {
         let mut reader = reads(0);
         reader.who = vec!["ene".to_string(), "kaz".into()].into();
-        let mut by = |named: Option<&str>| {
+        for by in ["ene", "kaz", "ene"] {
+            assert_eq!(reader.read(0), None);
             reader.hear(&chat("1", "hi"), 0);
-            reader.read(named.map(Into::into), 0).unwrap().persona.unwrap()
-        };
-        assert_eq!([by(None), by(None), by(None)], ["ene", "kaz", "ene"]);
-        assert_eq!([by(Some("ana")), by(None)], ["ana", "kaz"], "nobody loses a turn");
+            assert_eq!(reader.read(0).unwrap().persona.unwrap(), by);
+        }
     }
 
     #[test]
     fn a_message_is_introduced_in_the_language_of_whoever_reads_it() {
         let mut reader = reads(0);
-        for (by, line) in [("ene", "U1 dice: hi"), ("kaz", "U1 says: hi")] {
+        reader.who = vec!["ene".to_string(), "kaz".into()].into();
+        for line in ["U1 dice: hi", "U1 says: hi"] {
             reader.hear(&chat("1", "hi"), 0);
-            assert_eq!(reader.read(Some(by.into()), 0).unwrap().text, line);
+            assert_eq!(reader.read(0).unwrap().text, line);
         }
     }
 
@@ -355,8 +360,8 @@ mod tests {
         let mut quiet = reads(0);
         quiet.hear(&chat("1", "hi"), 0);
         assert_eq!(quiet.due(1), None);
-        assert!(quiet.read(None, 2).is_some());
-        assert_eq!(quiet.read(None, 3), None);
+        assert!(quiet.read(2).is_some());
+        assert_eq!(quiet.read(3), None);
 
         let mut third = reads(3);
         for i in 0..2 {
@@ -387,6 +392,6 @@ mod tests {
         assert_eq!(reader.due(60_000).unwrap().persona.as_deref(), Some("kaz"));
         reader.rests.spoke(&line("kaz"), 60_000);
         reader.hear(&chat("3", "three"), 60_000);
-        assert!(reader.read(None, 60_001).is_some(), "the host asked");
+        assert!(reader.read(60_001).is_some(), "the host asked");
     }
 }

@@ -13,9 +13,7 @@ fn round_trips<T: Serialize + DeserializeOwned>(body: Value) {
 fn persona_and_host_bodies_round_trip() {
     round_trips::<host::Cmd>(json!({"cmd":"say","args":"hello there"}));
     round_trips::<host::Cmd>(json!({"cmd":"lurk","args":"no such command"}));
-    round_trips::<digest::Ready>(
-        json!({"summary":"s","questions":[{"text":"Why?","viewer":"Vee"},{"text":"When?"}],"covers":2}),
-    );
+    round_trips::<digest::Ready>(json!({"summary":"s","covers":2}));
     round_trips::<host::Now>(json!({"text":"Elden Ring"}));
     round_trips::<responder::Asked>(
         json!({"line_id":"reply-1","viewer":"Vee","text":"why?","about":{"id":"m","user_id":"7"}}),

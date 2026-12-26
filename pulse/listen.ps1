@@ -1,15 +1,14 @@
-# Listens to the default microphone. With -Server it prints what was said, which is what [mic] listen
-# wants. The sound goes from memory to that recognizer and is never on the disk. Without -Server it
-# prints the path of a WAV file in place of the words, for [mic] record and transcribe.
+# Listens to the default microphone and prints what was said, which is what [mic] listen wants. The
+# sound goes from memory to the recognizer at -Server and is never on the disk.
 # While the mic is open it cuts at pauses. While the hold key is down it records everything.
 # Each line starts with what it is:
 #   part  what there is so far, for live captions
-#   said  a finished sentence. A path stands alone, without this word
+#   said  a finished sentence
 #   held  the same, with the key held, which means that it was said to her
 #   more  a long sentence was cut at a breath and goes on in the next line
 #   end   nothing followed the last "more"
 #   drop  forget that sentence, because the mic was closed halfway
-#   missed  and one of the first four: the recognizer gave no answer for that. Only with -Server
+#   missed  and one of the first four: the recognizer gave no answer for that
 # Keys are named as in F9, M, 5, Ctrl+Shift+M, Mouse4 or Mouse5. "" is no key.
 param(
     # Where a recognizer takes a WAV file as the servers of whisper.cpp and NeMo do, like http://127.0.0.1:7790/inference
@@ -37,6 +36,7 @@ param(
     [switch]$Held
 )
 $ErrorActionPreference = "Stop"
+if (-not $Server) { throw "-Server is missing, the address of a recognizer" }
 Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -72,7 +72,6 @@ namespace Pulse {
         public const int PartMs = 300;
         readonly double minLevel, overRoom;
         readonly IClips clips;
-        readonly bool early;
         readonly Queue<byte[]> lead = new Queue<byte[]>();
         readonly Queue<double> room = new Queue<double>();
         readonly List<byte[]> kept = new List<byte[]>();
@@ -83,8 +82,8 @@ namespace Pulse {
         int loudMs, voiceMs, quietMs, newMs;
         public bool Holding { get; private set; }
 
-        public Cutter(double minLevel, double overRoom, bool early, IClips clips) {
-            this.minLevel = minLevel; this.overRoom = overRoom; this.early = early; this.clips = clips;
+        public Cutter(double minLevel, double overRoom, IClips clips) {
+            this.minLevel = minLevel; this.overRoom = overRoom; this.clips = clips;
         }
 
         static double Level(byte[] frame) {
@@ -127,7 +126,7 @@ namespace Pulse {
             int length = kept.Count * FrameMs;
             if (quietMs >= PauseMs) End();
             else if ((length >= LongMs && quietMs >= ShortPauseMs) || length >= MostMs) Cut();
-            else if (early && quietMs == EarlyMs && Spoken()) Look(true);
+            else if (quietMs == EarlyMs && Spoken()) Look(true);
             else if (newMs >= PartMs) Look(false);
         }
 
@@ -221,28 +220,6 @@ namespace Pulse {
             w.Write((short)2); w.Write((short)16); w.Write("data".ToCharArray()); w.Write(sound.Length); w.Write(sound);
             return wav.ToArray();
         }
-    }
-
-    // Saves each clip and prints its path.
-    public class Files : IClips {
-        static readonly int me = System.Diagnostics.Process.GetCurrentProcess().Id;
-        readonly string dir;
-        int saved;
-        public Files(string dir) { this.dir = Directory.CreateDirectory(dir).FullName; }
-
-        public void Tell(Take take, byte[] sound, bool same) {
-            string path = "";
-            if (sound != null) {
-                // Numbered, because two clips can end within one tick of the clock.
-                path = Path.Combine(dir, DateTime.Now.Ticks + "-" + me + "-" + saved++ + ".wav");
-                File.WriteAllBytes(path, Wav.Of(sound));
-            }
-            string mark = take == Take.said ? "" : sound == null ? take.ToString() : take + " ";
-            Console.Out.WriteLine(mark + path);
-            Console.Out.Flush();
-        }
-
-        public void Finish() { }
     }
 
     // Sends each clip to a recognizer, one at a time, and prints the words.
@@ -490,9 +467,8 @@ namespace Pulse {
 '@
 
 $taught = if ($Names) { ConvertTo-Json -Compress -Depth 3 -InputObject @(@{ phrases = @($Names -split ","); boost = $NameBoost }) } else { "" }
-$clips = if ($Server) { New-Object Pulse.Words($Server, $Language, $taught, $ServerSeconds) } else { New-Object Pulse.Files((Join-Path $PSScriptRoot "cache\mic")) }
-# Without -Server each look starts a program, so there is no early one.
-$cutter = New-Object Pulse.Cutter($MinLevel, $OverRoom, [bool]$Server, $clips)
+$clips = New-Object Pulse.Words($Server, $Language, $taught, $ServerSeconds)
+$cutter = New-Object Pulse.Cutter($MinLevel, $OverRoom, $clips)
 if ($File) {
     [Pulse.Ears]::FromFile((Resolve-Path $File).Path, $Held, $cutter)
     $clips.Finish()

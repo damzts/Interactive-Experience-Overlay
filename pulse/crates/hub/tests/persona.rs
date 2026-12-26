@@ -4,7 +4,7 @@ use pulse_core::Limits;
 use pulse_hub::{Hub, Pass, Passes, host};
 use pulse_link::{Grant, Join, Link, Node, Out};
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, VoiceNode,
     phrasebook::Phrasebook,
     voice::{Synth, clip_name},
 };
@@ -135,6 +135,13 @@ async fn a_line_says_whose_it_is_and_never_keeps_the_name_of_the_one_before() {
         let who = name.map_or(Value::Null, |name| json!({"id": persona, "name": name, "cast": ["ene", "kaz"]}));
         assert_eq!(told, [Some(&who), Some(&who)], "{persona}, in both props, and `null` takes the old one away");
     }
+}
+
+/// The host talks to a persona, who answers this.
+fn answers(hub: &Hub, persona: &str, text: &str) {
+    let talk = hub.say("host-gate", "host.cmd", json!({"cmd": "talk", "args": "hi", "to": persona}), None).unwrap().n;
+    let offer = json!({"line_id": format!("reply-{talk}"), "text": text, "persona": persona});
+    hub.say("responder", persona::OFFER_REPLY, offer, Some(talk)).unwrap();
 }
 
 /// What an avatar does after some signals: `talks`, `looks in`, or `gone`.
@@ -339,10 +346,7 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     let voices = HashMap::from([("ene".to_string(), ene), ("kaz".to_string(), kaz)]);
     host(hub.clone(), move || Ok(VoiceNode::new("ene", voices.clone()))).await.unwrap();
 
-    let say = |to: &str| {
-        hub.say("host-gate", "host.cmd", json!({"cmd": "say", "args": "hello", "to": to}), None).unwrap();
-    };
-    say("ene");
+    answers(&hub, "ene", "hello");
     let first = heard(&mut bus).await;
     assert_eq!(of(&first, persona::SPEAK)[0]["persona"], "ene");
     assert_eq!(of(&first, stage::PUT)[0]["props"]["src"], "/media/ene.png");
@@ -350,7 +354,7 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     assert_eq!((&cue["url"], &cue["volume"]), (&json!(her_clip), &json!(1.0)));
 
     // The same words again, because the host asked for them.
-    say("kaz");
+    answers(&hub, "kaz", "hello");
     let second = heard(&mut bus).await;
     assert_eq!(of(&second, persona::SPEAK)[0]["persona"], "kaz");
     // A picture of its own, so that hers can fade behind it.
@@ -384,7 +388,7 @@ async fn a_persona_without_a_voice_sounds_like_the_main_one() {
         host(hub.clone(), move || Ok(VoiceNode::new("ene", voices.clone()))).await.unwrap();
         // Whoever has no voice of its own.
         let name = if whose == "ene" { "kaz" } else { "ene" };
-        hub.say("host-gate", "host.cmd", json!({"cmd": "say", "args": "hello", "to": name}), None).unwrap();
+        answers(&hub, name, "hello");
         let said = heard(&mut bus).await;
         assert_eq!((of(&said, persona::SPEAK).len(), of(&said, cue::AUDIO).len()), (1, clips), "{name}");
     }
@@ -557,17 +561,6 @@ async fn the_host_says_what_is_on_and_she_confirms() {
     assert_eq!(of(&seen, "host.now"), [&json!({"text": ""})], "unfit text changes nothing");
     assert_eq!(on(&seen), 0);
     assert!(of(&seen, stage::REMOVE).contains(&&json!({"id": "now"})));
-}
-
-#[tokio::test]
-async fn a_question_from_chat_is_put_to_the_host_when_it_is_quiet() {
-    let (hub, mut bus) = start_hearing("'persona.speak'").await;
-    host(hub.clone(), || Ok(ChatAskerNode::new(4 * 60_000, &cast(), Some("7".into())))).await.unwrap();
-    let recap = json!({"summary": "s", "questions": [{"text": "When is the boss?", "viewer": "Vee"}], "covers": 1});
-    hub.say("chat-digest", "digest.ready", recap, None).unwrap();
-    let said = heard(&mut bus).await;
-    assert_eq!(of(&said, persona::SPEAK).len(), 1);
-    assert_eq!(of(&said, persona::SPEAK)[0]["text"], "Chat wants to know: When is the boss?");
 }
 
 #[tokio::test]

@@ -78,8 +78,7 @@ fn node(api: &MockHttpClient, config: Digest) -> DigestNode {
 #[tokio::test]
 async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
     let api = MockHttpClient::new();
-    let answer = json!({"summary":"Chat loved that jump.","questions":[
-            {"text":"When is the next boss?","n":1},{"text":"see www.evil.example","n":2}],"mood":"happy"});
+    let answer = json!({"summary":"Chat loved that jump.","mood":"happy"});
     api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
     let mut node = node(&api, Digest { model: Model::Opus, ..Default::default() });
     node.on_signal(&signal(40, "host.now", json!({"text":"Elden Ring"})), &mut Out::new(None));
@@ -101,10 +100,6 @@ async fn a_digest_is_requested_with_chat_as_data_and_offered_to_the_persona() {
 
     let topics: Vec<&str> = said.iter().map(|(t, _)| t.as_str()).collect();
     assert_eq!(topics, ["digest.ready", "persona.offer.digest"]);
-    assert_eq!(
-        said[0].1["questions"],
-        json!([{"text": "When is the next boss?", "viewer": "Viewer 1", "about": {"id": "m", "user_id": "1"}}, {"text": "see", "viewer": "Viewer 3", "about": {"id": "m", "user_id": "3"}}])
-    );
     assert_eq!(said[0].1["covers"], 2);
     assert_eq!(said[1].1["text"], "Chat recap: Chat loved that jump.");
     assert_eq!(said[1].1["mood"], "happy");
@@ -140,15 +135,16 @@ async fn whoever_says_the_recap_introduces_it_in_their_language() {
 #[tokio::test]
 async fn an_unfit_or_declined_answer_is_never_said() {
     for (stop, text) in [
-        ("end_turn", json!({"summary":"the secretword","questions":[]}).to_string()),
+        ("end_turn", json!({"summary":"the secretword"}).to_string()),
         ("end_turn", "not json".to_string()),
         ("refusal", String::new()),
     ] {
         let api = MockHttpClient::new();
         api.push_json(200, reply("claude-opus-5-6", stop, &text));
         let said = ask(&mut node(&api, Digest::default())).await;
-        assert_eq!(said.len(), 1, "{stop} {text}");
-        assert_eq!(said[0].0, "digest.unavailable");
+        assert_eq!(said[0].0, "digest.unavailable", "{stop} {text}");
+        assert_eq!(said[1].1["text"], "I could not recap chat. Check the console.");
+        assert_eq!(said.len(), 2, "{stop} {text}");
     }
 }
 
@@ -156,36 +152,69 @@ async fn an_unfit_or_declined_answer_is_never_said() {
 async fn without_a_key_or_past_the_cap_nothing_is_sent() {
     let mut keyless = DigestNode::new(Digest::default(), &cast(), None, budget(0.5));
     chat(&mut keyless, 1, "hello");
-    assert_eq!(ask(&mut keyless).await[0].1["why"], "no API key under [digest]");
+    let said = ask(&mut keyless).await;
+    assert_eq!(said[0].1["why"], "no API key under [digest]");
+    assert_eq!(said[1].1["text"], "I can't recap chat without an API key.");
 
     let api = MockHttpClient::new();
     let said = ask(&mut node(&api, Digest { max_usd: 0.01, model: Model::Opus, ..Default::default() })).await;
     assert_eq!(said[0].1["why"], "the spend cap is reached");
+    assert_eq!(said[1].1["text"], "I can't recap chat. The money for it is used up.");
 
     let home = home("day-is-full");
     let budget = Day::open(Some(0.01), &home).budget(0.5, &home, "digest");
     let config = Digest { model: Model::Opus, ..Default::default() };
     let mut poor = DigestNode::new(config, &cast(), Some(api.client()), budget);
     chat(&mut poor, 1, "hello");
-    assert_eq!(ask(&mut poor).await[0].1["why"], "`max_usd_per_day` under [claude] is reached");
+    for _ in 0..2 {
+        let said = ask(&mut poor).await;
+        assert_eq!(said[0].1["why"], "`max_usd_per_day` under [claude] is reached", "and chat is not lost by it");
+    }
     assert!(api.requests().is_empty());
 }
 
 #[tokio::test]
-async fn the_timer_waits_for_time_and_for_chat_to_move() {
+async fn a_recap_comes_only_when_it_is_asked_for_and_then_at_once() {
     let api = MockHttpClient::new();
-    let mut node = node(&api, Digest { min_messages: 3, every_minutes: 1, ..Default::default() });
+    let mut node = DigestNode::new(Digest::default(), &cast(), Some(api.client()), budget(0.5));
     let mut out = Out::new(None);
-    node.on_tick(1_000, &mut out);
-    node.on_tick(61_000, &mut out);
-    assert!(api.requests().is_empty(), "only two fit messages so far");
-    chat(&mut node, 4, "third thing");
-    api.push_json(200, reply("claude-opus-5-6", "end_turn", &json!({"summary":"Hi.","questions":[]}).to_string()));
-    node.on_tick(61_200, &mut out);
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    node.on_tick(61_400, &mut out);
+    for hour in 0..12 {
+        (0..50).for_each(|i| chat(&mut node, hour * 50 + i, &format!("line {hour} {i}")));
+        node.on_tick(hour * 3_600_000, &mut out);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    node.on_tick(12 * 3_600_000, &mut out);
+    assert!(api.requests().is_empty() && out.drain().is_empty(), "nothing by itself");
+
+    // One message is enough, and so is no time in between.
+    for text in ["line 11 49", "one more"] {
+        api.push_json(200, noted(&[]));
+        chat(&mut node, 1_000, text);
+        assert_eq!(ask(&mut node).await[0].0, "digest.ready");
+        assert!(sent(&api).contains(text), "the newest are in it");
+    }
+    assert_eq!(api.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn whoever_is_asked_says_that_there_is_nothing_new_or_that_one_is_under_way() {
+    let api = MockHttpClient::new();
+    let kaz = Persona { languages: vec!["Spanish".into()], ..Persona::new("kaz", "Kaz", "a tired robot.") };
+    let shared = Shared { main: Some("ene".into()), ..Default::default() };
+    let two = Cast::new(shared, vec![Persona::new("ene", "Ene", "a tease."), kaz]).unwrap();
+    let config = Digest { who: vec!["ene".to_string(), "kaz".into()].into(), ..Default::default() };
+    let mut node = DigestNode::new(config, &two, Some(api.client()), budget(0.5));
+    for (persona, text) in [("ene", "Chat has said nothing new."), ("kaz", "El chat no ha dicho nada nuevo.")] {
+        let said = ask(&mut node).await;
+        assert_eq!(said[0], ("digest.unavailable".into(), json!({"why": "chat has said nothing new"})));
+        assert_eq!((&said[1].1["persona"], &said[1].1["text"]), (&json!(persona), &json!(text)));
+    }
+    api.push_json(200, noted(&[]));
+    chat(&mut node, 1, "hello");
+    assert_eq!(cmd(&mut node, "digest", ""), "");
+    assert_eq!(cmd(&mut node, "digest", ""), "I am reading chat already.");
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert_eq!(api.requests().len(), 1);
-    assert_eq!(out.drain().len(), 2);
 }
 
 #[tokio::test]
@@ -206,36 +235,6 @@ async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     }
 }
 
-#[tokio::test]
-async fn a_question_with_a_wrong_number_has_no_viewer_and_is_kept() {
-    let api = MockHttpClient::new();
-    let questions: Vec<Value> =
-        [json!(0), json!(9), json!("Viewer 1")].iter().map(|n| json!({"text": format!("Why {n}?"), "n": n})).collect();
-    let answer = json!({"summary": "Hi.", "questions": questions});
-    api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer.to_string()));
-    let said = ask(&mut node(&api, Digest::default())).await;
-    let kept = said[0].1["questions"].as_array().unwrap();
-    assert_eq!(kept.len(), 3);
-    assert!(kept.iter().all(|q| q["viewer"].is_null()), "{kept:?}");
-}
-
-#[tokio::test]
-async fn a_question_removed_while_the_recap_is_made_goes_no_further() {
-    let api = MockHttpClient::new();
-    let questions = json!([{"text": "One?", "n": 1}, {"text": "Two?", "n": 2}, {"text": "Whose?", "n": 9}]);
-    let answer = json!({"summary": "Hi.", "questions": questions}).to_string();
-    api.push_json(200, reply("claude-opus-5-6", "end_turn", &answer));
-    let mut node = node(&api, Digest::default());
-    let mut out = Out::new(Some(50));
-    node.on_signal(&signal(50, "host.cmd", json!({"cmd":"digest","args":""})), &mut out);
-    node.on_signal(&signal(51, "twitch.removed", json!({"kind":"viewer","user_id":"1"})), &mut out);
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    node.on_tick(0, &mut out);
-    let said = out.drain();
-    let texts: Vec<_> = said[0].1["questions"].as_array().unwrap().iter().map(|q| &q["text"]).collect();
-    assert_eq!(texts, ["Two?"]);
-}
-
 /// An empty folder for `pulse.toml`.
 fn home(name: &str) -> PathBuf {
     let home = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("memory-{name}"));
@@ -246,7 +245,7 @@ fn home(name: &str) -> PathBuf {
 /// A recap with notes, each with the numbers of the messages it is made from.
 fn noted(notes: &[(&str, &[u64])]) -> String {
     let notes: Vec<Value> = notes.iter().map(|(text, from)| json!({"text": text, "from": from})).collect();
-    let answer = json!({"summary": "Hi.", "questions": [], "mood": "happy", "notes": notes});
+    let answer = json!({"summary": "Hi.", "mood": "happy", "notes": notes});
     reply("claude-haiku-5-5", "end_turn", &answer.to_string())
 }
 
@@ -262,21 +261,20 @@ fn file(home: &Path, name: &str) -> String {
 
 fn remembering(api: &MockHttpClient, past: &Past, host_is_public: bool) -> DigestNode {
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let config = Digest { min_messages: 1, every_minutes: 1, ..Default::default() };
-    let node = DigestNode::new(config, &cast(), Some(client), budget(1_000.0));
+    let node = DigestNode::new(Digest::default(), &cast(), Some(client), budget(1_000.0));
     let mut node = node.remembering(Some(past.clone()), host_is_public);
-    // The timer counts from here.
+    // It looks for a day to tidy from here on.
     node.on_tick(0, &mut Out::new(None));
     node
 }
 
-/// The `i`th recap on the timer, of a message from each of two viewers and, after 100, of what the host said.
+/// The `i`th recap, of a message from each of two viewers and, after 100, of what the host said.
 async fn recap(node: &mut DigestNode, i: u64) -> Out {
     let mut out = Out::new(None);
     chat(node, 1, &format!("message {i}"));
     chat(node, 2, &format!("and {i}"));
     node.on_signal(&signal(3, "host.cmd", json!({"cmd": "talk", "args": format!("said {i}")})), &mut out);
-    node.on_tick(i * 120_000, &mut out);
+    node.on_signal(&signal(50, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         node.on_tick(i * 120_000 + 1, &mut out);
@@ -785,15 +783,9 @@ async fn a_recap_covers_her_part_and_what_viewers_may_know_of_the_hosts() {
 #[tokio::test]
 async fn recaps_go_round_and_each_is_written_as_the_one_who_says_it() {
     let api = MockHttpClient::new();
-    let config = Digest {
-        who: vec!["kaz".to_string(), "ene".into()].into(),
-        min_messages: 1,
-        every_minutes: 1,
-        ..Default::default()
-    };
+    let config = Digest { who: vec!["kaz".to_string(), "ene".into()].into(), ..Default::default() };
     let mut node = DigestNode::new(config, &cast(), Some(api.client()), budget(1_000.0))
         .remembering(Some(past(&home("turns"))), true);
-    node.on_tick(0, &mut Out::new(None));
     for (i, id, name, told) in [
         (1, "kaz", "Kaz", r#"[{"by":"Ene","said":"Hi."},{"you":"Ho."}]"#),
         (2, "ene", "Ene", r#"[{"you":"Hi."},{"by":"Kaz","said":"Ho."}]"#),
@@ -810,7 +802,7 @@ async fn recaps_go_round_and_each_is_written_as_the_one_who_says_it() {
         api.push_json(200, noted(&[]));
         chat(&mut node, i, &format!("message {i}"));
         let mut out = Out::new(None);
-        node.on_tick(i * 120_000, &mut out);
+        node.on_signal(&signal(50, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
         let mut said = vec![];
         for _ in 0..100 {
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
@@ -837,7 +829,7 @@ async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
     api.push_json(200, noted(&[("Geese.", &[101])]));
     chat(&mut node, 2, "geese are better");
     let mut out = Out::new(None);
-    node.on_tick(240_000, &mut out);
+    node.on_signal(&signal(8, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
     node.on_signal(&signal(9, "host.cmd", json!({"cmd": "forget", "args": ""})), &mut out);
     assert!(
         out.drain()
@@ -910,8 +902,7 @@ async fn what_a_moderator_removed_is_not_remembered() {
     api.push_json(200, noted(&[("Something vile.", &[1])]));
     chat(&mut node, 5, "something vile");
     let mut out = Out::new(None);
-    node.on_tick(0, &mut out);
-    node.on_tick(120_000, &mut out);
+    node.on_signal(&signal(8, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
     node.on_signal(&signal(9, "twitch.removed", json!({"kind": "viewer", "user_id": "5"})), &mut out);
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     node.on_tick(120_001, &mut out);

@@ -12,8 +12,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | Node | What it is | Hears | Says |
 |---|---|---|---|
 | `backstage` | Tells viewers what Claude does for the stream: that it works and on what, and what was used so far | `claude.start`, `claude.thinking`, `claude.done` | `stage.put`, `stage.remove` |
-| `chat-asker` | Passes on the questions that chat left open | `digest.ready`, `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done`, `host.heard` (peek), `host.hearing` (peek) | `persona.offer.thought`, `persona.offer.attention` |
-| `chat-digest` | Sums up what chat wrote, aloud and as open questions, and keeps the memory of the streams | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` |
+| `chat-digest` | Sums up what chat wrote when the host asks, and keeps the memory of the streams | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `host.cmd`, `host.now`, `persona.offer.reply`, `persona.speak` | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` |
 | `chat-reader` | Picks the chat line that a persona may read aloud | `twitch.chat`, `twitch.removed`, `host.cmd`, `persona.speak`, `persona.done` | `persona.offer.read` |
 | `chat-wall` | Shows the newest lines of chat for a few seconds | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `host.cmd` | `stage.put`, `stage.remove`, `stage.clear` |
 | `demo` | `pulse --demo`: stands in for all that is outside, so that the overlay can be seen without a stream | none | `twitch.chat`, `twitch.event`, `responder.thinking`, `responder.asked`, `persona.offer.reply`, `persona.offer.digest`, `persona.offer.attention`, `claude.start`, `claude.thinking`, `claude.done`, `session.*`, `stage.put` |
@@ -21,10 +20,10 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `evening` | Counts what stays of an evening: subs and gifts, followers, raids, finished jobs and decided votes | `twitch.event`, `session.done` (peek), `task.done` (peek), `vote.result` (peek) | `stage.put` |
 | `flow` | Tells who says something on the hub, and how much, for a picture of the hub itself | `**` (peek) | `stage.put` |
 | `herald` | Asks for the effects of what happens on Twitch | `twitch.event` | `world.ask`, `stage.put` |
-| `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | `stage.put` |
+| `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable` | `stage.put` |
 | `host-caption` | Shows the host's words while they are being said, so viewers can follow both sides | `host.heard`, `host.hearing` | `stage.put` |
 | `host-gate` | Turns what the host types into `host.cmd`, and what the host says to a persona into talk | `twitch.chat`, `host.heard` | `host.cmd`, `world.ask` |
-| `host-mic` | Hears the host's mic, through programs that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
+| `host-mic` | Hears the host's mic, through a program that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
 | `idle` | Says a line of the phrasebook when it has been quiet for long enough | `persona.speak`, `persona.done` | `persona.offer.thought`, `world.ask` |
 | `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done` |
 | `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `host.cmd` | `host.now`, `persona.offer.attention`, `stage.put`, `stage.remove` |
@@ -56,20 +55,20 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `claude.thinking` | `chat-digest`, `demo`, `responder` | `backstage`, `desk` |
 | `cue.audio` | `voice` | `mouth`, `presenter` |
 | `cue.stop` | `voice` | none |
-| `digest.ready` | `chat-digest` | `chat-asker` |
-| `digest.unavailable` | `chat-digest` | `hints` |
-| `host.cmd` | `host-gate` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `mouth`, `now`, `responder`, `session-runner`, `task-runner`, `theme`, `vote` |
-| `host.heard` | `host-mic` | `chat-asker`, `host-caption`, `host-gate` |
-| `host.hearing` | `host-mic` | `chat-asker`, `host-caption` |
+| `digest.ready` | `chat-digest` | none |
+| `digest.unavailable` | `chat-digest` | none |
+| `host.cmd` | `host-gate` | `chat-digest`, `chat-reader`, `chat-wall`, `mouth`, `now`, `responder`, `session-runner`, `task-runner`, `theme`, `vote` |
+| `host.heard` | `host-mic` | `host-caption`, `host-gate` |
+| `host.hearing` | `host-mic` | `host-caption` |
 | `host.now` | `now` | `chat-digest`, `responder` |
 | `part.status` | `twitch`, `voice` | none |
-| `persona.done` | `mouth` | `chat-asker`, `chat-reader`, `desk`, `idle`, `presenter`, `thanks`, `voice` |
-| `persona.offer.attention` | `chat-asker`, `demo`, `now`, `session-runner`, `task-runner`, `thanks` | `mouth` |
+| `persona.done` | `mouth` | `chat-reader`, `desk`, `idle`, `presenter`, `thanks`, `voice` |
+| `persona.offer.attention` | `demo`, `now`, `session-runner`, `task-runner`, `thanks` | `mouth` |
 | `persona.offer.digest` | `chat-digest`, `demo` | `mouth` |
 | `persona.offer.read` | `chat-reader` | `mouth` |
 | `persona.offer.reply` | `demo`, `responder`, `vote` | `chat-digest`, `mouth` |
-| `persona.offer.thought` | `chat-asker`, `idle` | `mouth` |
-| `persona.speak` | `mouth` | `chat-asker`, `chat-digest`, `chat-reader`, `desk`, `idle`, `mouth`, `presenter`, `responder`, `voice` |
+| `persona.offer.thought` | `idle` | `mouth` |
+| `persona.speak` | `mouth` | `chat-digest`, `chat-reader`, `desk`, `idle`, `mouth`, `presenter`, `responder`, `voice` |
 | `responder.asked` | `demo`, `responder` | `desk` |
 | `responder.thinking` | `demo`, `responder` | `presenter` |
 | `responder.unavailable` | `responder` | `desk`, `hints`, `presenter` |
@@ -82,10 +81,10 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `task.done` | `task-runner` | `evening` |
 | `task.failed` | `task-runner` | none |
 | `task.start` | `task-runner` | none |
-| `twitch.chat` | `demo`, `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `hints`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
+| `twitch.chat` | `demo`, `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `hints`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
 | `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `thanks` |
 | `twitch.ignored` | `twitch` | `chat-wall` |
-| `twitch.removed` | `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `mouth`, `responder` |
+| `twitch.removed` | `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `mouth`, `responder` |
 | `vote.open` | `vote` | none |
 | `vote.result` | `vote` | `chat-digest`, `evening`, `theme` |
 | `vote.soon` | `vote` | `hints` |

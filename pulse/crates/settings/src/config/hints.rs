@@ -23,8 +23,8 @@ impl Table for Hints {
         }
         let votes = config.vote.as_ref().is_some_and(|vote| vote.every_minutes > 0);
         if !votes && viewers::can(config).is_empty() {
-            return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with a voice, \
-                        [digest] or [vote], or [components.wires] or [components.panel] in world.toml"
+            return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with a voice \
+                        or [vote], or [components.wires] or [components.panel] in world.toml"
                 .into());
         }
         Ok(())

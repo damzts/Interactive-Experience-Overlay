@@ -81,7 +81,7 @@ pub struct Cmd {
     /// The rest of the line, trimmed. Empty if there was none.
     #[serde(default)]
     pub args: String,
-    /// The id of the persona that the host called by name, if any.
+    /// The id of the persona that the host called by name. Only `talk` has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
 }

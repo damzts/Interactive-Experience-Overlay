@@ -55,7 +55,7 @@ fn everything() -> String {
          [persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\navatar = {{ neutral = 'a.png', happy = 'ene/b.webp' }}\n\
          [persona.ene.voice]\ncommand = ['{me}', 'say.py', '{{out}}']\nserver = ['{me}', 'neural-voice.ps1']\n\
          [idle]\nwho = ['kaz']\n[events]\n[reader]\n\
-         [mic]\nrecord = ['{me}']\ntranscribe = ['{me}', '-H', 'FAKE-ARG']\n\
+         [mic]\nlisten = ['{me}', '-H', 'FAKE-ARG']\n\
          [claude]\napi_key = 'FAKE-KEY'\n[responder]\n"
     )
 }
@@ -83,7 +83,7 @@ fn a_check_passes_when_everything_is_there() {
 fn a_check_names_each_thing_that_is_missing() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let config = everything()
-        .replace("record = ['", "record = ['no-such-program', '")
+        .replace("listen = ['", "listen = ['no-such-program', '")
         .replace("[events]", "[events]\nphrasebook = 'lines.toml'")
         + "[github]\nrepo = 'r'\nbase = 'b'\n\
         [session]\n[agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n[context]\nstyle = 'notes/style.md'\n";
@@ -103,7 +103,7 @@ fn a_check_names_each_thing_that_is_missing() {
         ("[persona.ene.voice] server", "setup-voice.ps1"),
         ("[persona.kaz] sad picture", "kaz.png"),
         ("[persona.kaz.voice] command", "kaz.py"),
-        ("[mic] record", "no-such-program"),
+        ("[mic] listen", "no-such-program"),
         ("[events]", "may only use {name}"),
         ("[idle] lines for kaz", "no line that it may say"),
         ("[agents.coder]", "skills/dev"),
