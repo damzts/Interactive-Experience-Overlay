@@ -70,7 +70,7 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 - **A job:** it is packed as a parcel, leaves over the pole, and a tag stays there until it is back.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
 
-Nothing moves without a reason. While nothing happens the page draws nothing new, so it takes no power from your game.
+While nothing happens the page draws nothing new, so it takes no power from your game.
 
 ## The street
 
@@ -92,6 +92,8 @@ While a persona talks or thinks, somebody is at home behind the big window.
 
 An effect crosses the whole picture once and ends by itself. Rain, wind and static are long. A spark for a follower, lanterns for a sub or gift, and
 fireworks for a raid are short.
+
+In the wind the line sways and chat leans, and in the rain it drips.
 
 You, a vote, an event, a viewer, or a line of your phrasebook can ask for one. One place decides whether it happens:
 
@@ -144,7 +146,7 @@ a moderator removes the message, the window goes blank and closes.
 
 `[backstage]` shows viewers that Claude works, what it thinks about, and what it used since the hub started. It never shows a question, an answer or a viewer's name.
 
-The lamp on the pole is lit for answers and recaps, and stays dark for huddles and sessions. Tasks do not count, because nobody tells Pulse what they used. While a
+The lamp on the pole is lit for answers and recaps, and stays dark for huddles and sessions. Tasks do not count. While a
 session and a task are both on screen, what Claude thinks about is hidden to make room.
 
 ## The demo

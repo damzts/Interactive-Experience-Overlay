@@ -88,7 +88,9 @@ my-world/
   });
   ```
 
-- **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`.
+- **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`. With `export const AIR = { wet: 1 }` it says what it does to the air,
+  from 0 to 1. The components that come with Pulse heed `wet` and `wind`, and never ask which effect it was. So your snow can make the line drip.
+- **To heed the air**, a component of yours reads `air("wet")` from `kit.js`, or `var(--air-wet, 0)` in its CSS. It is 0 while there is no such effect.
 - **A theme** sets the properties under `:root` of `world/world.css`. Then `theme = "night"` works.
 
 Restart the hub after a change. Each needs a name that Pulse does not use yet. A component sees all that is on screen, so use only one that you trust.

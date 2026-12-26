@@ -1,6 +1,7 @@
 // It blows over the whole picture from the right, and leaves fly by.
 import { width } from "../kit.js";
 
+export const AIR = { wind: 1 };
 /** @param {number} share How light it is. @param {number} seen Both in percent. */
 const air = (share, seen) => `color-mix(in srgb, color-mix(in srgb, color-mix(in oklch, var(--accent) 50%, var(--done)) ${share}%, var(--under)) ${seen}%, transparent)`;
 export const SKY = `linear-gradient(${air(36, 94)}, ${air(52, 75)} 50%, ${air(52, 38)})`;

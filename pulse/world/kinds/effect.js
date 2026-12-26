@@ -1,7 +1,8 @@
 // Something that happens in the world. It finds the file in effects/ by its name, and tells it from frame to frame how
 // strong it is and what has just happened. That file has a default function that gets the element to draw in and returns
-// `draw(Now)`. If it has a `SKY`, that is the background of the top of the picture.
-import { animate, happened, report, width } from "../kit.js";
+// `draw(Now)`. If it has a `SKY`, that is the background of the top of the picture, and if it has an `AIR`, that is what it does to the
+// air at its strongest. The air is the same on every page, also where the effect is not seen.
+import { animate, happened, report, setAir, width } from "../kit.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 900;
@@ -28,11 +29,12 @@ export default function effect(el, props) {
   el.dataset.effect = name;
   el.replaceChildren(document.createElement("i"));
   const file = /^[a-z]+$/.test(name) ? import(`../effects/${name}.js`) : Promise.reject(new Error("bad name"));
-  file.then((made) => run(el, made.SKY ?? "none", made.default(el))).catch((e) => report(`no effect ${name}: ${e}`));
+  const seen = !el.closest("[hidden]");
+  file.then((made) => (seen || made.AIR) && run(el, made.SKY ?? "none", seen ? made.default(el) : null, made.AIR ?? {})).catch((e) => report(`no effect ${name}: ${e}`));
 }
 
-/** @param {HTMLElement} el @param {string} background @param {Draw} draw */
-function run(el, background, draw) {
+/** Without a `draw` nobody sees it. @param {HTMLElement} el @param {string} background @param {Draw | null} draw @param {Record<string, number>} air */
+function run(el, background, draw, air) {
   const sky = /** @type {HTMLElement} */ (el.querySelector("i"));
   sky.style.background = background;
   // A page that was opened later shows it as it is by then.
@@ -50,7 +52,11 @@ function run(el, background, draw) {
     seen = happened();
     sky.style.opacity = String(strength);
     sky.style.transform = `scaleY(${low})`;
-    const goes = draw({ strength, low, front, burst, size: el.dataset.size ? Number(el.dataset.size) : null, dt, now });
-    return goes || age < HIGH_MS + SINKS_MS || (ends > 0 && strength > 0);
-  }, () => draw({ strength: 0, low: 0.5, front: null, burst: 0, size: null, dt: 0, now: performance.now() }));
+    const goes = draw?.({ strength, low, front, burst, size: el.dataset.size ? Number(el.dataset.size) : null, dt, now });
+    const felt = setAir(el, air, strength);
+    return goes || felt || age < (draw ? HIGH_MS + SINKS_MS : COMES_MS) || (ends > 0 && strength > 0);
+  }, () => {
+    draw?.({ strength: 0, low: 0.5, front: null, burst: 0, size: null, dt: 0, now: performance.now() });
+    setAir(el, air, 0);
+  });
 }

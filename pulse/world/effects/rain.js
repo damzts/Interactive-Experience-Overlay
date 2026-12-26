@@ -1,6 +1,7 @@
 // It rains from the top of the picture.
 import { width } from "../kit.js";
 
+export const AIR = { wet: 1 };
 /** @param {number} share How light it is. @param {number} seen Both in percent. */
 const cloud = (share, seen) => `color-mix(in srgb, color-mix(in srgb, color-mix(in oklch, var(--accent) 40%, var(--skin)) ${share}%, var(--under)) ${seen}%, transparent)`;
 export const SKY = `linear-gradient(${cloud(19, 95)}, ${cloud(28, 80)} 50%, ${cloud(28, 40)})`;

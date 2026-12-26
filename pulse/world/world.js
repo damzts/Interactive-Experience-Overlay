@@ -35,7 +35,10 @@ function box(name) {
 
 /** What is on this page, back to front. The theme belongs to every page. @type {Part[]} */
 const parts = [part("theme", from({ theme: () => [{ kind: "theme" }] })(), { theme }, document.body)];
-if (!only || only === "effects") parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, box("effects")));
+const sky = box("effects");
+// Where no effect is seen, what it does to the air is felt all the same.
+sky.hidden = Boolean(only) && only !== "effects";
+parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, sky));
 
 /** Puts what the hub says is on into the canvas.
  * @param {{ name: string, height: number, position: Record<string, number> | null, on: boolean, draw?: Record<string, any> }[]} components */
