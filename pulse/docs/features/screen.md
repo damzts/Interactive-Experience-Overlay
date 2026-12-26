@@ -129,7 +129,7 @@ An event that you turned off in `[events]` still brings its effect.
 `[vote]` lets chat choose the weather, which is one of the effects, or the theme. A viewer types `!1` or `!2` and nothing else. Each counts once, and the last
 vote stands. With too few voters nothing changes. A tie is drawn by lot.
 
-`!vote` opens one at once. One that a `[[when]]` asks for is announced first. The weather lasts a few minutes. A theme stays until the next vote or your `!theme`.
+`!vote` opens one at once. One of a `[[when]]` is announced first. The weather lasts a few minutes. A theme stays until the next vote or your `!theme`.
 
 ## Hints
 
