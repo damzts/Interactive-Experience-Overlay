@@ -23,7 +23,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable` | `stage.put` |
 | `host-caption` | Shows the host's words while they are being said, so viewers can follow both sides | `host.heard`, `host.hearing` | `stage.put` |
 | `host-gate` | Turns what the host types into `host.cmd`, and what the host says to a persona into talk | `twitch.chat`, `host.heard` | `host.cmd`, `world.ask` |
-| `host-mic` | Hears the host's mic, through programs that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
+| `host-mic` | Hears the host's mic, through a program that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
 | `idle` | Says a line of the phrasebook when it has been quiet for long enough | `persona.speak`, `persona.done` | `persona.offer.thought`, `world.ask` |
 | `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `host.cmd`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done` |
 | `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `host.cmd` | `host.now`, `persona.offer.attention`, `stage.put`, `stage.remove` |

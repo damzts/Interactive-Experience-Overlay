@@ -6,6 +6,7 @@ use std::{
     net::TcpListener,
     path::Path,
     process::{Command, Stdio},
+    sync::mpsc::{Receiver, channel},
 };
 
 const RATE: usize = 16_000;
@@ -53,24 +54,37 @@ fn listen(name: &str, parts: &[i32], more: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// What the recorder prints about finished clips: `clip`, `held`, `more` for one that goes on, or `end`.
+/// A recognizer at this address, which answers with the number of the question, on as many lines as whisper would.
+/// It tells of each question whether there was sound in it.
+fn recognizer() -> (String, Receiver<bool>) {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/inference", server.local_addr().unwrap());
+    let (asked, asks) = channel();
+    std::thread::spawn(move || {
+        for (n, stream) in (1..).zip(server.incoming()) {
+            let mut stream = stream.unwrap();
+            let (mut got, mut some) = (vec![], [0; 65_536]);
+            while !got.ends_with(b"--\r\n") {
+                match stream.read(&mut some).unwrap() {
+                    0 => break,
+                    read => got.extend(&some[..read]),
+                }
+            }
+            let _ = asked.send(got.windows(4).any(|four| four == b"RIFF"));
+            let words = format!(" \u{e1}{n}\n sí\n");
+            let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", words.len());
+            stream.write_all((head + &words).as_bytes()).unwrap();
+        }
+    });
+    (address, asks)
+}
+
+/// What the lines about finished speech start with: `said`, `held`, `more` for one that goes on, or `end`.
 fn cut(name: &str, parts: &[i32], more: &[&str]) -> Vec<String> {
-    let mut said = vec![];
-    for line in listen(name, parts, more).lines() {
-        let (mark, path) = ["part ", "more ", "held "]
-            .iter()
-            .find_map(|mark| Some((mark.trim(), line.strip_prefix(mark)?)))
-            .unwrap_or(("clip", line));
-        if line == "end" {
-            said.push("end".into());
-            continue;
-        }
-        std::fs::remove_file(path).unwrap();
-        if mark != "part" {
-            said.push(mark.to_string());
-        }
-    }
-    said
+    let (address, _asks) = recognizer();
+    let out = listen(name, parts, &[&["-Server", &address], more].concat());
+    let marks = out.lines().map(|line| line.split(' ').next().unwrap().to_string());
+    marks.filter(|mark| mark != "part").collect()
 }
 
 #[test]
@@ -79,10 +93,10 @@ fn a_breath_cuts_a_long_sentence_and_only_a_real_pause_ends_it() {
     // Its name, the speech, more arguments and what is printed.
     type Case<'a> = (&'a str, &'a [i32], &'a [&'a str], &'a [&'a str]);
     let cases: &[Case] = &[
-        ("short", &[-500, 1_500, -1_000, 1_500, -1_000], &[], &["clip", "clip"]),
-        ("breath", &[-500, 4_500, -300, 1_500, -1_000], &[], &["more", "clip"]),
-        ("stops", &[-500, 4_500, -1_200, 1_500, -1_000], &[], &["more", "end", "clip"]),
-        ("endless", &[-500, 9_000, -1_000], &[], &["more", "clip"]),
+        ("short", &[-500, 1_500, -1_000, 1_500, -1_000], &[], &["said", "said"]),
+        ("breath", &[-500, 4_500, -300, 1_500, -1_000], &[], &["more", "said"]),
+        ("stops", &[-500, 4_500, -1_200, 1_500, -1_000], &[], &["more", "end", "said"]),
+        ("endless", &[-500, 9_000, -1_000], &[], &["more", "said"]),
         ("click", &[-500, 4_500, -300, 120, -1_000], &[], &["more", "end"]),
         ("tap", &[200], held, &[]),
         ("held", &[1_500, -1_000, 1_500], held, &["held"]),
@@ -100,26 +114,7 @@ fn a_breath_cuts_a_long_sentence_and_only_a_real_pause_ends_it() {
 
 #[test]
 fn a_recognizer_gets_the_sound_and_is_not_asked_again_after_the_pause() {
-    let server = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}/inference", server.local_addr().unwrap());
-    let (asked, asks) = std::sync::mpsc::channel();
-    // Answers with the number of the question, on as many lines as whisper would.
-    std::thread::spawn(move || {
-        for (n, stream) in (1..).zip(server.incoming()) {
-            let mut stream = stream.unwrap();
-            let (mut got, mut some) = (vec![], [0; 65_536]);
-            while !got.ends_with(b"--\r\n") {
-                match stream.read(&mut some).unwrap() {
-                    0 => break,
-                    read => got.extend(&some[..read]),
-                }
-            }
-            asked.send(got.windows(4).any(|four| four == b"RIFF")).unwrap();
-            let words = format!(" \u{e1}{n}\n sí\n");
-            let head = format!("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", words.len());
-            stream.write_all((head + &words).as_bytes()).unwrap();
-        }
-    });
+    let (address, asks) = recognizer();
     let out = listen("asked", &[-500, 1_500, -1_000], &["-Server", &address]);
     let lines: Vec<&str> = out.lines().collect();
     let (last, looks) = lines.split_last().unwrap();

@@ -175,31 +175,23 @@ pub fn fit_mic(mic: &mut Mic, personas: &[Persona], nemo: &Nemo) -> Result<(), S
                 "[mic] `{name}` needs an `engine`. With programs of your own, put it into their lines"
             ));
         }
-        if mic.listen.is_empty() && mic.transcribe.is_empty() {
-            return Err("[mic] needs an `engine`, \"nemo\" or \"whisper\", or a program of your own in `listen` \
-                        or `transcribe`"
-                .into());
+        if mic.listen.is_empty() {
+            return Err("[mic] needs an `engine`, \"nemo\" or \"whisper\", or a program of your own in `listen`".into());
         }
-        if !(mic.listen.is_empty() && mic.record.is_empty()) {
-            for (name, moved) in [
-                ("hold_key", mic.hold_key != ours.hold_key),
-                ("open_key", mic.open_key != ours.open_key),
-                ("open", mic.open != ours.open),
-                ("min_level", mic.min_level != ours.min_level),
-            ] {
-                if moved {
-                    return Err(format!("[mic] `{name}` is for our own programs. Put it into the line of yours"));
-                }
+        for (name, moved) in [
+            ("hold_key", mic.hold_key != ours.hold_key),
+            ("open_key", mic.open_key != ours.open_key),
+            ("open", mic.open != ours.open),
+            ("min_level", mic.min_level != ours.min_level),
+        ] {
+            if moved {
+                return Err(format!("[mic] `{name}` is for our own programs. Put it into the line of yours"));
             }
-        }
-        if mic.listen.is_empty() && mic.record.is_empty() {
-            mic.record = ears(mic, &[]);
         }
         return Ok(());
     };
-    let written = [("listen", &mic.listen), ("record", &mic.record), ("transcribe", &mic.transcribe)];
-    if let Some((name, _)) = written.iter().find(|(_, program)| !program.is_empty()) {
-        return Err(format!("[mic] `engine` brings its own programs, so delete that or `{name}`"));
+    if !mic.listen.is_empty() {
+        return Err("[mic] `engine` brings its own programs, so delete that or `listen`".into());
     }
     if !(0.0..=5.0).contains(&mic.name_boost) {
         return Err("[mic] `name_boost` must be 0 to 5".into());
@@ -383,9 +375,9 @@ mod tests {
     const ENE: &str = "[cast]\nmain = 'ene'\n[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
     const KAZ: &str = "[persona.kaz]\nname = 'Kaz'\ncharacter = 'a grump'\nlanguages = ['English']\n";
 
-    fn mic(more: &str) -> Result<[String; 4], String> {
+    fn mic(more: &str) -> Result<[String; 2], String> {
         let mic = Config::parse(&format!("{ENE}{KAZ}[mic]\n{more}"))?.mic.unwrap();
-        Ok([mic.listen, mic.record, mic.transcribe, mic.server].map(|program| program.join(" ")))
+        Ok([mic.listen, mic.server].map(|program| program.join(" ")))
     }
 
     /// The command and the server of each voice.
@@ -398,10 +390,8 @@ mod tests {
 
     #[test]
     fn whisper_listens_with_one_program_and_knows_every_name() {
-        let [listen, record, transcribe, server] =
-            mic("engine = 'whisper'\nhold_key = 'Mouse4'\nopen_key = ''").unwrap();
+        let [listen, server] = mic("engine = 'whisper'\nhold_key = 'Mouse4'\nopen_key = ''").unwrap();
         assert!(listen.ends_with("listen.ps1 -Server http://127.0.0.1:7790/inference -HoldKey Mouse4 -OpenKey "));
-        assert!(record.is_empty() && transcribe.is_empty());
         let names = "Hey Ene, how are you? Hey Kaz, how are you?";
         assert!(
             server.ends_with(&format!("whisper-server.ps1 -Device auto -Language auto -Prompt {names}")),
@@ -410,14 +400,11 @@ mod tests {
     }
 
     #[test]
-    fn a_written_program_stays_and_a_recording_is_ours_unless_written() {
-        let [listen, record, transcribe, server] = mic("transcribe = ['curl']\nserver = ['serve']").unwrap();
-        assert!(record.ends_with("listen.ps1 -HoldKey F9 -OpenKey F10") && listen.is_empty());
-        assert_eq!([transcribe, server], ["curl", "serve"]);
-        let [listen, record, ..] = mic("listen = ['hear']").unwrap();
-        assert_eq!([listen, record], ["hear", ""]);
+    fn a_written_program_stays() {
+        assert_eq!(mic("listen = ['hear']\nserver = ['serve']").unwrap(), ["hear", "serve"]);
+        assert_eq!(mic("listen = ['hear']").unwrap(), ["hear", ""]);
         // An engine that is slow on this PC can be changed without the rest.
-        assert_eq!(mic("engine = 'whisper'\nserver = ['mine']").unwrap()[3], "mine");
+        assert_eq!(mic("engine = 'whisper'\nserver = ['mine']").unwrap()[1], "mine");
     }
 
     #[test]
@@ -502,11 +489,11 @@ mod tests {
     #[test]
     fn a_mic_that_says_two_things_is_refused() {
         for (wrong, says) in [
-            ("engine = 'whisper'\nrecord = ['x']", "delete that or `record`"),
-            ("record = ['x']\ntranscribe = ['x']\nhold_key = 'F8'", "`hold_key` is for our own programs"),
+            ("engine = 'whisper'\nlisten = ['x']", "delete that or `listen`"),
+            ("listen = ['x']\nhold_key = 'F8'", "`hold_key` is for our own programs"),
             ("engine = 'windows'", "expected `nemo` or `whisper`"),
             ("", "[mic] needs an `engine`, \"nemo\" or \"whisper\""),
-            ("record = ['x']", "[mic] needs an `engine`"),
+            ("server = ['x']", "[mic] needs an `engine`"),
             ("listen = ['x']\ndevice = 'gpu'", "`device` needs an `engine`"),
             ("engine = 'nemo'\nmodel = 'turbo'", "`model` needs `engine = \"whisper\"`"),
             ("engine = 'nemo'\nname_boost = 9", "`name_boost` must be 0 to 5"),

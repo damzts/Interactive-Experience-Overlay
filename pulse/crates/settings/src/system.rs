@@ -59,7 +59,6 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("twitch", "crowd_most_seconds", 5.0, 600.0),
     ("voice", "clip_seconds", 2.0, 120.0),
     ("voice", "kept_megabytes", 10.0, 10_000.0),
-    ("mic", "transcribe_seconds", 5.0, 120.0),
     ("claude", "request_seconds", 20.0, 300.0),
     ("claude", "answer_seconds", 2.0, 60.0),
     ("claude", "answer_haiku_seconds", 2.0, 60.0),
@@ -84,7 +83,6 @@ pub struct System {
     pub jobs: Jobs,
     pub twitch: Twitch,
     pub voice: Voice,
-    pub mic: Mic,
     pub claude: Claude,
 }
 
@@ -166,11 +164,6 @@ pub struct Twitch {
 pub struct Voice {
     pub clip_seconds: u64,
     pub kept_megabytes: u64,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct Mic {
-    pub transcribe_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]

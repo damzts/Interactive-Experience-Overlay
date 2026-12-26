@@ -3,7 +3,7 @@ use crate::engine::{Device, Hearing, Hears};
 use serde::Deserialize;
 
 /// What listens to the host. `engine::fit_mic` fills in the programs of an `engine`. Each comes with its
-/// arguments. Either `listen` does all of it, or `record` and `transcribe` do it together.
+/// arguments.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Mic {
@@ -26,14 +26,10 @@ pub struct Mic {
     pub open_key: String,
     /// What the engine listens for, like `es`. `auto` works it out each time.
     pub language: String,
-    /// Prints what was said. With it, `record` and `transcribe` are not used.
+    /// Prints what was said.
     pub listen: Vec<String>,
-    /// Prints the path of a WAV file for each thing said.
-    pub record: Vec<String>,
-    /// A program to keep running for the others to ask. Its input closes when the hub ends.
+    /// A program to keep running for `listen` to ask. Its input closes when the hub ends.
     pub server: Vec<String>,
-    /// Gets that path as its last argument, or in place of `{wav}`, and prints what was said.
-    pub transcribe: Vec<String>,
     /// Whether an open mic acts only on a line with the name of a persona. A held key needs none.
     pub needs_name: bool,
     /// Whether viewers see what the host says.
@@ -54,9 +50,7 @@ impl Default for Mic {
             open_key: "F10".into(),
             language: "auto".into(),
             listen: vec![],
-            record: vec![],
             server: vec![],
-            transcribe: vec![],
             needs_name: true,
             captions: true,
         }
@@ -72,7 +66,7 @@ mod tests {
     const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
 
     #[test]
-    fn one_program_can_listen_in_place_of_two() {
+    fn a_program_of_your_own_comes_with_its_arguments() {
         let mic = |more: &str| Config::parse(&format!("{ENE}[mic]\n{more}")).unwrap().mic.unwrap();
         assert_eq!(mic("listen = ['hear', '-x']").listen, ["hear", "-x"]);
     }

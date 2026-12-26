@@ -295,14 +295,7 @@ impl Start<'_> {
                 host(self.hub(), || Ok(HostCaption::new(&cast.deny))).await?;
             }
             let answers = self.serve("mic server", &mic.server, &setup.home)?;
-            host(self.hub(), move || {
-                let answers = answers.clone();
-                Ok(match mic.listen.is_empty() {
-                    true => HostMic::start(&mic.record, &mic.transcribe, &setup.home, answers)?,
-                    false => HostMic::listen(&mic.listen, &setup.home, answers)?,
-                })
-            })
-            .await?;
+            host(self.hub(), move || Ok(HostMic::listen(&mic.listen, &setup.home, answers.clone())?)).await?;
         }
         Ok(())
     }
