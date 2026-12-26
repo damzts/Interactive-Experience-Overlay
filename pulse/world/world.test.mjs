@@ -351,6 +351,14 @@ test("a caption has a name only if there are several personas, and each has a co
   assert.deepEqual([...cast.map((id) => face(who(id))), face(who("nobody")), face(undefined)], [0, 1, 2, 3, 0, 0], "the face has the same");
 });
 
+test("the drawn face has a look for every mood", () => {
+  const { Mood } = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url))).props.speaker.$defs;
+  const css = readFileSync(new URL("./components/persona/persona.css", import.meta.url), "utf8");
+  const moods = Mood.enum.filter((mood) => mood !== "neutral");
+  assert.ok(moods.length);
+  for (const mood of moods) for (const part of "ib") assert.ok(css.includes(`[data-mood="${mood}"] ${part} {`), `${mood} ${part}`);
+});
+
 test("a theme sets every property of the look and nothing else", () => {
   const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
   const names = (css) => [...css.matchAll(/(--[a-z]+)\s*:/g)].map((m) => m[1]);

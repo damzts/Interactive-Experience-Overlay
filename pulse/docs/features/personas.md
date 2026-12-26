@@ -3,7 +3,8 @@
 A persona is a character: a name, a personality, pictures, languages and, if you like, a voice. You can have several. All share the same memory and limits, so a second one costs
 nothing more.
 
-The picture is on screen only while its persona works on an answer or talks. Without a picture it gets a drawn face.
+The picture is on screen only while its persona works on an answer or talks. Without a picture it gets a drawn face, whose eyes and mouth
+show the mood.
 
 With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme, for the name and the drawn face. `main` has the first one. After
 the fourth the colours begin again.
