@@ -1,15 +1,14 @@
 //! Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer.
 
 use pulse_link::{Grant, Node, Out, steady_ms};
-use pulse_settings::system;
+use pulse_settings::{cast::Cast, system};
 use pulse_wire::{
     Signal, cue,
     persona::{self, Done, Mood, Outcome, Speak},
     responder,
-    stage::{self, CaptionProps, SpeakerProps},
+    stage::{self, CaptionProps, SpeakerProps, Who},
 };
 use serde_json::{Value, json};
-use std::collections::HashMap;
 
 const CAPTION: &str = "caption";
 const SPEAKER: &str = "speaker";
@@ -19,36 +18,37 @@ fn speaker_id(persona: &str) -> String {
     format!("{SPEAKER}-{persona}")
 }
 
-/// The pictures of each persona, by its id.
-pub type Pictures = HashMap<String, HashMap<Mood, String>>;
-
-/// The picture of a persona, or none for the page to draw its own.
-fn speaker(persona: &str, mood: Mood, talking: bool, pictures: &Pictures) -> Value {
-    let own = pictures.get(persona);
-    let picture = own.and_then(|own| own.get(&mood).or_else(|| own.get(&Mood::Neutral)));
-    let src = picture.map(|file| format!("/media/{file}"));
-    let mut speaker = json!(SpeakerProps { mood, talking, src });
-    if picture.is_none() {
-        // The one of the line before may still be up, and a prop keeps what is not set again.
-        speaker["src"] = Value::Null;
-    }
-    speaker
+/// Who that is, or nobody if it is not in the cast.
+fn who(persona: &str, cast: &Cast) -> Option<Who> {
+    let known = cast.personas().iter().find(|known| known.id == persona)?;
+    let main = &cast.main().id;
+    let others = cast.personas().iter().map(|other| &other.id).filter(|id| *id != main);
+    // The main one is first, so that it stays the same when others join.
+    let cast = std::iter::once(main).chain(others).cloned().collect();
+    Some(Who { id: known.id.clone(), name: known.name.clone(), cast })
 }
 
-fn put_speaker(persona: &str, props: Value, ttl_ms: u64) -> (&'static str, Value) {
+fn speaker(persona: &str, mood: Mood, talking: bool, cast: &Cast) -> SpeakerProps {
+    let pictures = cast.personas().iter().find(|known| known.id == persona).map(|known| &known.avatar);
+    let picture = pictures.and_then(|own| own.get(&mood).or_else(|| own.get(&Mood::Neutral)));
+    let src = picture.map(|file| format!("/media/{file}"));
+    SpeakerProps { mood, talking, src, who: who(persona, cast) }
+}
+
+fn put_speaker(persona: &str, props: SpeakerProps, ttl_ms: u64) -> (&'static str, Value) {
     (stage::PUT, json!({"id": speaker_id(persona), "kind": SPEAKER, "props": props, "ttl_ms": ttl_ms}))
 }
 
-fn look_in(persona: &str, pictures: &Pictures, ttl_ms: u64) -> (&'static str, Value) {
-    put_speaker(persona, speaker(persona, Mood::Neutral, false, pictures), ttl_ms)
+fn look_in(persona: &str, cast: &Cast, ttl_ms: u64) -> (&'static str, Value) {
+    put_speaker(persona, speaker(persona, Mood::Neutral, false, cast), ttl_ms)
 }
 
 /// Returns the `stage.*` signals for a line. The hub's timer takes them down, so a
 /// crashed persona leaves nothing stuck.
-fn show(line: &Speak, pictures: &Pictures) -> [(&'static str, Value); 2] {
-    let caption = CaptionProps::Persona { text: line.text.clone(), tone: line.kind };
+fn show(line: &Speak, cast: &Cast) -> [(&'static str, Value); 2] {
+    let caption = CaptionProps::Persona { text: line.text.clone(), tone: line.kind, who: who(&line.persona, cast) };
     let caption = json!({"id": CAPTION, "kind": CAPTION, "props": caption, "ttl_ms": line.est_ms});
-    let speaker = speaker(&line.persona, line.mood, true, pictures);
+    let speaker = speaker(&line.persona, line.mood, true, cast);
     [put_speaker(&line.persona, speaker, line.est_ms), (stage::PUT, caption)]
 }
 
@@ -79,19 +79,18 @@ struct Thought {
     until: u64,
 }
 
-#[derive(Default)]
 pub struct Presenter {
     thoughts: Vec<Thought>,
     /// The line on screen, and whose it is.
     showing: Option<(String, String)>,
     /// When the hub takes the current line down.
     until: u64,
-    pictures: Pictures,
+    cast: Cast,
 }
 
 impl Presenter {
-    pub fn new(pictures: Pictures) -> Self {
-        Self { pictures, ..Self::default() }
+    pub fn new(cast: Cast) -> Self {
+        Self { thoughts: vec![], showing: None, until: 0, cast }
     }
 
     fn speaks(&self, persona: &str, now: u64) -> bool {
@@ -114,7 +113,7 @@ impl Presenter {
         let until =
             self.thoughts.iter().filter(|thought| thought.persona == persona).map(|thought| thought.until).max();
         if let Some(until) = until.filter(|until| now < *until && !self.speaks(persona, now)) {
-            let (topic, body) = look_in(persona, &self.pictures, until - now);
+            let (topic, body) = look_in(persona, &self.cast, until - now);
             out.say(topic, body);
         }
     }
@@ -154,7 +153,7 @@ impl Node for Presenter {
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = sig.read::<Speak>() {
                 self.thoughts.retain(|thought| thought.line_id != speak.line_id);
-                for (topic, put) in show(&speak, &self.pictures) {
+                for (topic, put) in show(&speak, &self.cast) {
                     out.say(topic, put);
                 }
                 self.until = steady_ms() + speak.est_ms;

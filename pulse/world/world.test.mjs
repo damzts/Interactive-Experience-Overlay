@@ -340,6 +340,25 @@ test("what is drawn has its order from what it is", async () => {
   assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
 });
 
+test("a caption has a name only if there are several personas, and each has a colour of its own", async () => {
+  const [{ default: caption }, { default: persona }] = await Promise.all([import("./components/caption/caption.js"), import("./components/persona/persona.js")]);
+  const cast = ["ene", "kaz", "momo", "rin"];
+  const who = (id, all = cast) => ({ id, name: id.toUpperCase(), cast: all });
+  const says = (who) => shown(caption(), { caption: { by: "persona", text: "x", tone: "reply", who } }).get("caption").props;
+  assert.deepEqual([says(who("kaz")).name, says(who("ene", ["ene"])).name, says(undefined).name], ["KAZ", undefined, undefined]);
+  assert.deepEqual(cast.map((id) => says(who(id)).nth), [0, 1, 2, 3]);
+  const face = (who) => shown(persona(), { speaker: { talking: true, who } }).get("speaker").props.nth;
+  assert.deepEqual([...cast.map((id) => face(who(id))), face(who("nobody")), face(undefined)], [0, 1, 2, 3, 0, 0], "the face has the same");
+});
+
+test("the drawn face has a look for every mood", () => {
+  const { Mood } = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url))).props.speaker.$defs;
+  const css = readFileSync(new URL("./components/persona/persona.css", import.meta.url), "utf8");
+  const moods = Mood.enum.filter((mood) => mood !== "neutral");
+  assert.ok(moods.length);
+  for (const mood of moods) for (const part of "ib") assert.ok(css.includes(`[data-mood="${mood}"] ${part} {`), `${mood} ${part}`);
+});
+
 test("a theme sets every property of the look and nothing else", () => {
   const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
   const names = (css) => [...css.matchAll(/(--[a-z]+)\s*:/g)].map((m) => m[1]);

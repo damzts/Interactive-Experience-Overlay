@@ -10,7 +10,7 @@
   --accent: #7fd8ff; --spark: #ff5fd2; /* news under way, and small lights */
   --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
   --panel: #10121cd9; --frame: 0 0 0 0.2em; --corner: 0.4em; --glow: 0 0 0; /* a card, framed and lit in its tone */
-  --skin: #5b6cff; /* her face, when she has no picture */
+  --skin: #5b6cff; --second: #c8407f; --third: #1f8f5f; --fourth: #b0621a; /* each persona's own: a face without a picture, and names */
   --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* the line, its outline, and the pole */
   --bird: #141824; --rim: #fff;
 }
@@ -44,6 +44,10 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 @keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(var(--room, 5.2em) - 100%))); } }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }
+/* The colour of whoever is not the first of the cast. facts.js counts. */
+[data-nth="1"] { --skin: var(--second); }
+[data-nth="2"] { --skin: var(--third); }
+[data-nth="3"] { --skin: var(--fourth); }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* A question to chat and its answers. */
