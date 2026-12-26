@@ -297,7 +297,7 @@ mod tests {
         let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
         assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
         for (text, says) in [
-            ("[components.char]", "[components.char] is no component. There are: caption, chat"),
+            ("[components.char]", "[components.char] is no component. There are: beat, caption, chat"),
             ("[components.wires]\nx = 3", "[components.wires] it fills the canvas"),
             ("[components.chat]\nx = 80", "[components.chat] `x` must be 0 or more"),
             ("[components.chat]\nleft = 80", "line 2: unknown field `left`"),

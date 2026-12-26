@@ -1,0 +1,20 @@
+/* Only type. Sizes are of the component's own box, so it fills a box of any shape, and nothing goes over its edge. */
+#moment { container-type: size; }
+#moment > .moment { --tone: var(--done); position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; animation: moment-in 0.6s cubic-bezier(0.2, 0.9, 0.2, 1) backwards; }
+#moment > [data-of="raid"] { --tone: var(--accent); }
+/* A long text is cut after two lines, and that would cut a text-shadow to a box too. A filter comes after the cut. */
+#moment :is(b, p) { --near: drop-shadow(0 0 0.03em var(--night)); box-sizing: border-box; max-width: 100%; margin: 0; overflow: hidden; overflow-wrap: anywhere;
+  text-wrap: balance; text-shadow: none; filter: var(--near) var(--near) drop-shadow(0 0.05em 0.12em var(--night));
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* A letter is about 0.6 of its height wide. The title is one line as long as that can be read, and then two. */
+#moment b { padding: 0 0.15em 0.05em; font-size: min(46cqh, max(17cqh, 140cqw / (var(--letters) + 2)), 22cqw); font-weight: 800; line-height: 1.2;
+  text-transform: capitalize; color: var(--tone); }
+#moment p { padding: 0 0.5em; font-size: min(12.5cqh, 6cqw); line-height: 1.3; }
+#moment p:empty { display: none; }
+/* From both sides to the middle, as a raid comes together. */
+#moment [data-of="raid"] b::before { content: "» "; }
+#moment [data-of="raid"] b::after { content: " «"; }
+#moment > [data-leaving] { animation: moment-out 0.5s ease-in forwards; }
+@keyframes moment-in { from { opacity: 0; scale: 0.7; } }
+@keyframes moment-out { to { opacity: 0; scale: 0.92; } }

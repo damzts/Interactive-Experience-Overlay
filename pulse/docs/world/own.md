@@ -1,6 +1,6 @@
 # Show your own things
 
-What a program of yours says can be on screen in two ways: with a table in `world.toml`, or with a file of your own.
+What a program of yours says is on screen with a table in `world.toml`, or with a file of your own.
 
 ## Show anything, without code
 
@@ -72,7 +72,7 @@ body = { id = "brb", kind = "break", ttl_ms = 300000, props = { title = "Back in
 draw = { shows = "break", as = "timer", title = "{title}", until = "end" }
 ```
 
-For example, a program or a rule says `"props": { "doors": { "Front": "off", "Garden": true } }`, and this draws two lights:
+With `"props": { "doors": { "Front": "off", "Garden": true } }` this draws two lights:
 
 ```toml
 draw = { shows = "house", as = "lights", title = "Open doors", rows = "{doors}", text = "{key}", lit = "{value}" }
@@ -80,7 +80,7 @@ draw = { shows = "house", as = "lights", title = "Open doors", rows = "{doors}",
 
 ## Your own components, effects and themes
 
-For a look of your own, write a component. Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`, and nothing has to be built.
+For a look of your own, write a component. Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`.
 
 ```
 my-world/
@@ -90,7 +90,7 @@ my-world/
     themes/night.css
 ```
 
-- **A component** is a folder. Turn it on with `[components.clock]`. This one counts messages, and its `clock.css` may be empty:
+- **A component** is a folder. Turn it on with `[components.clock]`. If its `component.toml` has a `draw` like those above, in place of `shows`, it needs no other file. This one has none, and its `clock.css` may be empty:
 
   ```toml
   # component.toml

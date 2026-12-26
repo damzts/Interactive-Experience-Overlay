@@ -494,11 +494,16 @@ const drawnBy = (table) => ({ default: () => drawn(table).look, kinds: drawn(tab
 const schema = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url)));
 
 test("a component that is only a table names values that its fact has", () => {
-  for (const table of names.map(tableOf).filter(Boolean)) {
+  for (const { text, value, lit, ...table } of names.map(tableOf).filter(Boolean)) {
     const has = Object.keys(schema.props[table.shows].properties);
-    for (const [, value] of JSON.stringify(table).matchAll(/\{(\w+)\}/g)) assert.ok(has.includes(value), `${table.shows} has no ${value}`);
+    // With rows, these three are of a row.
+    const its = table.rows ? table : { ...table, text, value, lit };
+    for (const [, name] of JSON.stringify(its).matchAll(/\{(\w+)\}/g)) assert.ok(has.includes(name), `${table.shows} has no ${name}`);
   }
 });
+
+/** For a component that waits until something is over. */
+const OVER = { moment: { vote: { state: "done", question: "x", answers: [{ text: "x", won: true }] }, job: { state: "done", who: "x" } } };
 
 for (const name of names) {
   test(`${name} draws the facts that its component.toml names and no other, with what it has`, async () => {
@@ -508,7 +513,7 @@ for (const name of names) {
     const { default: make, kinds, parts = [undefined] } = table ? drawnBy(table) : await import(`./components/${name}/${name}.js`);
     if (!table) file(`${name}.css`);
     const without = make()([], 0).drawn.length;
-    for (const [kind, props] of Object.entries(EXAMPLES)) {
+    for (const [kind, props] of Object.entries({ ...EXAMPLES, ...OVER[name] })) {
       const look = make(), { drawn } = look(facts({ [kind]: kind === "crowd" ? { messages: 0 } : props }), 0);
       const all = kind === "crowd" ? look(facts({ crowd: props }), 0).drawn : drawn;
       assert.equal(all.length > without, named.includes(kind), kind);

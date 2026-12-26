@@ -1,60 +1,60 @@
-# The world on screen. It is beside pulse.toml, and holds no keys. Restart the hub after a change.
+# What is on screen. This file is beside pulse.toml, and holds no keys. Restart the hub after a change.
 #
 # `#key = value`, without a space, is a setting at its default. Delete the # to change it. Where the line
 # or its table says "example", the value is not a default.
 
-#theme = "plain"             # plain, signal-ghost, amber-terminal or frutiger-aero
+#theme = "plain"             # plain, signal-ghost, amber-terminal, frutiger-aero, or one of yours
 #viewers_rest_seconds = 120  # all viewers wait so long after an effect that one of them brought
 
 # ---- Components. A table turns one on. To turn it off, put a # before each of its lines ----
 #
-# Your own go in a folder my-world beside this file, see docs/world/own.md.
-#
-# In OBS, one source with the plain address shows all of them. For one source each, add ?area= and the
-# name, such as ?area=chat. There OBS says where it is and how big.
-#
-# `x`, `y`, `width` and `height` are for the plain address only, in percent of the canvas. The wires have none,
-# because they fill it.
+# What one "needs" is a table in pulse.toml. Without it, the component stays empty.
+# In OBS, the plain address shows all that are on, and ?area=chat only the chat, as large as its source.
 
 [components.wires]           # a telephone line. Each message lands on it as a bird, and news hangs from it
 
 [components.chat]            # the lines of chat. Needs [chat]
+# Every component but the wires has a place and a size, in percent of the canvas. At its own
+# address the source says both, and only `height` counts: a smaller one makes the text larger.
 #x = 4
 #y = 8
 #width = 56
 #height = 66
-#alone = false              # true takes any component off the page with all of them. It is then only at its own address, ?area=chat
+#alone = false               # for any component: true takes it off the plain address, so only its own has it
 
 [components.persona]         # the picture of who talks. Needs a persona
 [components.caption]         # what a persona and you say. Needs a persona
 
-#[components.panel]          # all that the wires tell, in one panel that opens when there is news. Turn on this or the wires
-
-# The wires and the panel show these too. With both on, you see them twice.
+# The same news as on the wires, in other looks. Leave out what you do not want to see twice.
+#[components.panel]          # all of it, in one panel that opens when there is news
+#[components.ticker]         # all of it, on one line along the top edge
+#[components.moment]         # large words for a few seconds, when a raid comes, a vote is won or a job is done
 #[components.vote-card]      # needs [vote]
+#[components.vote-bars]      # a vote as bars, in the same place as the card. Needs [vote]
 #[components.job-card]       # needs [session] or [task]
 #[components.work-card]      # what Claude thinks about and what it used. Needs [backstage]
 #[components.question-card]  # needs [desk]
 #[components.hint-card]      # needs [hints]
 
+# What the wires do not tell.
 #[components.now-card]       # what you say is on, with !now, and for how long. Needs a persona
-#[components.street]         # houses along the bottom edge, which light up with each sub, raid and finished job of the evening
+#[components.beat]           # how lively chat is, as a row of bars without a word. Needs [twitch]
+#[components.chatters]       # how many write in chat, over the last ten minutes. Needs [twitch]
+#[components.street]         # houses along the bottom edge, which keep the subs, raids and jobs of the evening. Needs [twitch], [session] or [task]
 #[components.flow]           # the hub itself: who says something, and how much. With `alone = true`, only you see it
 
-# One of your own, without a file. `shows` is the kind of the fact that a program says, and {name} is a value in it. `as` is number,
-# dial, text, image, count, list, bars, lights, trend or timer. What each of them takes is in docs/world/own.md.
-#[components.room]           # example
-#x = 4
-#y = 70
-#width = 22
-#height = 14
-#draw = { shows = "room", as = "number", title = "Room", value = "{celsius}", unit = "°C" }
+# Any other name is one of your own. `shows` is the kind of a fact, from Pulse or a program of yours, and {name} is a value in
+# it. `as` is number, dial, text, image, count, list, bars, lights, trend or timer. What each takes is in docs/world/own.md.
+#[components.goal]           # example
+#x = 72
+#y = 28
+#draw = { shows = "evening", as = "number", title = "Subs", value = "{subs}", most = 10 }
 
 # ---- Effects. All are on. A table changes one, by its name in world/effects.toml ----
 
 #[effects.fireworks]
 #on = true                   # false turns it off for everybody
-#by = ["raid"]               # example. Without it, as in that file, and so for the next two. "program" lets yours bring it
+#by = ["raid"]               # example. Who may bring it, in place of what that file says. The words are explained there
 #seconds = 20                # example, 3 to 3600
-#rest_seconds = 60           # example
+#rest_seconds = 60           # example. So long after its end it cannot come again
 #least = 10                  # example. A smaller one does not bring it: viewers of a raid, subs of gifts, months of a resub

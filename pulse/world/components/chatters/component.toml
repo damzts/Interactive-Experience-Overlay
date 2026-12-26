@@ -1,0 +1,4 @@
+# How many write in chat, over the last ten minutes.
+needs = ["twitch"]
+position = { x = 61, y = 58, width = 14, height = 16 }
+draw = { shows = "chat", as = "trend", title = "In chat", value = "{viewers}", least = 0, minutes = 10 }
