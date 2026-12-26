@@ -2,3 +2,7 @@
 #caption > .text { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
 #caption > [data-by="host"] { font-size: calc(2.7 * var(--u)); color: var(--host); margin-bottom: 0.3em; }
 #caption b { font-size: 0.85em; font-weight: inherit; margin-right: 0.2em; color: color-mix(in srgb, var(--skin) 48%, var(--text)); }
+/* A line of chat read aloud is a quotation, and what the personas say to each other is an aside. */
+#caption > [data-tone="read"] { align-self: center; text-align: left; padding-left: 0.5em; border-left: 0.14em solid var(--accent); }
+#caption > [data-tone="huddle"] { align-self: center; font-size: calc(2.8 * var(--u)); padding: 0.15em 0.8em; border: 0.08em dashed var(--accent);
+  border-radius: calc(var(--corner) * 2); background: color-mix(in srgb, var(--under) 45%, transparent); }
