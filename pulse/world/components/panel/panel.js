@@ -1,7 +1,7 @@
 // @ts-check
 // One panel for all that the wires tell. It is a small strip while nothing happens. With news it opens: what matters most is large, and
 // each other thing is one line below it.
-import { from, layered, news, standing } from "../../facts.js";
+import { fewer, from, layered, news, standing } from "../../facts.js";
 import * as voice from "../../kinds/voice.js";
 import * as beat from "./beat.js";
 import * as item from "./item.js";
@@ -12,6 +12,8 @@ import * as surface from "./surface.js";
 export const kinds = { beat, item, lamp, spent, surface, voice };
 export const parts = ["strip", "news"];
 
+/** So many jobs have room. */
+const MOST = 5;
 /** What is large if several things are there. The least comes first. */
 const FIRST = { question: 0, vote: 1, raid: 2, ended: 3, soon: 4, job: 5, work: 6, notice: 7 };
 /** @param {keyof typeof FIRST} what @param {Record<string, any>} props @param {string} [id] */
@@ -31,7 +33,7 @@ const look = from({
 
 /** @returns {import("../../facts.js").Look} */
 export default () => (facts, now) => {
-  const { drawn, until } = look(facts, now);
+  const { drawn, until } = look(fewer(facts, MOST), now);
   const first = drawn.find((one) => one.part === "news");
   for (const one of drawn) if (one.kind === "item") one.props = { ...one.props, small: one !== first };
   return { drawn: layered([{ id: "surface", kind: "surface", part: "strip", z: 0, props: {} }, ...drawn]), until };

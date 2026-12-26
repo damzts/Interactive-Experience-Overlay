@@ -110,11 +110,6 @@ impl Kit {
         }
     }
 
-    /// The first agent among these words, as in `!cancel coder`.
-    pub(crate) fn named_in(&self, said: &str) -> Option<String> {
-        said.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase).find(|word| self.agents.contains_key(word))
-    }
-
     /// Reads what goes with a job for `agent`, and with it what the host added by name.
     pub(crate) fn pack(&self, agent: Option<&str>, with: &[String]) -> Result<Pack, String> {
         let mut pack = Pack::default();

@@ -1,6 +1,9 @@
 // A session or a task, from its start to its result.
-import { from, news } from "../../facts.js";
+import { fewer, from, news } from "../../facts.js";
 import * as card from "../../kinds/card.js";
 
 export const kinds = { card };
-export default from({ job: (job) => [{ kind: "card", props: news.job(job) }] });
+/** So many have room, each on one line. */
+const MOST = 5;
+const look = from({ job: (job) => [{ kind: "card", props: news.job(job) }] })();
+export default () => (facts) => look(fewer(facts, MOST));

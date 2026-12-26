@@ -8,7 +8,6 @@ use pulse_settings::Language::{self, English, Spanish};
 #[derive(Debug, PartialEq)]
 pub(crate) enum Line {
     NotSetUp,
-    Busy,
     TooLong,
     /// It is not known who or what. These can be sent.
     SayWho(Vec<String>),
@@ -20,6 +19,8 @@ pub(crate) enum Line {
     NoSuchName,
     /// No task has a pull request that more could be done on.
     NothingOpen,
+    /// It is not the pull request of a task, so it is left alone.
+    NotATasks(u64),
     /// The pull request of the task is merged or closed.
     PullOver {
         number: u64,
@@ -29,19 +30,26 @@ pub(crate) enum Line {
     CannotStart,
     Started {
         agent: Option<String>,
+        /// The pull request that it goes on with.
+        on: Option<u64>,
         goal: Option<String>,
     },
-    /// It starts once there is room.
+    /// It starts once others give back the money that is set aside for them.
     Waits {
         agent: String,
         goal: Option<String>,
     },
+    /// It starts when the round on this pull request is over.
+    WaitsFor(u64),
     MaybeStarted,
     NotStarted,
     Unseen,
     Cancelling,
-    /// Nobody knows which of these to cancel: who does it, and what.
-    WhichOne(Vec<(String, Option<String>)>),
+    /// Nobody knows which of these to cancel: who does it, and what. There are `more` that are not named.
+    WhichOne {
+        some: Vec<(String, Option<String>)>,
+        more: usize,
+    },
     Done {
         agent: Option<String>,
         came: Came,
@@ -118,8 +126,6 @@ impl Line {
         match (language, self) {
             (English, Self::NotSetUp) => format!("I can't run {job}s yet. Check the console."),
             (Spanish, Self::NotSetUp) => format!("Todavía no puedo empezar una {job}. Revisa la consola."),
-            (English, Self::Busy) => format!("I'm still on the last {job}."),
-            (Spanish, Self::Busy) => format!("Todavía estoy con la última {job}."),
             (English, Self::TooLong) => format!("That {job} is too long."),
             (Spanish, Self::TooLong) => format!("Esa {job} es demasiado larga."),
             (English, Self::SayWho(names)) => format!("Say who should do it, and what: {}.", names.join(", ")),
@@ -162,6 +168,12 @@ impl Line {
             (Spanish, Self::NoSuchName) => "No hay nada con ese nombre, así que no empiezo. Revisa la consola.".into(),
             (English, Self::NothingOpen) => format!("There is no open {job}. Ask for a new one."),
             (Spanish, Self::NothingOpen) => format!("No hay ninguna {job} abierta. Pide una nueva."),
+            (English, Self::NotATasks(number)) => {
+                format!("Pull request {number} is not from one of my {job}s, so I leave it alone.")
+            }
+            (Spanish, Self::NotATasks(number)) => {
+                format!("El pull request {number} no es de una {job} mía, así que no lo toco.")
+            }
             (English, Self::PullOver { number, merged }) => {
                 let over = if *merged { "merged" } else { "closed" };
                 format!("Pull request {number} is already {over}. Ask for a new {job}.")
@@ -174,17 +186,32 @@ impl Line {
             (Spanish, Self::NothingLeftToday) => format!("Se acabó el presupuesto de hoy para otra {job}."),
             (English, Self::CannotStart) => "I can't start that. Check the console.".into(),
             (Spanish, Self::CannotStart) => "No puedo empezar eso. Revisa la consola.".into(),
-            (English, Self::Started { agent: Some(agent), goal }) => format!("The {agent} is on it{}", repeated(goal)),
-            (Spanish, Self::Started { agent: Some(agent), goal }) => {
-                format!("{} ya está en eso{}", capital(agent), repeated(goal))
+            (English, Self::Started { agent, on, goal }) => {
+                let on = on.map_or_else(String::new, |on| format!(", on pull request {on}"));
+                let who =
+                    agent.as_ref().map_or(format!("The {job} is under way"), |agent| format!("The {agent} is on it"));
+                format!("{who}{on}{}", repeated(goal))
             }
-            (English, Self::Started { agent: None, goal }) => format!("The {job} is under way{}", repeated(goal)),
-            (Spanish, Self::Started { agent: None, goal }) => format!("La {job} está en marcha{}", repeated(goal)),
-            (English, Self::Waits { agent, goal }) => {
-                format!("Noted for the {agent}{} It starts when another {job} ends.", repeated(goal))
+            (Spanish, Self::Started { agent, on, goal }) => {
+                let on = on.map_or_else(String::new, |on| format!(", en el pull request {on}"));
+                let who = agent
+                    .as_ref()
+                    .map_or(format!("La {job} está en marcha"), |agent| format!("{} ya está en eso", capital(agent)));
+                format!("{who}{on}{}", repeated(goal))
             }
-            (Spanish, Self::Waits { agent, goal }) => {
-                format!("Anotado para {agent}{} Empieza cuando termine otra {job}.", repeated(goal))
+            (English, Self::Waits { agent, goal }) => format!(
+                "Noted for the {agent}{} The rest of today's budget is set aside, so it starts when another {job} ends.",
+                repeated(goal)
+            ),
+            (Spanish, Self::Waits { agent, goal }) => format!(
+                "Anotado para {agent}{} El resto del presupuesto de hoy está apartado, así que empieza cuando termine otra {job}.",
+                repeated(goal)
+            ),
+            (English, Self::WaitsFor(number)) => {
+                format!("Noted. It starts when the round on pull request {number} is over.")
+            }
+            (Spanish, Self::WaitsFor(number)) => {
+                format!("Anotado. Empieza cuando termine la ronda en el pull request {number}.")
             }
             (English, Self::MaybeStarted) => format!("I don't know if the {job} started. Check the console."),
             (Spanish, Self::MaybeStarted) => format!("No sé si la {job} empezó. Revisa la consola."),
@@ -194,11 +221,13 @@ impl Line {
             (Spanish, Self::Unseen) => format!("No puedo ver cómo va la {job}. Revisa la consola."),
             (English, Self::Cancelling) => format!("Cancelling the {job}."),
             (Spanish, Self::Cancelling) => format!("Cancelo la {job}."),
-            (English, Self::WhichOne(all)) => {
-                format!("There are: {}. Type cancel and which one, or cancel all {job}s.", named(all))
+            (English, Self::WhichOne { some, more }) => {
+                let more = if *more > 0 { format!(" and {more} more") } else { String::new() };
+                format!("There are: {}{more}. Type cancel and which one, or cancel all {job}s.", named(some))
             }
-            (Spanish, Self::WhichOne(all)) => {
-                format!("Están: {}. Escribe cancel y cuál, o cancel todas.", named(all))
+            (Spanish, Self::WhichOne { some, more }) => {
+                let more = if *more > 0 { format!(" y {more} más") } else { String::new() };
+                format!("Están: {}{more}. Escribe cancel y cuál, o cancel todas.", named(some))
             }
             (English, Self::Done { agent, came }) => {
                 let came = match came {
@@ -293,7 +322,7 @@ mod tests {
             for (kind, agent) in [(SESSION, Some("a".repeat(20))), (TASK, None)] {
                 let (agent, goal) = (agent.clone(), Some(goal.clone()));
                 for language in [English, Spanish] {
-                    let line = Line::Started { agent: agent.clone(), goal: goal.clone() };
+                    let line = Line::Started { agent: agent.clone(), on: Some(1234), goal: goal.clone() };
                     let text = line.text(language, kind);
                     assert!(text.chars().count() <= 200 && !text.contains("…."), "{text}");
                 }
@@ -303,8 +332,9 @@ mod tests {
 
     #[test]
     fn a_goal_ends_the_sentence_as_it_was_said() {
-        let started =
-            |goal: &str| Line::Started { agent: Some("coder".into()), goal: Some(goal.into()) }.text(English, SESSION);
+        let started = |goal: &str| {
+            Line::Started { agent: Some("coder".into()), on: None, goal: Some(goal.into()) }.text(English, SESSION)
+        };
         assert_eq!(started("add a dark theme."), "The coder is on it: add a dark theme.");
         assert_eq!(started("why does it fail?"), "The coder is on it: why does it fail?");
         assert_eq!(started("..."), "The coder is on it.");

@@ -49,6 +49,9 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("memory", "found_bytes", 500.0, 16_000.0),
     ("jobs", "look_seconds", 5.0, 60.0),
     ("jobs", "lost_looks", 2.0, 60.0),
+    ("jobs", "goal_letters", 100.0, 4_000.0),
+    ("jobs", "least_usd", 0.01, 5.0),
+    ("jobs", "rounds", 1.0, 500.0),
     ("jobs", "task_minutes", 10.0, 1_440.0),
     ("twitch", "retry_seconds", 1.0, 60.0),
     ("twitch", "retry_most_seconds", 1.0, 600.0),
@@ -145,6 +148,9 @@ pub struct Memory {
 pub struct Jobs {
     pub look_seconds: u64,
     pub lost_looks: u8,
+    pub goal_letters: usize,
+    pub least_usd: f64,
+    pub rounds: usize,
     pub task_minutes: u64,
 }
 

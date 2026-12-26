@@ -7,7 +7,7 @@ You type what you want done in your chat, and Claude does it on your GitHub repo
 | Table | `[session]` | `[task]` |
 | Paid by | your API key, with a limit in dollars | your Claude subscription, with the limits of your plan |
 | Where | a cloud computer that Pulse sets up | a routine that you make on claude.ai |
-| At once | several | one |
+| At once | any number, as far as your budget goes | any number, as far as your plan goes |
 | Pulse knows | each step, and the cost | only that it began, and what is on GitHub in the end |
 
 You can have both. You ask for them in the same way, and the same agents can do them.
@@ -107,6 +107,9 @@ refused.
 3. **It runs.** Claude asks you nothing. It decides, and says in the pull request what it chose.
 4. **She tells you the result**, and the report scrolls by on the card.
 
+**Ask for as many as you like.** Each goes its own way, and none waits for another. Ask and forget: Pulse tells you when one is over, also after a restart. They do not know of each
+other, so two can end in a conflict on GitHub.
+
 If Pulse cannot see how a job is going, she says so and goes on looking. It may be fine.
 
 ## Do an issue
@@ -119,8 +122,8 @@ If Pulse cannot see how a job is going, she says so and goes on looking. It may 
 
 ## More about sessions
 
-**Several at once.** `at_once` says how many may run. The others wait and start by themselves. Money can make one wait too, because each session sets its whole `max_usd` aside until it ends. They do not know of each
-other, so two can end in a conflict on GitHub.
+**Money.** Each session sets its whole `max_usd` aside until it ends. If the rest of `max_usd_per_day` is not enough for one more, that one is noted and starts by itself when others end. To run more at once, raise
+`max_usd_per_day`, or lower `max_usd` for an agent.
 
 **To stop one**, type `!cancel session`. If she cannot know which one, she names them and stops none. What was spent is spent.
 
@@ -130,7 +133,8 @@ other, so two can end in a conflict on GitHub.
 
 ## More about tasks
 
-**Another round.** `!round make it smaller` goes on with the pull request of your newest task, until it is merged or closed. Each round knows only what is in the pull request and what you say now, so name the agent again.
+**Another round.** `!round make it smaller` goes on with the pull request of the task that ended last, and she says which one that is. `!round #12 make it smaller` names one, which has to be from a task. Each round
+knows only what is in the pull request and what you say now, so name the agent again. A second round on the same pull request starts when the first is over.
 
 **Your instructions.** `instructions` under `[task]` goes with every task, with an agent or without. A routine cannot reach your PC, so Pulse writes the agent, its skills and the context into the task itself. A
 task that gets too long that way is refused, not cut. `opens` is only an instruction there, and only text files of a skill can go.
@@ -164,5 +168,5 @@ one. Add your own secret words to `deny`.
 | The task's page says `403`, or no GitHub access | Install the Claude GitHub App. If it is there, connect GitHub again |
 | "Nothing has that plus name" | Correct the name, or add it under `[context]` |
 | "I can't start that" | The hub's window names the file, or says that the task is too long |
-| "There is no open task" | Your newest task opened no pull request, or it is merged or closed |
+| "There is no open task" | No task opened a pull request yet, or those are merged or closed |
 | Another round opens a second pull request | Your routine has an old prompt. Paste it again |

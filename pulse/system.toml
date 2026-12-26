@@ -57,6 +57,9 @@ found_bytes = 4000          # 500 to 16000. Room for them
 [jobs]
 look_seconds = 10           # 5 to 60. How often Pulse looks how a job is doing
 lost_looks = 6              # 2 to 60. After so many failed looks in a row it says so
+goal_letters = 1000         # 100 to 4000. What you may type after !session, !task and !round
+least_usd = 0.10            # 0.01 to 5. With less than this left for the day no session starts
+rounds = 50                 # 1 to 500. So many pull requests of tasks can be gone on with
 task_minutes = 120          # 10 to 1440. A task of which nothing was seen by then counts as failed
 
 # The connection to Twitch, and new followers.

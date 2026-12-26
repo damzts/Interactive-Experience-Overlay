@@ -72,12 +72,17 @@ struct Opened {
     pull_request: Option<IgnoredAny>,
 }
 
+/// The pull requests and issues that something happened to last, for any number of tasks.
+pub(crate) struct Newest {
+    /// `owner/name`
+    repo: String,
+    all: Vec<Opened>,
+}
+
 /// A pull request that a task may go on with.
 #[derive(Deserialize)]
 pub(crate) struct Pull {
     pub number: u64,
-    title: String,
-    body: Option<String>,
     state: String,
     pub merged: bool,
     head: Head,
@@ -99,8 +104,8 @@ impl Pull {
     }
 }
 
-/// The newest first.
-const LIST: &str = "issues?state=all&sort=created&direction=desc&per_page=50";
+/// Also an older pull request is among them after a round, which writes its id there.
+const LIST: &str = "issues?state=all&sort=updated&direction=desc&per_page=100";
 
 enum Look<T> {
     There(T),
@@ -355,9 +360,8 @@ impl Repo {
         }
     }
 
-    /// What was opened with this id in its text. Nobody else knows the id before that, so the
-    /// oldest one is the job's own.
-    pub async fn opened(&self, id: &str) -> Result<Option<Finished>, String> {
+    /// What tasks may have opened or gone on with.
+    pub async fn newest(&self) -> Result<Newest, String> {
         let fail = |e: reqwest::Error| format!("looking on GitHub failed: {e}");
         let request = self.get(LIST);
         let answer = request.send().await.and_then(|a| a.error_for_status()).map_err(fail)?;
@@ -366,22 +370,8 @@ impl Repo {
             return Err(format!("looking on GitHub failed: {}. Was the repository renamed?", answer.status()));
         }
         let body = answer.bytes().await.map_err(fail)?;
-        let all: Vec<Opened> = serde_json::from_slice(&body).map_err(|e| format!("GitHub's answer is odd: {e}"))?;
-        let own = all.into_iter().rfind(|o| o.body.as_ref().is_some_and(|b| b.contains(id)));
-        Ok(own.map(|own| self.finished(own, id)))
-    }
-
-    /// What came of the job with this id, which may have gone on with the pull request `pull`. It puts its
-    /// id there when it is done, and opens something new only if it could not go on.
-    pub async fn came(&self, id: &str, pull: Option<u64>) -> Result<Option<Finished>, String> {
-        if let Some(number) = pull {
-            let Pull { number, title, body, .. } = self.pull(number).await?;
-            if body.as_ref().is_some_and(|body| body.contains(id)) {
-                let own = Opened { number, title, body, pull_request: Some(IgnoredAny) };
-                return Ok(Some(self.finished(own, id)));
-            }
-        }
-        self.opened(id).await
+        let all = serde_json::from_slice(&body).map_err(|e| format!("GitHub's answer is odd: {e}"))?;
+        Ok(Newest { repo: self.name.clone(), all })
     }
 
     pub async fn pull(&self, number: u64) -> Result<Pull, String> {
@@ -391,18 +381,24 @@ impl Repo {
             Look::Nothing => Err(format!("GitHub shows this token no pull request {number}")),
         }
     }
+}
 
-    fn finished(&self, own: Opened, id: &str) -> Finished {
+impl Newest {
+    /// What came of the task with this id, which may have gone on with the pull request `pull`. Nobody else knows the id
+    /// before it is there, so of several the oldest is the task's own. It opens something new only if it could not go on.
+    pub fn came(&self, id: &str, pull: Option<u64>) -> Option<Finished> {
+        let with_id = || self.all.iter().filter(|one| one.body.as_ref().is_some_and(|body| body.contains(id)));
+        let own = with_id().find(|one| Some(one.number) == pull).or_else(|| with_id().min_by_key(|one| one.number))?;
         let is_pull = own.pull_request.is_some();
         let path = if is_pull { "pull" } else { "issues" };
         // The link goes first, because the text may name others.
-        let link = format!("https://github.com/{}/{path}/{}", self.name, own.number);
-        let text = unmarked(&own.body.unwrap_or_default(), id);
-        Finished {
+        let link = format!("https://github.com/{}/{path}/{}", self.repo, own.number);
+        let text = unmarked(own.body.as_deref().unwrap_or_default(), id);
+        Some(Finished {
             report: format!("{link}\n{}", text.trim()),
-            on_stream: own.title,
+            on_stream: own.title.clone(),
             pull: is_pull.then_some(own.number),
-        }
+        })
     }
 }
 

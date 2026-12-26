@@ -162,9 +162,9 @@ impl DemoNode {
         let language = self.language();
         if let JobStage::Starts = stage {
             let goal = errand.goal.of(language).into();
-            self.news.next_teller();
+            let by = self.news.next_teller();
             let of = Subject { id: format!("demo-{}", errand.agent), agent: Some(errand.agent.into()), goal };
-            self.jobs.insert(errand.agent, self.news.show(of));
+            self.jobs.insert(errand.agent, self.news.show(by, of));
         }
         let Some(mut job) = self.jobs.remove(errand.agent) else { return };
         let note = match stage {
@@ -180,7 +180,7 @@ impl DemoNode {
         };
         self.news.working(&mut job, note, Told::default(), out);
         if let JobStage::Leaves = stage {
-            self.news.started(&job, None, out);
+            self.news.started(&job, None, None, out);
         }
         self.jobs.insert(errand.agent, job);
     }
@@ -232,5 +232,6 @@ impl Node for DemoNode {
             None if past >= ROUND_MS => (self.round_began, self.next_act) = (Some(now), 0),
             _ => {}
         }
+        self.news.tick(now, out);
     }
 }

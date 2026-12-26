@@ -53,6 +53,9 @@ fn environment() -> String {
     json!({"id": "env_1", "type": "environment", "name": "n", "config": config, "metadata": {}, "created_at": AT, "updated_at": AT}).to_string()
 }
 
+const SET_ASIDE: &str =
+    "Noted for the coder: {}. The rest of today's budget is set aside, so it starts when another session ends.";
+
 fn vault() -> String {
     json!({"id": "vlt_1", "type": "vault", "display_name": "n", "metadata": {}, "created_at": AT, "updated_at": AT})
         .to_string()
@@ -356,7 +359,7 @@ async fn what_was_mended_on_github_is_seen_the_next_time_and_then_no_more_is_ask
     assert!(asked.iter().all(|request| request.contains("authorization: Bearer ghp_x\r\n")));
     // The server is gone.
     cmd(&mut runner, &mut out, "session", "coder, fix it");
-    assert_eq!(said(&mut out), ["Noted for the coder: fix it. It starts when another session ends."]);
+    assert_eq!(said(&mut out), [SET_ASIDE.replace("{}", "fix it")]);
 }
 
 #[tokio::test]
@@ -582,7 +585,7 @@ async fn cancel_stops_the_one_that_is_meant_and_asks_if_it_could_be_two() {
 }
 
 #[tokio::test]
-async fn a_third_one_waits_for_its_turn_and_survives_a_restart() {
+async fn one_that_waits_for_the_budget_survives_a_restart() {
     let (api, home) = (MockHttpClient::new(), home("waits"));
     let (mut runner, mut out, cloud) = two(&api, &home).await;
     let now = steady_ms();
@@ -591,7 +594,7 @@ async fn a_third_one_waits_for_its_turn_and_survives_a_restart() {
     for goal in ["coder, add a test", "coder, never mind"] {
         cmd(&mut runner, &mut out, "session", goal);
     }
-    assert_eq!(said(&mut out)[0], "Noted for the coder: add a test. It starts when another session ends.");
+    assert_eq!(said(&mut out)[0], SET_ASIDE.replace("{}", "add a test"));
     cmd(&mut runner, &mut out, "cancel", "session about never mind");
     assert_eq!(said(&mut out), ["Cancelling the session."]);
     run(&mut runner, &mut out, now + 20_000).await;
@@ -601,6 +604,7 @@ async fn a_third_one_waits_for_its_turn_and_survives_a_restart() {
     let mut runner = rich(&api, &home, 10.0);
     cloud.ends("sesn_1");
     run(&mut runner, &mut out, now + 40_000).await;
+    run(&mut runner, &mut out, now + 42_000).await;
     let lines = said(&mut out);
     assert!(lines.contains(&"The coder is on it: add a test.".into()), "{lines:?}");
     assert_eq!((cloud.begun(), kept(&home, "session")["waiting"].clone()), (3, json!([])));
@@ -649,16 +653,52 @@ async fn what_was_asked_for_last_is_cancelled_first() {
     assert_eq!(said(&mut out).last().unwrap(), "The session is cancelled.", "it is the only one now");
 }
 
-/// The first is still being started when the host thinks better of the second.
+/// Nobody waits for another: not to be looked at, not to be started and not to end.
 #[tokio::test]
-async fn one_that_was_not_sent_yet_is_cancelled_for_nothing() {
+async fn any_number_run_at_once_and_what_they_share_is_made_once() {
+    const MANY: usize = 12;
+    let (api, home) = (MockHttpClient::new(), home("many"));
+    let cloud = Cloud::on(&api);
+    let (mut runner, mut out) = (rich(&api, &home, 100.0), Out::new(None));
+    for n in 0..MANY {
+        cmd(&mut runner, &mut out, "session", &format!("coder, fix number {n}"));
+    }
+    let now = steady_ms();
+    run(&mut runner, &mut out, now).await;
+    let lines = said(&mut out);
+    for n in 0..MANY {
+        assert!(lines.contains(&format!("The coder is on it: fix number {n}.")), "{lines:?}");
+    }
+    let asked = paths(&api, 0);
+    let made = |what: &str| asked.iter().filter(|path| *path == what).count();
+    assert_eq!((made("POST environments"), made("POST vaults"), made("POST agents")), (1, 1, 1), "{asked:?}");
+    assert_eq!((cloud.begun(), kept(&home, "session")["jobs"].as_array().unwrap().len()), (MANY as u64, MANY));
+
+    cmd(&mut runner, &mut out, "cancel", "session");
+    let which = said(&mut out).remove(0);
+    assert!(which.contains("coder (fix number 11) and 7 more. Type cancel"), "{which}");
+
+    // Two that end together are both told of, one after the other, because the mouth takes no two at once.
+    cloud.ends("sesn_1");
+    cloud.ends("sesn_2");
+    run(&mut runner, &mut out, now + 20_000).await;
+    let lines = said(&mut out);
+    assert_eq!(lines.iter().filter(|line| *line == "session.done").count(), 2);
+    assert_eq!(lines.iter().filter(|line| line.starts_with("Coder is done")).count(), 1);
+    run(&mut runner, &mut out, now + 22_000).await;
+    assert_eq!(said(&mut out).iter().filter(|line| line.starts_with("Coder is done")).count(), 1);
+}
+
+/// It is stopped once it is there, so that nothing runs on unseen.
+#[tokio::test]
+async fn one_that_is_being_started_is_cancelled_as_soon_as_it_is_there() {
     let (api, home) = (MockHttpClient::new(), home("unsent"));
     let (mut runner, mut out, cloud) = two(&api, &home).await;
     cmd(&mut runner, &mut out, "cancel", "session reviewer");
     run(&mut runner, &mut out, steady_ms()).await;
     let lines = said(&mut out);
     assert!(lines.contains(&"The session is cancelled.".into()), "{lines:?}");
-    assert_eq!((cloud.begun(), spent(&home)), (1, 0.0));
+    assert_eq!((cloud.begun(), kept(&home, "session")["jobs"].as_array().unwrap().len()), (2, 1));
 }
 
 #[tokio::test]
@@ -984,9 +1024,8 @@ async fn a_session_cut_off_while_starting_counts_all_it_was_allowed() {
     assert_eq!(said(&mut out), ["The session budget for today is used up."], "damaged");
 }
 
-/// Nothing asks the host anything in between, so two commands may come right after each other.
 #[tokio::test]
-async fn one_that_is_asked_for_while_an_agent_is_chosen_starts_after_it() {
+async fn one_that_is_asked_for_while_an_agent_is_chosen_does_not_wait() {
     let (api, home) = (MockHttpClient::new(), home("at-once"));
     api.push_json(200, picks("reviewer"));
     let cloud = Cloud::on(&api);

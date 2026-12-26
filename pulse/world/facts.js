@@ -71,6 +71,17 @@ export const news = {
   work: ({ title, text, note }) => ({ title, text, note, tone: "working" }),
 };
 
+/** There is no room for any number of jobs. With more than `most` these are what ended and what began last, and how many others there are.
+ * @param {Fact[]} facts @param {number} most @returns {Fact[]} */
+export function fewer(facts, most) {
+  const jobs = facts.filter(({ kind }) => kind === "job");
+  if (jobs.length <= most) return facts;
+  const ended = (/** @type {Fact} */ { props }) => Number(props.state === "done" || props.state === "failed");
+  const first = new Set(jobs.reverse().sort((a, b) => ended(b) - ended(a)).slice(0, most - 1));
+  const rest = { who: `+${jobs.length - first.size}`, what: "", note: "", state: "working" };
+  return [...facts.filter((fact) => fact.kind !== "job" || first.has(fact)), { ...jobs[0], id: "more", props: rest }];
+}
+
 /** The answers of a vote that are still up, each with its place from 1. The winner stays beside the result, and the others go.
  * @param {any} vote @returns {{ call: string, text: string, count: number, won: boolean, at: number }[]} */
 export const standing = ({ state, answers }) => answers.map((/** @type {any} */ one, /** @type {number} */ i) => ({ ...one, at: i + 1 }))
