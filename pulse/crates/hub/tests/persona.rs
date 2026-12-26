@@ -12,7 +12,7 @@ use pulse_persona::{
     voice::{Synth, clip_name},
 };
 use pulse_settings::{
-    cast::{Cast, Persona, Shared, Who},
+    cast::{Cast, Files, Persona, Shared, Who},
     config::When,
 };
 use pulse_wire::{Down, Signal, cue, persona, stage};
@@ -55,17 +55,22 @@ async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
 /// Ene, who is the main one, and Kaz.
 fn cast() -> Cast {
     let mut personas = vec![Persona::new("kaz", "Kaz", "a robot"), Persona::new("ene", "Ene", "a tease")];
-    personas[1].avatar.insert(persona::Mood::Neutral, "ene.png".into());
+    personas[1].avatar.neutral = Files(vec!["ene.png".into()]);
     let shared = Shared { main: Some("ene".into()), media: Some("pics".into()), ..Default::default() };
     Cast::new(shared, personas).unwrap()
 }
 
 async fn start_with(topics: &str, needs_name: bool) -> (Arc<Hub>, Link) {
+    start_as(cast(), topics, needs_name).await
+}
+
+async fn start_as(cast: Cast, topics: &str, needs_name: bool) -> (Arc<Hub>, Link) {
     let hub = Hub::with_limits(Passes::default(), Limits { restart_ms: 50, ..Default::default() });
-    host(hub.clone(), move || Ok(HostGate::new(Some("7".into()), cast(), needs_name))).await.unwrap();
+    let known = cast.clone();
+    host(hub.clone(), move || Ok(HostGate::new(Some("7".into()), known.clone(), needs_name))).await.unwrap();
     let bus = hub.clone();
     host(hub.clone(), move || Ok(Fragile(MouthNode::new("ene", &[]).after(bus.bus().recent())))).await.unwrap();
-    host(hub.clone(), || Ok(Presenter::new(cast()))).await.unwrap();
+    host(hub.clone(), move || Ok(Presenter::new(cast.clone()))).await.unwrap();
     // A second look at the bus from inside, with the page's eyes plus the persona's.
     let hear: Vec<String> = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
     hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
@@ -192,6 +197,27 @@ async fn somebody_looks_in_until_the_answer_is_said_or_given_up() {
     assert!(avatars(&heard(&mut bus).await).is_empty());
     chat(&hub, "7", "!shush");
     assert_eq!(avatars(&heard(&mut bus).await), ["speaker-ene gone", "speaker-ene looks in"]);
+}
+
+#[tokio::test]
+async fn a_line_and_the_thought_before_it_have_pictures_of_their_own_that_take_turns() {
+    let mut ene = Persona::new("ene", "Ene", "a tease");
+    let files = |names: &[&str]| Files(names.iter().map(|name| name.to_string()).collect());
+    ene.avatar.neutral = files(&["a.png", "b.png"]);
+    ene.avatar.thinking = files(&["hm.png"]);
+    let shared = Shared { media: Some("pics".into()), ..Default::default() };
+    let (hub, mut bus) = start_as(Cast::new(shared, vec![ene]).unwrap(), "'stage.**', 'persona.**'", false).await;
+    let pictures = |signals: &[Signal]| -> Vec<Value> {
+        of(signals, stage::PUT).iter().filter_map(|put| put["props"].get("src")).cloned().collect()
+    };
+    let thinks = json!({"line_id": "a", "persona": "ene"});
+    hub.say("responder", "responder.thinking", thinks, None).unwrap();
+    let offer = json!({"line_id": "a", "text": "a long answer that stays up", "persona": "ene", "mood": "happy"});
+    hub.say("responder", persona::OFFER_REPLY, offer, None).unwrap();
+    assert_eq!(pictures(&heard(&mut bus).await), ["/media/hm.png", "/media/a.png"], "a happy one is not there");
+    chat(&hub, "7", "!shush");
+    chat(&hub, "7", "!say another line that stays up");
+    assert_eq!(pictures(&heard(&mut bus).await), ["/media/b.png"]);
 }
 
 #[tokio::test]

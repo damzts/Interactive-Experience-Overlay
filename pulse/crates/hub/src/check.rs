@@ -210,13 +210,11 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
     for persona in cast.personas() {
         let table = format!("persona.{}", persona.id);
         add(format!("[{table}]"), Ok(()));
-        let mut pictures: Vec<_> = persona.avatar.iter().map(|(mood, file)| (format!("{mood:?}"), file)).collect();
-        pictures.sort();
-        if pictures.is_empty() {
+        if persona.avatar.all().next().is_none() {
             add(format!("[{table}] has no `avatar`, so only its words are on screen"), Ok(()));
         }
-        for (mood, file) in pictures {
-            add(format!("[{table}] {} picture {file:?}", mood.to_lowercase()), picture(&dir, file));
+        for (what, file) in persona.avatar.all() {
+            add(format!("[{table}] {what} picture {file:?}"), picture(&dir, file));
         }
         let Some(voice) = &persona.voice else { continue };
         let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
