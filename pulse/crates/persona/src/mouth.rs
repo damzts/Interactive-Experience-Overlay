@@ -19,7 +19,8 @@ use std::{
     time::Duration,
 };
 
-pub(crate) const MAX_CHARS: usize = 200;
+/// Room for the longest answer that a persona may give, and the name of a viewer before it.
+const MAX_CHARS: usize = 300;
 /// Silence after a voiced line.
 const VOICE_TAIL_MS: u64 = 300;
 
@@ -52,7 +53,7 @@ fn kind_gap_ms(kind: Kind) -> u64 {
 
 /// How long a caption stays up: long enough to read it.
 pub fn est_ms(text: &str) -> u64 {
-    (1_500 + 60 * text.chars().count() as u64).clamp(2_000, 12_000)
+    (1_500 + 60 * text.chars().count() as u64).clamp(2_000, 18_000)
 }
 
 #[derive(Debug, Clone, PartialEq)]

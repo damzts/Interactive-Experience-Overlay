@@ -812,3 +812,47 @@ async fn she_is_told_not_to_make_up_the_hosts_life_and_gets_the_newest_day_first
     let at = |day: &str| sent.rfind(day).unwrap();
     assert!(at("2026-11-17 Tuesday") < at("2026-11-10 Tuesday") && at("2026-11-10 Tuesday") < at("2026-11-03 Tuesday"));
 }
+
+#[tokio::test]
+async fn an_answer_is_as_long_as_the_owner_lets_this_persona_talk() {
+    let long = "It is a very long story. ".repeat(20);
+    for (letters, told, least) in [
+        (40, "one short sentence under 32 characters", 20),
+        (150, "one short sentence under 120 characters", 120),
+        (250, "one to three short sentences under 200 characters", 220),
+    ] {
+        let api = MockHttpClient::new();
+        api.push_json(200, reply(&long));
+        let cast = alone(Persona { answer_letters: letters, ..ene() }, "secretword");
+        let mut node = ResponderNode::new(Responder::default(), &cast, Some(api.client()), budget(0.5));
+        let said = hear(&mut node, "ene tell me").await;
+        let text = said[0].1["text"].as_str().unwrap();
+        assert!((least..=letters + "Vee, ".len()).contains(&text.chars().count()), "{letters}: {text}");
+        let system = api.last_request().json()["system"].to_string();
+        assert!(system.contains(told) && !system.contains("{length}"), "{system}");
+    }
+}
+
+#[tokio::test]
+async fn a_persona_that_rests_answers_the_host_and_no_viewer() {
+    let api = MockHttpClient::new();
+    for text in ["One.", "Two."] {
+        api.push_json(200, reply(text));
+    }
+    let eager = Responder { gap_seconds: 0, viewer_gap_seconds: 0, ..Default::default() };
+    let cast = alone(Persona { rest_seconds: 60, ..ene() }, "secretword");
+    let mut node = ResponderNode::new(eager, &cast, Some(api.client()), budget(0.5));
+    assert_eq!(hear_nth(&mut node, 1, "ene hi").await.len(), 1);
+    speaks(&mut node, 1);
+    assert!(hear_nth(&mut node, 2, "ene hi").await.is_empty());
+    assert_eq!(api.requests().len(), 1, "it costs nothing");
+
+    let mut out = Out::new(None);
+    let body = json!({"cmd": "talk", "args": "are you there"});
+    node.on_signal(&Signal { body, topic: "host.cmd".into(), from: "host-gate".into(), ..chat(3, "") }, &mut out);
+    for _ in 0..40 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        node.on_tick(0, &mut out);
+    }
+    assert_eq!(offered(&mut out)[0].1["text"], "Two.");
+}

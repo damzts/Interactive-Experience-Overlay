@@ -233,6 +233,23 @@ async fn a_quiet_persona_says_a_phrase() {
     assert_eq!(of(&said, persona::SPEAK)[0]["persona"], "kaz", "and not the main one");
 }
 
+#[test]
+fn a_quiet_persona_that_has_just_talked_says_nothing_until_it_has_rested() {
+    let ene = Persona { rest_seconds: 60, ..Persona::new("ene", "Ene", "a tease") };
+    let cast = Cast::new(Shared::default(), vec![ene]).unwrap();
+    let book = Phrasebook::parse("[[line]]\ntext = 'so dry'", &cast, 1).unwrap();
+    let (mut idle, mut out) = (IdleNode::new(1_000, book).resting(&cast), Out::new(None));
+    let body =
+        json!({"persona": "ene", "line_id": "reply-9", "text": "x", "kind": "reply", "mood": "neutral", "est_ms": 1});
+    let (topic, from) = (persona::SPEAK.into(), "mouth".into());
+    let now = pulse_link::steady_ms();
+    idle.on_signal(&Signal { n: 9, at: 0, topic, from, re: None, root: 9, depth: 0, body }, &mut out);
+    idle.on_tick(now + 50_000, &mut out);
+    assert!(out.drain().is_empty());
+    idle.on_tick(now + 70_000, &mut out);
+    assert_eq!(out.drain()[0].1["text"], "so dry");
+}
+
 #[tokio::test]
 async fn an_effect_comes_with_the_line_that_names_it_and_not_with_one_that_is_dropped() {
     let (hub, mut bus) = start_with("persona.**, world.ask", true).await;

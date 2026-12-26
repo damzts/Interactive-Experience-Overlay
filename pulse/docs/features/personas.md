@@ -40,6 +40,22 @@ insults and personal details are built in, so nothing in `character` removes the
 
 They know who else is there and what was said lately. But none answers another by itself, because that would be a loop that costs money.
 
+## How much one talks
+
+Two settings in the table of a persona, so one can be a chatterbox and another nearly silent:
+
+```toml
+[persona.shintaro]
+answer_letters = 60
+rest_seconds = 300
+```
+
+- **`answer_letters`** is how long an answer to you or to a viewer may be. Claude is told, and what is still too long is cut.
+- **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat, says no quiet line and asks no question of chat. If others are in `who`,
+  they take the turn. No call to Claude is made for a viewer who is passed over.
+
+A rest never holds back an answer to you, a thank-you, a recap, a result or a huddle. How often each of these comes is set in the table of its feature.
+
 ## Which line comes next
 
 Only one line is said at a time. Features offer lines, and the most important one goes first:

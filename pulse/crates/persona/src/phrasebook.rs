@@ -3,7 +3,7 @@
 //! speaks picks among the lines that it may say. The pick is seeded, so a logged seed replays the
 //! same choices.
 
-use crate::{built_in::BUILT_IN, mouth::MAX_CHARS};
+use crate::built_in::BUILT_IN;
 use pulse_link::rng::Rng;
 use pulse_settings::{
     Language,
@@ -15,6 +15,8 @@ use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 
 /// Twitch's own limit.
+/// The longest line that needs no model.
+pub(crate) const MAX_CHARS: usize = 200;
 pub(crate) const NAME_CHARS: usize = 25;
 
 /// What a line is about.

@@ -6,6 +6,7 @@ use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{
     Language,
     cast::{Cast, Who},
+    rest::Rests,
     system,
     text::{clean, denied},
 };
@@ -44,6 +45,7 @@ struct Candidate {
 struct ChatReader {
     cast: Cast,
     pub(crate) who: Who,
+    rests: Rests,
     /// Read unasked once this many fit messages have arrived. Zero is only on `!read`.
     every: u64,
     /// Between two unasked reads.
@@ -67,6 +69,7 @@ impl ChatReader {
         Self {
             cast: cast.clone(),
             who: Who::default(),
+            rests: Rests::new(cast),
             every,
             gap_ms,
             viewer_gap_ms,
@@ -141,7 +144,11 @@ impl ChatReader {
             && waited(self.last_read, self.gap_ms)
             && waited(self.read_at.get(&next.from.user_id).copied(), self.viewer_gap_ms)
             && now.saturating_sub(next.at) < system::get().chat.read_within_seconds * 1_000;
-        if ready { self.read(None, now) } else { None }
+        if !ready {
+            return None;
+        }
+        let (by, ()) = self.who.turn_with(|id| self.rests.over(id, now).then_some(()))?;
+        self.read(by, now)
     }
 }
 
@@ -186,6 +193,7 @@ impl Node for ChatReaderNode {
             }
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = sig.read::<Speak>() {
+                self.reader.rests.spoke(&speak, now);
                 self.reader.speaking(&speak.line_id, now, speak.est_ms);
             }
         } else if sig.topic == persona::DONE {
@@ -210,7 +218,8 @@ impl Node for ChatReaderNode {
 mod tests {
     use super::*;
     use crate::phrasebook::tests::cast;
-    use pulse_wire::persona::Outcome;
+    use pulse_settings::cast::Shared;
+    use pulse_wire::persona::{Kind, Outcome};
 
     fn chat(user: &str, text: &str) -> Chat {
         Chat { user_id: user.into(), display: format!("U{user}"), text: text.into(), ..Default::default() }
@@ -356,5 +365,28 @@ mod tests {
         assert_eq!(third.due(10), None);
         third.hear(&chat("9", "hi"), 11);
         assert!(third.due(12).is_some());
+    }
+
+    #[test]
+    fn whoever_rests_is_passed_over_and_still_reads_if_the_host_asks() {
+        let mut cast = cast(&[("kaz", &[]), ("ene", &[])]).personas().to_vec();
+        cast.iter_mut().for_each(|persona| persona.rest_seconds = 60);
+        let shared = Shared { main: Some("kaz".into()), ..Default::default() };
+        let mut reader = ChatReader::new(1, 0, 0, &Cast::new(shared, cast).unwrap());
+        reader.who = vec!["kaz".to_string(), "ene".into()].into();
+        let line = |by: &str| {
+            let (persona, line_id, text) = (by.into(), "x".into(), "x".into());
+            Speak { persona, line_id, text, kind: Kind::Read, mood: Default::default(), est_ms: 0 }
+        };
+        reader.rests.spoke(&line("kaz"), 0);
+        reader.hear(&chat("1", "one"), 0);
+        assert_eq!(reader.due(0).unwrap().persona.as_deref(), Some("ene"));
+        reader.rests.spoke(&line("ene"), 10_000);
+        reader.hear(&chat("2", "two"), 10_000);
+        assert_eq!(reader.due(59_999), None, "both rest, and the message waits");
+        assert_eq!(reader.due(60_000).unwrap().persona.as_deref(), Some("kaz"));
+        reader.rests.spoke(&line("kaz"), 60_000);
+        reader.hear(&chat("3", "three"), 60_000);
+        assert!(reader.read(None, 60_001).is_some(), "the host asked");
     }
 }

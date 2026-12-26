@@ -41,6 +41,8 @@ name = "Ene"
 heard_as = ["eni", "eenie", "ee", "e and e", "yeni", "annie"]   # how the mic misspells the name. See `mic heard` in the hub's window
 character = "a cheerful, slightly teasing companion on screen during a livestream."
 #languages = []              # like ["Spanish", "English"], best first
+#answer_letters = 150        # 40 to 250. How long an answer to you or to a viewer may be. Longer ones take longer to say
+#rest_seconds = 0            # 0 to 3600. After a line it says nothing unasked for so long. It always answers you
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral | happy | sad | excited
 
 #[persona.ene.voice]

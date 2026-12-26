@@ -45,6 +45,14 @@ fn full() -> f64 {
     1.0
 }
 
+/// What the mouth, the caption and the name of a viewer leave room for.
+const ANSWER_LETTERS: std::ops::RangeInclusive<usize> = 40..=250;
+const MOST_REST_SECONDS: u64 = 3_600;
+
+fn answer_letters() -> usize {
+    150
+}
+
 fn speed() -> f64 {
     SPEED
 }
@@ -69,6 +77,12 @@ pub struct Persona {
     /// What a recognizer writes in place of a name. Those that only sound like it are known without this.
     #[serde(default, alias = "names")]
     pub heard_as: Vec<String>,
+    /// The most letters of an answer. A longer one is cut.
+    #[serde(default = "answer_letters")]
+    pub answer_letters: usize,
+    /// From the end of a line until it says something unasked again.
+    #[serde(default)]
+    pub rest_seconds: u64,
     /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
     #[serde(default)]
     pub avatar: HashMap<Mood, String>,
@@ -85,6 +99,8 @@ impl Persona {
             languages: vec![],
             nicknames: vec![],
             heard_as: vec![],
+            answer_letters: answer_letters(),
+            rest_seconds: 0,
             avatar: HashMap::new(),
             voice: None,
         }
@@ -167,6 +183,11 @@ impl Who {
         Some((id, found))
     }
 
+    /// Whether anybody who takes turns is fit for one. Nobody loses a turn by it.
+    pub fn any(&self, fit: impl Fn(Option<&str>) -> bool) -> bool {
+        if self.ids.is_empty() { fit(None) } else { self.ids.iter().any(|id| fit(Some(id))) }
+    }
+
     pub fn ids(&self) -> &[String] {
         &self.ids
     }
@@ -214,6 +235,13 @@ impl Cast {
             }
             if persona.character.trim().is_empty() {
                 return Err(format!("{at} `character` is empty: say who this is"));
+            }
+            if !ANSWER_LETTERS.contains(&persona.answer_letters) {
+                let (least, most) = (ANSWER_LETTERS.start(), ANSWER_LETTERS.end());
+                return Err(format!("{at} `answer_letters` must be {least} to {most}"));
+            }
+            if persona.rest_seconds > MOST_REST_SECONDS {
+                return Err(format!("{at} `rest_seconds` must be 0 to {MOST_REST_SECONDS}"));
             }
             if persona.voice.as_ref().is_some_and(|voice| !(0.0..=1.0).contains(&voice.volume)) {
                 return Err(format!(
