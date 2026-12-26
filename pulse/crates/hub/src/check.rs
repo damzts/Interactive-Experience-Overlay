@@ -88,19 +88,34 @@ pub fn rules(config: &Config) -> Pass {
     Pass { say, hear, ..pass_of::<RulesNode>() }
 }
 
-/// The commands of rules that nobody would hear, each with what to do.
-pub fn unheard(setup: &Setup) -> Vec<Found> {
-    let nodes = [built_in(&setup.config), setup.passes.all().to_vec()].concat();
-    let does = |node: &Pass, cmd: &Cmd| {
+/// The passes of all that is on, built in or the owner's.
+pub fn everybody(setup: &Setup) -> Vec<Pass> {
+    [built_in(&setup.config), setup.passes.all().to_vec()].concat()
+}
+
+/// Whether one of these does the command, other than a rule.
+pub fn is_done(cmd: &Cmd, nodes: &[Pass]) -> bool {
+    let does = |node: &Pass| {
         // The mouth hears every command, to know the answers to them.
         let own = node.who != MouthNode::WHO || matches!(cmd.cmd, Command::Say | Command::Shush);
-        own && topic::matches_any(&node.hear, &cmd.topic())
+        own && node.who != RulesNode::WHO && topic::matches_any(&node.hear, &cmd.topic())
     };
+    nodes.iter().any(does)
+}
+
+/// The commands of rules that nobody would hear, and the topics that they hear and nobody says, each with what to do.
+pub fn unheard(setup: &Setup) -> Vec<Found> {
+    let nodes = everybody(setup);
     let cmds = setup.config.when.iter().flat_map(When::commands).filter(|cmd| cmd.cmd != Command::Effect);
-    let lost = cmds.filter(|cmd| !nodes.iter().any(|node| node.who != RulesNode::WHO && does(node, cmd)));
-    let words: BTreeSet<_> = lost.map(|cmd| cmd.cmd.word()).collect();
+    let words: BTreeSet<_> = cmds.filter(|cmd| !is_done(cmd, &nodes)).map(|cmd| cmd.cmd.word()).collect();
     let why = "nothing that is on does it. Turn its table on, or let a program hear it";
-    words.into_iter().map(|word| (format!("[[when]] does !{word}"), Err(why.into()))).collect()
+    let lost = words.into_iter().map(|word| (format!("[[when]] does !{word}"), Err(why.into())));
+
+    let is_said = |hear: &str| nodes.iter().flat_map(|node| &node.say).any(|say| topic::meet(say, hear));
+    let hears: BTreeSet<_> = setup.config.when.iter().filter_map(|rule| rule.hear.as_deref()).collect();
+    let why = "nothing that is on says that. Correct the topic, turn on what says it, or let a program say it";
+    let silent = hears.into_iter().filter(|hear| !is_said(hear));
+    lost.chain(silent.map(|hear| (format!("[[when]] hears {hear:?}"), Err(why.into())))).collect()
 }
 
 /// The passes of the nodes that the hub starts with these settings. A test compares them with a real start.

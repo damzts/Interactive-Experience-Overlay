@@ -41,6 +41,20 @@ pub fn covers(pass: &str, pattern: &str) -> bool {
     }
 }
 
+/// True if there is a topic that both patterns match.
+pub fn meet(a: &str, b: &str) -> bool {
+    let mut a = a.split('.');
+    let mut b = b.split('.');
+    loop {
+        match (a.next(), b.next()) {
+            (Some("**"), Some(_)) | (Some(_), Some("**")) => return true,
+            (Some(x), Some(y)) if x == "*" || y == "*" || x == y => {}
+            (None, None) => return true,
+            _ => return false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +78,22 @@ mod tests {
         assert!(covers("chat.**", "chat.*"));
         assert!(!covers("chat.message", "chat.*"));
         assert!(!covers("chat.**", "viewer.click"));
+    }
+
+    #[test]
+    fn meeting() {
+        for (a, b, is) in [
+            ("room.*", "room.heat", true),
+            ("room.*", "*.heat", true),
+            ("room.**", "room.heat.now", true),
+            ("room.*", "room.heat.now", false),
+            ("twich.event", "twitch.**", false),
+            ("**", "a", true),
+            ("a.**", "a", false),
+            ("a", "a.b", false),
+        ] {
+            assert_eq!((meet(a, b), meet(b, a)), (is, is), "{a} {b}");
+        }
     }
 
     #[test]

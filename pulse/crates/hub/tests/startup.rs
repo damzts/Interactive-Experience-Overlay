@@ -133,6 +133,89 @@ fn a_check_refuses_a_pass_that_the_start_refuses() {
 }
 
 #[test]
+fn a_check_names_a_topic_that_nobody_says() {
+    let rules = "[twitch]\nchannel = 'c'\n[[pass]]\nwho = 'lamp'\nkey = 'k'\nsay = ['lamp.**']\n\
+        [[when]]\nhear = 'twitch.evnt'\nsay = 'a.b'\n[[when]]\nhear = 'twitch.*'\nsay = 'a.b'\n\
+        [[when]]\nhear = 'lamp.on'\nsay = 'a.b'\n[[when]]\nhear = 'a.b'\nsay = 'c.d'\n[[when]]\nhear = 'do.brb'\nsay = 'a.b'\n";
+    let (code, said) = check("silent", rules, &[], 0);
+    let broken: Vec<&str> = said.lines().filter(|line| line.starts_with("BROKEN")).collect();
+    assert!(code == Some(1) && broken.len() == 2, "{said}");
+    // Without a persona nobody listens for commands.
+    assert!(broken[0].contains("hears \"do.brb\"") && broken[1].contains("hears \"twitch.evnt\""), "{said}");
+}
+
+#[test]
+fn a_try_says_what_the_rules_make_of_something_and_starts_nothing() {
+    let rules = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[twitch]\nchannel = 'c'\n\
+        [[when]]\nhear = 'twitch.event'\nis = { kind = 'raid' }\ndo = ['!say {viewers} came!', '!lamp on', '!effect rain']\n\
+        [[when]]\nhear = 'twitch.event'\nabove = { viewers = 99 }\nsay = 'a.b'\n\
+        [[when]]\nhear = 'do.lamp'\nif = { voice.quiet = true }\nrest_seconds = 9\nsay = 'stage.put'\nbody = { id = '{args}' }\n";
+    let world = [("world.toml", "[effects.rain]\nby = ['program']")];
+    check("try", rules, &world, 0);
+    let config = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-try/pulse.toml");
+    let tries = |said: &[&str]| {
+        let out = pulse(&[&["--config", config.to_str().unwrap(), "--try"], said].concat());
+        assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n")
+    };
+    let want = r#"twitch.event {"kind":"raid","viewers":40}, as if `twitch` said it
+  rule 1, "!say {viewers} came!": acts
+    does !say 40 came!
+    does !lamp on
+      rule 3, "stage.put": acts, if voice.quiet is true, and then rests for 9 seconds
+        says stage.put {"id":"on"}
+    brings the effect rain
+  rule 2, "a.b": does nothing, because `viewers` is 40 and must be above 99
+"#;
+    assert_eq!(tries(&["twitch.event", "kind=raid", "viewers=40"]), want);
+    assert_eq!(tries(&["room.heat"]), "room.heat {}, which nothing that is on says\n  No rule hears that.\n");
+    assert!(!config.with_file_name("cache").exists());
+    for wrong in [&["--try"][..], &["--try", "a.b", "--check"], &["--try", "a.b", "40"]] {
+        assert_eq!(pulse(&[&["--config", config.to_str().unwrap()], wrong].concat()).status.code(), Some(2));
+    }
+}
+
+#[tokio::test]
+async fn the_window_says_once_what_was_refused_and_to_whom() {
+    use std::io::BufRead;
+    let config = "[[pass]]\nwho = 'lamp'\nkey = 'right'\nsay = ['lamp.on']\n";
+    check("refused", config, &[], 0);
+    let config = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("check-refused/pulse.toml");
+    let bind = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+    let mut hub = command(&["--config", config.to_str().unwrap(), "--bind", &bind])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = std::io::BufReader::new(hub.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let up = lines.find(|line| line.contains("hub up on"));
+    let run = async || -> Result<(), pulse_link::Error> {
+        let join = |key: &str, hear: &[&str]| pulse_link::Join {
+            who: "lamp".into(),
+            key: Some(key.into()),
+            hear: hear.iter().map(|topic| topic.to_string()).collect(),
+            ..Default::default()
+        };
+        let url = format!("ws://{bind}/ws");
+        for (key, hear) in [("SECRET", &[][..]), ("SECRET", &[]), ("right", &["twitch.chat"])] {
+            let Ok(mut link) = pulse_link::Link::join(&url, join(key, hear)).await else { continue };
+            // The hub closes a link that it does not let in.
+            let _ = link.say("lamp.off", serde_json::json!({"text": "SECRET"})).await;
+            while !matches!(link.recv().await, Ok(Some(pulse_wire::Down::Nope { .. }) | None) | Err(_)) {}
+        }
+        Ok(())
+    };
+    let ran = run().await;
+    let _ = hub.kill();
+    hub.wait().unwrap();
+    ran.unwrap();
+    assert!(up.is_some());
+    let said: Vec<String> = lines.filter(|line| line.contains("was refused")).collect();
+    let want = ["unknown node or wrong key", "does not let it hear twitch.chat", "pass does not cover lamp.off"];
+    assert!(said.len() == want.len() && said.iter().zip(want).all(|(line, why)| line.contains(why)), "{said:#?}");
+    assert!(!said.concat().contains("SECRET"));
+}
+
+#[test]
 fn an_engine_of_the_mic_runs_the_scripts_that_come_with_pulse() {
     let config = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n[mic]\nengine = 'nemo'\n";
     let scripts = [("listen.ps1", ""), ("nemo-server.ps1", "")];
@@ -334,7 +417,7 @@ fn a_check_finds_a_command_of_a_rule_that_nobody_hears() {
     for (cmd, works) in [("!say hi", true), ("!shush", true), ("!digest", false), ("!lamp on", false), ("!vote", false)]
     {
         let rule = format!(
-            "[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n[[when]]\nhear = 'a.b'\ndo = '{cmd}'\nrest_seconds = 60\n"
+            "[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n[[when]]\nhear = 'do.brb'\ndo = '{cmd}'\nrest_seconds = 60\n"
         );
         let (code, said) = check("unheard", &rule, &[], 0);
         let told = format!("BROKEN  [[when]] does {}: nothing", cmd.split(' ').next().unwrap());
