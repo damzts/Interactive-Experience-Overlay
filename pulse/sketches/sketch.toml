@@ -1,0 +1,29 @@
+# Only for the sketches. It has a port of its own, so your Pulse can stay open.
+bind = "127.0.0.1:7778"
+
+[[pass]]
+who = "pc"
+run = ["node", "pc.mjs"]
+say = ["pc.load", "stage.put"]
+
+[[pass]]
+who = "file"
+run = ["node", "file.mjs", "score.txt", "Score"]
+say = ["file.text", "stage.put", "stage.remove"]
+
+[[pass]]
+who = "door"
+run = ["node", "door.mjs", "knock"]
+say = ["door.*"]
+
+[[pass]]
+who = "when"
+run = ["node", "when.mjs"]
+hear = ["door.*", "pc.load"]
+say = ["stage.put"]
+
+[[pass]]
+who = "flow"
+run = ["node", "flow.mjs"]
+peek = ["**"]
+say = ["stage.put"]

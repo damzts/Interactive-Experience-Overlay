@@ -1,0 +1,14 @@
+[
+  {
+    "hear": "door.hello",
+    "say": "stage.put",
+    "body": { "id": "hello", "kind": "notice", "ttl_ms": 8000, "props": { "title": "At the door", "text": "{text}" } }
+  },
+  {
+    "hear": "pc.load",
+    "above": { "name": "processor", "than": 85 },
+    "rest_seconds": 60,
+    "say": "stage.put",
+    "body": { "id": "busy", "kind": "notice", "ttl_ms": 8000, "props": { "title": "Busy", "text": "The processor is at {processor} %" } }
+  }
+]
