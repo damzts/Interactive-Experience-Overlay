@@ -42,6 +42,7 @@ warn_below = 100
 - `rows` is a list, such as `"{players}"`. If its rows are plain words, each is `{it}`. If it is names with values, each is `{key}` and `{value}`.
 - A light is lit by `true`, by a number above 0, and by any text except an empty one, `false`, `off` and `0`.
 - No value is good or bad by itself. Only `warn_above` and `warn_below` change the colour.
+- Your pictures sway while there is wind.
 - Bars and lights stand in the order of the rows. A bar moves when its value changes.
 - Several facts of one kind stand below each other. The theme decides the colours.
 - A trend begins again when the page is loaded again, because only the page remembers it.

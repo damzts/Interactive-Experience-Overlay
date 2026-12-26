@@ -110,6 +110,10 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .count { --gap: calc(0.6 * var(--u)); display: flex; gap: var(--gap); }
 .count img { height: 100%; max-width: calc((100% + var(--gap)) / var(--all) - var(--gap)); object-fit: contain; transition: opacity 0.3s; }
 .count img[data-missing] { opacity: 0.25; }
+/* The property is there only while there is wind, so without any nothing is animated. It blows from the right, and they hang. */
+:root[style*="--air-wind"] :is(.image, .count) img { transform-origin: 50% 0; animation: sway 1.8s ease-in-out infinite alternate; }
+:root[style*="--air-wind"] .count img:nth-child(even) { animation-delay: -0.8s; }
+@keyframes sway { from { rotate: calc(0.5deg * var(--air-wind, 0)); } to { rotate: calc(4deg * var(--air-wind, 0)); } }
 .drawn b { text-transform: none; }
 .drawn b:empty, .drawn small:empty { display: none; }
 :is(.number, .trend, .timer, .list p, .bars p) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.8em; }
