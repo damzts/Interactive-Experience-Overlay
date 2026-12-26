@@ -21,6 +21,7 @@ test("a value of the fact goes where its name is, and what is not there is nothi
   assert.equal(fill("{a}", body), 5, "it stays a number");
   assert.deepEqual(fill("{list}", body), [1]);
   assert.equal(fill("{a} of {b.c}, {gone}{none}{b}{zero}", body), "5 of x, 0");
+  assert.equal(fill("{c} degrees", { c: 21.456789 }), "21.46 degrees", "not more digits than one can read");
   for (const text of ["{gone}", "{b.gone.more}", "{constructor}", "{b.toString}"]) assert.equal(fill(text, body), undefined, text);
   assert.equal(fill(40, body), 40);
 });

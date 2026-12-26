@@ -9,6 +9,7 @@ import * as image from "./kinds/image.js";
 import * as lights from "./kinds/lights.js";
 import * as list from "./kinds/list.js";
 import * as number from "./kinds/number.js";
+import { short } from "./kinds/number.js";
 import * as timer from "./kinds/timer.js";
 import * as trend from "./kinds/trend.js";
 
@@ -23,10 +24,7 @@ export function fill(text, body) {
   if (typeof text !== "string") return text ?? undefined;
   const whole = /^\{([^{}]+)\}$/.exec(text);
   if (whole) return at(body, whole[1]);
-  return text.replace(/\{([^{}]+)\}/g, (_, path) => {
-    const value = at(body, path);
-    return value === null || value === undefined || typeof value === "object" ? "" : String(value);
-  });
+  return text.replace(/\{([^{}]+)\}/g, (_, path) => short(at(body, path)));
 }
 
 /** Of a list, or of names with a value each: `{ key, value }`. One that has no names in it is `{it}`. @param {any} all */
