@@ -44,7 +44,7 @@ warn_below = 100
 - No value is good or bad by itself. Only `warn_above` and `warn_below` change the colour.
 - Your pictures sway while there is wind.
 - Bars and lights stand in the order of the rows. A bar moves when its value changes.
-- Several facts of one kind stand below each other. The theme decides the colours.
+- Several facts of one kind stand below each other.
 - A trend begins again when the page is loaded again.
 
 The fact can pick the picture. This one shows `sky/rain.png` while it rains and `sky/wind.png` in the wind. A picture that is not there is not shown:
@@ -123,7 +123,7 @@ my-world/
   moves = "falls"           # or "rises" or "crosses"
   ```
 
-  A bigger raid brings more of them. A short effect is a burst, and a long one a gentle stream. Pictures without a background look best.
+  A bigger raid brings more. A short effect is a burst, a long one a stream. Pictures without a background look best.
 - **An effect that you draw yourself** is a file, and an entry in `effects.toml` like those in `world/effects.toml`. With `export const AIR = { wet: 1 }` it says what it does to the air,
   from 0 to 1. The components that come with Pulse heed `wet` and `wind`, so your snow can make the line drip.
 - **To heed the air**, a component of yours reads `air("wet")` from `kit.js`, or `var(--air-wet, 0)` in its CSS. It is 0 while there is no such effect.
