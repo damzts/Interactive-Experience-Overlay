@@ -33,7 +33,9 @@ param(
     # Cuts up a 16 kHz mono 16-bit WAV file instead of the microphone, at the speed it was spoken, to try the settings.
     [string]$File,
     # With -File, as if the hold key was down all the time.
-    [switch]$Held
+    [switch]$Held,
+    # With -Held, the key goes down only after so many milliseconds.
+    [ValidateRange(0, 60000)][int]$HeldAfter = 0
 )
 $ErrorActionPreference = "Stop"
 if (-not $Server) { throw "-Server is missing, the address of a recognizer" }
@@ -79,6 +81,8 @@ namespace Pulse {
         bool talking, unfinished;
         // Whether the last `part` has all that was said.
         bool same;
+        // Frames in a held clip from just before the key went down.
+        int early;
         int loudMs, voiceMs, quietMs, newMs;
         public bool Holding { get; private set; }
 
@@ -148,18 +152,23 @@ namespace Pulse {
             } else if (newMs >= PartMs) Look(false);
         }
 
-        // The hold key went down.
+        // The hold key went down. Whoever starts to talk while pressing it has begun already, so what is not in another
+        // clip goes with it.
         public void Hold() {
+            var begun = new List<byte[]>();
+            if (!Spoken()) { begun.AddRange(kept); begun.AddRange(lead); }
             End();
             Holding = true;
             newMs = quietMs = 0;
+            kept.AddRange(begun);
+            early = begun.Count;
         }
 
         // The hold key was let go. A tap is not speech. After a cut there is always a last clip,
         // because only that one says that the key was held.
         public void Release() {
             Holding = false;
-            int least = LeastHeldMs / FrameMs;
+            int least = early + LeastHeldMs / FrameMs;
             if (unfinished) while (kept.Count < least) kept.Add(new byte[FrameBytes]);
             if (kept.Count >= least) clips.Tell(Take.held, Join(kept), false);
             unfinished = false;
@@ -171,7 +180,7 @@ namespace Pulse {
             kept.Clear();
             lead.Clear();
             talking = same = false;
-            loudMs = 0;
+            loudMs = early = 0;
         }
 
         // A click or a cough is not speech.
@@ -393,18 +402,18 @@ namespace Pulse {
             if (code != 0) throw new Exception("the microphone refused to " + what + " (error " + code + ")");
         }
 
-        public static void FromFile(string file, bool held, Cutter cutter) {
-            if (held) cutter.Hold();
+        public static void FromFile(string file, bool held, int after, Cutter cutter) {
             byte[] all = File.ReadAllBytes(file);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             for (int at = 44; at + Cutter.FrameBytes <= all.Length; at += Cutter.FrameBytes) {
                 byte[] frame = new byte[Cutter.FrameBytes];
                 Buffer.BlockCopy(all, at, frame, 0, frame.Length);
+                if (held && !cutter.Holding && (at - 44) / Cutter.FrameBytes * Cutter.FrameMs >= after) cutter.Hold();
                 cutter.Hear(frame);
                 int ahead = (at - 44) / Cutter.FrameBytes * Cutter.FrameMs - (int)clock.ElapsedMilliseconds;
                 if (ahead > 0) Thread.Sleep(ahead);
             }
-            if (held) cutter.Release();
+            if (cutter.Holding) cutter.Release();
             cutter.End();
         }
 
@@ -470,7 +479,7 @@ $taught = if ($Names) { ConvertTo-Json -Compress -Depth 3 -InputObject @(@{ phra
 $clips = New-Object Pulse.Words($Server, $Language, $taught, $ServerSeconds)
 $cutter = New-Object Pulse.Cutter($MinLevel, $OverRoom, $clips)
 if ($File) {
-    [Pulse.Ears]::FromFile((Resolve-Path $File).Path, $Held, $cutter)
+    [Pulse.Ears]::FromFile((Resolve-Path $File).Path, $Held, $HeldAfter, $cutter)
     $clips.Finish()
 } else {
     [Pulse.Ears]::FromMic($cutter, $HoldKey, $OpenKey, -not $Closed)

@@ -10,7 +10,7 @@ use crate::{
     summarize::{self, Noted, Summary, request, summarize},
     tidy::{Job, Missed},
     watch::Watch,
-    window::{MAX_MESSAGES, Talk, Window},
+    window::{MAX_MESSAGES, Senders, Talk, Window},
 };
 use anthropic::Client;
 use chrono::NaiveDate;
@@ -54,6 +54,11 @@ const NOT_TIDIED: [&str; 2] =
 /// Why there is no recap, in English and in Spanish.
 const BUSY: [&str; 2] = ["I am reading chat already.", "Ya estoy leyendo el chat."];
 const NOTHING_NEW: [&str; 2] = ["Chat has said nothing new.", "El chat no ha dicho nada nuevo."];
+/// Only the host said something, and that is no recap of chat.
+const WENT_OVER: [&str; 2] = [
+    "Chat has said nothing new, but I went over what you told me.",
+    "El chat no ha dicho nada nuevo, pero repasé lo que me contaste.",
+];
 const NO_KEY: [&str; 2] = ["I can't recap chat without an API key.", "Sin una clave de API no puedo resumir el chat."];
 const NO_MONEY: [&str; 2] =
     ["I can't recap chat. The money for it is used up.", "No puedo resumir el chat. Se acabó el dinero para eso."];
@@ -63,7 +68,9 @@ struct Calling {
     /// The id of the persona that it is written as, who will say it.
     by: String,
     /// Who wrote each message, in the order of their numbers.
-    viewers: Vec<(Origin, String)>,
+    viewers: Vec<Senders>,
+    /// What it was made from. If the call fails, the next recap covers it.
+    before: (Window, Talk),
     /// What a moderator took away meanwhile.
     removed: Vec<Removed>,
     /// Messages that her answers in this recap were to.
@@ -100,9 +107,9 @@ pub struct DigestNode {
 
 /// Where a note is from and whose messages are behind it, or nothing if it may not be kept. The model
 /// says only which messages. Whoever wrote them decides the rest.
-fn source(note: &Noted, viewers: &[(Origin, String)]) -> Option<(&'static str, Vec<Origin>)> {
+fn source(note: &Noted, viewers: &[Senders]) -> Option<(&'static str, Vec<Origin>)> {
     let numbers = || note.from.iter().filter_map(|n| usize::try_from(n.as_u64()?).ok());
-    let of_chat: Vec<&(Origin, String)> = numbers().filter_map(|n| viewers.get(n.checked_sub(1)?)).collect();
+    let of_chat: Vec<&(Origin, String)> = numbers().filter_map(|n| viewers.get(n.checked_sub(1)?)).flatten().collect();
     let Some((first, _)) = of_chat.first() else {
         return numbers().any(|n| n > MAX_MESSAGES).then_some(("host", vec![]));
     };
@@ -171,6 +178,7 @@ impl DigestNode {
             self.window = Window::default();
             if let Some(calling) = self.recap.about_mut() {
                 calling.forget = true;
+                calling.before = Default::default();
             }
         }
         self.reply(text, None, re, out);
@@ -210,11 +218,11 @@ impl DigestNode {
     }
 
     /// Keeps what a recap found worth it. True if some of it is from chat.
-    fn remember(&self, notes: &[Noted], viewers: &[(Origin, String)]) {
+    fn remember(&self, notes: &[Noted], viewers: &[Senders]) {
         let Some(past) = &self.past else { return };
         // A shorter name is also a word that anybody may use.
         let names: Vec<String> =
-            viewers.iter().map(|(_, name)| name.clone()).filter(|name| name.chars().count() > 2).collect();
+            viewers.iter().flatten().map(|(_, name)| name.clone()).filter(|name| name.chars().count() > 2).collect();
         for note in notes.iter().take(system::get().memory.recap_notes).filter(|note| !denied(&note.text, &names)) {
             if let Some((from, who)) = source(note, viewers) {
                 past.add_from(from, &note.text, who);
@@ -343,7 +351,8 @@ impl DigestNode {
         let Some(client) = self.client.clone() else {
             return self.unavailable("no API key under [digest]", NO_KEY, by, re, out);
         };
-        if self.window.is_empty() {
+        // What the host said is worth a call only if a note may come of it.
+        if self.window.is_empty() && !(self.past.is_some() && self.talk.has_host()) {
             return self.unavailable("chat has said nothing new", NOTHING_NEW, by, re, out);
         }
         let me = self.cast.get(by.as_deref());
@@ -359,8 +368,8 @@ impl DigestNode {
             Ok(set_aside) => set_aside,
             Err(why) => return self.unavailable(why, NO_MONEY, by, re, out),
         };
-        let calling = Calling { by: me.id.clone(), viewers, removed: vec![], answered, forget: false, re };
-        (self.window, self.talk) = (window, said);
+        let before = (std::mem::replace(&mut self.window, window), std::mem::replace(&mut self.talk, said));
+        let calling = Calling { by: me.id.clone(), viewers, before, removed: vec![], answered, forget: false, re };
         let deny = self.cast.deny.clone();
         self.recap.start(set_aside, calling, out, |teller| async move {
             summarize(&client, request(model, remember, &system, &block), &deny, &teller).await
@@ -369,17 +378,24 @@ impl DigestNode {
 
     fn finish(&mut self, out: &mut Out) {
         let Some((summary, calling)) = self.recap.came(out) else { return };
-        let Calling { by, viewers, removed, answered, forget, re } = calling;
+        let Calling { by, viewers, before, removed, answered, forget, re } = calling;
         let summary = match summary.unwrap_or_else(|why| Err(why.into())) {
             Ok(summary) => summary,
-            Err(why) => return self.unavailable(&why, FAILED, Some(by), re, out),
+            Err(why) => {
+                self.window.put_back(before.0);
+                self.talk.put_back(before.1);
+                return self.unavailable(&why, FAILED, Some(by), re, out);
+            }
         };
-        self.made += 1;
         let gone = |from: &Origin| removed.iter().any(|r| r.covers(from));
         // Nobody can tell what in it came from the message that was removed.
-        if !viewers.iter().any(|(from, _)| gone(from)) && !forget && !answered.iter().any(gone) {
+        if !viewers.iter().flatten().any(|(from, _)| gone(from)) && !forget && !answered.iter().any(gone) {
             self.remember(&summary.notes, &viewers);
         }
+        if viewers.is_empty() {
+            return self.reply(WENT_OVER.map(String::from), Some(by), re, out);
+        }
+        self.made += 1;
         let ready = Ready { summary: summary.summary.clone(), covers: viewers.len() as u32 };
         let text = match self.cast.get(Some(&by)).language() {
             Language::English => format!("Chat recap: {}", summary.summary),
@@ -441,11 +457,14 @@ impl Node for DigestNode {
                 if let Some(past) = &self.past {
                     past.removed(&removed);
                 }
-                let is_behind = |calling: &Calling| calling.viewers.iter().any(|(from, _)| removed.covers(from));
+                let is_behind =
+                    |calling: &Calling| calling.viewers.iter().flatten().any(|(from, _)| removed.covers(from));
                 if self.recap.about().is_some_and(is_behind) {
                     self.recap.watch.hush(out);
                 }
                 if let Some(calling) = self.recap.about_mut() {
+                    calling.before.0.forget(&removed);
+                    calling.before.1.forget(&removed);
                     calling.removed.push(removed);
                 }
             }

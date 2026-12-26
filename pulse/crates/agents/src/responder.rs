@@ -156,6 +156,8 @@ pub struct ResponderNode {
     viewers: Lane,
     /// What the host said while the host's last answer was being made.
     waiting: Option<Said>,
+    /// The same of a rule or a program. The host goes first.
+    asked: Option<Said>,
     memory: Memory,
     known: Known,
     /// What the host says is on.
@@ -183,6 +185,7 @@ impl ResponderNode {
             viewers: lane(Work::Reply),
             budget,
             waiting: None,
+            asked: None,
             memory: Memory::default(),
             known: Known::default(),
             now: String::new(),
@@ -243,8 +246,8 @@ impl ResponderNode {
         }
     }
 
-    /// The host is never made to wait out the gap between calls, only the cap.
-    fn hear_host(&mut self, said: &str, to: Option<String>, re: u64, out: &mut Out) {
+    /// The host is never made to wait out the gap between calls, only the cap. `is_host` is false for a rule or a program.
+    fn hear_host(&mut self, said: &str, to: Option<String>, (re, is_host): (u64, bool), out: &mut Out) {
         let text = match shortened(said, &self.cast.deny, HOST_CHARS) {
             Ok(text) => text,
             Err(why) => return Self::unavailable(why.into(), re, out),
@@ -253,10 +256,12 @@ impl ResponderNode {
             return Self::unavailable("no API key under [claude]".into(), re, out);
         }
         let said = Said { to, text, re, viewer: None };
-        if self.host.is_busy() {
-            self.waiting = Some(said);
-        } else {
+        if !self.host.is_busy() {
             self.call(said, out);
+        } else if is_host {
+            self.waiting = Some(said);
+        } else if let Some(old) = self.asked.replace(said) {
+            Self::unavailable("a newer one of a rule or a program took its place".into(), old.re, out);
         }
     }
 
@@ -367,11 +372,7 @@ impl Node for ResponderNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(Cmd { cmd, args, to }) = Cmd::of(sig) {
             match cmd {
-                // One question waits, and that is the host's.
-                Command::Talk if self.host.is_busy() && sig.from != host::GATE => {
-                    Self::unavailable("the host is being answered".into(), sig.n, out);
-                }
-                Command::Talk => self.hear_host(&args, to, sig.n, out),
+                Command::Talk => self.hear_host(&args, to, (sig.n, sig.from == host::GATE), out),
                 Command::Forget if self.known.remembers() && self.known.forgets_now(&args) => {
                     self.memory = Memory::default();
                 }
@@ -410,7 +411,7 @@ impl Node for ResponderNode {
         self.collect(false, out);
         self.collect(true, out);
         if !self.host.is_busy()
-            && let Some(said) = self.waiting.take()
+            && let Some(said) = self.waiting.take().or_else(|| self.asked.take())
         {
             self.call(said, out);
         }
