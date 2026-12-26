@@ -43,12 +43,6 @@ pub(crate) struct Goal {
     issue: Option<Issue>,
 }
 
-impl AsRef<Self> for Goal {
-    fn as_ref(&self) -> &Self {
-        self
-    }
-}
-
 impl Goal {
     pub fn said(words: &str) -> Self {
         Self { words: words.into(), issue: None }

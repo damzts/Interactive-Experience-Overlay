@@ -108,7 +108,7 @@ impl Node for ChatWall {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        // `!clear` from the host, typed or spoken. It removes only what the wall put up.
+        // `!clear` from the host. It removes only what the wall put up.
         if sig.topic == host::CMD {
             if sig.read::<Cmd>().is_some_and(|cmd| cmd.cmd == Command::Clear) {
                 self.column.clear();

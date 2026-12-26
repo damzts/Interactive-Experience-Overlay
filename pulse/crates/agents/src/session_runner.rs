@@ -147,12 +147,6 @@ struct Wish {
     max_usd: f64,
 }
 
-impl AsRef<Goal> for Wish {
-    fn as_ref(&self) -> &Goal {
-        &self.goal
-    }
-}
-
 /// How far the talk with the host about the next session is.
 enum Talk {
     Free,

@@ -79,12 +79,6 @@ struct Asked {
     pull: Option<Arc<Pull>>,
 }
 
-impl AsRef<Goal> for Asked {
-    fn as_ref(&self) -> &Goal {
-        &self.goal
-    }
-}
-
 enum State {
     Free,
     /// GitHub is looked at, before the first task, for an issue and before another round.
