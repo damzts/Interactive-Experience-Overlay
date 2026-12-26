@@ -17,7 +17,7 @@
 
 #[[when]]                    # example. A rule: when one thing is said, say another. See docs/rules/rules.md
 #hear = "room.heat"          # or room.* for all that begin so
-#above = { celsius = 25 }    # example. Only if this value is above it. Without it, always
+#above = { celsius = 23 }    # example. Only if this value is above it. Without it, always
 #rest_seconds = 0            # from one time to the next
 #say = "stage.put"
 #body = { id = "hot", kind = "notice", ttl_ms = 8000, props = { title = "It is warm", text = "{celsius} degrees now" } } # {} without it

@@ -54,7 +54,7 @@ With `say` and `body` a rule says any topic:
 ```toml
 [[when]]
 hear = "room.heat"
-above = { celsius = 25 }
+above = { celsius = 23 }
 rest_seconds = 60
 say = "stage.put"
 body = { id = "hot", kind = "notice", ttl_ms = 8000, props = { title = "It is warm", text = "{celsius} degrees now" } }
