@@ -49,7 +49,7 @@ fn a_demo_drops_every_feature_that_reaches_outside() {
     let owners = Config::parse(&all_on(EXAMPLE)).unwrap();
     assert_eq!(on(&owners).len(), owners.features().len(), "all are on, so that each could be caught");
     // Before you add one here, make sure that it reaches nothing outside and writes no file.
-    let made_up = ["chat", "hints", "persona", "cast", "events", "vote", "backstage", "desk"];
+    let made_up = ["chat", "hints", "persona", "cast", "events", "vote", "backstage", "desk", "when"];
     assert_eq!(on(&Config::demo(owners)), made_up);
 }
 

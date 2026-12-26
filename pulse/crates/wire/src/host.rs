@@ -47,6 +47,8 @@ pub enum Command {
     Shush,
     Clear,
     Read,
+    Idle,
+    Hint,
     Theme,
     Vote,
     Effect,
@@ -85,6 +87,8 @@ pub const DO_SAY: &str = "do.say";
 pub const DO_SHUSH: &str = "do.shush";
 pub const DO_CLEAR: &str = "do.clear";
 pub const DO_READ: &str = "do.read";
+pub const DO_IDLE: &str = "do.idle";
+pub const DO_HINT: &str = "do.hint";
 pub const DO_THEME: &str = "do.theme";
 pub const DO_VOTE: &str = "do.vote";
 pub const DO_DIGEST: &str = "do.digest";

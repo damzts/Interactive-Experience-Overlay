@@ -45,7 +45,7 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     found.extend(twitch(setup));
     // Comes after the features with nothing more to say.
     let mut more: Vec<Found> = {
-        let told = setup.config.waiting().into_iter().chain(setup.config.off_but_seen());
+        let told = setup.config.waiting().into_iter().chain(setup.config.unasked()).chain(setup.config.off_but_seen());
         told.map(|told| (told, Ok(()))).collect()
     };
     if let Some(cast) = &cast {

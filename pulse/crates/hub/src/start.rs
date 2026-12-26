@@ -146,7 +146,7 @@ impl Start<'_> {
         }
         host(self.hub(), || Ok(ThemeNode::new(config.world.theme.clone()))).await?;
         // In a demo every feature is made up, so none is missing.
-        let waiting = if self.setup.demo { vec![] } else { config.waiting() };
+        let waiting = if self.setup.demo { vec![] } else { [config.waiting(), config.unasked()].concat() };
         for told in waiting.into_iter().chain(config.off_but_seen()) {
             tracing::info!("{told}");
         }
@@ -160,8 +160,8 @@ impl Start<'_> {
         }
         // Of what is shown and names nobody.
         let language = cast.map_or(Language::default(), |cast| cast.main().language());
-        if let Some(hints) = &config.hints {
-            let node = move || Ok(HintsNode::new(hints.every_minutes, &viewers::can(config), language));
+        if config.hints.is_some() {
+            let node = move || Ok(HintsNode::new(&viewers::can(config), language));
             host(self.hub(), node).await?;
         }
         if let Some(vote) = &config.vote {
@@ -229,11 +229,10 @@ impl Start<'_> {
     async fn personas(self, cast: &'static Cast) -> Result<(), Error> {
         let Self { setup, config, seed, .. } = self;
         if let Some(reader) = &config.reader {
-            let (gap, viewer_gap) = (reader.gap_seconds, reader.viewer_gap_seconds);
-            let (gap_ms, viewer_gap_ms) = (gap.saturating_mul(1_000), viewer_gap.saturating_mul(1_000));
+            let viewer_gap_ms = reader.viewer_gap_seconds.saturating_mul(1_000);
             let host_id = &config.host.user_id;
             host(self.hub(), move || {
-                let node = ChatReaderNode::new(reader.every, gap_ms, viewer_gap_ms, cast, host_id.clone());
+                let node = ChatReaderNode::new(viewer_gap_ms, cast, host_id.clone());
                 Ok(node.by(reader.who.clone()))
             })
             .await?;
@@ -241,9 +240,7 @@ impl Start<'_> {
         if let Some(idle) = &config.idle {
             tracing::info!(seed, "phrasebook picks are seeded");
             let book = phrasebook(setup, &idle.phrasebook, cast, seed)?;
-            let gap_ms = idle.seconds.saturating_mul(1_000);
-            host(self.hub(), move || Ok(IdleNode::new(gap_ms, book.clone()).by(idle.who.clone()).resting(cast)))
-                .await?;
+            host(self.hub(), move || Ok(IdleNode::new(book.clone()).by(idle.who.clone()).resting(cast))).await?;
         }
         if let Some(events) = &config.events {
             tracing::info!(seed, "lines for events are seeded");

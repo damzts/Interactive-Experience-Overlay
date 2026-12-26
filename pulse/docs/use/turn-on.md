@@ -18,6 +18,8 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | A voice | `[persona.<id>.voice]` | a setup script |
 | Your mic | `[mic]` | a setup script |
 
+**What happens by itself** is a rule. `[reader]`, `[idle]`, `[vote]` and `[hints]` wait for `!read`, `!idle`, `!vote` and `!hint`, and the example has a `[[when]]` for each that types it for you.
+
 **A voice.** Run `powershell -ExecutionPolicy Bypass -File setup-voice.ps1` once, then add:
 
 ```toml

@@ -1,31 +1,22 @@
 use super::{Config, Table};
 use crate::viewers;
+use pulse_wire::host::Command;
 use serde::Deserialize;
 
 /// Viewers are told what they can do.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Hints {
-    /// The next one this long after the last, if chat is active.
-    pub every_minutes: u64,
-}
-
-impl Default for Hints {
-    fn default() -> Self {
-        Self { every_minutes: 10 }
-    }
-}
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hints {}
 
 impl Table for Hints {
     fn check(&self, config: &Config) -> Result<(), String> {
-        if self.every_minutes < 1 {
-            return Err("[hints] `every_minutes` must be at least 1. For no hints, delete the table".into());
-        }
-        let votes = config.vote.as_ref().is_some_and(|vote| vote.every_minutes > 0);
+        let votes = config.vote.is_some() && config.asks_for(&Command::Vote);
         if !votes && viewers::can(config).is_empty() {
-            return Err("[hints] has nothing to tell viewers: turn on [responder], [reader] with a voice \
-                        or [vote], or [components.wires] or [components.panel] in world.toml"
-                .into());
+            return Err(
+                "[hints] has nothing to tell viewers: turn on [responder], or [reader] with a voice or [vote], \
+                        with a [[when]] that asks for it, or [components.wires] or [components.panel] in world.toml"
+                    .into(),
+            );
         }
         Ok(())
     }

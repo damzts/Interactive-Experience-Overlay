@@ -2,7 +2,6 @@
 //! when all of it is `!` and the number of an answer, and nothing else in it is read. Only the
 //! counted result acts.
 
-use crate::crowd::Crowd;
 use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_settings::{Language, cast::Cast, config::Vote, effects::Effect, system, themes};
 use pulse_wire::{
@@ -113,39 +112,28 @@ impl Ballot {
     }
 }
 
-/// When to ask, what to ask, and what came out.
+/// What to ask, and what came out.
 pub struct Votes {
     config: Vote,
     /// The answers about the weather.
     weathers: Vec<Effect>,
     rng: Rng,
     open: Option<Ballot>,
-    crowd: Crowd,
-    /// When to ask unasked. Unset until the first tick.
-    next_at: Option<u64>,
-    /// The `next_at` that was announced.
-    announced: Option<u64>,
+    /// The vote that was announced, and when it opens.
+    coming: Option<(Subject, u64)>,
     /// How many votes there were, which also picks the next subject.
     asked: usize,
 }
 
 impl Votes {
     pub fn new(config: Vote, weathers: Vec<Effect>, seed: u64) -> Self {
-        let (rng, crowd) = (Rng::new(seed), Crowd::default());
-        Self { config, weathers, rng, open: None, crowd, next_at: None, announced: None, asked: 0 }
-    }
-
-    fn every_ms(&self) -> u64 {
-        self.config.every_minutes.saturating_mul(60_000)
+        Self { config, weathers, rng: Rng::new(seed), open: None, coming: None, asked: 0 }
     }
 
     /// Counts the answer in a message, if it is one.
     pub fn hear(&mut self, user_id: &str, text: &str, now: u64) {
         if user_id.is_empty() {
             return;
-        }
-        if self.config.every_minutes > 0 {
-            self.crowd.hear(user_id, now);
         }
         if let Some(ballot) = self.open.as_mut().filter(|b| now < b.until)
             && let Some(choice) = pick(text).filter(|i| *i < ballot.choices.len())
@@ -164,40 +152,32 @@ impl Votes {
         let subject = subject.or(self.in_turn()).filter(|s| self.config.about.contains(s));
         let Some(subject) = subject.filter(|_| self.open.is_none()) else { return false };
         self.asked += 1;
+        self.coming = None;
         let until = now.saturating_add(self.config.seconds.saturating_mul(1_000));
         self.open = Some(Ballot { subject, choices: choices(subject, &self.weathers), until, votes: HashMap::new() });
         true
     }
 
-    /// Opens a vote if it is time and chat is active.
-    pub fn due(&mut self, now: u64) -> bool {
-        let every = self.every_ms();
-        let next = *self.next_at.get_or_insert(now.saturating_add(every));
-        if every == 0 || self.open.is_some() || now < next {
-            return false;
-        }
-        self.crowd.there(now) >= self.config.min_voters && self.open(None, now)
-    }
-
-    /// The vote that will open by itself in a while, once. Only if enough people will still count as
-    /// there by then, so that what viewers are told comes true.
-    pub fn coming(&mut self, now: u64) -> Option<Soon> {
-        let next = self.next_at.filter(|at| self.open.is_none() && self.announced != Some(*at))?;
-        // Up to half of it later, in case not enough people were there at first.
-        let notice_ms = system::get().votes.notice_seconds * 1_000;
-        let in_ms = next.checked_sub(now).filter(|ms| (notice_ms / 2..=notice_ms).contains(ms))?;
-        let about = self.in_turn()?;
-        if self.crowd.there(next) < self.config.min_voters {
+    /// Opens a vote a while from now, so that viewers can be told of it. Nothing if one is open or on its way, or if this is
+    /// not something to vote on here.
+    pub fn announce(&mut self, subject: Option<Subject>, now: u64) -> Option<Soon> {
+        let about = subject.or(self.in_turn()).filter(|s| self.config.about.contains(s))?;
+        if self.open.is_some() || self.coming.is_some() {
             return None;
         }
-        self.announced = Some(next);
+        let in_ms = system::get().votes.notice_seconds * 1_000;
+        self.coming = Some((about, now.saturating_add(in_ms)));
         Some(Soon { about, in_ms })
+    }
+
+    /// Opens the vote that was announced.
+    pub fn due(&mut self, now: u64) -> bool {
+        self.coming.take_if(|(_, at)| now >= *at).is_some_and(|(subject, _)| self.open(Some(subject), now))
     }
 
     /// Ends the vote if its time is up.
     fn close(&mut self, now: u64) -> Option<(Ballot, Option<Outcome>)> {
         let ballot = self.open.take_if(|b| b.until <= now)?;
-        self.next_at = Some(now.saturating_add(self.every_ms()));
         let outcome = ballot.outcome(self.config.min_voters, &mut self.rng);
         Some((ballot, outcome))
     }
@@ -304,10 +284,14 @@ impl Node for VoteNode {
             let args = cmd.args.to_lowercase();
             // Nothing after it means the next subject in turn.
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
+            let host = sig.from == host::GATE;
             match subject {
-                Ok(subject) if self.votes.open(subject, steady_ms()) => self.announce(out),
+                Ok(subject) if host && self.votes.open(subject, steady_ms()) => self.announce(out),
+                Ok(subject) if !host && let Some(soon) = self.votes.announce(subject, steady_ms()) => {
+                    out.say(vote::SOON, json!(soon));
+                }
                 _ => {
-                    tracing::warn!(target: PRIVATE, "no vote started: one is open, or {args:?} is not in `about` under [vote]")
+                    tracing::warn!(target: PRIVATE, "no vote started: one is open or on its way, or {args:?} is not in `about` under [vote]")
                 }
             }
         }
@@ -318,8 +302,6 @@ impl Node for VoteNode {
             self.finish(&ballot, outcome, now, out);
         } else if self.votes.due(now) {
             self.announce(out);
-        } else if let Some(soon) = self.votes.coming(now) {
-            out.say(vote::SOON, json!(soon));
         }
         if let Some(ballot) = &self.votes.open {
             let props = ballot.shown(self.language(None), &self.votes.weathers, now);
@@ -424,58 +406,34 @@ mod tests {
         assert!(wins[0] > 5 && wins[1] > 5, "{wins:?}");
     }
 
-    /// Whether a vote opens by itself, with this many viewers writing at `wrote`.
-    fn opens(votes: &mut Votes, viewers: usize, wrote: u64, now: u64) -> bool {
-        (0..viewers).for_each(|i| {
-            votes.hear(&i.to_string(), "hi", wrote);
-        });
-        votes.due(now)
+    #[test]
+    fn a_vote_that_a_rule_asks_for_is_announced_and_opens_after_that() {
+        let mut votes = new_votes(Vote::default(), 1);
+        let soon = |about: Subject| Some(Soon { about, in_ms: 2 * MINUTE });
+        assert_eq!(votes.announce(None, 0), soon(Subject::Weather));
+        assert_eq!(votes.announce(None, MINUTE), None, "one is on its way");
+        assert!(!votes.due(2 * MINUTE - 1) && votes.due(2 * MINUTE));
+        assert_eq!(votes.announce(None, 2 * MINUTE), None, "one is open");
+        assert_eq!(votes.close(3 * MINUTE).unwrap().0.subject, Subject::Weather);
+        assert_eq!(votes.announce(None, 4 * MINUTE), soon(Subject::Theme), "they take turns");
+        assert!(votes.open(None, 5 * MINUTE), "the host does not wait");
+        votes.close(6 * MINUTE).unwrap();
+        assert!(!votes.due(9 * MINUTE), "and has done it already");
+        assert_eq!(
+            new_votes(Vote { about: vec![Subject::Theme], ..Vote::default() }, 1).announce(Some(Subject::Weather), 0),
+            None
+        );
     }
 
     #[test]
-    fn it_asks_by_itself_only_when_chat_is_active_and_takes_turns() {
-        let mut votes = new_votes(Vote::default(), 1);
-        assert!(!opens(&mut votes, 9, 0, 0), "not at the start");
-        assert!(!opens(&mut votes, 9, 14 * MINUTE, 15 * MINUTE - 1), "too early");
-        let mut quiet = new_votes(Vote::default(), 1);
-        assert!(!quiet.due(0) && !opens(&mut quiet, 2, 14 * MINUTE, 15 * MINUTE), "two people are not a crowd");
-        assert!(!opens(&mut quiet, 9, 15 * MINUTE, 21 * MINUTE), "they left");
-        assert!(opens(&mut quiet, 3, 22 * MINUTE, 22 * MINUTE), "as soon as chat wakes up");
-
-        assert!(opens(&mut votes, 3, 15 * MINUTE, 15 * MINUTE));
-        assert_eq!(votes.close(16 * MINUTE).unwrap().0.subject, Subject::Weather);
-        assert!(!opens(&mut votes, 3, 30 * MINUTE, 31 * MINUTE - 1), "the wait starts at the end");
-        assert!(opens(&mut votes, 3, 31 * MINUTE, 31 * MINUTE));
-        assert_eq!(votes.close(32 * MINUTE).unwrap().0.subject, Subject::Theme);
-
-        let mut by_hand = new_votes(Vote { every_minutes: 0, ..Vote::default() }, 1);
-        assert!(!by_hand.due(0) && !opens(&mut by_hand, 9, 99 * MINUTE, 99 * MINUTE));
-    }
-
-    #[test]
-    fn a_vote_is_announced_once_and_only_if_it_will_open() {
-        let soon = |votes: &mut Votes, viewers: usize, wrote: u64, now: u64| {
-            assert!(!opens(votes, viewers, wrote, now));
-            votes.coming(now)
-        };
-        let mut votes = new_votes(Vote::default(), 1);
-        assert_eq!(soon(&mut votes, 9, 0, 0), None);
-        assert_eq!(soon(&mut votes, 3, 12 * MINUTE, 13 * MINUTE - 1), None, "too early");
-        let first = Some(Soon { about: Subject::Weather, in_ms: 2 * MINUTE });
-        assert_eq!(soon(&mut votes, 0, 0, 13 * MINUTE), first);
-        assert_eq!(soon(&mut votes, 3, 13 * MINUTE, 13 * MINUTE + 1), None, "once");
-        assert!(votes.due(15 * MINUTE), "nobody else wrote, and it opens as announced");
-        votes.close(16 * MINUTE);
-        assert_eq!(votes.coming(29 * MINUTE), None, "nobody is there");
-        let second = Some(Soon { about: Subject::Theme, in_ms: MINUTE });
-        assert_eq!(soon(&mut votes, 3, 30 * MINUTE, 30 * MINUTE), second, "chat woke up in time");
-
-        let mut leaving = new_votes(Vote::default(), 1);
-        leaving.due(0);
-        assert_eq!(soon(&mut leaving, 9, 10 * MINUTE, 13 * MINUTE), None, "they will count as gone at 15");
-        assert_eq!(soon(&mut leaving, 9, 14 * MINUTE + 1, 14 * MINUTE + 1), None, "too late to be of use");
-        let mut by_hand = new_votes(Vote { every_minutes: 0, ..Vote::default() }, 1);
-        assert_eq!(soon(&mut by_hand, 9, 0, 0), None, "only the host knows");
+    fn only_the_host_opens_a_vote_at_once() {
+        for (from, says) in [(host::GATE, vec![persona::OFFER_REPLY, vote::OPEN]), ("rules", vec![vote::SOON])] {
+            let mut out = Out::new(Some(1));
+            let (topic, from) = (host::DO_VOTE.into(), from.into());
+            let sig = Signal { n: 1, at: 0, topic, from, re: None, root: 1, depth: 0, body: json!({}) };
+            new_node(Vote::default(), None, 1).on_signal(&sig, &mut out);
+            assert_eq!(out.drain().iter().map(|(topic, ..)| topic.as_str()).collect::<Vec<_>>(), says);
+        }
     }
 
     #[test]
@@ -488,7 +446,8 @@ mod tests {
     }
 
     fn chat(node: &mut VoteNode, topic: &str, body: Value) -> Vec<(String, Value)> {
-        let sig = Signal { n: 1, at: 0, topic: topic.into(), from: "x".into(), re: None, root: 1, depth: 0, body };
+        let sig =
+            Signal { n: 1, at: 0, topic: topic.into(), from: host::GATE.into(), re: None, root: 1, depth: 0, body };
         let mut out = Out::new(Some(1));
         node.on_signal(&sig, &mut out);
         out.drain().into_iter().map(|(topic, body, _)| (topic, body)).collect()

@@ -9,7 +9,7 @@ use pulse_persona::{ChatReaderNode, HostGate, MouthNode};
 use pulse_settings::config::Config;
 use pulse_twitch::{Reader, TwitchNode};
 use pulse_wire::{Down, Signal, stage, twitch};
-use pulse_world::{ChatWall, WorldKeeper};
+use pulse_world::{ChatWall, CrowdNode, WorldKeeper};
 use std::{collections::BTreeMap, time::Duration};
 use tokio::{
     net::TcpListener,
@@ -71,9 +71,10 @@ async fn hub() -> (std::sync::Arc<Hub>, String) {
     let home = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("raid");
     host(hub.clone(), move || Ok(ChatWall::default())).await.unwrap();
     host(hub.clone(), || Ok(WorldKeeper::new(vec![]))).await.unwrap();
+    host(hub.clone(), || Ok(CrowdNode::default())).await.unwrap();
     host(hub.clone(), move || Ok(MouthNode::new("main", &[]))).await.unwrap();
     let reads = cast.clone();
-    host(hub.clone(), move || Ok(ChatReaderNode::new(1, 10_000, 20_000, &reads, None))).await.unwrap();
+    host(hub.clone(), move || Ok(ChatReaderNode::new(20_000, &reads, None))).await.unwrap();
     let budget = Budget::open(0.0, &home, "raid");
     let spent = budget.clone();
     let (chatters, gate) = (cast.clone(), cast.clone());

@@ -148,6 +148,7 @@ fn a_demo_starts_nothing_that_reaches_outside_whatever_is_in_the_file() {
         "mouth",
         "now",
         "presenter",
+        "rules",
         "thanks",
         "theme",
         "vote",
