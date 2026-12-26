@@ -14,6 +14,7 @@
 
 - [The screen](features/screen.md)
 - [Show your own things](features/own.md)
+- [Rules](features/rules.md)
 - [Personas and what they say](features/personas.md)
 - [Hearing: chat and mic](features/hearing.md)
 - [Claude: answers, recaps, huddles](features/claude.md)

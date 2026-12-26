@@ -20,6 +20,7 @@ This is where each one is by itself:
 |---|---|---|---|---|---|---|
 | `caption` | `[persona]` | 8% | 76% | 66% | 18% | 1267 x 194 |
 | `chat` | `[chat]` | 4% | 8% | 56% | 66% | 1075 x 713 |
+| `flow` | nothing | 34% | 4% | 32% | 44% | 614 x 475 |
 | `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
 | `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
@@ -48,6 +49,8 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 - The component fills that source, so its size is the width and height in OBS. The table has the pixels. A larger height makes the text larger. A larger
   width gives each line more room.
 - Use these or the source with everything, not both, or you see and hear all of it twice. Voices come from `?area=persona`.
+- With `alone = true` in its table, a component is only at its own address, and not on the page with everything. So you can look at it in a browser while viewers
+  never see it.
 - Dragging the corners in OBS stretches the finished picture, so text gets blurry. **Custom CSS** in OBS does nothing.
 
 ## Chat lines
@@ -67,6 +70,11 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
 
 Nothing moves without a reason. While nothing happens the page draws nothing new, so it takes no power from your game.
+
+## The hub itself
+
+`[components.flow]` draws the hub with everybody who said something since it started. A thicker line says more. It never knows what they say. To look at it
+yourself while viewers do not see it, add `alone = true` and open `http://127.0.0.1:7777/?area=flow` in a browser.
 
 ## Effects
 
@@ -94,6 +102,8 @@ least = 5
 
 With `"viewer"`, anybody in chat can type `!effect rain`. All viewers share one rest, and they never end an effect that is on. No effect is open to viewers until
 you do this.
+
+With `"program"`, a program of yours may bring it. It says `world.ask` with `{ effect: "rain" }`, and its pass has to allow that topic.
 
 An event that you turned off in `[events]` still brings its effect. The hub says so at the start.
 

@@ -233,7 +233,7 @@ const names = readdirSync(new URL("./components/", import.meta.url));
 const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
-  caption: { by: "persona" }, notice: {},
+  caption: { by: "persona" }, notice: {}, flow: { nodes: [] },
 };
 
 for (const name of names) {

@@ -18,6 +18,8 @@ pub enum By {
     Viewer,
     /// Somebody on stream, with a line that the owner wrote.
     Persona,
+    /// A program or a rule of the owner. Nothing is open to them until the owner says so.
+    Program,
     Follow,
     Sub,
     Resub,
@@ -27,6 +29,10 @@ pub enum By {
 }
 
 impl By {
+    fn program() -> Self {
+        Self::Program
+    }
+
     /// Whether it can be big or small: months, subs or viewers.
     pub fn has_size(self) -> bool {
         matches!(self, Self::Resub | Self::Gifts | Self::Raid)
@@ -50,5 +56,7 @@ impl From<Alert> for By {
 pub struct Ask {
     /// Its name in `world/effects.toml`.
     pub effect: String,
+    /// Without it, a program asks.
+    #[serde(default = "By::program")]
     pub by: By,
 }

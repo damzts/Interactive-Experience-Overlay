@@ -111,6 +111,44 @@
       "title": "EffectProps",
       "type": "object"
     },
+    "flow": {
+      "$defs": {
+        "FlowNode": {
+          "properties": {
+            "count": {
+              "description": "What it said in the last seconds. It may be nothing.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "who": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "who",
+            "count"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "The hub itself.",
+      "properties": {
+        "nodes": {
+          "description": "Who said something since the hub started, by name.",
+          "items": {
+            "$ref": "#/$defs/FlowNode"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "nodes"
+      ],
+      "title": "FlowProps",
+      "type": "object"
+    },
     "job": {
       "$defs": {
         "JobState": {
@@ -1725,6 +1763,11 @@
               "const": "persona",
               "description": "Somebody on stream, with a line that the owner wrote.",
               "type": "string"
+            },
+            {
+              "const": "program",
+              "description": "A program or a rule of the owner. Nothing is open to them until the owner says so.",
+              "type": "string"
             }
           ]
         }
@@ -1732,7 +1775,9 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "by": {
-          "$ref": "#/$defs/By"
+          "$ref": "#/$defs/By",
+          "default": "program",
+          "description": "Without it, a program asks."
         },
         "effect": {
           "description": "Its name in `world/effects.toml`.",
@@ -1740,8 +1785,7 @@
         }
       },
       "required": [
-        "effect",
-        "by"
+        "effect"
       ],
       "title": "Ask",
       "type": "object"

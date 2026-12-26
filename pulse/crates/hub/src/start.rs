@@ -1,13 +1,13 @@
 //! Starts every feature that is on, one function for each crate or side. Listeners come before those who speak to them.
 //! Each node is given as a way to make it, so that the hub can make another one.
 
-use super::{Setup, claude, fake_github, phrasebook, twitch_login};
+use super::{Setup, check::rules, claude, fake_github, phrasebook, twitch_login};
 use pulse_agents::{
     Codes, DemoNode, DigestNode, HuddleNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day,
 };
 use pulse_hub::{
     Hub,
-    host::{host, keep_program},
+    host::{host, host_with, keep_program},
     unheard,
 };
 use pulse_link::{
@@ -30,7 +30,9 @@ use pulse_settings::{
 };
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{
+    Backstage, ChatWall, DeskNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode, WorldKeeper,
+};
 use std::{
     collections::HashMap,
     path::Path,
@@ -99,6 +101,13 @@ impl Start<'_> {
 
     async fn world(self, cast: Option<&'static Cast>) -> Result<(), Error> {
         let Self { config, seed, .. } = self;
+        // First, so that it knows everybody.
+        if self.setup.demo || config.world.shows("flow") {
+            host(self.hub(), || Ok(FlowNode::default())).await?;
+        }
+        if !config.when.is_empty() {
+            host_with(self.hub(), rules(config), || Ok(RulesNode::new(&config.when))).await?;
+        }
         if let Some(chat) = &config.chat {
             host(self.hub(), || Ok(ChatWall::new(chat))).await?;
         }

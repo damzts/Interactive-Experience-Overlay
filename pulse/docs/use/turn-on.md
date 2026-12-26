@@ -12,6 +12,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | Thanks for subs, gifts and raids | `[events]` | `[twitch]` |
 | Votes | `[vote]` | `[twitch]` |
 | Hints for viewers | `[hints]` | `[twitch]` |
+| Something happens when something else does | `[[when]]` | |
 | Your own character | `[persona.<id>]` | |
 | A voice | `[persona.<id>.voice]` | a setup script |
 | Your mic | `[mic]` | a setup script |

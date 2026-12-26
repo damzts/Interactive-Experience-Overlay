@@ -43,32 +43,41 @@ pub fn pass_of<N: Node>() -> Pass {
 /// Joins the node that `make` returns through the same session loop as a remote node, and keeps
 /// it up. Returns once it has been accepted, so anything said afterwards reaches it. Only
 /// this first start can fail.
-pub async fn host<N, F>(hub: Arc<Hub>, mut make: F) -> Result<(), Error>
+pub async fn host<N, F>(hub: Arc<Hub>, make: F) -> Result<(), Error>
+where
+    N: Node,
+    F: FnMut() -> Result<N, Error> + Send + 'static,
+{
+    host_with(hub, pass_of::<N>(), make).await
+}
+
+/// The same for a node whose pass is made from the settings.
+pub async fn host_with<N, F>(hub: Arc<Hub>, pass: Pass, mut make: F) -> Result<(), Error>
 where
     N: Node,
     F: FnMut() -> Result<N, Error> + Send + 'static,
 {
     let node = make()?;
-    hub.bus().admit(pass_of::<N>())?;
-    let seat = join::<N>(&hub).await?;
-    tokio::spawn(supervise(hub, make, node, seat));
+    hub.bus().admit(pass.clone())?;
+    let seat = join(&hub, &pass).await?;
+    tokio::spawn(supervise(hub, pass, make, node, seat));
     Ok(())
 }
 
 /// A node's end of its link, and the hub's side of it, which ends once the name is free again.
 type Seat = (Link, JoinHandle<()>);
 
-async fn join<N: Node>(hub: &Arc<Hub>) -> Result<Seat, Error> {
-    let hear = [N::MAY.hear, N::MAY.peek].concat().into_iter().map(String::from).collect();
-    let (mut link, end) = Link::local(Join { who: N::WHO.into(), hear, ..Default::default() }).await?;
+async fn join(hub: &Arc<Hub>, pass: &Pass) -> Result<Seat, Error> {
+    let hear = [&pass.hear[..], &pass.peek].concat();
+    let (mut link, end) = Link::local(Join { who: pass.who.clone(), hear, ..Default::default() }).await?;
     let serving = tokio::spawn(serve(end, hub.clone(), Trust::InProcess));
     match link.recv().await? {
         Some(Down::Ready { .. }) => Ok((link, serving)),
-        other => Err(format!("hub refused {}: {other:?}", N::WHO).into()),
+        other => Err(format!("hub refused {}: {other:?}", pass.who).into()),
     }
 }
 
-async fn supervise<N, F>(hub: Arc<Hub>, mut make: F, mut node: N, mut seat: Seat)
+async fn supervise<N, F>(hub: Arc<Hub>, pass: Pass, mut make: F, mut node: N, mut seat: Seat)
 where
     N: Node,
     F: FnMut() -> Result<N, Error> + Send + 'static,
@@ -84,7 +93,7 @@ where
         // It may own programs, and waits for them to end.
         let _ = spawn_blocking(move || drop(node)).await;
         // The next one does not know what this one put on screen, and nobody else may remove it.
-        if N::MAY.say.iter().any(|topic| topic.starts_with("stage.")) {
+        if pass.say.iter().any(|topic| topic.starts_with("stage.")) {
             let _ = hub.say(N::WHO, stage::CLEAR, json!({}), None);
         }
         (node, seat) = loop {
@@ -94,7 +103,7 @@ where
             let mut again = None;
             let start = async {
                 let node = make()?;
-                again = Some((node, join::<N>(&hub).await?));
+                again = Some((node, join(&hub, &pass).await?));
                 Ok(())
             };
             let failed = ended(start).await;
