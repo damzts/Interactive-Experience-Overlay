@@ -209,11 +209,10 @@ impl Past {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path;
 
     #[test]
     fn a_day_takes_its_jobs_with_it_and_what_is_no_job_stays() {
-        let home = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/tmp/record-forget");
+        let home = std::env::temp_dir().join(format!("pulse-record-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         let past = |now| Past::open(&home, &[]).at(now);
         let entry = |id: &str| Entry { id: id.into(), asked: "a".into(), result: "b".into(), ..Entry::default() };
