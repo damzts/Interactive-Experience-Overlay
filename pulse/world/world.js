@@ -1,7 +1,7 @@
 // @ts-check
 // The page is a canvas. It hears the stage and says nothing, and each component draws what it wants of that. Load it in OBS as a
 // transparent browser source. `?area=chat` shows that component alone, so OBS can place it.
-// `?who=&key=` uses a configured pass instead of a fetched one.
+// `?boxes` shows where each component is. `?who=&key=` uses a configured pass instead of a fetched one.
 
 import { drawn } from "./drawn.js";
 import { dress, from } from "./facts.js";
@@ -18,6 +18,7 @@ import { empty, expire, reduce } from "./reduce.js";
 
 const query = new URLSearchParams(location.search);
 const only = query.get("area");
+document.documentElement.toggleAttribute("data-boxes", query.has("boxes"));
 /** The unit of all sizes, of a box that has this much of the height of the canvas. @param {number} height */
 const unit = (height) => `calc(100vh / ${height})`;
 
