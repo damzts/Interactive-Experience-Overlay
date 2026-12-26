@@ -1,0 +1,9 @@
+# Only for the sketches.
+
+[components.notice]
+x = 37
+y = 6
+height = 40
+draw = { shows = "notice", as = "text", title = "{title}", text = "{text}" }
+
+[components.flow]

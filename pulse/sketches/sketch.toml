@@ -1,0 +1,24 @@
+# Only for the sketches. It has a port of its own, so your Pulse can stay open.
+bind = "127.0.0.1:7778"
+
+[[pass]]
+who = "file"
+run = ["node", "file.mjs", "score.txt", "Score"]
+say = ["file.text", "stage.put", "stage.remove"]
+
+[[pass]]
+who = "door"
+run = ["node", "door.mjs", "knock"]
+say = ["door.*"]
+
+[[when]]
+hear = "door.hello"
+say = "stage.put"
+body = { id = "hello", kind = "notice", ttl_ms = 8000, props = { title = "At the door", text = "{text}" } }
+
+[[when]]
+hear = "door.count"
+above = { value = 9 }
+rest_seconds = 60
+say = "stage.put"
+body = { id = "many", kind = "notice", ttl_ms = 8000, props = { title = "More than nine", text = "It is {value} now" } }
