@@ -5,7 +5,7 @@ persona, only Pulse and [Node](https://nodejs.org) 22 or newer.
 
 ## 1. Give it a pass
 
-A pass says who may join, and what that program may say and hear. In `pulse.toml`:
+A pass says who may join, and what that program may say and hear. In `pulse.toml`, which needs nothing else:
 
 ```toml
 [[pass]]
@@ -46,6 +46,7 @@ function measure() {
 `onclose` matters: without it the program would run on after the hub has ended.
 
 The first `say` is news, for other programs. The second is what is true now, for the page. It says *what*, and never how it looks.
+The same `id` again changes it, and what you leave out stays as it was.
 
 ## 3. Show it
 
@@ -68,7 +69,7 @@ things](../features/own.md) explains them, and how to draw something of your own
 
 ## 4. Run it
 
-Start the hub again and open `http://127.0.0.1:7777`. What the program prints is in the hub's window.
+Start the hub again and open `http://127.0.0.1:7777`. What the program prints is in the hub's window. With `--watch` you also see there what is said, and by whom.
 
 ## Let another program hear it
 
@@ -94,6 +95,8 @@ its name and that key from you.
 - If only this program may say a topic, add `sole = ["room.heat"]` to its pass. The hub then does not start with a second pass that may say it.
 - **What a program put on screen goes when it leaves.** At once if the hub started it, and otherwise after a few seconds in which it may join again. With `keeps = true` in its pass
   it stays, which a script that shows something and ends needs. To let something go by itself, add `ttl_ms` beside `props`.
-- To do the job of something that comes with Pulse, such as the vote, leave its table out and give your program that name and those topics.
+- With `peek` in place of `hear`, it learns that something was said and not what.
+- To do the job of something that comes with Pulse, such as the vote, leave its table out and give your program those topics.
+- If it keeps or shows what viewers write, let it hear `twitch.removed` too, and forget what a moderator took away.
 - `*` stands for one word of a topic, and `**` at its end for all that follow: `room.*`, `room.**`.
 - What comes with Pulse uses the same topics, so your program can hear chat too. They are all in the [list of nodes and topics](../nodes.md).

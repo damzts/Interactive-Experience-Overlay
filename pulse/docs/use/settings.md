@@ -5,7 +5,7 @@ On GitHub, open the files instead: they are in the `pulse` folder.
 
 | File | Says |
 |---|---|
-| `pulse.toml` | which features are on, and how they behave. It holds your keys and is not committed |
+| `pulse.toml` | which features are on, how they behave, your programs and your rules. It holds your keys and is not committed |
 | `world.toml` | what is on screen |
 | `phrasebook.toml` | the lines that personas say without Claude. Its first lines explain it |
 | `system.toml` | limits and prices. You rarely need it |

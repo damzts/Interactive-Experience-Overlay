@@ -38,12 +38,13 @@ The other two belong to the personas and Claude.
 | **Node** | Whatever joins the hub, to hear topics and say topics. Yours, or one that comes with Pulse |
 | **Sense**, **mind**, **agent** | A node that reports, one that decides, one that asks Claude |
 | **Pass** | What a node may say and hear |
+| **Rule** | When one thing is said, say another. A table `[[when]]` in `pulse.toml` |
 | **Feature** | Something that comes with Pulse and that you turn on with a table in `pulse.toml`. It is one or more nodes |
 | **Persona** | A character. It is data, and not a node |
 | **Stage** | The hub's list of what is true on screen now. An entry is a **prop** |
 | **Fact** | What a prop can be, such as a vote or a caption |
 | **The world** | The canvas over your picture |
-| **Component** | Something on the canvas that draws facts its own way |
+| **Component** | Something on the canvas that draws facts its own way. It is a folder, or only a table |
 | **Effect** | Something with a name that crosses the picture and ends by itself |
 | **Session**, **task** | A job for Claude on your API key, and one on your subscription |
 

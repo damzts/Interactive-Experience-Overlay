@@ -12,6 +12,7 @@ Each feature is a table in `pulse.toml`. Add the table to turn it on, delete it 
 | Thanks for subs, gifts and raids | `[events]` | `[twitch]` |
 | Votes | `[vote]` | `[twitch]` |
 | Hints for viewers | `[hints]` | `[twitch]` |
+| A program of your own joins | `[[pass]]` | the program |
 | Something happens when something else does | `[[when]]` | |
 | Your own character | `[persona.<id>]` | |
 | A voice | `[persona.<id>.voice]` | a setup script |
@@ -33,6 +34,8 @@ engine = "whisper"
 ```
 
 **With an NVIDIA card**, `setup-nemo.ps1` gets one faster engine for both. Then write `engine = "nemo"`.
+
+Whatever talks needs a persona, and so does the mic. The example has one.
 
 ## With a Claude API key. Costs money
 
@@ -61,3 +64,7 @@ The steps are in [Jobs](../features/jobs.md).
 
 In `world.toml`, put `theme = "signal-ghost"` above the first `[table]`. Others are `plain`, `amber-terminal` and `frutiger-aero`. Each part of the picture is a
 table there too, such as `[components.wires]`.
+
+- A table with `draw` shows what a program of yours says, without code.
+- `alone = true` takes a part off the page with everything. Only its own address, such as `http://127.0.0.1:7777/?area=chat`, still has it.
+- `[components.flow]` is a picture of the hub: who says something, and how much.

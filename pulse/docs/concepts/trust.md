@@ -9,7 +9,10 @@ Pulse puts strangers' words on a live stream, holds your keys, and can start wor
 | Claude | write text, which is cleaned before it is used. It chooses no effect and starts nothing |
 | Claude in a job | work on your repository |
 | The page in OBS | listen. It can say nothing |
+| Your rules | say what you wrote in them |
 | Other programs | only what their pass allows |
+
+A pass guards the hub and not your PC. A program that the hub starts can do there what any program of yours can, so run only what you trust.
 
 ## Chat is data
 
@@ -32,11 +35,12 @@ Stopping is easier than starting. `!cancel` needs no code.
 
 - Chat stays in memory only for as long as it is needed.
 - **When a moderator removes something, every node that holds it forgets it.** A test names the few that read chat and hold nothing.
-- The log says why something happened and quotes nobody.
+- **A program of yours has to do the same**, if it hears chat. The hub cannot look into it.
+- The log says why something happened and quotes nobody. `--watch` tells what was said only for a topic that you name, and only in the window.
 - One exception: kept voice clips hold what was said aloud, and that can quote chat.
 
 ## Keys and doors
 
 - Keys are only in `pulse.toml`, which is not committed. Claude never gets them. A mistake in that file is reported with its line number and not its text.
-- The hub listens only on your own PC, and refuses web pages from elsewhere.
+- The hub listens only on your own PC, unless you change `bind`, and refuses web pages from elsewhere.
 - What guards a key, or decides what viewers may see, is fixed in the code. A wrong number in a settings file would be a leak.

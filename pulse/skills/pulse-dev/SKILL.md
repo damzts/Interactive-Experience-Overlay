@@ -16,7 +16,7 @@ Work from the `pulse/` folder. Read only what the work touches:
 | `crates/hub`, `crates/core`, `crates/settings`, `crates/wire`, `crates/link` | `docs/concepts/truth.md`, `docs/concepts/failure.md` and `docs/concepts/trust.md` |
 | `crates/twitch`, the mic or commands | `docs/features/hearing.md` and `docs/concepts/trust.md` |
 | `crates/persona` | `docs/features/personas.md` and `docs/concepts/one-mouth.md` |
-| `crates/world`, `world/` | `docs/features/screen.md` and `docs/concepts/truth.md` |
+| `crates/world`, `world/` | `docs/features/screen.md` and `docs/concepts/truth.md`. For tables with `draw` `docs/features/own.md`, and for `[[when]]` `docs/features/rules.md` |
 | `crates/agents` | `docs/features/claude.md`, `docs/concepts/money.md`, `docs/concepts/memory.md` and `docs/concepts/trust.md`. For sessions and tasks `docs/features/jobs.md` |
 | a new feature, node or topic | `docs/concepts/changing-pulse.md` and `docs/nodes.md` |
 

@@ -5,10 +5,11 @@
 Ask in this order:
 
 1. Can it be a program of its own? Then it **joins with a pass**, and Pulse does not change.
-2. Is it another way to show what is known already? It is a **component**: a folder.
-3. Does the owner turn it on? It is a **feature**. What decides something in it is a node.
-4. Is it there while something is true? It is a **prop**.
-5. Does it happen, and pass? It is an **effect**: a file and an entry in a list.
+2. Is it "when this is said, say that"? It is a **rule** in `pulse.toml`.
+3. Is it another way to show what is known already? It is a **component**: a table with `draw`, or a folder.
+4. Does the owner turn it on? It is a **feature**. What decides something in it is a node.
+5. Is it there while something is true? It is a **prop**.
+6. Does it happen, and pass? It is an **effect**: a file and an entry in a list.
 
 ## Where things are
 
@@ -17,7 +18,7 @@ Ask in this order:
 | `crates/wire` | the topics and what each signal contains |
 | `crates/core` | the rules of the hub. No network, and it knows no feature: to need one here is a sign that something is in the wrong place |
 | `crates/settings` | reading the files of the owner, and what several features need |
-| `crates/hub` | the program itself: connections, the start, `--check` |
+| `crates/hub` | the program itself: connections, the start, `--check`, `--watch` |
 | `crates/link` | what a node needs to connect, and to run other programs |
 | `crates/twitch`, `crates/persona`, `crates/world`, `crates/agents` | the nodes that come with Pulse, by side. Only `agents` calls a model |
 | `world` | the page in OBS, in plain JavaScript without a build step |
@@ -26,6 +27,7 @@ Ask in this order:
 
 1. Add its topics to `wire`.
 2. Write the node. Keep its decisions free of network and clock, and test those. The hub makes a new node when one breaks, so what must survive is handed in or is in a file.
+   If the settings decide what it may hear and say, make its pass from them and start it with `host_with`, as `rules` does.
 3. Add its table, and explain each setting in the example settings.
 4. To speak, send an offer. To show something, say a fact.
 5. If viewers can use it, add its hint. If they see it, bring it into the demo.

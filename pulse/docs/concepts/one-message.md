@@ -17,6 +17,8 @@ Vee writes "Ene, what game is this?" in your chat. This is all that happens.
 **Each step has a cause.** The hub remembers that the caption came from the line, the line from the offer, and the offer from Vee's message. So if a moderator deletes the message at any point, every node that holds something of
 it knows what to let go.
 
+**You can watch it.** With `--watch`, the hub's window prints each step with its causes, and not what was said.
+
 **Most of it is free.** Only step 3 costs money, and only because a name was in the message.
 
 **Late is the same as wrong.** If Claude takes too long, or the mouth is busy for too long, the answer is dropped. An answer to a question from a minute ago would confuse everybody.

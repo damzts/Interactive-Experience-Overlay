@@ -11,6 +11,8 @@ say = "stage.put"
 body = { id = "hot", kind = "notice", ttl_ms = 8000, props = { title = "It is warm", text = "{celsius} degrees now" } }
 ```
 
+The wires show a `notice`, and so does `[components.hint-card]`. For a kind of your own, add a table with `draw` in `world.toml`.
+
 Add one `[[when]]` for each rule.
 
 | Setting | What it does |
@@ -25,7 +27,7 @@ A text that is only `{celsius}` is the value itself, so a number stays a number.
 
 ## What a rule can say
 
-- **Put something on screen:** `stage.put`, with an `id` of your choice. The same `id` again replaces it. After `ttl_ms` it goes, and without that it stays.
+- **Put something on screen:** `stage.put`, with an `id` of your choice. The same `id` again changes it, and what the rule leaves out stays as it was. After `ttl_ms` it goes, and without that it stays.
 - **Take it away:** `stage.remove`, with the same `id`.
 - **Bring an effect:** `world.ask`, with `body = { effect = "rain" }`. In `world.toml`, the effect must have `"program"` in its `by`.
 - **News for your own programs:** any topic that you make up. Another rule can hear it too.

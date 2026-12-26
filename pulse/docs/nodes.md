@@ -4,7 +4,7 @@ This page is made from the code, so nobody has to keep it up to date.
 
 ## Nodes
 
-Every node is optional. Saying something that nobody hears is valid. "Peek" means that a node learns that something happened, but not what.
+No node needs another one to run. Saying something that nobody hears is valid. "Peek" means that a node learns that something happened, but not what.
 The page in OBS is not in the table. It hears all of `stage` and `cue`, and says nothing.
 
 <!-- made from the code: nodes -->
@@ -45,7 +45,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 
 ## Topics
 
-A topic is `<origin>.<noun>[.<verb>]`.
+A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows of everything, and what your rules and programs hear and say.
 
 <!-- made from the code: topics -->
 

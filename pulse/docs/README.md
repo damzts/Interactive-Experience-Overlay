@@ -13,7 +13,7 @@ characters who listen and talk. All of it is optional.
 | Part | Pages | For when |
 |---|---|---|
 | **Use it** | 1 to 5 | you want it to run, or to connect something, now |
-| **What comes with it** | 6 to 10 | you want to know how a feature behaves, or why it did something |
-| **Concepts** | 11 to 20 | you want to understand Pulse, explain it, or change it |
+| **What comes with it** | 6 to 12 | you want to know how a feature behaves, or why it did something |
+| **Concepts** | 13 to 22 | you want to understand Pulse, explain it, or change it |
 
 Each page stands by itself. To find a word or a message, use the search at the top.

@@ -11,6 +11,7 @@
 # run = ["node", "thermometer.mjs"]   # the hub starts it. Without this, start it yourself and give it a `key` here
 # say = ["room.heat", "stage.put"]
 # hear = []
+# peek = []                            # topics of which it learns that something was said, and not what
 # sole = []                            # topics that nobody else may say
 # keeps = false                        # true: what it put on screen stays when it leaves
 

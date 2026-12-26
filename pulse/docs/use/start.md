@@ -1,6 +1,6 @@
 # Start
 
-You need [Rust](https://rustup.rs) and OBS. The voices and the mic that come with Pulse need Windows. Run everything from the `pulse` folder.
+You need [Rust](https://rustup.rs), and OBS for a stream. The voices and the mic that come with Pulse need Windows. Run everything from the `pulse` folder.
 
 ## See it first
 
@@ -20,7 +20,7 @@ Open `http://127.0.0.1:7777` in a browser. Made-up viewers chat, vote and raid. 
 You now have chat on screen, votes, hints for viewers, and a persona who reads chat, thanks people and talks when it is quiet. She has captions
 and no voice yet. It needs no key and costs nothing.
 
-To use Pulse for something else than a stream, you need no channel. [Connect a program](connect.md) of your own.
+For anything else than a stream you need no channel and no OBS. [Connect a program](connect.md) of your own and show what it says in a browser.
 
 ## Before each stream
 

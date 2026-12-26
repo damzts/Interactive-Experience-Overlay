@@ -4,7 +4,13 @@ What a program of yours says can be on screen in two ways: with a table in `worl
 
 ## Show anything, without code
 
-A program says a fact, and a table in `world.toml` says how it looks. The table names the shape of what you have, and never what it means:
+A program says a fact with `stage.put`. A rule can do that too:
+
+```json
+{ "id": "boss", "kind": "boss", "props": { "name": "Ogre", "health": { "now": 80, "full": 400 } } }
+```
+
+A table in `world.toml` says how it looks. It names the shape of what you have, and never what it means:
 
 ```toml
 [components.boss]
@@ -67,4 +73,4 @@ my-world/
 - **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`.
 - **A theme** sets the properties under `:root` of `world/world.css`. Then `theme = "night"` works.
 
-Each needs a name that Pulse does not use yet. A component sees all that is on screen, so use only one that you trust.
+Restart the hub after a change. Each needs a name that Pulse does not use yet. A component sees all that is on screen, so use only one that you trust.
