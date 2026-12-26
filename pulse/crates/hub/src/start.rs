@@ -35,7 +35,7 @@ use pulse_wire::{
     world::{self, By},
 };
 use pulse_world::{
-    Backstage, ChatWall, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
+    Backstage, ChatWall, CrowdNode, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
     WorldKeeper,
     evening::Counts,
     rules::{Does, Rule},
@@ -152,6 +152,7 @@ impl Start<'_> {
         }
         let keeper = || Ok(WorldKeeper::new(config.effects()).viewers_rest(config.world.viewers_rest_seconds));
         host(self.hub(), keeper).await?;
+        host(self.hub(), || Ok(CrowdNode::default())).await?;
         host(self.hub(), || Ok(Herald::new(config.effects()))).await?;
         let open = effects::open_to(&config.effects(), By::Viewer);
         if !open.is_empty() {

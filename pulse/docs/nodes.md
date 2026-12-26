@@ -13,8 +13,9 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 |---|---|---|---|
 | `backstage` | Tells viewers what Claude does for the stream: that it works and on what, and what was used so far | `claude.start`, `claude.thinking`, `claude.done` | `stage.put`, `stage.remove` |
 | `chat-digest` | Sums up what chat wrote when the host asks, and keeps the memory of the streams | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `do.talk`, `do.forget`, `do.remember`, `do.tidy`, `do.digest`, `host.now`, `persona.offer.reply`, `persona.speak` | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` |
-| `chat-reader` | Picks the chat line that a persona may read aloud | `twitch.chat`, `twitch.removed`, `do.read`, `persona.speak`, `persona.done` | `persona.offer.read` |
+| `chat-reader` | Picks the chat line that a persona may read aloud | `twitch.chat`, `twitch.removed`, `do.read`, `persona.speak`, `persona.done` | `persona.offer.read`, `stage.put` |
 | `chat-wall` | Shows the newest lines of chat for a few seconds | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `do.clear` | `stage.put`, `stage.remove`, `stage.clear` |
+| `crowd` | Counts who is writing in chat, so that a rule can wait until enough are there | `twitch.chat` | `stage.put` |
 | `demo` | `pulse --demo`: stands in for all that is outside, so that the overlay can be seen without a stream | none | `twitch.chat`, `twitch.event`, `responder.thinking`, `responder.asked`, `persona.offer.reply`, `persona.offer.digest`, `persona.offer.attention`, `claude.start`, `claude.thinking`, `claude.done`, `session.*`, `stage.put` |
 | `desk` | Opens one window with the viewer's question that a persona is working on | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | `stage.put`, `stage.remove` |
 | `evening` | Counts what stays of an evening: subs and gifts, followers, raids, finished jobs and decided votes | `twitch.event`, `session.done` (peek), `task.done` (peek), `vote.result` (peek) | `stage.put` |
@@ -25,7 +26,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `host-gate` | Turns what the host types into a `do.*` topic for each command, and what the host says to a persona into talk | `twitch.chat`, `host.heard` | `do.*`, `world.ask` |
 | `host-mic` | Hears the host's mic, through a program that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
 | `idle` | Says a line of the phrasebook when it has been quiet for long enough | `persona.speak`, `persona.done` | `persona.offer.thought`, `world.ask` |
-| `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `do.*`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done` |
+| `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `do.*`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done`, `stage.put` |
 | `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `do.now` | `host.now`, `persona.offer.attention`, `stage.put`, `stage.remove` |
 | `presenter` | Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | `stage.put`, `stage.remove` |
 | `responder` | Answers the host, and a viewer who speaks to a persona by name, as the one who was named | `twitch.chat`, `twitch.removed`, `do.talk`, `do.forget`, `host.now`, `persona.speak` | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` |
@@ -91,12 +92,12 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `session.failed` | `demo`, `session-runner` | none |
 | `session.start` | `demo`, `session-runner` | none |
 | `stage.clear` | `chat-wall` | none |
-| `stage.put` | `backstage`, `chat-wall`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
+| `stage.put` | `backstage`, `chat-reader`, `chat-wall`, `crowd`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `mouth`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
 | `stage.remove` | `backstage`, `chat-wall`, `desk`, `now`, `presenter`, `world-keeper` | none |
 | `task.done` | `task-runner` | `evening` |
 | `task.failed` | `task-runner` | none |
 | `task.start` | `task-runner` | none |
-| `twitch.chat` | `demo`, `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `hints`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
+| `twitch.chat` | `demo`, `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `crowd`, `hints`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
 | `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `thanks` |
 | `twitch.ignored` | `twitch` | `chat-wall` |
 | `twitch.removed` | `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `mouth`, `responder` |

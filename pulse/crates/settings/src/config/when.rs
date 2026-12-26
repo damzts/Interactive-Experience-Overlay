@@ -9,16 +9,23 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-/// A rule of the owner: when one thing is said, say another or use a command. What needs more is a program.
+/// A rule of the owner: when one thing is said or true, say another or use a command. What needs more is a program.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct When {
-    pub hear: String,
+    /// Without it the rule acts by itself, as long as what is in `facts` holds.
+    pub hear: Option<String>,
     /// Values of what is heard that must be exactly these.
     #[serde(default)]
     pub is: BTreeMap<String, Value>,
     /// One value of what is heard, which must be a number above this one.
     above: Option<BTreeMap<String, f64>>,
+    /// What must be true on stage, by the id of the fact and the name of the value. A number is the least that it may be.
+    #[serde(default, rename = "if")]
+    pub facts: BTreeMap<String, BTreeMap<String, Value>>,
+    /// For how long all of that has been true without a break.
+    #[serde(default)]
+    pub for_seconds: u64,
     /// From one time to the next. What is heard in between is not kept for later.
     #[serde(default)]
     pub rest_seconds: u64,
@@ -77,12 +84,45 @@ impl When {
         self.say.iter().cloned().chain(done)
     }
 
-    fn check(&self, config: &Config) -> Result<(), String> {
-        let words: Vec<_> = self.hear.split('.').collect();
+    pub fn looks_at_the_stage(&self) -> bool {
+        !self.facts.is_empty()
+    }
+
+    fn hears(&self, topic: &str) -> bool {
+        self.hear.as_ref().is_some_and(|hear| topic::matches(hear, topic))
+    }
+
+    /// How a message names this rule.
+    fn named(&self) -> String {
+        let says = || self.does.0.first().or(self.say.as_ref()).cloned().unwrap_or_default();
+        self.hear
+            .as_ref()
+            .map_or_else(|| format!("without `hear` for {:?}", says()), |hear| format!("that hears {hear:?}"))
+    }
+
+    fn check_hear(&self, hear: &str) -> Result<(), String> {
+        let words: Vec<_> = hear.split('.').collect();
         let star = |(at, word): (usize, &&str)| *word == "*" || *word == "**" && at + 1 == words.len();
         let plain: Vec<_> = words.iter().enumerate().map(|one| if star(one) { "x" } else { one.1 }).collect();
         if !topic::valid(&plain.join(".")) {
-            return Err(format!("{:?} is no topic to `hear`. Write one like \"room.heat\" or \"room.*\"", self.hear));
+            return Err(format!("{hear:?} is no topic to `hear`. Write one like \"room.heat\" or \"room.*\""));
+        }
+        Ok(())
+    }
+
+    fn check(&self, config: &Config) -> Result<(), String> {
+        match &self.hear {
+            Some(hear) => self.check_hear(hear)?,
+            None if !self.is.is_empty() || self.above.is_some() => {
+                return Err("`is` and `above` are about what it hears, so it needs `hear`".into());
+            }
+            None if self.for_seconds == 0 && self.rest_seconds == 0 => {
+                return Err("without `hear` it needs `rest_seconds`, or `if` with `for_seconds`".into());
+            }
+            None => {}
+        }
+        if self.for_seconds > 0 && self.facts.is_empty() {
+            return Err("`for_seconds` is how long `if` holds, so it needs `if`".into());
         }
         match (&self.say, self.does.0.is_empty()) {
             (None, true) => return Err("it needs a `do`, like \"!say hello\", or a `say`".into()),
@@ -103,11 +143,12 @@ impl When {
             let cmd = cmd.ok_or(format!("{line:?} is no command. Write it as in chat, like \"!say hello\""))?;
             self.may(&cmd, config).map_err(|why| format!("{line:?} {why}"))?;
         }
-        if let Some(own) = self.says().find(|topic| topic::matches(&self.hear, topic)) {
+        if let Some(own) = self.says().find(|topic| self.hears(topic)) {
             return Err(format!("it would hear its own {own:?}, and never end"));
         }
-        if self.is.values().any(|value| value.is_array() || value.is_object()) {
-            return Err("`is` compares texts, numbers, true and false".into());
+        let mut compared = self.is.values().chain(self.facts.values().flat_map(BTreeMap::values));
+        if compared.any(|value| value.is_array() || value.is_object()) {
+            return Err("`is` and `if` compare texts, numbers, true and false".into());
         }
         if self.above.as_ref().is_some_and(|above| above.len() != 1) {
             return Err("`above` takes one value, like { celsius = 25 }".into());
@@ -122,13 +163,13 @@ impl When {
             return Err("is only for you to type".into());
         }
         // A line of the mouth has no cause, so the hub could not stop such a chain.
-        if topic::matches(&self.hear, persona::SPEAK) || self.hear.starts_with("persona.") {
+        if self.hears(persona::SPEAK) || self.hear.as_ref().is_some_and(|hear| hear.starts_with("persona.")) {
             return Err("cannot follow what a persona says, because that could go on for ever".into());
         }
         if (costs || cmd.cmd == Command::Remember) && self.rest_seconds == 0 {
             return Err("needs `rest_seconds`, because it costs money or stays in the memory".into());
         }
-        if costs && topic::matches(&self.hear, twitch::CHAT) {
+        if costs && self.hears(twitch::CHAT) {
             return Err("costs money, so chat cannot bring it".into());
         }
         match cmd.cmd {
@@ -150,8 +191,7 @@ impl When {
 impl Table for When {
     /// All of them, because only the first stands for the feature.
     fn check(&self, config: &Config) -> Result<(), String> {
-        let told =
-            |rule: &When| rule.check(config).map_err(|why| format!("the [[when]] that hears {:?}: {why}", rule.hear));
+        let told = |rule: &When| rule.check(config).map_err(|why| format!("the [[when]] {}: {why}", rule.named()));
         config.when.iter().try_for_each(told)
     }
 }
@@ -171,8 +211,14 @@ mod tests {
             ("hear = '**'\nsay = 'b.c'", "never end"),
             ("hear = 'a.b'\nsay = 'b.c'\nabove = { x = 1, y = 2 }", "one value"),
             ("hear = 'a.b'\nsay = 'b.c'\nbelow = { x = 1 }", "below"),
-            ("hear = 'a.b'\nsay = 'b.c'\nis = { x = [1] }", "compares"),
+            ("hear = 'a.b'\nsay = 'b.c'\nis = { x = [1] }", "compare"),
             ("hear = 'a.b'", "needs a `do`"),
+            ("do = '!clear'", "without `hear` it needs"),
+            ("do = '!clear'\nif = { x.y = 1 }", "without `hear` it needs"),
+            ("do = '!clear'\nfor_seconds = 9\nrest_seconds = 9", "needs `if`"),
+            ("do = '!clear'\nis = { x = 1 }\nrest_seconds = 9", "needs `hear`"),
+            ("do = '!clear'\nif = { x.y = [1] }\nrest_seconds = 9", "`if` compare"),
+            ("do = '!clear'\nif = { x = 1 }\nrest_seconds = 9", "expected a map"),
             ("hear = 'a.b'\nsay = 'b.c'\ndo = '!clear'", "two rules"),
             ("hear = 'a.b'\nsay = 'do.clear'", "`do = \"!clear\"`"),
             ("hear = 'a.b'\ndo = '!clear'\nbody = { x = 1 }", "`body` goes with"),
@@ -199,6 +245,8 @@ mod tests {
         let rain = "[effects.rain]\nby = ['program']";
         for (rule, says) in [
             ("hear = 'a.b'\ndo = '!say {n} came'", vec!["do.say"]),
+            ("if = { voice.quiet = true, chat.viewers = 3 }\nfor_seconds = 90\ndo = '!read'", vec!["do.read"]),
+            ("rest_seconds = 900\ndo = '!vote'", vec!["do.vote"]),
             (
                 "hear = 'twitch.event'\nis = { kind = 'raid' }\ndo = ['!effect lluvia', '!vote']",
                 vec!["world.ask", "do.vote"],

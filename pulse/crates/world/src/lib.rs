@@ -17,6 +17,7 @@ pub mod world_keeper;
 
 pub use backstage::Backstage;
 pub use chat_wall::ChatWall;
+pub use crowd::CrowdNode;
 pub use desk::DeskNode;
 pub use evening::EveningNode;
 pub use flow::FlowNode;

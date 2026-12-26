@@ -32,6 +32,27 @@ pub struct CrowdProps {
     pub messages: u64,
 }
 
+/// Who is in chat. It names nobody.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ChatProps {
+    /// How many wrote in the last minutes.
+    pub viewers: u32,
+}
+
+/// Whether anybody on stream talks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct VoiceProps {
+    /// Nothing is being said, and nothing waits to be.
+    pub quiet: bool,
+}
+
+/// What could be read aloud. It says neither who wrote nor what.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReaderProps {
+    /// New messages that are fit to say. It is 0 while the newest may not be read, because its viewer or the personas rest.
+    pub waiting: u32,
+}
+
 /// The hub itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FlowProps {
