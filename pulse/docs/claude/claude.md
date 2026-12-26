@@ -27,7 +27,7 @@ larger one.
 
 `[responder]` answers you, and viewers who write a persona's name.
 
-- **You are always answered**, and never wait for a viewer. Viewers wait for each other, and for a pause that you set.
+- **You never wait for a viewer**, or for a pause. While you are being answered, only your newest question waits. Viewers wait for each other, and for a pause that you set.
 - **They remember the last few things that were said**, for some minutes. An answer to a viewer never uses your words.
 - **An answer that takes too long is given up.** A late one would confuse everybody.
 - **You can ask about jobs under way.** So can anybody in chat.
@@ -49,7 +49,7 @@ Each feature has its own `max_usd`, and `max_usd_per_day` holds for all of them 
 - **Tasks do not count.** They use your subscription, and nobody tells Pulse how much.
 - **Prices are in `system.toml`.** If one is too low there, you spend more than your limit, and Pulse cannot notice.
 
-What was spent is in the `spent-*.json` files in `cache`. A damaged one counts as fully used for 24 hours. For a limit per month, set one in the Claude Console.
+What was spent is in `cache`, in the `spent-*.json` files and for sessions in `session.json`. A damaged one counts as fully used for 24 hours. For a limit per month, set one in the Claude Console.
 
 ## If it does not work
 

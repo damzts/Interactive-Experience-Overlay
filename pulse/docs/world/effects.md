@@ -31,7 +31,7 @@ by = ["vote", "host", "viewer"]
 least = 5
 ```
 
-- **`"viewer"`** lets anybody in chat type `!effect rain`. All viewers share one rest, and they never end one that is on or add to it. No effect is open to viewers until you do this.
+- **`"viewer"`** lets anybody in chat type `!effect rain`. All viewers share one rest, and they never end one that is on or add to it. Anybody else can end a long one of theirs. No effect is open to viewers until you do this.
 - **`"program"`** lets a program or a rule of yours bring it. A program says `world.ask` with `{ effect: "rain" }`, and `size` if it likes. Its pass has to allow that topic.
 
 ## Votes
@@ -39,9 +39,9 @@ least = 5
 `[vote]` lets chat choose the weather, which is one of the effects, or the theme. A viewer types `!1` or `!2` and nothing else. Each counts once, and the last
 vote stands. With too few voters nothing changes. A tie is drawn by lot.
 
-`!vote` opens one at once. One of a rule is announced first. The weather lasts a few minutes. A theme stays until the next vote or your `!theme`.
+`!vote` opens one at once. One of a rule opens after a while, and `[hints]` announces it. The weather lasts a few minutes. A theme stays until the next vote or your `!theme`.
 
-If the hub says `no vote started`, one is open already, or you asked for something that is not in `about`.
+If the hub says `no vote started`, one is open or announced already, or you asked for something that is not in `about`.
 
 ## Hints
 

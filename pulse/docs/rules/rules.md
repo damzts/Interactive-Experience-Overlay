@@ -28,7 +28,7 @@ The first acts when a raid comes. The second makes a command of your own: `!brb`
 - **`!digest`, `!talk`, `!tidy` and `!remember` need `rest_seconds`**, because they cost money or stay in the memory. Those that cost money cannot follow what chat writes.
 - **`!effect`** brings only effects that have `"program"` in their `by` in `world.toml`.
 - **A number may come from anywhere, a text may not.** `{viewers}` is a number. The name of who raids is a text of a stranger, so a command with it is not used, and
-  the log says so. Texts work if you typed them, as in `do.brb`, or if a program of yours said them, and also from `host.now` and `vote.result`.
+  the log says so. Texts work if you typed them: with `do.brb`, `{args}` is what stood after `!brb`. They also work if a program of yours said them, and from `host.now` and `vote.result`.
 - **Nobody answers a rule.** What a persona would tell you, such as that chat said nothing new, is only in the log. `!read` leaves the rest of each viewer and persona alone, and lines keep to the limits of the mouth.
 - **No rule with `do` can hear `persona.*`**, because what a persona says could start it again.
 
@@ -38,7 +38,7 @@ The first acts when a raid comes. The second makes a command of your own: `!brb`
 
 | Fact | What it is |
 |---|---|
-| `voice.quiet` | `true` while nobody on stream talks and nothing waits to be said |
+| `voice.quiet` | `true` while no persona talks and nothing waits to be said. Your own voice does not count |
 | `chat.viewers` | How many people wrote in chat in the last minutes |
 | `reader.waiting` | How many new messages could be read aloud. With `[reader]` |
 | `vote.state` | `"open"`, `"done"` or `"failed"`, while a vote is on screen. With `[vote]` |
