@@ -29,7 +29,7 @@ character = "a bored genius who would rather be at home. You answer in few words
 ```
 
 `character` goes into all that Claude writes as this persona. For several lines, use three quotes. Claude also picks the mood, which picks the picture. The rules on links,
-insults and personal details are in `prompts.toml` and go with every `character`. Change them there if your personas sound too careful.
+insults and personal details are in `prompts.toml` and go with every `character`.
 
 ## How one looks
 
