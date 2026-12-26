@@ -4,6 +4,7 @@ import { drawn, fill } from "./drawn.js";
 import { way } from "./kinds/trend.js";
 import { left } from "./kinds/timer.js";
 import { lengths } from "./kinds/bars.js";
+import { address } from "./kinds/image.js";
 import { lit } from "./kinds/lights.js";
 import { part, short, tone } from "./kinds/number.js";
 
@@ -39,6 +40,13 @@ test("each shape fits facts that have nothing to do with each other", () => {
   assert.deepEqual(rows({ as: "bars", rows: "{score}", text: "{key}", value: "{value}" }, score), [{ text: "Red", value: 1 }, { text: "Blue", value: 3 }], "in their order, and not more");
   assert.deepEqual(rows({ as: "lights", rows: "{doors}", text: "{name}", lit: "{open}" }, { doors: [{ name: "Front", open: true }, { name: "Garden" }] }), [{ text: "Front", lit: true }, { text: "Garden", lit: undefined }]);
   for (const nothing of [{}, { players: null }, { players: 5 }]) assert.deepEqual(rows({ rows: "{players}", text: "{it}" }, nothing), []);
+});
+
+test("a fact picks the owner's picture, and what it says stays inside the folder", () => {
+  const file = (body) => address(props({ as: "image", file: "sky/{effect}.png" }, body).file);
+  assert.equal(file({ effect: "rain" }), "/media/sky/rain.png");
+  assert.equal(file({ effect: 'a b"#?' }), "/media/sky/a%20b%22%23%3F.png");
+  assert.equal(address(props({ as: "image", file: "{gone}" }, {}).file), "", "nothing");
 });
 
 test("a trend has the points of its last minutes, and one for each time that it was said", () => {

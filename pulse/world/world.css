@@ -10,7 +10,7 @@
   --accent: #7fd8ff; --spark: #ff5fd2; /* news under way, and small lights */
   --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
   --panel: #10121cd9; --frame: 0 0 0 0.2em; --corner: 0.4em; --glow: 0 0 0; /* a card, framed and lit in its tone */
-  --skin: #5b6cff; --second: #c8407f; --third: #1f8f5f; --fourth: #b0621a; /* each persona's own: a face without a picture, and names */
+  --skin: #5b6cff; --second: #c8407f; --third: #1f8f5f; --fourth: #b0621a; /* the name of each persona */
   --night: #02030c; /* the darkest of the sky while something happens in it */
   --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* the line, its outline, and the pole */
   --bird: #141824; --rim: #fff;
@@ -102,6 +102,7 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 
 /* Components that are only a table in world.toml. The words are the owner's, so their letters stay as they are. */
 .drawn { display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
+.image { position: absolute; inset: 0; background: center / contain no-repeat; }
 .drawn b { text-transform: none; }
 .drawn b:empty, .drawn small:empty { display: none; }
 :is(.number, .trend, .timer, .list p, .bars p) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.8em; }
