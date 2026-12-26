@@ -232,6 +232,11 @@ fn title(id: &str) -> String {
     format!("session {id}")
 }
 
+/// Where its agent pushes. The prompt `[session] rules` asks for this name.
+pub fn branch(id: &str) -> String {
+    format!("session/{id}")
+}
+
 /// The skill's id, after uploading its files if it is new or has changed. They were read, and looked at for keys, by the
 /// [`Kit`], and nothing here goes back to the disk.
 async fn skill(client: &Client, Skill { name, files }: &Skill, made: &mut Made) -> Result<String, Fault> {
