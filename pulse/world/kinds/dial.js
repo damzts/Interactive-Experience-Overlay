@@ -2,6 +2,8 @@
 // One value on a round dial, for a glance from far away.
 import { part, short, tone } from "./number.js";
 
+export { LEAVE_MS } from "./number.js";
+
 /** Two thirds of a circle, open at the bottom. world.css turns the needle as far. */
 const WAY = 'pathLength="100" d="M11.9 72A44 44 0 1 1 88.1 72"';
 

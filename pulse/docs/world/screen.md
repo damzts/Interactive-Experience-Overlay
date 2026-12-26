@@ -25,7 +25,7 @@ Where each one is by itself:
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
 | `now-card` | `[persona]` | 4% | 95% | 66% | 4% | 1267 x 43 |
 | `panel` | nothing | 30% | 3% | 40% | 46% | 768 x 497 |
-| `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
+| `persona` | `[persona]` | 76% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
 | `street` | `[twitch]` or `[session]` or `[task]` | 0% | 92% | 100% | 8% | 1920 x 86 |
 | `vote-card` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
@@ -74,7 +74,7 @@ followers. A flag is a raid, smoke a finished job, and a weather vane a vote.
 
 ## What the features show
 
-- **`[chat]`** shows the newest messages for a short time. Only so many new lines appear in a second as can be read, so in a raid older ones are never drawn.
+- **`[chat]`** shows the newest messages for a short time. Only so many new lines appear in a second as can be read, so in a raid older ones are never drawn. A name has the viewer's colour, and the theme does the rest.
 - **`[desk]`** opens a window with a viewer's question while a persona works on it. If a moderator removes the message, the window goes blank and closes.
 - **`[backstage]`** shows that Claude works, what it thinks about, and what it used since the hub started. It never shows a question, an answer or a viewer's name. Tasks do not count.
 

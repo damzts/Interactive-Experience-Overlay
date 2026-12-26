@@ -23,7 +23,7 @@
 /* From three on each is its name and one line, and its colour says how it went. */
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) { gap: calc(0.7 * var(--u)); }
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) { display: flex; gap: 0.6em; padding-block: 0.35em; }
-#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) p { --room: 1.4em; flex: 1; max-height: 1.4em; margin: 0; }
+#wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) p { --room: 1.3em; flex: 1; max-height: 1.3em; margin: var(--lap, 0); }
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="job-"]:not([data-bolted]) small { display: none; }
 #wires > .board:has(> [data-id^="job-"]:not([data-bolted]) ~ [data-id^="job-"]:not([data-bolted])) > [data-id^="thinking-"] { display: none; }
 .sign[data-hung] { font-size: 1em; visibility: visible; } /* also when no card is on the board */
@@ -69,16 +69,14 @@
 .meter strong:empty { display: none; }
 #wires > .board > .tag[data-bolted] { right: calc(1 * var(--u)); top: calc(28.6 * var(--u)); width: calc(13.4 * var(--u)); padding: 0.3em 0.45em 0.5em; line-height: 1.2;
   overflow: hidden; transform-origin: 50% 0; transition: top 0.4s; }
-#wires > .board > .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted] { top: calc(47.4 * var(--u)); }
-#wires > .board:has(> .tag[data-bolted]:not([data-leaving]) ~ .tag[data-bolted]) > .tag > p { -webkit-line-clamp: 2; }
-/* From three on a tag is its name, one line and how much it used, so that they end above the persona's hands. */
+/* From two on a tag is its name, one line and how much it used, so that they end above the persona's hands. */
 .tag[data-bolted] ~ .tag[data-bolted] { --at: 1; }
 .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] { --at: 2; }
 .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] { --at: 3; }
 .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted] { --at: 4; }
-#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted][data-id][data-kind] { top: calc((28.6 + 7.4 * var(--at, 0)) * var(--u)); }
-#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted] > p { -webkit-line-clamp: 1; word-break: break-all; }
-#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted] > small { display: none; }
+#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted][data-id][data-kind] { top: calc((28.6 + 7.4 * var(--at, 0)) * var(--u)); }
+#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted] > p { -webkit-line-clamp: 1; word-break: break-all; }
+#wires > .board:has(> .tag[data-bolted] ~ .tag[data-bolted]) > .tag[data-bolted] > small { display: none; }
 .tag[data-bolted] > :is(b, p, small) { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 0; }
 .tag[data-bolted] > b { -webkit-line-clamp: 1; }
 #wires > .board > .tag[data-bolted] > small { animation: none; opacity: 1; font-size: 0.82em; -webkit-line-clamp: 4; }

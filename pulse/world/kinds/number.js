@@ -1,6 +1,9 @@
 // @ts-check
 // One value, with a bar if there is a most.
 
+/** As long as the fade in world.css. */
+export const LEAVE_MS = 300;
+
 /** Not more digits than one can read. @param {any} value */
 export const short = (value) => (typeof value === "number" ? String(Math.round(100 * value) / 100) : typeof value === "object" ? "" : String(value ?? ""));
 /** @param {any} value */

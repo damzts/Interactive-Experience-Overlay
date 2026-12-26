@@ -2,6 +2,8 @@
 // How a value went, newest at the right.
 import { short } from "./number.js";
 
+export { LEAVE_MS } from "./number.js";
+
 /** The way of the line in a box of 100 by 30. Without a least and a most, it fills the height.
  * @param {[number, number][]} points @param {number} ms @param {any} [least] @param {any} [most] */
 export function way(points, ms, least, most) {

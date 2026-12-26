@@ -1,5 +1,7 @@
 // News that stays up.
 
+export { LEAVE_MS } from "./number.js";
+
 /** A card. `tone` is working, asks, done or failed. With `scroll_seconds` a long
  * text goes by in that time. The page calls this again for every change on the stage, and that must
  * not start the text over. @param {HTMLElement} el @param {Record<string, any>} props */

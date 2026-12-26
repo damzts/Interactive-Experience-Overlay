@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { drawn, fill } from "./drawn.js";
 import { way } from "./kinds/trend.js";
@@ -176,6 +177,13 @@ test("bars, lights and lines keep their elements, so that a change can be seen t
   lights(other, { rows: [{ text: "Front", lit: true }, { text: "Garden" }] });
   lights(other, { rows: [{ text: "Front", lit: "off" }, { text: "Garden", lit: 1 }] });
   assert.deepEqual(other.children.slice(1).map((line) => [line.children[1].textContent, line.children[0].on]), [["Front", false], ["Garden", true]]);
+});
+
+test("what a table draws fades for as long as it stays", async () => {
+  const [, seconds] = /\.drawn > \.prop[^{]*\{ transition: opacity ([\d.]+)s/.exec(readFileSync(new URL("./world.css", import.meta.url), "utf8"));
+  for (const name of ["bars", "card", "count", "dial", "image", "lights", "list", "number", "timer", "trend"]) {
+    assert.equal((await import(`./kinds/${name}.js`)).LEAVE_MS, 1000 * Number(seconds), name);
+  }
 });
 
 test("a picture takes room only while it is there, and is not loaded again for nothing", (t) => {

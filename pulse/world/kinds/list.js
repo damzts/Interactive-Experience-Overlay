@@ -2,6 +2,8 @@
 // A line for each of several things.
 import { short } from "./number.js";
 
+export { LEAVE_MS } from "./number.js";
+
 /** A title, and a line for each row with one element for each of the `tags`. The lines that are there stay, so that what changes
  * in one can move. @param {HTMLElement} el @param {any} title @param {any[]} rows @param {string[]} tags @returns {HTMLElement[][]} */
 export function lines(el, title, rows, tags) {

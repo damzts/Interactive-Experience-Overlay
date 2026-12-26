@@ -614,6 +614,26 @@ test("what is drawn has its order from what it is", async () => {
   assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
 });
 
+test("the names around the hub do not meet and stay in the picture, however many there are", async () => {
+  const { ring } = await import("./components/flow/flow.js");
+  for (let of = 1; of <= 24; of++) {
+    const boxes = ring(Array.from({ length: of }, () => "a-program-with-a-long-name")).map(({ name, at: [x, y], anchor }) => {
+      const wide = 2.4 * name.length, left = x - { start: 0, middle: wide / 2, end: wide }[anchor];
+      return { left, right: left + wide, top: y - 3.2, low: y + 1 };
+    });
+    boxes.forEach((a, i) => {
+      assert.ok(a.left > -61 && a.right < 61 && a.top > -46 && a.low < 46, `${i} of ${of}`);
+      for (const b of boxes.slice(0, i)) assert.ok(a.left >= b.right || b.left >= a.right || a.top >= b.low || b.top >= a.low, `${i} of ${of}`);
+    });
+  }
+});
+
+test("a line of chat has its name apart, for the colour of the viewer", async () => {
+  const { default: chat } = await import("./components/chat/chat.js");
+  const [one] = chat()(facts({ message: { name: "V", text: "hi", color: "#00f", about: "m" } }), 0).drawn;
+  assert.deepEqual(one.props, { name: "V:", text: "hi", color: "#00f", about: "m" });
+});
+
 test("how long something is on is told in minutes, and not in the first one", async () => {
   const { lasted } = await import("./components/now-card/now.js");
   const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));

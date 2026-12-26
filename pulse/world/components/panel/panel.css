@@ -28,8 +28,7 @@
 #panel .said > b { display: block; color: var(--tone); font-size: 0.85em; }
 #panel .said > b::first-letter { text-transform: capitalize; }
 #panel .said > p { margin: 0.1em 0 0; white-space: pre-line; }
-#panel .said > p[data-scroll] { max-height: var(--room, 5.2em); overflow: hidden; }
-#panel .said > p[data-scroll] span { display: block; animation: scroll linear both; }
+#panel .said > p[data-scroll] { margin: 0 0 -0.3em; }
 #panel .said > small { display: block; font-size: 0.75em; opacity: 0.8; }
 #panel .said > :is(p, small):empty { display: none; }
 #panel .item[data-large] b { font-size: 1.9em; line-height: 1.1; text-align: center; }
@@ -49,5 +48,6 @@
 #panel .item[data-small] .said { display: flex; gap: 0.6em; padding-block: 0.35em; }
 #panel .item[data-small] .said > b { flex: none; font-size: 1em; line-height: inherit; }
 #panel .item[data-small] .said > p { flex: 1; min-width: 0; margin: 0; max-height: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#panel .item[data-small] .said > p[data-scroll] { padding: 0; mask: none; }
 #panel .item[data-small] .said > p[data-scroll] span { display: inline; animation: none; }
 #panel .item[data-small] :is(.said > small, .rows) { display: none; }

@@ -3,6 +3,8 @@
 import { lines } from "./list.js";
 import { short } from "./number.js";
 
+export { LEAVE_MS } from "./number.js";
+
 const DARK = ["", "0", "false", "off"];
 
 /** Programs write yes and no in many ways. @param {any} value */
