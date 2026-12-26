@@ -74,8 +74,7 @@ Nothing moves without a reason. While nothing happens the page draws nothing new
 
 ## What is on
 
-`[components.now-card]` shows what you last said with `!now`, and for how long that has been on. It is one line under the captions, and a long title is cut. It
-moves only when you say something new. `!now` alone takes it away. If your game has something at that edge, give it another place.
+`[components.now-card]` shows what you last said with `!now`, and for how long that has been on.
 
 ## The hub itself
 
