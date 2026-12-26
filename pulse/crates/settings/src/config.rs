@@ -599,7 +599,6 @@ mod tests {
         ];
         let with_a_persona = [
             ("[reader]\ngap_seconds = 9", "at least 10"),
-            ("[digest]\nask_every_minutes = 0\n[claude]\napi_key = 'k'", "`ask = false`"),
             ("[digest]\nday_ends = 24\n[claude]\napi_key = 'k'", "`day_ends` must be 0 to 23"),
             ("[responder]", "[responder] needs `api_key`"),
             ("[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),

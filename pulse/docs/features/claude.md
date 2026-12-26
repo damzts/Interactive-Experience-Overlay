@@ -33,13 +33,13 @@ forbids are taken out of what comes back.
 - **An answer that takes too long is given up.** On 22 December 2026, 90 answers of Haiku took 1.0 second at the median and 1.3 at most.
 - **You can ask about jobs under way.** So can anybody in chat.
 
-## Recaps and questions
+## Recaps
 
-`[digest]` reads what chat wrote since the last time, in one call, and makes three things of it.
+With `[digest]` on, type `!digest`, and a persona sums up aloud what chat wrote since the last time. There is never a recap by itself. If there can be no recap, a persona says so.
 
-- **A recap:** a sentence or two, from time to time if chat moved, or on `!digest`.
-- **Chat's questions:** when it is quiet, a persona puts an open question to you: "Chat wants to know: ...". Answer aloud or in chat, without a name. Each is asked once.
-- **Notes:** a few lines for the memory, and mostly none.
+The same call to Claude also writes a few lines for the memory, and mostly none.
+
+**What you and chat talked about reaches the memory only through a recap**, and only the newest messages fit in one. If you want it remembered, type `!digest` now and then, and before you end the stream. Pulse itself notes what is on, votes and raids without it.
 
 ## The memory
 

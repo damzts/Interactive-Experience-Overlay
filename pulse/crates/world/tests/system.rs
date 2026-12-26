@@ -18,7 +18,7 @@ fn votes_and_hints_go_by_the_file() {
     assert!(votes.coming(5 * MINUTE - 1).is_none(), "more than five minutes before");
     assert_eq!(votes.coming(5 * MINUTE).unwrap().in_ms, 5 * MINUTE, "who wrote now still counts at the vote");
 
-    let mut hints = Hints::new(MINUTE, &[Can::Ask, Can::Stir], Language::English);
+    let mut hints = Hints::new(MINUTE, &[Can::BeRead, Can::Stir], Language::English);
     assert!(hints.due(0).is_none());
     assert!(hints.due(MINUTE).is_none(), "nobody is there");
     hints.hear("viewer", MINUTE);

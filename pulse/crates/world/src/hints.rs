@@ -4,7 +4,7 @@ use crate::{crowd::Crowd, vote::about};
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{Language, system, viewers::Can};
 use pulse_wire::{
-    Signal, digest, responder,
+    Signal, responder,
     stage::{self, NoticeProps},
     twitch,
     vote::{self, Soon},
@@ -41,14 +41,6 @@ fn hint(language: Language, can: &Can) -> NoticeProps {
         (Language::Spanish, Can::BeRead) => {
             ("Hazte oír".into(), "Escribe algo en el chat. Puede que se lea en voz alta.".into())
         }
-        (Language::English, Can::Ask) => (
-            "Ask the streamer".into(),
-            "Leave a question in chat. If it goes unanswered, it may be asked again out loud.".into(),
-        ),
-        (Language::Spanish, Can::Ask) => (
-            "Pregúntale al streamer".into(),
-            "Deja tu pregunta en el chat. Si nadie la contesta, puede que se la repitan.".into(),
-        ),
         (Language::English, Can::Stir) => ("Join in".into(), "Write in chat, and the world on screen moves.".into()),
         (Language::Spanish, Can::Stir) => {
             ("Participa".into(), "Escribe en el chat y el mundo de la pantalla se mueve.".into())
@@ -151,11 +143,8 @@ fn show(notice: &NoticeProps, out: &mut Out) {
 
 impl Node for HintsNode {
     const WHO: &str = "hints";
-    const MAY: Grant = Grant {
-        say: &[stage::PUT],
-        hear: &[twitch::CHAT, vote::SOON, responder::UNAVAILABLE, digest::UNAVAILABLE],
-        ..Grant::NONE
-    };
+    const MAY: Grant =
+        Grant { say: &[stage::PUT], hear: &[twitch::CHAT, vote::SOON, responder::UNAVAILABLE], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_secs(1))
@@ -171,7 +160,6 @@ impl Node for HintsNode {
                 }
             }
             responder::UNAVAILABLE => self.0.failed(|can| matches!(can, Can::Call(_)), now),
-            digest::UNAVAILABLE => self.0.failed(|can| *can == Can::Ask, now),
             _ => {}
         }
     }

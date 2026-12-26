@@ -149,13 +149,9 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 #viewer_gap_seconds = 120    # before the same viewer is answered again
 #max_usd = 0.5               # in 24 hours, here and in the next two tables
 
-#[digest]                    # recaps chat, and remembers earlier streams
+#[digest]                    # recaps chat on !digest, and remembers earlier streams
 #who = []
 #model = "haiku"
-#every_minutes = 10          # 0 is only on !digest
-#min_messages = 8            # with fewer new ones there is no recap by itself
-#ask = true                  # puts chat's open questions to you
-#ask_every_minutes = 4       # 1 or more
 #remember = true             # false turns off the memory of earlier streams
 #day_ends = 5                # the hour, 0 to 23, at which a day of the memory ends
 #tidy_model = "sonnet"       # who tidies up a day of the memory

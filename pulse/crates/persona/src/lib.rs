@@ -2,7 +2,6 @@
 //! is a pure piece with a thin node around it, in the same file.
 
 mod built_in;
-pub mod chat_asker;
 pub mod chat_reader;
 pub mod host_caption;
 pub mod host_gate;
@@ -16,7 +15,6 @@ pub mod thanks;
 pub mod viewer_gate;
 pub mod voice;
 
-pub use chat_asker::ChatAskerNode;
 pub use chat_reader::ChatReaderNode;
 pub use host_caption::HostCaption;
 pub use host_gate::HostGate;

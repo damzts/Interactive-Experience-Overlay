@@ -13,7 +13,7 @@ Type a command in your chat. Only you can command. What you say into the mic is 
 | `!theme <name>` | Changes the look until the hub restarts |
 | `!vote`, `!vote weather`, `!vote theme` | Lets chat decide |
 | `!effect <name>` | Brings an effect |
-| `!digest` | Recaps chat |
+| `!digest` | A persona recaps chat, and notes what is worth remembering |
 | `!remember <text>` | They keep it for all later streams |
 | `!forget <day>` | They forget that day, for good |
 | `!forget` | They forget all earlier streams, for good |

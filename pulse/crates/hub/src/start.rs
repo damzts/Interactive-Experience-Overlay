@@ -13,8 +13,7 @@ use pulse_link::{
     program::{Answers, keep},
 };
 use pulse_persona::{
-    ChatAskerNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode,
-    ViewerGate, VoiceNode,
+    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate, VoiceNode,
     host_gate::Names,
     host_mic::HostMic,
     voice::{self, Synth},
@@ -229,12 +228,6 @@ impl Start<'_> {
         let past = remembers.map(|digest| Past::open(&setup.home, &cast.deny).ending_at(digest.day_ends));
         let known = Known::new(past.clone());
         if let Some(digest) = &config.digest {
-            if digest.ask {
-                let gap_ms = digest.ask_every_minutes.saturating_mul(60_000);
-                let host_id = &config.host.user_id;
-                let asker = move || Ok(ChatAskerNode::new(gap_ms, cast, host_id.clone()).by(digest.who.clone()));
-                host(self.hub(), asker).await?;
-            }
             let (client, budget) = (claude(setup)?, day.budget(digest.max_usd, &setup.home, "digest"));
             let public = config.mic.as_ref().is_none_or(|mic| mic.captions);
             host(self.hub(), move || {
