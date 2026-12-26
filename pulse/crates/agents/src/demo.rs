@@ -18,6 +18,7 @@ use pulse_settings::{
 };
 use pulse_wire::{
     claude::{self, Done, Start, Thinking, Work},
+    job,
     persona::{self, Mood, Offer},
     responder::{self, Asked},
     stage,
@@ -211,7 +212,9 @@ impl Node for DemoNode {
             claude::START,
             claude::THINKING,
             claude::DONE,
-            "session.*",
+            job::SESSION_START,
+            job::SESSION_DONE,
+            job::SESSION_FAILED,
             stage::PUT,
         ],
         ..Grant::NONE

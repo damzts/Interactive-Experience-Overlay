@@ -146,17 +146,71 @@ fn args(line: &str, body: &Value, trusted: bool) -> Result<String, String> {
     })
 }
 
-/// Does what a rule says, with the values of `body` in it.
+/// A topic and its body, or why a command is not used.
+type Made = Result<(String, Value), String>;
+
+/// What comes of a rule, with the values of `body` in it.
+fn made(does: &[Does], body: &Value, trusted: bool) -> impl Iterator<Item = Made> {
+    does.iter().map(move |one| match one {
+        Does::Say { topic, body: said } => Ok((topic.clone(), fill(&Value::Object(said.clone()), body))),
+        Does::Command(cmd) => match args(&cmd.args, body, trusted) {
+            Ok(args) => Ok((cmd.topic(), json!(Cmd { args, ..cmd.clone() }.order()))),
+            Err(why) => Err(format!("!{}, because {why}", cmd.cmd.word())),
+        },
+    })
+}
+
 fn act(does: &[Does], body: &Value, trusted: bool, out: &mut Out) {
-    for one in does {
+    for one in made(does, body, trusted) {
         match one {
-            Does::Say { topic, body: said } => out.say(topic, fill(&Value::Object(said.clone()), body)),
-            Does::Command(cmd) => match args(&cmd.args, body, trusted) {
-                Ok(args) => out.say(&cmd.topic(), json!(Cmd { args, ..cmd.clone() }.order())),
-                Err(why) => tracing::warn!("a rule did not use !{}, because {why}", cmd.cmd.word()),
-            },
+            Ok((topic, body)) => out.say(&topic, body),
+            Err(why) => tracing::warn!("a rule did not use {why}"),
         }
     }
+}
+
+/// Why a rule that hears a signal does not act on what is in it.
+enum Unfit<'a> {
+    Is { name: &'a str, wanted: &'a Value, found: Option<&'a Value> },
+    Above { name: &'a str, than: f64, found: Option<&'a Value> },
+}
+
+impl std::fmt::Display for Unfit<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let there = |found: &Option<&Value>| found.map_or("not there".into(), |value| format!("{value}"));
+        match self {
+            Self::Is { name, wanted, found } => write!(f, "`{name}` is {} and must be {wanted}", there(found)),
+            Self::Above { name, than, found } => write!(f, "`{name}` is {} and must be above {than}", there(found)),
+        }
+    }
+}
+
+impl Rule {
+    fn hears(&self, sig: &Signal) -> bool {
+        self.when.hear.as_ref().is_some_and(|hear| topic::matches(hear, &sig.topic))
+    }
+
+    fn unfit<'a>(&'a self, body: &'a Value) -> Option<Unfit<'a>> {
+        let above = self.when.above().map(|(name, than)| (name, than, at(body, name)));
+        if let Some((name, than, found)) = above
+            && !found.and_then(Value::as_f64).is_some_and(|value| value > than)
+        {
+            return Some(Unfit::Above { name, than, found });
+        }
+        let is = |(name, wanted): (&'a String, &'a Value)| {
+            let found = at(body, name);
+            (!found.is_some_and(|value| same(value, wanted))).then_some(Unfit::Is { name, wanted, found })
+        };
+        self.when.is.iter().find_map(is)
+    }
+}
+
+/// What one rule makes of a signal, for `pulse --try`.
+pub struct Tried {
+    /// Its place in the list of rules.
+    pub rule: usize,
+    /// What it does, one after the other, or why it does nothing.
+    pub does: Result<Vec<Made>, String>,
 }
 
 impl RulesNode {
@@ -255,15 +309,24 @@ impl RulesNode {
         typed || program || is(host::NOW) || is(vote::RESULT)
     }
 
+    /// What each rule that hears this makes of it, if it has rested and its `if` holds. Nothing is said.
+    pub fn tries(&self, sig: &Signal) -> Vec<Tried> {
+        let trusted = self.trusts(sig);
+        let hearing = self.rules.iter().enumerate().filter(|(_, one)| one.rule.hears(sig));
+        let tried = hearing.map(|(rule, Stands { rule: one, .. })| {
+            let does = match one.unfit(&sig.body) {
+                Some(unfit) => Err(unfit.to_string()),
+                None => Ok(made(&one.does, &sig.body, trusted).collect()),
+            };
+            Tried { rule, does }
+        });
+        tried.collect()
+    }
+
     fn hear(&mut self, sig: &Signal, now: u64, out: &mut Out) {
         let trusted = self.trusts(sig);
         for one in &mut self.rules {
-            let when = &one.rule.when;
-            let above = |(name, than)| at(&sig.body, name).and_then(Value::as_f64).is_some_and(|value| value > than);
-            let is = |(name, wanted): (&String, _)| at(&sig.body, name).is_some_and(|value| same(value, wanted));
-            let holds = when.above().is_none_or(above) && when.is.iter().all(is);
-            let hears = when.hear.as_ref().is_some_and(|hear| topic::matches(hear, &sig.topic));
-            if !hears || !holds || !one.is_ready(now) {
+            if !one.rule.hears(sig) || one.rule.unfit(&sig.body).is_some() || !one.is_ready(now) {
                 continue;
             }
             one.rest(now);
@@ -354,6 +417,27 @@ mod tests {
             assert!(hears(&mut node, "twitch.event", other, 0).is_empty());
         }
         assert_eq!(hears(&mut node, "twitch.event", json!({"what": "raid", "viewers": 5.0}), 0).len(), 1);
+    }
+
+    #[test]
+    fn a_try_says_what_a_rule_does_or_why_not_and_does_nothing() {
+        let node = node(json!([
+            { "hear": "twitch.event", "is": { "kind": "raid" }, "do": ["!say {viewers} came", "!say hi {from.display}"] },
+            { "hear": "twitch.event", "above": { "viewers": 50 }, "say": "a.b" },
+            { "hear": "other.topic", "do": "!clear" },
+        ]));
+        let body = json!({"kind": "raid", "viewers": 40, "from": {"display": "Vee"}});
+        let (topic, from) = ("twitch.event".to_string(), "twitch".to_string());
+        let sig = Signal { n: 1, at: 0, topic, from, re: None, root: 1, depth: 0, body };
+        let mut tried = node.tries(&sig).into_iter();
+        let first = tried.next().unwrap().does.unwrap();
+        assert_eq!(first[0], Ok(("do.say".into(), json!({"args": "40 came"}))));
+        assert!(first[1].as_ref().unwrap_err().contains("from a viewer"));
+        let second = tried.next().unwrap();
+        assert_eq!((second.rule, second.does.unwrap_err().as_str()), (1, "`viewers` is 40 and must be above 50"));
+        assert!(tried.next().is_none());
+        let none = Signal { body: json!({"viewers": 60}), ..sig };
+        assert_eq!(node.tries(&none)[0].does.as_ref().unwrap_err(), "`kind` is not there and must be \"raid\"");
     }
 
     fn puts(node: &mut RulesNode, id: &str, props: Value, now: u64) {
