@@ -23,6 +23,7 @@
 #y = 8
 #width = 56
 #height = 66
+#alone = false              # true takes any component off the page with all of them. It is then only at its own address, ?area=chat
 
 [components.persona]         # the picture of who talks. Needs a persona
 [components.caption]         # what a persona and you say. Needs a persona

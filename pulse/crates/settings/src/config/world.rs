@@ -42,6 +42,8 @@ struct Placed {
     y: Option<f64>,
     width: Option<f64>,
     height: Option<f64>,
+    /// Only at its own address, and not on the page that shows all of them.
+    alone: bool,
     /// Then it has no folder, and this says how it looks.
     draw: Option<Draw>,
 }
@@ -71,7 +73,7 @@ pub struct Shown {
     pub name: String,
     /// On the page that shows all of them. Without one it fills the canvas.
     pub position: Option<Position>,
-    /// Without it, only a page that asks for it by name has it.
+    /// On the page that shows all of them. Without this, only a page that asks for it by name has it.
     pub on: bool,
     /// How much of the height it has by itself. Its text has the size that goes with that.
     pub height: f64,
@@ -157,14 +159,14 @@ impl World {
         let shown = on.into_iter().map(|(one, placed)| Shown {
             name: one.name.clone(),
             position: placed.position(one.position).unwrap_or(one.position),
-            on: true,
+            on: !placed.alone,
             height: one.position.map_or(100.0, |own| own.height),
             draw: None,
         });
         let drawn = self.drawn().map(|(name, placed, draw)| Shown {
             name: name.clone(),
             position: placed.position(Some(DRAWN)).unwrap_or(Some(DRAWN)),
-            on: true,
+            on: !placed.alone,
             height: DRAWN.height,
             draw: Some(draw.clone()),
         });
@@ -327,6 +329,15 @@ mod tests {
             let why = World::parse(text).unwrap_err();
             assert!(why.contains(says), "{why}");
         }
+    }
+
+    #[test]
+    fn one_that_is_alone_is_only_for_a_page_that_asks_for_it() {
+        let drawn = "[components.room]\nalone = true\ndraw = { shows = 'room', as = 'text', text = 'x' }";
+        let world = World::parse(&format!("[components.chat]\nalone = true\n[components.wires]\n{drawn}")).unwrap();
+        let on: Vec<_> = world.shown().into_iter().map(|one| (one.name, one.on)).collect();
+        assert_eq!(on, [("wires".into(), true), ("chat".into(), false), ("room".into(), false)]);
+        assert!(world.shows("message") && world.shows("room"), "somebody may look at it");
     }
 
     #[test]

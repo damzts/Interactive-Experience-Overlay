@@ -100,8 +100,9 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
 }
 
 /// What the demo shows and a stream would not, so that nobody places an empty source.
-fn only_here(all: &[Shown]) -> Option<String> {
-    let off: Vec<_> = all.iter().filter(|one| !one.on).map(|one| one.name.as_str()).collect();
+fn only_here(all: &[Shown], stream: &[Shown]) -> Option<String> {
+    let missing = |one: &&Shown| !stream.iter().any(|other| other.name == one.name);
+    let off: Vec<_> = all.iter().filter(missing).map(|one| one.name.as_str()).collect();
     (!off.is_empty()).then(|| {
         format!(
             "Off in world.toml: {}.\n  Here you can still place each with ?area= and its name. On a stream it is empty until \
@@ -185,7 +186,7 @@ async fn main() {
     }
     if setup.demo {
         eprintln!("\n  DEMO: the viewers, the job and Claude are made up. It connects to nothing and costs nothing.\n");
-        if let Some(off) = only_here(&setup.config.world.placeable()) {
+        if let Some(off) = only_here(&setup.config.world.placeable(), &setup.config.world.shown()) {
             eprintln!("  {off}\n");
         }
     }

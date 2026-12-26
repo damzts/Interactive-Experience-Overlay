@@ -48,6 +48,8 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 - The component fills that source, so its size is the width and height in OBS. The table has the pixels. A larger height makes the text larger. A larger
   width gives each line more room.
 - Use these or the source with everything, not both, or you see and hear all of it twice. Voices come from `?area=persona`.
+- With `alone = true` in its table, a component is only at its own address, and not on the page with everything. So you can look at it in a browser while viewers
+  never see it.
 - Dragging the corners in OBS stretches the finished picture, so text gets blurry. **Custom CSS** in OBS does nothing.
 
 ## Chat lines
