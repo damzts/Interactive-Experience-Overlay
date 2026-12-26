@@ -73,7 +73,7 @@ followers. A flag is a raid, smoke a finished job, and a weather vane a vote.
 
 ## What the features show
 
-- **`[chat]`** shows the newest messages for a short time. Only so many new lines appear in a second as can be read, so in a raid older ones are never drawn.
+- **`[chat]`** shows the newest messages for a short time. Only so many new lines appear in a second as can be read, so in a raid older ones are never drawn. A name has the viewer's colour, made lighter if it is too dark to read. The words, and what is behind them, are the theme's.
 - **`[desk]`** opens a window with a viewer's question while a persona works on it. If a moderator removes the message, the window goes blank and closes.
 - **`[backstage]`** shows that Claude works, what it thinks about, and what it used since the hub started. It never shows a question, an answer or a viewer's name. Tasks do not count.
 

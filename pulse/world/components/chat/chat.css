@@ -1,3 +1,10 @@
 #chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
 /* In the wind each line leans into it on its foot, so that it stays in its place and can be read. */
 #chat > .text { transform: skewX(calc(-5deg * var(--air-wind, 0))); transform-origin: 0 100%; }
+/* The name is in the colour of the viewer, as light as it has to be over any game. One that is no colour is that of the words. */
+#chat > .text { width: fit-content; max-width: 100%; box-sizing: border-box; --bright: oklch(from var(--who) max(l, 0.76) c h / 1); }
+#chat > .text > b { font-weight: inherit; color: var(--bright); }
+/* What is behind it is what the theme has behind a caption. Without that there is no room for it either. */
+@container not style(--speech: none) {
+  :where(#chat) > .text { padding: 0.12em 0.7em 0.18em; border: solid; border-color: var(--bright); border-width: var(--hem); border-radius: var(--curve); background: var(--speech); }
+}

@@ -569,6 +569,12 @@ test("the names around the hub do not meet and stay in the picture, however many
   }
 });
 
+test("a line of chat has its name apart, for the colour of the viewer", async () => {
+  const { default: chat } = await import("./components/chat/chat.js");
+  const [one] = chat()(facts({ message: { name: "V", text: "hi", color: "#00f", about: "m" } }), 0).drawn;
+  assert.deepEqual(one.props, { name: "V:", text: "hi", color: "#00f", about: "m" });
+});
+
 test("how long something is on is told in minutes, and not in the first one", async () => {
   const { lasted } = await import("./components/now-card/now.js");
   const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));
