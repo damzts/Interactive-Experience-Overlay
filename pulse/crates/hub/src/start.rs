@@ -19,7 +19,6 @@ use pulse_persona::{
     ViewerGate, VoiceNode,
     host_gate::Names,
     host_mic::HostMic,
-    presenter::Pictures,
     voice::{self, Synth},
 };
 use pulse_settings::{
@@ -159,8 +158,7 @@ impl Start<'_> {
         if let Some(dir) = &cast.media {
             self.hub.serve_media(self.setup.home.join(dir));
         }
-        let pictures: Pictures = cast.personas().iter().map(|p| (p.id.clone(), p.avatar.clone())).collect();
-        host(self.hub(), move || Ok(Presenter::new(pictures.clone()))).await?;
+        host(self.hub(), move || Ok(Presenter::new(cast.clone()))).await?;
         if cast.personas().iter().any(|persona| persona.voice.is_some()) {
             self.voices(cast).await?;
         }

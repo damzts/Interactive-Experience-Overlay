@@ -23,6 +23,7 @@ Where each one is by itself:
 | `flow` | nothing | 34% | 4% | 32% | 44% | 614 x 475 |
 | `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
+| `now-card` | `[persona]` | 4% | 95% | 66% | 4% | 1267 x 43 |
 | `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
 | `street` | `[twitch]` or `[session]` or `[task]` | 0% | 92% | 100% | 8% | 1920 x 86 |
@@ -47,7 +48,7 @@ height = 44
 
 To place them in OBS yourself, add a Browser Source for each, with `?area=` and its name: `http://127.0.0.1:7777/?area=chat`. `?area=effects` has only the effects.
 
-- The component fills that source, so its size is the width and height in OBS. The table has the pixels. A larger height makes the text larger. A larger
+- The component fills that source, so its size is the width and height in OBS. A larger height makes the text larger, and a larger
   width gives each line more room.
 - Use these or the source with everything, not both, or you see and hear all of it twice. Voices come from `?area=persona`.
 - With `alone = true` in its table, a component is only at its own address, and not on the page with everything. So you can look at it in a browser while viewers
@@ -146,7 +147,7 @@ session and a task are both on screen, what Claude thinks about is hidden to mak
 
 ## The demo
 
-The demo runs a round of two minutes, always in the same order, so you can change something and compare. It uses your `world.toml`, your chat settings, and the names
+The demo runs a round of two minutes, always in the same order. It uses your `world.toml`, your chat settings, and the names
 and pictures of your personas. It starts no voice and no mic. With `?area=` it also shows a component that is off.
 
 Close Pulse before you start it. It has the same address, so the sources in OBS show it.
@@ -157,5 +158,4 @@ Close Pulse before you start it. It has the same address, so the sources in OBS 
 |---|---|
 | `cannot bind` | Another program uses the port, or a second hub runs. Close it, or change `bind`, also in OBS |
 | `unknown host` in place of the page | You opened it at an address that is not in `origins` |
-| `is now in world.toml` | Delete `theme` and `[world]` from `pulse.toml`, and set them in `world.toml` |
 | `no vote started` | One is open already, or you asked for something that is not in `about` |

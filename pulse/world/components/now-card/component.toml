@@ -1,0 +1,4 @@
+# What the host says is on, and since when.
+shows = ["now"]
+needs = ["persona"]
+position = { x = 4, y = 95, width = 66, height = 4 }

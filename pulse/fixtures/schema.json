@@ -29,6 +29,31 @@
               "type": "string"
             }
           ]
+        },
+        "Who": {
+          "description": "A persona, among all that there are.",
+          "properties": {
+            "cast": {
+              "default": [],
+              "description": "The ids of all personas, always in the same order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "description": "What viewers call it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -46,6 +71,18 @@
             "tone": {
               "$ref": "#/$defs/Kind",
               "description": "The kind of line, so that a thought can look apart from a reply."
+            },
+            "who": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Who"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Whose line it is. `null` takes away that of the line before, because all lines share one prop."
             }
           },
           "required": [
@@ -309,6 +346,27 @@
       "title": "NoticeProps",
       "type": "object"
     },
+    "now": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What is on, as the host says it.",
+      "properties": {
+        "since": {
+          "description": "When the host said it, in milliseconds of 1970.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "since"
+      ],
+      "title": "NowProps",
+      "type": "object"
+    },
     "question": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "The viewer's question that is being answered.",
@@ -367,6 +425,31 @@
             "excited"
           ],
           "type": "string"
+        },
+        "Who": {
+          "description": "A persona, among all that there are.",
+          "properties": {
+            "cast": {
+              "default": [],
+              "description": "The ids of all personas, always in the same order.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "description": "What viewers call it.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -376,7 +459,8 @@
           "$ref": "#/$defs/Mood"
         },
         "src": {
-          "description": "A picture under `/media/`. Without one the page draws its own.",
+          "default": null,
+          "description": "A picture under `/media/`. Without one the page draws its own. `null` takes away that of the line before.",
           "type": [
             "string",
             "null"
@@ -384,6 +468,17 @@
         },
         "talking": {
           "type": "boolean"
+        },
+        "who": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Who"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

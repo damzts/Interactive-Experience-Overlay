@@ -1,8 +1,8 @@
 // What stands on the street, as drawings. Lengths are in hundredths of the canvas height, and up from the ground is less than 0.
 
-/** Which of them is the home, where the light is on while somebody talks or thinks. It is near the left end, so that a narrow
- * canvas has it too, and no picture of a persona stands in front of it. */
-export const HOME = 2;
+/** Which of them is the home, where the light is on while somebody talks or thinks. It is on the left, so that a narrow
+ * canvas has it too, and no picture of a persona stands in front of it. But it is not at the end, where the title of `now-card` is. */
+export const HOME = 5;
 /** The middle of its window, and the window. */
 export const PANE = { x: 3.5, y: -2.25 };
 export const BIG = "M2.4 -1.35V-2.3A1.1 1.1 0 0 1 4.6 -2.3V-1.35Z";
