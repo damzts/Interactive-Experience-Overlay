@@ -4,7 +4,8 @@ use crate::vote::about;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{Language, system, viewers::Can};
 use pulse_wire::{
-    Signal, host, responder,
+    Signal, host,
+    responder::{self, Unavailable},
     stage::{self, NoticeProps},
     vote::{self, Soon},
 };
@@ -155,7 +156,10 @@ impl Node for HintsNode {
                     show(&self.0.vote_soon(soon, now), out);
                 }
             }
-            responder::UNAVAILABLE => self.0.failed(|can| matches!(can, Can::Call(_)), now),
+            // One question that was removed or not fit to answer says nothing about the next.
+            responder::UNAVAILABLE if sig.read::<Unavailable>().is_some_and(|no| no.lasts) => {
+                self.0.failed(|can| matches!(can, Can::Call(_)), now);
+            }
             _ => {}
         }
     }
@@ -203,6 +207,20 @@ mod tests {
         assert_eq!(title(&mut hints, 30 * MINUTE).as_deref(), Some("Talk to Ene"), "it may work again");
         hints.failed(|_| true, 31 * MINUTE);
         assert_eq!(title(&mut hints, 40 * MINUTE), None, "nothing to say is no card");
+    }
+
+    #[test]
+    fn one_question_without_an_answer_does_not_hide_the_hint() {
+        for (body, stays) in [
+            (json!({"why": "it was removed"}), true),
+            (json!({"why": "no API key under [claude]", "lasts": true}), false),
+        ] {
+            let mut node = HintsNode::new(&[Can::Call("Ene".into())], Language::English);
+            let (topic, from) = (responder::UNAVAILABLE.into(), "responder".into());
+            let sig = Signal { n: 1, at: 0, topic, from, re: None, root: 1, depth: 0, body };
+            node.on_signal(&sig, &mut Out::new(None));
+            assert_eq!(title(&mut node.0, steady_ms()).is_some(), stays, "{}", sig.body);
+        }
     }
 
     #[test]
