@@ -27,7 +27,8 @@ rest_seconds = 300
 
 - **`character`** goes into all that Claude writes as this persona. For several lines, use three quotes. The rules on links, insults and personal details are in `prompts.toml` and go with every
   `character`. Change them there if your personas sound too careful.
-- **`avatar`** has a picture for each mood. Claude picks the mood. The picture is on screen only while its persona works on an answer or talks.
+- **`avatar`** has a picture for each mood, which Claude picks, and one for `thinking`. It is on screen only while its persona works on an answer or talks.
+  Of a list, another one comes each time that the persona does. A line keeps its picture to the end.
 - **`answer_letters`** is how long an answer may be. Claude is told, and what is still too long is cut.
 - **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat and says no quiet line. If others are in `who`, they take the
   turn. It never holds back an answer to you, a thank-you, a recap or a result.

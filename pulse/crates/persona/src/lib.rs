@@ -10,6 +10,7 @@ pub mod idle;
 pub mod mouth;
 pub mod now;
 pub mod phrasebook;
+mod pictures;
 pub mod presenter;
 pub mod thanks;
 pub mod viewer_gate;
