@@ -52,6 +52,7 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
   width gives each line more room.
 - Use these or the source with everything, not both, or you see and hear all of it twice. Voices come from `?area=persona`.
 - With `alone = true` in its table, a component is only at its own address, and not on the page with everything.
+- With `boxes` in either address, such as `/?boxes`, each component has a line around it, so you see where they overlap.
 - Dragging the corners in OBS stretches the finished picture, so text gets blurry. **Custom CSS** in OBS does nothing.
 
 ## What shows the flow
