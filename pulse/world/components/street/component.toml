@@ -1,0 +1,4 @@
+# Houses along the bottom edge, for what stays of the evening. Behind everything else.
+shows = ["evening", "speaker"]
+needs = ["twitch", "session", "task"]
+position = { x = 0, y = 92, width = 100, height = 8 }

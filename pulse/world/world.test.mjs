@@ -305,7 +305,8 @@ const names = readdirSync(new URL("./components/", import.meta.url));
 const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
-  caption: { by: "persona" }, notice: {}, flow: { nodes: [] },
+  caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
+  evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
 };
 
 for (const name of names) {
@@ -410,6 +411,31 @@ test("what is drawn has its order from what it is", async () => {
   const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
   const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];
   assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
+});
+
+test("how long something is on is told in minutes, and not in the first one", async () => {
+  const { lasted } = await import("./components/now-card/now.js");
+  const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));
+  assert.deepEqual(told, ["", "", "1 min", "59 min", "1 h", "1 h 1 min", "10 h 5 min"]);
+});
+
+test("a caption has a name only if there are several personas, and each has a colour of its own", async () => {
+  const [{ default: caption }, { default: persona }] = await Promise.all([import("./components/caption/caption.js"), import("./components/persona/persona.js")]);
+  const cast = ["ene", "kaz", "momo", "rin"];
+  const who = (id, all = cast) => ({ id, name: id.toUpperCase(), cast: all });
+  const says = (who) => shown(caption(), { caption: { by: "persona", text: "x", tone: "reply", who } }).get("caption").props;
+  assert.deepEqual([says(who("kaz")).name, says(who("ene", ["ene"])).name, says(undefined).name], ["KAZ", undefined, undefined]);
+  assert.deepEqual(cast.map((id) => says(who(id)).nth), [0, 1, 2, 3]);
+  const face = (who) => shown(persona(), { speaker: { talking: true, who } }).get("speaker").props.nth;
+  assert.deepEqual([...cast.map((id) => face(who(id))), face(who("nobody")), face(undefined)], [0, 1, 2, 3, 0, 0], "the face has the same");
+});
+
+test("the drawn face has a look for every mood", () => {
+  const { Mood } = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url))).props.speaker.$defs;
+  const css = readFileSync(new URL("./components/persona/persona.css", import.meta.url), "utf8");
+  const moods = Mood.enum.filter((mood) => mood !== "neutral");
+  assert.ok(moods.length);
+  for (const mood of moods) for (const part of "ib") assert.ok(css.includes(`[data-mood="${mood}"] ${part} {`), `${mood} ${part}`);
 });
 
 test("a theme sets every property of the look and nothing else", () => {

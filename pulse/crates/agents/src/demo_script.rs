@@ -123,6 +123,7 @@ pub(crate) const SCRIPT: &[(u64, Act)] = &[
     (3_000, Happens(PIXEL, |who| Happening::Follow { who })),
     (4_000, Chat(NOODLE, Text("get comfy, there is room for all", "pónganse cómodos, hay lugar para todos"))),
     (6_500, Chat(WAFFLE, Text("this music is so good", "qué buena está esta música"))),
+    (8_000, StreamerTypes(Text("!now Waffle Quest", "!now Waffle Quest"))),
     (9_000, Chat(ROCK, Text("what a view from up there", "qué vista desde allá arriba"))),
 
     (11_000, Asks(CLOUD, Text("{name}, what should we build first?", "{name}, ¿qué construimos primero?"))),

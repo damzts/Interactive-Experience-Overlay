@@ -10,7 +10,7 @@
   --accent: #7fd8ff; --spark: #ff5fd2; /* news under way, and small lights */
   --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
   --panel: #10121cd9; --frame: 0 0 0 0.2em; --corner: 0.4em; --glow: 0 0 0; /* a card, framed and lit in its tone */
-  --skin: #5b6cff; /* her face, when she has no picture */
+  --skin: #5b6cff; --second: #c8407f; --third: #1f8f5f; --fourth: #b0621a; /* each persona's own: a face without a picture, and names */
   --night: #02030c; /* the darkest of the sky while something happens in it */
   --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* the line, its outline, and the pole */
   --bird: #141824; --rim: #fff;
@@ -45,6 +45,10 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 @keyframes scroll { 0%, 5% { transform: none; } 95%, 100% { transform: translateY(min(0px, calc(var(--room, 5.2em) - 100%))); } }
 .card[data-tone="working"] small, .card[data-tone="asks"] small { animation: wait 1.2s ease-in-out infinite alternate; }
 @keyframes wait { to { opacity: 0.35; } }
+/* The colour of whoever is not the first of the cast. facts.js counts. */
+[data-nth="1"] { --skin: var(--second); }
+[data-nth="2"] { --skin: var(--third); }
+[data-nth="3"] { --skin: var(--fourth); }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
 
 /* A question to chat and its answers. */
@@ -100,8 +104,25 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 .drawn { display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
 .drawn b { text-transform: none; }
 .drawn b:empty, .drawn small:empty { display: none; }
-:is(.number, .trend, .timer, .list p) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.8em; }
-.number i { flex: 1 0 100%; height: 0.35em; margin-top: 0.3em; transition: background-size 0.6s;
+:is(.number, .trend, .timer, .list p, .bars p) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.8em; }
+:is(.number, .bars) i { flex: 1 0 100%; height: 0.35em; margin-top: 0.3em; transition: background-size 0.6s;
   background: linear-gradient(var(--tone) 0 0) no-repeat 0 / calc(100% * var(--part)) 100%, color-mix(in srgb, currentColor 15%, transparent); }
 .number i[hidden] { display: none; }
+.bars p { gap: 0 0.8em; margin: 0.35em 0; }
+.bars span + span { margin-left: auto; }
+.bars i { height: 0.5em; margin-top: 0.1em; }
+.dial div { container-type: inline-size; position: relative; width: 10em; max-width: 100%; margin: 0.2em auto 0; text-align: center; }
+.dial svg { display: block; overflow: visible; fill: none; stroke-width: 9; }
+.dial path { stroke: color-mix(in srgb, currentColor 15%, transparent); }
+.dial path + path { stroke: var(--tone); stroke-dasharray: calc(100px * var(--part)) 200px; transition: stroke-dasharray 0.6s; }
+.dial path:last-child { fill: var(--tone); stroke: none; rotate: calc(240deg * var(--part) - 120deg); transform-origin: 50px 50px; transition: rotate 0.6s; }
+.dial[data-blank] path + path { display: none; }
+.dial strong { position: absolute; inset: 64% 0 auto; translate: 0 -50%; font-size: min(22cqw, 80cqw / var(--letters)); line-height: 1.2; white-space: nowrap; }
+.dial small { position: absolute; inset: auto 0 2%; font-size: 8cqw; }
+.lights { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(7em, 100%), 1fr)); gap: 0.2em 1em; }
+.lights b { grid-column: 1 / -1; }
+.lights p { display: flex; gap: 0.5em; margin: 0; }
+.lights i { flex: none; box-sizing: border-box; width: 0.8em; height: 0.8em; margin-top: 0.25em; border: 0.12em solid; border-radius: 50%; opacity: 0.6; transition: background 0.3s, box-shadow 0.3s; }
+.lights i[data-lit] { border-color: var(--tone); background: var(--tone); box-shadow: 0 0 0.6em var(--tone); opacity: 1; }
+.lights i:not([data-lit]) + span { opacity: 0.7; }
 .trend svg { flex: 1 0 100%; height: 3em; margin: 0.3em 0; overflow: visible; fill: none; stroke: var(--tone); stroke-width: calc(0.35 * var(--u)); }

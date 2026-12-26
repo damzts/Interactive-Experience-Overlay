@@ -9,7 +9,7 @@ Type a command in your chat, or say it. With an open mic, start with a name: "En
 | `!shush` | "shush" | "cállate", "silencio", "deja de hablar" | Whoever is talking stops |
 | `!clear` | "clear chat" | "limpia el chat" | Wipes the chat lines |
 | `!read` | "read chat" | "lee el chat" | Reads a recent message |
-| `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on. `!now` alone clears it |
+| `!now <text>` | "now playing ..." | "ahora jugando a ..." | They know what is on, and `[components.now-card]` shows it. `!now` alone clears it |
 | `!theme <name>` | "theme amber terminal" | "tema amber terminal" | Changes the look until the hub restarts |
 | `!vote`, `!vote weather`, `!vote theme` | "start a vote", "vote on the theme" | "empieza una votación", "voten el tema" | Lets chat decide |
 | `!effect <name>` | "make it rain" | "que llueva" | Brings an effect. Each has its own words |

@@ -1,0 +1,51 @@
+/* Behind everything else, so a caption and a persona stand in front of it. What is not there yet is below the edge or behind its
+   house, and comes up from there. */
+#street { z-index: -1; overflow: hidden; }
+#street > .prop { position: absolute; inset: 0; animation: none; }
+#street svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; stroke-linejoin: round; stroke-linecap: round; }
+
+.skyline :is(.wall, .roof, .brick, .pavement, .big) { stroke: var(--edge); stroke-width: 0.11; }
+.skyline :is(.wall, .pavement) { fill: var(--pole); }
+.skyline [data-tint="1"] .wall { fill: color-mix(in srgb, var(--pole) 78%, var(--lit)); }
+.skyline [data-tint="2"] .wall { fill: color-mix(in srgb, var(--pole) 60%, var(--under)); }
+.skyline :is(.roof, .brick) { fill: var(--lit); }
+.skyline [data-tint="2"] .roof { fill: color-mix(in srgb, var(--lit) 65%, var(--pole)); }
+.skyline .tree { fill: color-mix(in srgb, var(--pole) 78%, var(--done)); stroke: color-mix(in srgb, var(--edge) 45%, transparent); stroke-width: 0.09; }
+.skyline :is(.door, .big, .pane path) { fill: var(--under); }
+.skyline .pane path { stroke: color-mix(in srgb, var(--edge) 30%, transparent); stroke-width: 0.07; }
+.skyline :is(.post, .thread) { fill: none; stroke: var(--wire); stroke-width: 0.15; }
+.skyline .back { stroke: var(--under); stroke-width: 0.36; }
+.skyline .thread { stroke: var(--text); stroke-width: 0.24; opacity: 0.7; }
+.skyline .thread.back { stroke: var(--under); stroke-width: 0.42; opacity: 0.3; }
+.skyline :is(.cloth, .tip) { fill: var(--spark); stroke: var(--under); stroke-width: 0.08; }
+.skyline .tip { fill: var(--wire); }
+.skyline .flame { fill: var(--accent); }
+.skyline .pane[data-on] path { fill: var(--asks); }
+.skyline .pane[data-id$="-1"][data-on] path { fill: color-mix(in srgb, var(--asks) 60%, var(--text)); }
+.skyline .pane .bar { stroke: var(--pole); stroke-width: 0.09; }
+.skyline .pane:not([data-on]) circle { opacity: 0; }
+
+.skyline .house { transition: translate 0.9s cubic-bezier(0.2, 1.2, 0.4, 1) var(--late, 0s); }
+.skyline .house:not([data-on]) { translate: 0 7px; }
+.skyline :is(.up, .lamp) { transition: translate 0.8s cubic-bezier(0.2, 1.3, 0.4, 1) calc(0.4s + var(--late, 0s)), opacity 0.2s calc(0.4s + var(--late, 0s)); }
+.skyline :is(.up, .lamp):not([data-on]) { translate: 0 2.6px; opacity: 0; }
+
+/* What has just come. Each of these ends, and leaves it as it stands above. */
+.skyline [data-new] { --at: calc(0.6s + var(--late, 0s)); }
+.pane[data-new] path { animation: strikes 0.8s var(--at) backwards; }
+.pane[data-new] circle { animation: flares 1.8s ease-out var(--at) backwards; }
+.lamp[data-new] :is(.light, .flame) { animation: strikes 0.9s calc(0.3s + var(--at)) backwards; }
+.up[data-new] .smoke { animation: drifts 2.2s ease-in-out calc(0.3s + var(--at)) 3; }
+.flag[data-new] .cloth { animation: waves 0.45s ease-in-out var(--at) 8 alternate; }
+.vane[data-new] .arrow { animation: turns 3s ease-in-out var(--at) backwards; }
+@keyframes strikes { 0% { fill: var(--under); opacity: 0.4; } 18% { fill: var(--text); opacity: 1; } 34% { fill: var(--under); opacity: 0.4; } }
+@keyframes flares { 0% { opacity: 0; scale: 0.2; } 30% { opacity: 1; scale: 2.2; } }
+@keyframes drifts { 50% { transform: skewX(-22deg) scaleY(1.25); } }
+@keyframes waves { to { transform: skewY(-14deg) scaleX(0.8); } }
+@keyframes turns { 0% { scale: -1 1; } 25% { scale: 1 1; } 45% { scale: -0.7 1; } 65% { scale: 1 1; } 82% { scale: 0.4 1; } }
+
+.home .shine { fill: color-mix(in srgb, var(--asks) 45%, var(--text)); stroke: var(--under); stroke-width: 0.11; }
+.home .who { fill: var(--pole); }
+#street > .home { animation: wakes 0.4s; }
+#street > .home[data-leaving] { opacity: 0; transition: opacity 0.7s; }
+@keyframes wakes { from { opacity: 0; } }
