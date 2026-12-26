@@ -88,6 +88,8 @@ You, a vote, an event, a viewer, or a line of your phrasebook can ask for one. O
 - One that does not fit is dropped and does not come later.
 - What chat chose in a vote always happens.
 
+The colours come from the theme, so rain in `amber-terminal` is amber.
+
 `by` says who may bring an effect. It replaces the whole list. `least` holds back small raids and gifts, and nothing else:
 
 ```toml

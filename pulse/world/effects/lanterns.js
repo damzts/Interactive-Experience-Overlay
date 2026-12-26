@@ -2,7 +2,9 @@
 // Once all are lit they hang still, and stir when something happens.
 import { width } from "../kit.js";
 
-export const SKY = "linear-gradient(#0d1330d0, #0d133080 50%, #0d133020)";
+/** @param {number} share How light it is. @param {number} seen Both in percent. */
+const night = (share, seen) => `color-mix(in srgb, color-mix(in srgb, var(--skin) ${share}%, var(--night)) ${seen}%, transparent)`;
+export const SKY = `linear-gradient(${night(14, 82)}, ${night(14, 50)} 50%, ${night(14, 13)})`;
 const MOST = 24, APART = 9.4, FIRST = 6.5, EACH_S = 0.11, LIGHTS_S = 0.7;
 /** How far down they hang. */
 const LOW = [6, 9.5, 7.5, 11];

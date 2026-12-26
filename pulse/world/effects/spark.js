@@ -8,7 +8,7 @@ export default function spark(el) {
   el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 100 100" stroke-linecap="round">
     <defs><radialGradient id="glow"><stop stop-color="var(--spark)" stop-opacity="0.9"/><stop offset="0.3" stop-color="var(--spark)" stop-opacity="0.35"/><stop offset="1" stop-color="var(--spark)" stop-opacity="0"/></radialGradient></defs>
     <path fill="none" stroke="var(--spark)" stroke-width="0.9"/>
-    <g><circle r="6" fill="url(#glow)"/><path d="M0 -2.6 L0.6 -0.6 L2.6 0 L0.6 0.6 L0 2.6 L-0.6 0.6 L-2.6 0 L-0.6 -0.6 Z" fill="#fff" stroke="var(--spark)" stroke-width="0.35"/></g></svg>`);
+    <g><circle r="6" fill="url(#glow)"/><path d="M0 -2.6 L0.6 -0.6 L2.6 0 L0.6 0.6 L0 2.6 L-0.6 0.6 L-2.6 0 L-0.6 -0.6 Z" fill="var(--text)" stroke="var(--spark)" stroke-width="0.35"/></g></svg>`);
   const tail = /** @type {Element} */ (el.querySelector("path"));
   const head = /** @type {Element} */ (el.querySelector("g"));
   let t = 0;

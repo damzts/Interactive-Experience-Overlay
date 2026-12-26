@@ -2,7 +2,9 @@
 // and are made of small lights, so nothing large flashes.
 import { width } from "../kit.js";
 
-export const SKY = "linear-gradient(#070b24e8, #0b1030c0 50%, #0b103050)";
+/** @param {number} share How light it is. @param {number} seen Both in percent. */
+const night = (share, seen) => `color-mix(in srgb, color-mix(in srgb, var(--skin) ${share}%, var(--night)) ${seen}%, transparent)`;
+export const SKY = `linear-gradient(${night(9, 91)}, ${night(14, 75)} 50%, ${night(14, 31)})`;
 const ROCKETS = 4, LIGHTS = 30, EVERY_S = 0.75, RISES_S = 0.95, OPEN_S = 1.9, FROM = 88;
 const COLOURS = ["var(--spark)", "var(--asks)", "var(--accent)", "var(--done)"];
 /** Where they open, from the left of the picture. They take turns, so that no two are close. */
@@ -41,7 +43,7 @@ export default function fireworks(el) {
       }
       const seen = d ? strength * (open < 0 ? 0.9 : 1 - Math.max(0, open) ** 2) : 0;
       const colour = COLOURS[one.shot % COLOURS.length] ?? COLOURS[0];
-      for (const [path, look] of /** @type {const} */ ([[one.glow, [colour, 1.7, 0.6]], [one.core, ["#fff", 0.5, 1]]])) {
+      for (const [path, look] of /** @type {const} */ ([[one.glow, [colour, 1.7, 0.6]], [one.core, ["var(--text)", 0.5, 1]]])) {
         for (const [name, value] of Object.entries({ d, stroke: look[0], "stroke-width": look[1], opacity: (seen * look[2]).toFixed(2) })) path.setAttribute(name, String(value));
       }
     }

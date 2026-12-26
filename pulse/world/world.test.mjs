@@ -201,6 +201,7 @@ test("an effect knows the width of the picture and nothing that is in it", () =>
     const files = [...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)/g)].map((m) => m[1]);
     assert.deepEqual(files.filter((name) => name !== "../kit.js" && name !== "../kinds/effect.js"), [], file);
     assert.deepEqual([...code.matchAll(/^import (.*) from/gm)].map((m) => m[1]), ["{ width }"], file);
+    assert.doesNotMatch(code, /#[0-9a-f]{3,8}\b/i, `${file} takes its colours from the theme`);
     assert.doesNotMatch(code, /\b(document|globalThis|window|parentElement|closest)\b/, `${file} stays in its own element`);
   }
 });
