@@ -1,0 +1,3 @@
+# All that the wires tell, as a hand of cards at the bottom edge. A persona's picture is on the card of what it says.
+shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption", "speaker"]
+position = { x = 14, y = 58, width = 72, height = 42 }
