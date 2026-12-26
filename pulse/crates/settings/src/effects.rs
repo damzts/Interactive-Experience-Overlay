@@ -3,18 +3,30 @@
 
 use crate::{Language, own, words::fold};
 use pulse_wire::world::By;
-use serde::Deserialize;
-use std::{collections::BTreeSet, sync::LazyLock};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 
 /// From this length on an effect is a long one, and only one of those is on at a time.
 pub(crate) const LONG_SECONDS: u64 = 30;
 /// A vote takes one digit.
 const MOST_ANSWERS: usize = 9;
 
+/// How the pictures of an effect go over the canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Moves {
+    Falls,
+    Rises,
+    Crosses,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Effect {
-    /// Also of its file in `world/effects/`.
+    /// Also of its file in `world/effects/`, if it is not made of `pictures`.
     pub name: String,
     /// What viewers see and hear.
     english: String,
@@ -23,6 +35,11 @@ pub struct Effect {
     /// The least time from its end until it may come again.
     pub rest_seconds: u64,
     pub by: Vec<By>,
+    /// Files of the owner in `media`, in place of a file that draws.
+    #[serde(default)]
+    pub pictures: Vec<String>,
+    /// Only with `pictures`.
+    pub moves: Option<Moves>,
     /// Only the owner sets it.
     #[serde(skip)]
     pub least: Option<u32>,
@@ -54,8 +71,29 @@ impl Effect {
                 self.name
             ));
         }
-        Ok(())
+        match (self.pictures.is_empty(), self.moves) {
+            (false, None) => Err(format!("{:?} has `pictures`, so it needs `moves` too", self.name)),
+            (true, Some(_)) => Err(format!("{:?} has `moves`, which is only for `pictures`", self.name)),
+            _ => Ok(()),
+        }
     }
+}
+
+/// What the page has to know to draw those that are made of pictures, by name.
+pub fn drawn<'a>(effects: &'a [Effect]) -> BTreeMap<&'a str, impl Serialize + use<'a>> {
+    #[derive(Serialize)]
+    struct Drawn<'a> {
+        pictures: &'a [String],
+        moves: Moves,
+        seconds: u64,
+        long: bool,
+    }
+    let one = |effect: &'a Effect| {
+        let drawn =
+            Drawn { pictures: &effect.pictures, moves: effect.moves?, seconds: effect.seconds, long: effect.is_long() };
+        Some((effect.name.as_str(), drawn))
+    };
+    effects.iter().filter_map(one).collect()
 }
 
 /// Those that this trigger may bring, in the order of the list.
@@ -140,6 +178,9 @@ mod tests {
             (ONE.replace("'nieve'", "''"), "`english` and `spanish`"),
             (ONE.replace("['host']", "['cat']"), "`host`, `viewer`"),
             (ONE.replace("seconds = 9", "secs = 9"), "secs"),
+            (format!("{ONE}pictures = ['a.png']\n"), "needs `moves`"),
+            (format!("{ONE}moves = 'falls'\n"), "only for `pictures`"),
+            (format!("{ONE}pictures = ['a.png']\nmoves = 'hops'\n"), "`falls`, `rises`"),
             (
                 ('a'..='j')
                     .map(|c| ONE.replace("name = 'snow'", &format!("name = '{c}'")).replace("host", "vote"))
@@ -150,6 +191,17 @@ mod tests {
             let why = parse(&text).unwrap_err();
             assert!(why.contains(says), "{why}");
         }
+    }
+
+    #[test]
+    fn the_page_hears_only_of_effects_that_are_made_of_pictures() {
+        let two = format!("{ONE}{}pictures = ['a/b.png']\nmoves = 'rises'\n", ONE.replace("snow", "hearts"));
+        assert_eq!(
+            serde_json::json!(drawn(&parse(&two).unwrap())),
+            serde_json::json!({
+                "hearts": { "pictures": ["a/b.png"], "moves": "rises", "seconds": 9, "long": false }
+            })
+        );
     }
 
     #[test]

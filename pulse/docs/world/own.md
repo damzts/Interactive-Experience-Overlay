@@ -31,7 +31,7 @@ warn_below = 100
 | `dial` | a value on a round dial, to read from far away | `value` and `most`, and if you like `unit`, `least`, `warn_above`, `warn_below` |
 | `text` | words | `text`, and if you like `note` |
 | `image` | a picture of yours | `file`, its path in the folder `media` of `[cast]`. Or `value` and `steps`, each with a `file` and the number that it is `from` |
-| `count` | a picture of yours, several times | `file` and `value`, and if you like `most`. What is missing to that is dim |
+| `count` | a picture of yours, several times | `file` and `value`, and if you like `most`. With `value = 3` and `most = 5`, two are dim |
 | `list` | a line for each of several things | `rows`, and of each row `text` and if you like `value`. `at_most` lines |
 | `bars` | several things compared, with a bar for each | `rows`, and of each row `text` and `value`. The longest bar is full, or one that reaches `most`. `at_most` bars |
 | `lights` | a small light for each of several things | `rows`, and of each row `text` and `lit`. `at_most` lights |
@@ -44,8 +44,8 @@ warn_below = 100
 - No value is good or bad by itself. Only `warn_above` and `warn_below` change the colour.
 - Your pictures sway while there is wind.
 - Bars and lights stand in the order of the rows. A bar moves when its value changes.
-- Several facts of one kind stand below each other. The theme decides the colours.
-- A trend begins again when the page is loaded again, because only the page remembers it.
+- Several facts of one kind stand below each other.
+- A trend begins again when the page is loaded again.
 
 The fact can pick the picture. This one shows `sky/rain.png` while it rains and `sky/wind.png` in the wind. A picture that is not there is not shown:
 
@@ -59,13 +59,7 @@ A number can pick it too:
 draw = { shows = "chat", as = "image", value = "{viewers}", steps = [{ from = 0, file = "calm.png" }, { from = 20, file = "wild.png" }] }
 ```
 
-This draws five hearts, and those that are lost are dim:
-
-```toml
-draw = { shows = "boss", as = "count", file = "heart.png", value = "{lives}", most = 5 }
-```
-
-A break of five minutes needs one rule in `pulse.toml`, and `!brb` starts it. The fact goes after `ttl_ms`, and the timer counts down to that. Without `ttl_ms` there is no timer:
+A break of five minutes needs one rule in `pulse.toml`, and `!brb` starts it. The timer counts down to when the fact goes, so it needs `ttl_ms`:
 
 ```toml
 [[when]]
@@ -115,8 +109,23 @@ my-world/
   });
   ```
 
-- **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`. With `export const AIR = { wet: 1 }` it says what it does to the air,
-  from 0 to 1. The components that come with Pulse heed `wet` and `wind`, and never ask which effect it was. So your snow can make the line drip.
+- **An effect of your pictures** is only an entry in `effects.toml`. The pictures are in the folder `media` of `[cast]`:
+
+  ```toml
+  [[effect]]
+  name = "hearts"
+  english = "hearts"
+  spanish = "corazones"
+  seconds = 12
+  rest_seconds = 5
+  by = ["raid", "gifts", "host"]
+  pictures = ["hearts/a.webp", "hearts/b.webp"]
+  moves = "falls"           # or "rises" or "crosses"
+  ```
+
+  A bigger raid brings more. A short effect is a burst, a long one a stream. Pictures without a background look best.
+- **An effect that you draw yourself** is a file, and an entry in `effects.toml` like those in `world/effects.toml`. With `export const AIR = { wet: 1 }` it says what it does to the air,
+  from 0 to 1. The components that come with Pulse heed `wet` and `wind`, so your snow can make the line drip.
 - **To heed the air**, a component of yours reads `air("wet")` from `kit.js`, or `var(--air-wet, 0)` in its CSS. It is 0 while there is no such effect.
 - **A theme** sets all properties under `:root` of `world/world.css`, those of the captions too. Then `theme = "night"` works.
 

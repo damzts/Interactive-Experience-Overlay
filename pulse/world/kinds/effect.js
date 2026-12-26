@@ -2,7 +2,9 @@
 // strong it is and what has just happened. That file has a default function that gets the element to draw in and returns
 // `draw(Now)`. If it has a `SKY`, that is the background of the top of the picture, and if it has an `AIR`, that is what it does to the
 // air at its strongest. The air is the same on every page, also where the effect is not seen.
+// One that is made of the owner's pictures has no file there. pictures.js draws it.
 import { animate, happened, report, setAir, width } from "../kit.js";
+import pictures from "./pictures.js";
 
 /** How long world.js leaves it on the page after its end. */
 export const LEAVE_MS = 900;
@@ -21,6 +23,11 @@ const COMES_MS = 900, CROSSES_MS = 1700, HIGH_MS = 6000, SINKS_MS = 2500;
 
 const ease = (/** @type {number} */ k) => Math.min(1, Math.max(0, k)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, k)));
 
+/** Those that are made of pictures, by name. @type {Map<string, import("./pictures.js").Pictures>} */
+let pictured = new Map();
+/** What the hub says of them. @param {Record<string, import("./pictures.js").Pictures> | null} all */
+export const know = (all) => void (pictured = new Map(Object.entries(all ?? {})));
+
 /** @param {HTMLElement} el @param {Record<string, any>} props */
 export default function effect(el, props) {
   const name = String(props.effect);
@@ -28,7 +35,8 @@ export default function effect(el, props) {
   if (el.dataset.effect === name) return;
   el.dataset.effect = name;
   el.replaceChildren(document.createElement("i"));
-  const file = /^[a-z]+$/.test(name) ? import(`../effects/${name}.js`) : Promise.reject(new Error("bad name"));
+  const own = pictured.get(name);
+  const file = own ? Promise.resolve({ default: pictures(own) }) : /^[a-z]+$/.test(name) ? import(`../effects/${name}.js`) : Promise.reject(new Error("bad name"));
   const seen = !el.closest("[hidden]");
   file.then((made) => (seen || made.AIR) && run(el, made.SKY ?? "none", seen ? made.default(el) : null, made.AIR ?? {})).catch((e) => report(`no effect ${name}: ${e}`));
 }

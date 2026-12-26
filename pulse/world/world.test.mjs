@@ -407,6 +407,65 @@ test("one spark runs for each follower, a few at most, and one more for the next
   assert.equal(await runs((t) => (t < 1 ? 1 : 2)), 2);
 });
 
+/** Plays an effect made of pictures, and gives for each frame where those are that are on their way, and whether it goes on. */
+async function flies(t, told, seconds, size = null, wind = 0) {
+  const { el } = browser(t);
+  const [{ default: pictures }, { setAir }] = await Promise.all([import("./kinds/pictures.js"), import("./kit.js")]);
+  const on = new Set();
+  const img = () => ({ style: {}, naturalWidth: 400, naturalHeight: 100, decode: async () => {}, cloneNode() { return Object.assign(img(), { src: this.src }); }, remove() { on.delete(this); } });
+  globalThis.document = { createElement: img, documentElement: { style: { setProperty() {} } } };
+  t.after(() => { delete globalThis.document; });
+  const air = el();
+  setAir(air, { wind: 1 }, wind);
+  const draw = pictures({ pictures: ["a b/c.png", "d.png"], moves: "falls", seconds, long: false, ...told })({ append: (one) => on.add(one) });
+  await new Promise(setImmediate);
+  const seen = Array.from({ length: seconds * 50 }, (_, i) => {
+    const goes = draw({ strength: 1, low: 1, front: null, burst: 0, size: typeof size === "function" ? size(i / 50) : size, dt: 0.02, now: i * 20 });
+    return { goes, on: [...on].map((one) => ({ one, src: one.src, width: one.style.width, height: one.style.height, at: one.style.transform.match(/-?[\d.]+/g).map(Number) })) };
+  });
+  assert.equal(draw({ strength: 0, low: 1, front: null, burst: 0, size: 1, dt: 0.02, now: 0 }), false, "it stands still when it is over");
+  setAir(air, {}, 0);
+  return seen;
+}
+/** The first that came, as it was then. */
+const firstOf = (seen) => seen.find(({ on }) => on.length).on[0];
+const allOf = (seen) => new Set(seen.flatMap(({ on }) => on.map(({ one }) => one))).size;
+
+test("the pictures of the owner fall, rise or cross, keep their shape, and are through at the end", async (t) => {
+  const ways = { falls: [1, 1], rises: [1, -1], crosses: [0, -1] };
+  for (const [moves, [axis, sign]] of Object.entries(ways)) {
+    const seen = await flies(t, { moves }, 10);
+    const { one, ...start } = firstOf(seen), way = seen.flatMap(({ on }) => on.filter((now) => now.one === one).map(({ at }) => at[axis]));
+    assert.ok(sign * (way.at(-1) - way[0]) > 1000, `${moves} ${way[0]} ${way.at(-1)}`);
+    assert.deepEqual([...new Set(seen.flatMap(({ on }) => on.map(({ src }) => src)))].sort(), ["/media/a%20b/c.png", "/media/d.png"]);
+    const [w, h] = ["width", "height"].map((side) => Number(start[side].match(/[\d.]+/)[0]));
+    assert.ok(Math.abs(w / h - 4) < 0.02, `${w} ${h}`);
+    assert.deepEqual([seen.at(-1).on.length, seen.at(-1).goes], [0, false], moves);
+  }
+});
+
+test("a bigger cause brings more pictures, up to a limit, and one more cause a few more", async (t) => {
+  const [one, some, most] = [await flies(t, {}, 10, 1), await flies(t, {}, 10, 10), await flies(t, {}, 10, 90_000)].map(allOf);
+  assert.ok(one < some && some < most && most <= 40, `${one} ${some} ${most}`);
+  const more = await flies(t, {}, 20, (at) => (at < 1 ? 90_000 : 90_001));
+  assert.equal(allOf(more), most + 3);
+});
+
+test("a long effect of pictures is a stream that goes on, with fewer of them at once", async (t) => {
+  const seen = await flies(t, { long: true }, 60);
+  const counts = seen.slice(1000).map(({ on }) => on.length);
+  assert.ok(Math.min(...counts) >= 3 && Math.max(...counts) <= 14, `${Math.min(...counts)} ${Math.max(...counts)}`);
+  assert.ok(seen.every(({ goes }) => goes));
+});
+
+test("the wind carries the pictures along", async (t) => {
+  const drift = async (wind) => {
+    const seen = await flies(t, {}, 10, 1, wind), { one, at } = firstOf(seen);
+    return seen.flatMap(({ on }) => on.filter((now) => now.one === one)).at(-1).at[0] - at[0];
+  };
+  assert.ok((await drift(1)) < (await drift(0)) - 200);
+});
+
 test("a prop is live only if it came while the page was open", () => {
   const state = play([ready, stage, put, merge]);
   assert.deepEqual(["old", "new"].map((id) => prop(state, id).live), [undefined, true]);
