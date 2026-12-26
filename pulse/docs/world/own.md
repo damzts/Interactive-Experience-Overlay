@@ -35,7 +35,7 @@ warn_below = 100
 | `bars` | several things compared, with a bar for each | `rows`, and of each row `text` and `value`. The longest bar is full, or one that reaches `most`. `at_most` bars |
 | `lights` | a small light for each of several things | `rows`, and of each row `text` and `lit`. `at_most` lights |
 | `trend` | how a value went | `value`, and if you like `unit`, `least`, `most`. The last `minutes` |
-| `timer` | the time to a moment or since one | `until` or `since`, in milliseconds of 1970 or as a date |
+| `timer` | the time to a moment or since one | `until` or `since`, in milliseconds of 1970 or as a date. `until = "end"` is when the fact itself goes |
 
 - All but the image can have a `title`. Every setting is a value, or a text with `{name}` where a value of the fact goes. What is not in the fact stays empty.
 - `rows` is a list, such as `"{players}"`. If its rows are plain words, each is `{it}`. If it is names with values, each is `{key}` and `{value}`.
@@ -49,6 +49,19 @@ The fact can pick the picture. This one shows `sky/rain.png` while it rains and 
 
 ```toml
 draw = { shows = "effect", as = "image", file = "sky/{effect}.png" }
+```
+
+A break of five minutes needs one rule in `pulse.toml`, and `!brb` starts it. The fact goes after `ttl_ms`, and the timer counts down to that. Without `ttl_ms` there is no timer:
+
+```toml
+[[when]]
+hear = "do.brb"
+say = "stage.put"
+body = { id = "brb", kind = "break", ttl_ms = 300000, props = { title = "Back in" } }
+```
+
+```toml
+draw = { shows = "break", as = "timer", title = "{title}", until = "end" }
 ```
 
 For example, a program or a rule says `"props": { "doors": { "Front": "off", "Garden": true } }`, and this draws two lights:

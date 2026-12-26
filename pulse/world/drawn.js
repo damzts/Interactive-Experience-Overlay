@@ -53,7 +53,12 @@ export function drawn({ as, shows, text, value, lit, rows: where, at_most, minut
     trend: (body) => ({ kind: "trend", props: { ...filled(body), value: fill(value, body) } }),
     timer: (body) => ({ kind: "timer", props: filled(body) }),
   };
-  const look = from({ [shows]: (body) => [looks[as](body)] })();
+  // The end of the fact itself. One that stays has none, so there is nothing to count down to.
+  const toEnd = as === "timer" && rest.until === "end";
+  const look = from({ [shows]: (body, _, end) => {
+    if (!toEnd) return [looks[as](body)];
+    return end === undefined ? [] : [{ kind: "timer", props: { ...filled(body), until: end } }];
+  } })();
   return { look: as === "trend" ? remember(look, 60_000 * minutes) : look, kinds };
 }
 

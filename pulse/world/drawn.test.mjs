@@ -82,6 +82,14 @@ test("a timer goes to a moment or on from one, however that is written", () => {
   assert.equal(left(undefined, undefined, 0), "", "the fact has no such value");
 });
 
+test("a timer to the end of its fact follows that, and is not there for a fact that stays", () => {
+  const { look } = drawn({ shows: "it", as: "timer", title: "{why}", until: "end" });
+  const seen = (expires_at) => look([{ id: "one", kind: "it", props: { why: "Tea", until: 5 }, expires_at }], 0).drawn.map((one) => one.props);
+  assert.partialDeepStrictEqual(seen(300_000), [{ title: "Tea", until: 300_000 }]);
+  assert.partialDeepStrictEqual(seen(400_000), [{ until: 400_000 }], "it was said again");
+  assert.deepEqual(seen(undefined), []);
+});
+
 test("a number is as short as one can read it", () => {
   assert.deepEqual([21.34567, 5, "5", undefined, null, {}].map(short), ["21.35", "5", "5", "", "", ""]);
 });
