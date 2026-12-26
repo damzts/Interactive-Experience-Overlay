@@ -471,7 +471,9 @@ impl Node for HostGate {
         out.say(host::CMD, json!(cmd));
         if cmd.cmd == Command::Effect {
             match effect(&cmd.args, &self.names.effects) {
-                Some(effect) => out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Host })),
+                Some(effect) => {
+                    out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Host, size: None }))
+                }
                 None => {
                     let names: Vec<_> = self.names.effects.iter().map(|effect| effect.name.as_str()).collect();
                     tracing::warn!("you cannot bring such an effect. Those you can: {}", names.join(", "));

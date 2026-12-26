@@ -81,4 +81,7 @@ pub struct Ask {
     /// Without it, or if it is not for the sender to say, a program asks.
     #[serde(default = "By::program")]
     pub by: By,
+    /// How many people, gifts or months are behind it. Without it the effect is as big as it always is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u32>,
 }

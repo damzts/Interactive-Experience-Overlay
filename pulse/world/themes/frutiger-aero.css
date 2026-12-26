@@ -9,6 +9,7 @@
   --panel: linear-gradient(#3795c9eb, #156ba5eb 48%, #0a5c97eb 50%, #1486b8eb);
   --frame: 0.07em; --corner: 0.9em; --glow: 0 0.1em 0.7em -0.2em;
   --skin: #3fb4e8; --second: #ec7a2a; --third: #a862d6; --fourth: #1fa588;
+  --night: #052c4a;
   --wire: #fff; --under: #0a5c97; --pole: #0f6ea8; --lit: #7fd0f2; --edge: #ffffffd0;
   --bird: #fff; --rim: #0a5c97;
 }

@@ -51,8 +51,7 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 - The component fills that source, so its size is the width and height in OBS. A larger height makes the text larger, and a larger
   width gives each line more room.
 - Use these or the source with everything, not both, or you see and hear all of it twice. Voices come from `?area=persona`.
-- With `alone = true` in its table, a component is only at its own address, and not on the page with everything. So you can look at it in a browser while viewers
-  never see it.
+- With `alone = true` in its table, a component is only at its own address, and not on the page with everything.
 - Dragging the corners in OBS stretches the finished picture, so text gets blurry. **Custom CSS** in OBS does nothing.
 
 ## Chat lines
@@ -66,7 +65,7 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 
 - **Chat:** each message is a bird that lands on the line. When the line is full, the oldest one hops for a new message. The page only gets a count, never who wrote or
   what.
-- **A persona talks:** the voice runs along the line, and the birds turn to it. In a browser without sound it goes by the letters.
+- **A persona talks:** the voice runs along the line, and the birds turn to it.
 - **A vote:** a sign for each answer hangs from the line, and the one with the most votes hangs lowest.
 - **A job:** it is packed as a parcel, leaves over the pole, and a tag stays there until it is back.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
@@ -98,8 +97,11 @@ You, a vote, an event, a viewer, or a line of your phrasebook can ask for one. O
 
 - Only one long effect at a time. Short ones pass over it.
 - After its end, the same one rests for a while.
-- One that does not fit is dropped and does not come later.
+- One that does not fit is dropped.
 - What chat chose in a vote always happens.
+- A new cause adds to a short one that is on, and its time begins again, up to a limit.
+
+A short one is as big as its cause: a lantern for each gift, more rockets for a bigger raid. Colours come from the theme.
 
 `by` says who may bring an effect. It replaces the whole list. `least` holds back small raids and gifts, and nothing else:
 
@@ -113,12 +115,12 @@ by = ["vote", "host", "viewer"]
 least = 5
 ```
 
-With `"viewer"`, anybody in chat can type `!effect rain`. All viewers share one rest, and they never end an effect that is on. No effect is open to viewers until
+With `"viewer"`, anybody in chat can type `!effect rain`. All viewers share one rest, and they never end one that is on or add to it. No effect is open to viewers until
 you do this.
 
-With `"program"`, a program or a rule of yours may bring it. It says `world.ask` with `{ effect: "rain" }`. The pass of a program has to allow that topic. It always counts as a program, whatever it says of itself.
+With `"program"`, a program or a rule of yours may bring it. It says `world.ask` with `{ effect: "rain" }`, and `size` if it likes. Its pass has to allow that topic. It always counts as a program, whatever it says of itself.
 
-An event that you turned off in `[events]` still brings its effect. The hub says so at the start.
+An event that you turned off in `[events]` still brings its effect.
 
 ## Votes
 

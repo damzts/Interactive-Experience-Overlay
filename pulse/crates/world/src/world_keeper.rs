@@ -2,7 +2,7 @@
 //! message happened, never who wrote it or what.
 
 use pulse_link::{Grant, Node, Out, steady_ms};
-use pulse_settings::effects::Effect;
+use pulse_settings::{effects::Effect, system};
 use pulse_wire::{
     Signal,
     stage::{self, CrowdProps, EffectProps},
@@ -34,11 +34,34 @@ impl Messages {
     }
 }
 
+/// A short effect that is on, and all that brought it.
+struct Short {
+    since: u64,
+    until: u64,
+    size: Option<u32>,
+    /// Who brought it first.
+    by: By,
+}
+
+/// An effect that happens now, or goes on.
+struct Happens<'a> {
+    effect: &'a Effect,
+    size: Option<u32>,
+    /// From now until its end.
+    ms: u64,
+    /// The name of the one that ends for it.
+    ended: Option<String>,
+}
+
 /// What happens now, and what may happen again.
 struct Effects {
     list: Vec<Effect>,
     /// The last long one, when it ends, and who brought it.
     long: Option<(String, u64, By)>,
+    /// The last of each short one, by name.
+    short: HashMap<String, Short>,
+    /// How long new causes can keep a short one on, from its beginning. No short one lasts longer by itself.
+    most_ms: u64,
     /// When each one that was on may come again, by name.
     rested_at: HashMap<String, u64>,
     /// From the end of what one viewer brought until any viewer may bring something again.
@@ -47,10 +70,11 @@ struct Effects {
 }
 
 impl Effects {
-    /// The effect, if it happens now, and the name of the one that ends for it. If not, it is dropped,
-    /// for a reason that quotes nobody: one that came later would seem to have no cause. What chat chose
-    /// always happens, because everybody was told so. Anybody else ends what a viewer brought.
-    fn ask(&mut self, ask: &Ask, now: u64) -> Result<(&Effect, Option<String>), &'static str> {
+    /// The effect, if it happens now. If not, it is dropped, for a reason that quotes nobody: one that came
+    /// later would seem to have no cause. A short one that is on takes a new cause in, and only a viewer adds
+    /// nothing. What chat chose always happens, because everybody was told so. Anybody else ends the long one
+    /// that a viewer brought.
+    fn ask(&mut self, ask: &Ask, now: u64) -> Result<Happens<'_>, &'static str> {
         let effect = self.list.iter().find(|effect| effect.name == ask.effect);
         let effect = effect.ok_or("it is not in world/effects.toml, or world.toml turns it off")?;
         if !effect.by.contains(&ask.by) {
@@ -61,6 +85,17 @@ impl Effects {
         if viewer && now < self.viewers_at {
             return Err("a viewer brought one a moment ago");
         }
+        let (time, rest) = (effect.seconds * 1_000, effect.rest_seconds * 1_000);
+        if let Some(on) = self.short.get_mut(&effect.name).filter(|on| now < on.until && !viewer) {
+            let most = if chosen { u64::MAX } else { on.since + self.most_ms };
+            on.until = on.until.max(most.min(now + time));
+            on.size = Some(on.size.unwrap_or(1).saturating_add(ask.size.unwrap_or(1)));
+            if on.by == By::Viewer {
+                self.viewers_at = on.until + self.viewers_rest_ms;
+            }
+            self.rested_at.insert(effect.name.clone(), on.until + rest);
+            return Ok(Happens { effect, size: on.size, ms: on.until - now, ended: None });
+        }
         let on = self.long.as_ref().filter(|(_, until, _)| effect.is_long() && now < *until);
         if on.is_some_and(|(.., by)| viewer || *by != By::Viewer) && !chosen {
             return Err("another long effect is still on");
@@ -70,18 +105,22 @@ impl Effects {
         }
         let ended = on.map(|(name, ..)| name.clone()).filter(|name| *name != effect.name);
         if let Some(ended) = &ended {
-            let rest = self.list.iter().find(|effect| effect.name == *ended).map_or(0, |effect| effect.rest_seconds);
-            self.rested_at.insert(ended.clone(), now + rest * 1_000);
+            let its_rest =
+                self.list.iter().find(|effect| effect.name == *ended).map_or(0, |effect| effect.rest_seconds);
+            self.rested_at.insert(ended.clone(), now + its_rest * 1_000);
         }
-        let end = now + effect.seconds * 1_000;
+        let end = now + time;
         if effect.is_long() {
             self.long = Some((effect.name.clone(), end, ask.by));
+        } else {
+            let short = Short { since: now, until: end, size: ask.size, by: ask.by };
+            self.short.insert(effect.name.clone(), short);
         }
         if viewer {
             self.viewers_at = end + self.viewers_rest_ms;
         }
-        self.rested_at.insert(effect.name.clone(), end + effect.rest_seconds * 1_000);
-        Ok((effect, ended))
+        self.rested_at.insert(effect.name.clone(), end + rest);
+        Ok(Happens { effect, size: ask.size, ms: time, ended })
     }
 }
 
@@ -93,8 +132,15 @@ pub struct WorldKeeper {
 impl WorldKeeper {
     /// `effects` are those that may happen, each with who may bring it.
     pub fn new(effects: Vec<Effect>) -> Self {
-        let (long, rested_at) = (None, HashMap::new());
-        let effects = Effects { list: effects, long, rested_at, viewers_rest_ms: 0, viewers_at: 0 };
+        let effects = Effects {
+            list: effects,
+            long: None,
+            short: HashMap::new(),
+            most_ms: system::get().world.effect_most_seconds * 1_000,
+            rested_at: HashMap::new(),
+            viewers_rest_ms: 0,
+            viewers_at: 0,
+        };
         Self { messages: Messages::default(), effects }
     }
 
@@ -106,13 +152,13 @@ impl WorldKeeper {
 
     fn bring(&mut self, ask: &Ask, now: u64, out: &mut Out) {
         match self.effects.ask(ask, now) {
-            Ok((effect, ended)) => {
+            Ok(Happens { effect, size, ms, ended }) => {
                 if let Some(ended) = ended {
                     out.say(stage::REMOVE, json!({"id": format!("effect-{ended}")}));
                 }
-                let props = EffectProps { effect: effect.name.clone() };
-                let (id, ttl_ms) = (format!("effect-{}", effect.name), effect.seconds * 1_000);
-                out.say(stage::PUT, json!({"id": id, "kind": "effect", "props": props, "ttl_ms": ttl_ms}));
+                let props = EffectProps { effect: effect.name.clone(), size };
+                let id = format!("effect-{}", effect.name);
+                out.say(stage::PUT, json!({"id": id, "kind": "effect", "props": props, "ttl_ms": ms}));
             }
             // Chat can ask all day, and a refusal is what should happen then.
             Err(why) if ask.by == By::Viewer => tracing::debug!("a viewer's effect does not happen: {why}"),
@@ -183,17 +229,22 @@ mod tests {
         assert_eq!(out.drain()[0].1, json!({"id": "crowd", "kind": "crowd", "props": {"messages": 1}}));
     }
 
-    /// Two long ones and a short one. Only a vote brings the short one.
+    /// Two long ones and two short ones. Only a vote brings the first of those.
     fn effects() -> Effects {
         let words = json!({"called": "x", "say": []});
         let effect = |name: &str, seconds: u64, by: &[&str]| json!({"name": name, "english": words, "spanish": words, "seconds": seconds, "rest_seconds": 10, "by": by});
         let all = ["vote", "host", "viewer"];
-        let list = json!([effect("rain", 60, &all), effect("wind", 60, &all), effect("flash", 5, &["vote"])]);
+        let list = json!([
+            effect("rain", 60, &all),
+            effect("wind", 60, &all),
+            effect("flash", 5, &["vote"]),
+            effect("bang", 20, &["vote", "host", "viewer", "gifts"])
+        ]);
         WorldKeeper::new(serde_json::from_value(list).unwrap()).viewers_rest(120).effects
     }
 
     fn happens(effects: &mut Effects, effect: &str, by: By, now: u64) -> bool {
-        effects.ask(&Ask { effect: effect.into(), by }, now).is_ok()
+        effects.ask(&Ask { effect: effect.into(), by, size: None }, now).is_ok()
     }
 
     #[test]
@@ -243,7 +294,7 @@ mod tests {
     fn what_chat_chose_always_happens_and_ends_the_one_that_is_on() {
         let (mut keeper, mut out) = (WorldKeeper { effects: effects(), ..WorldKeeper::new(vec![]) }, Out::new(None));
         let mut ask = |effect: &str, by, now| {
-            keeper.bring(&Ask { effect: effect.into(), by }, now, &mut out);
+            keeper.bring(&Ask { effect: effect.into(), by, size: None }, now, &mut out);
             let said =
                 out.drain().into_iter().map(|(topic, body, _)| format!("{topic} {}", body["id"].as_str().unwrap()));
             said.collect::<Vec<_>>()
@@ -278,12 +329,74 @@ mod tests {
         assert!(happens(&mut world, "flash", By::Vote, 0), "what was refused does not count");
     }
 
+    /// The size and the time that a short effect has after this cause, or why it is dropped.
+    fn adds(effects: &mut Effects, by: By, size: Option<u32>, now: u64) -> Result<(Option<u32>, u64), &'static str> {
+        effects.ask(&Ask { effect: "bang".into(), by, size }, now).map(|it| (it.size, it.ms))
+    }
+
+    #[test]
+    fn a_new_cause_adds_to_a_short_effect_and_its_time_begins_again() {
+        let mut world = effects();
+        assert_eq!(adds(&mut world, By::Gifts, Some(5), 0), Ok((Some(5), 20_000)));
+        assert_eq!(adds(&mut world, By::Gifts, Some(50), 10_000), Ok((Some(55), 20_000)));
+        assert_eq!(adds(&mut world, By::Host, None, 12_000), Ok((Some(56), 20_000)), "without a size it counts one");
+        assert_eq!(adds(&mut world, By::Gifts, Some(u32::MAX), 13_000), Ok((Some(u32::MAX), 20_000)));
+        assert!(adds(&mut world, By::Gifts, Some(5), 33_000).is_err(), "it is over, and rests");
+        assert_eq!(adds(&mut world, By::Gifts, Some(5), 43_000), Ok((Some(5), 20_000)), "and begins anew");
+        let mut world = effects();
+        assert_eq!(adds(&mut world, By::Host, None, 0), Ok((None, 20_000)));
+        assert_eq!(adds(&mut world, By::Host, None, 1_000), Ok((Some(2), 20_000)));
+    }
+
+    #[test]
+    fn a_train_of_causes_ends_and_then_the_effect_rests() {
+        let mut world = effects();
+        let ends: Vec<_> = (0..7).map(|i| (i, adds(&mut world, By::Gifts, Some(1), i * 9_000))).collect();
+        assert!(ends[..5].iter().all(|(_, is)| is.unwrap().1 == 20_000), "{ends:?}");
+        assert_eq!(ends[5].1, Ok((Some(6), 15_000)), "60 seconds in all");
+        assert_eq!(ends[6].1, Ok((Some(7), 6_000)));
+        assert!(adds(&mut world, By::Gifts, Some(1), 69_999).is_err());
+        assert!(adds(&mut world, By::Gifts, Some(1), 70_000).is_ok());
+    }
+
+    #[test]
+    fn what_chat_chose_has_its_whole_time_and_what_comes_after_takes_nothing_away() {
+        let mut world = effects();
+        assert!(adds(&mut world, By::Gifts, Some(5), 0).is_ok());
+        for at in [15_000, 30_000, 45_000] {
+            assert!(adds(&mut world, By::Gifts, Some(5), at).is_ok());
+        }
+        assert_eq!(adds(&mut world, By::Vote, None, 59_000), Ok((Some(21), 20_000)));
+        assert_eq!(adds(&mut world, By::Gifts, Some(5), 60_000), Ok((Some(26), 19_000)));
+    }
+
+    #[test]
+    fn a_viewer_adds_nothing_and_what_others_add_to_theirs_counts_for_their_rest() {
+        let mut world = effects();
+        assert!(adds(&mut world, By::Host, None, 0).is_ok());
+        assert_eq!(adds(&mut world, By::Viewer, Some(9), 1_000), Err("it is on, or was a moment ago"));
+        assert!(adds(&mut world, By::Viewer, None, 30_000).is_ok());
+        assert_eq!(adds(&mut world, By::Viewer, None, 31_000), Err("a viewer brought one a moment ago"));
+        assert_eq!(adds(&mut world, By::Gifts, Some(5), 40_000), Ok((Some(6), 20_000)));
+        assert!(!happens(&mut world, "rain", By::Viewer, 179_999), "120 seconds from when it ends");
+        assert!(happens(&mut world, "rain", By::Viewer, 180_000));
+    }
+
+    #[test]
+    fn a_long_effect_does_not_grow() {
+        let mut world = effects();
+        let mut ask = |by, now| world.ask(&Ask { effect: "rain".into(), by, size: Some(9) }, now).map(|it| it.size);
+        assert_eq!(ask(By::Host, 0), Ok(Some(9)));
+        assert_eq!(ask(By::Host, 1_000), Err("another long effect is still on"));
+        assert_eq!(ask(By::Vote, 2_000), Ok(Some(9)), "it starts anew");
+    }
+
     #[test]
     fn an_effect_is_a_prop_that_ends_by_itself() {
         let (mut keeper, mut out) = (WorldKeeper { effects: effects(), ..WorldKeeper::new(vec![]) }, Out::new(None));
-        keeper.bring(&Ask { effect: "rain".into(), by: By::Vote }, 0, &mut out);
+        keeper.bring(&Ask { effect: "rain".into(), by: By::Vote, size: None }, 0, &mut out);
         let (topic, body, _) = out.drain().remove(0);
         assert_eq!((topic.as_str(), &body["kind"], &body["ttl_ms"]), (stage::PUT, &json!("effect"), &json!(60_000)));
-        assert_eq!(body["props"], json!({"effect": "rain"}));
+        assert_eq!(body["props"], json!({"effect": "rain", "size": null}), "what one before had is taken away");
     }
 }

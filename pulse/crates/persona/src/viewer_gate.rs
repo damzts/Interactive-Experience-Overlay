@@ -29,7 +29,7 @@ impl Node for ViewerGate {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let Some(chat) = sig.read() else { return };
         if let Some(effect) = wish(&chat, self.host_id.as_deref(), &self.effects) {
-            out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Viewer }));
+            out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Viewer, size: None }));
         }
     }
 }
