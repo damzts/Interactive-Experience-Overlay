@@ -71,7 +71,7 @@ rest_seconds = 300
 - **`rest_seconds`** begins after anything the persona says. Until it is over, no viewer gets an answer from it, and it reads no chat and says no quiet line. If others are in `who`,
   they take the turn. No call to Claude is made for a viewer who is passed over.
 
-A rest never holds back an answer to you, a thank-you, a recap or a result. How often each of these comes is set in the table of its feature.
+A rest never holds back an answer to you, a thank-you, a recap or a result. Rules in `[[when]]` say how often a feature acts by itself.
 
 ## Which line comes next
 
@@ -114,12 +114,13 @@ command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused"
 
 ## Reading chat aloud
 
-When it is quiet, `[reader]` picks the newest message that is fit to say: "Vee says: ...". Links, mentions and emote names are left out. Commands, your own messages, long ones and
-those with a word from `deny` are skipped. One that waited too long is not read unasked. `!read` waits for none of the settings.
+`[reader]` picks the newest message that is fit to say: "Vee says: ...". Links, mentions and emote names are left out. Commands, your own messages, long ones and
+those with a word from `deny` are skipped. `!read` asks for it, or a rule with `if = { reader.waiting = 1 }`.
+A rule gets none that is old, or whose viewer was read just now.
 
 ## Talking when it is quiet
 
-`[idle]` says a line from `phrasebook.toml`. No model is asked. If the persona whose turn it is has no fresh line, the next one takes it.
+`[idle]` says a line from `phrasebook.toml` on `!idle`. A rule with `if = { voice.quiet = true }` asks when it is quiet. No model is asked. If the persona whose turn it is has no fresh line, the next one takes it.
 
 ```toml
 [[line]]

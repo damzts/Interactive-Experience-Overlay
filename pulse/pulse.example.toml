@@ -118,14 +118,22 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 
 [reader]                     # reads chat aloud
 #who = []                    # ids of personas who take turns. Empty is `main`, in every table
-#every = 1                   # new messages from one that is read to the next. 0 is only on !read
-#gap_seconds = 10            # 10 or more. The least time between two
-#viewer_gap_seconds = 20     # before the same viewer is read again
+#viewer_gap_seconds = 20     # before the same viewer is read again, unless you type !read
 
-[idle]                       # talks when it is quiet
+[[when]]                     # as soon as nobody has talked for a moment. Without this rule, only on !read
+if = { voice.quiet = true, reader.waiting = 1 } # 2 or more waits for so many new messages
+for_seconds = 3
+rest_seconds = 10            # a persona reads at most one in ten seconds
+do = "!read"
+
+[idle]                       # says the lines of the phrasebook
 #who = []
-#seconds = 90                # of quiet before somebody says a line
 #phrasebook = "phrasebook.toml" # the file with the lines
+
+[[when]]                     # when it is quiet. Without this rule, only on !idle
+if = { voice.quiet = true }
+for_seconds = 90
+do = "!idle"
 
 [events]                     # thanks people
 #who = []
@@ -138,13 +146,21 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 [vote]
 #who = []
 #about = ["weather", "theme"] # what to ask about, in turn. ["weather"] keeps chat away from your theme
-#every_minutes = 15          # 0 is only on !vote
 #seconds = 60                # 10 or more. How long a vote is open
 #min_voters = 3              # with fewer nothing changes
 #show_seconds = 12           # the result stays on screen
 
+[[when]]                     # now and then, if enough people write. Without this rule, only on !vote
+if = { chat.viewers = 3 }
+rest_seconds = 900
+do = "!vote"
+
 [hints]                      # a card with one thing that viewers can do
-#every_minutes = 10          # 1 or more
+
+[[when]]                     # now and then, if chat is alive. Without this rule, only on !hint
+if = { chat.viewers = 2 }
+rest_seconds = 600
+do = "!hint"
 
 # ---- 3. Claude on your API key. It costs money ----
 

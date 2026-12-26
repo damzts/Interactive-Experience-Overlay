@@ -22,13 +22,12 @@ longest_clip_seconds = 30   # 5 to 120. A longer clip no longer holds back the n
 [chat]
 letters = 78                # 20 to 78. A line on the wall, name included. A longer one is cut, so that eight lines always fit
 lines_at_once = 3           # 1 to 50. New lines on the wall in a fifth of a second. Each is two signals of `signals_per_second`
-active_minutes = 5          # 1 to 60. Whoever wrote within this counts as there, for votes and hints
+active_minutes = 5          # 1 to 60. Whoever wrote within this counts as there, in `chat.viewers` for your rules
 read_letters = 150          # 20 to 150. Of a message that is read out loud. A longer one is not read
 read_within_seconds = 60    # 10 to 600. An older message is not read out loud unasked
-read_pause_seconds = 3      # 0 to 60. Of silence before one is read out loud unasked
 
 [votes]
-notice_seconds = 120        # 60 to 600. A vote that opens by itself is announced this long before
+notice_seconds = 120        # 0 to 600. A vote that a rule asks for is announced this long before
 countdown_seconds = 5       # 1 to 30. The steps of the countdown
 
 [world]
@@ -36,7 +35,6 @@ effect_most_seconds = 60    # 30 to 600. More gifts or followers make a short ef
 
 [hints]
 show_seconds = 20           # 5 to 120. A hint is on screen
-active_viewers = 2          # 1 to 50. With fewer there, no hint is shown
 rest_minutes = 15           # 1 to 240. What just failed is not advertised
 
 # What goes with a request to Claude. More of it costs more.

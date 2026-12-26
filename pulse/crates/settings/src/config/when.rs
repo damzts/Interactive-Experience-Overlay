@@ -84,6 +84,21 @@ impl When {
         self.say.iter().cloned().chain(done)
     }
 
+    /// One that uses a command again and again.
+    pub fn every(seconds: u64, cmd: Command) -> Self {
+        Self {
+            hear: None,
+            is: BTreeMap::new(),
+            above: None,
+            facts: BTreeMap::new(),
+            for_seconds: 0,
+            rest_seconds: seconds,
+            say: None,
+            body: Map::new(),
+            does: Lines(vec![format!("!{}", cmd.word())]),
+        }
+    }
+
     pub fn looks_at_the_stage(&self) -> bool {
         !self.facts.is_empty()
     }

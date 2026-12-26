@@ -129,13 +129,13 @@ An event that you turned off in `[events]` still brings its effect.
 `[vote]` lets chat choose the weather, which is one of the effects, or the theme. A viewer types `!1` or `!2` and nothing else. Each counts once, and the last
 vote stands. With too few voters nothing changes. A tie is drawn by lot.
 
-It asks by itself only while enough people write. The weather lasts a few minutes. A theme stays until the next vote or your `!theme`.
+`!vote` opens one at once. One of a `[[when]]` is announced first. The weather lasts a few minutes. A theme stays until the next vote or your `!theme`.
 
 ## Hints
 
-`[hints]` shows one card now and then with a thing that viewers can do, such as calling a persona by name. There is a hint only for what is on. They
-come only while chat is active, make room for the card of a job, and rest for a while if the thing just failed. A vote that is about to open is
-announced before its turn.
+`[hints]` shows a card on `!hint`, or when a `[[when]]` asks for one, with a thing that viewers can do, such as calling a persona by name. There is a hint only for what is on. They
+make room for the card of a job, and rest for a while if the thing just failed. A vote that a rule asks for is
+announced here.
 
 ## The window for a question
 

@@ -10,10 +10,8 @@ pub struct Vote {
     pub who: Who,
     /// What to ask about, in turn.
     pub about: Vec<Subject>,
-    /// Asks by itself this long after the last vote, if chat is active. Zero is only on `!vote`.
-    pub every_minutes: u64,
     pub seconds: u64,
-    /// Fewer voters than this change nothing. As many people must be writing before it asks.
+    /// Fewer voters than this change nothing.
     pub min_voters: usize,
     pub show_seconds: u64,
 }
@@ -23,7 +21,6 @@ impl Default for Vote {
         Self {
             who: Who::default(),
             about: vec![Subject::Weather, Subject::Theme],
-            every_minutes: 15,
             seconds: 60,
             min_voters: 3,
             show_seconds: 12,

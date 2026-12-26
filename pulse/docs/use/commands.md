@@ -9,6 +9,8 @@ Type a command in your chat. Only you can command. What you say into the mic is 
 | `!shush` | Whoever is talking stops |
 | `!clear` | Wipes the chat lines |
 | `!read` | Reads a recent message |
+| `!idle` | A persona says a line of the phrasebook |
+| `!hint` | Shows viewers one thing that they can do |
 | `!now <text>` | They know what is on, and `[components.now-card]` shows it. `!now` alone clears it |
 | `!theme <name>` | Changes the look until the hub restarts |
 | `!vote`, `!vote weather`, `!vote theme` | Lets chat decide |

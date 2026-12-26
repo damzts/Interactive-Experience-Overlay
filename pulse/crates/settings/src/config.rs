@@ -14,6 +14,7 @@ mod idle;
 mod mic;
 mod reader;
 mod responder;
+mod timers;
 mod twitch;
 mod vote;
 mod when;
@@ -47,7 +48,7 @@ use pulse_core::{
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::{stage, topic, vote::Subject, world::By};
+use pulse_wire::{host::Command, stage, topic, vote::Subject, world::By};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -180,9 +181,8 @@ impl Config {
         }
         // Everybody has a turn, so that each picture is seen.
         let who = Who::from(persona.iter().map(|persona| persona.id.clone()).collect::<Vec<_>>());
-        // Only on `!vote`, and never on the theme, which is the owner's.
-        let vote =
-            Vote { about: vec![Subject::Weather], every_minutes: 0, seconds: 20, show_seconds: 8, ..Vote::default() };
+        // Never on the theme, which is the owner's.
+        let vote = Vote { about: vec![Subject::Weather], seconds: 20, show_seconds: 8, ..Vote::default() };
         Self {
             bind,
             origins,
@@ -192,7 +192,8 @@ impl Config {
             events: Some(Events::by(who.clone())),
             world: world.demo(),
             vote: Some(Vote { who, ..vote }),
-            hints: Some(Hints { every_minutes: 1 }),
+            hints: Some(Hints {}),
+            when: vec![When::every(60, Command::Hint)],
             backstage: Some(Plain {}),
             desk: Some(Desk::default()),
             ..Self::default()
@@ -205,7 +206,8 @@ impl Config {
 
     /// Both files. Without a `world.toml` it is the one that Pulse was built with.
     pub fn read(text: &str, world: Option<&str>) -> Result<Self, String> {
-        let mut config: Self = toml::from_str(text).map_err(|e| moved(text).unwrap_or_else(|| explain(text, &e)))?;
+        let mut config: Self = toml::from_str(text)
+            .map_err(|e| moved(text).or_else(|| timers::gone(text)).unwrap_or_else(|| explain(text, &e)))?;
         config.world = match world {
             Some(text) => World::parse(text).map_err(|why| format!("world.toml: {why}"))?,
             None => World::shipped(),
@@ -248,6 +250,29 @@ impl Config {
             told.push("world.toml turns on no [components.<name>], so nothing is on screen".into());
         }
         told
+    }
+
+    /// Whether a rule or a program of the owner may use the command.
+    pub fn asks_for(&self, cmd: &Command) -> bool {
+        let topic = format!("do.{}", cmd.word());
+        self.when.iter().flat_map(When::commands).any(|one| one.cmd == *cmd)
+            || self.passes.iter().any(|pass| topic::matches_any(&pass.say, &topic))
+    }
+
+    /// One line for each feature that nothing but the host sets off.
+    pub fn unasked(&self) -> Vec<String> {
+        let all = [
+            ("idle", self.idle.is_some(), Command::Idle),
+            ("reader", self.reader.is_some(), Command::Read),
+            ("vote", self.vote.is_some(), Command::Vote),
+            ("hints", self.hints.is_some(), Command::Hint),
+        ];
+        let alone = all.into_iter().filter(|(_, is_on, cmd)| *is_on && !self.asks_for(cmd));
+        alone
+            .map(|(table, _, cmd)| {
+                format!("[{table}] waits for your !{0}, because no [[when]] has `do = \"!{0}\"`", cmd.word())
+            })
+            .collect()
     }
 
     /// Whether a rule says a fact of this kind, or a program may. What a program says is not known before.
@@ -438,10 +463,9 @@ mod tests {
 
     #[test]
     fn a_table_turns_a_feature_on_with_its_defaults() {
-        let c = Config::parse(&format!("{ENE}[reader]\n[idle]\nseconds = 5\n")).unwrap();
-        assert_eq!(c.reader.unwrap().every, 1);
-        let idle = c.idle.unwrap();
-        assert_eq!((idle.phrasebook.as_str(), idle.seconds), ("phrasebook.toml", 5));
+        let c = Config::parse(&format!("{ENE}[reader]\n[idle]\n")).unwrap();
+        assert_eq!(c.reader.unwrap().viewer_gap_seconds, 20);
+        assert_eq!(c.idle.unwrap().phrasebook, "phrasebook.toml");
         assert!(c.events.is_none() && c.chat.is_none());
     }
 
@@ -614,14 +638,12 @@ mod tests {
             ("[vote]\nabout = ['scene']", "expected `weather` or `theme`"),
             ("[vote]\nabout = []", "`about` needs"),
             ("[vote]\nmin_voters = 0", "at least 1"),
-            ("[hints]\nevery_minutes = 0", "at least 1"),
             ("[[pass]]\nwho = 'x'", "the [[pass]] for x needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = ''", "needs a `key`"),
             ("[[pass]]\nwho = 'x'\nkey = 'k'\nrun = ['p']", "Delete `key`"),
             ("[[pass]]\nwho = 'x'\nrun = ['p']\n[[pass]]\nwho = 'x'\nkey = 'k'", "two [[pass]] for x"),
         ];
         let with_a_persona = [
-            ("[reader]\ngap_seconds = 9", "at least 10"),
             ("[digest]\nday_ends = 24\n[claude]\napi_key = 'k'", "`day_ends` must be 0 to 23"),
             ("[responder]", "[responder] needs `api_key`"),
             ("[digest]\n[claude]\napi_key = ''", "[digest] needs `api_key`"),
@@ -637,9 +659,24 @@ mod tests {
     #[test]
     fn hints_need_something_that_viewers_can_do() {
         assert!(Config::parse("[hints]").is_ok(), "the wires move with chat");
-        for text in ["[hints]", "[vote]\nabout = ['theme']\nevery_minutes = 0\n[hints]"] {
+        let vote = "[vote]\nabout = ['theme']\n[hints]\n";
+        for text in ["[hints]", vote] {
             assert!(Config::read(text, Some("[components.chat]")).unwrap_err().contains("nothing to tell"), "{text}");
         }
+        let asked = format!("{vote}[[when]]\nrest_seconds = 9\ndo = '!vote'");
+        assert!(Config::read(&asked, Some("[components.chat]")).is_ok());
+    }
+
+    #[test]
+    fn a_feature_that_nothing_sets_off_is_told() {
+        let told = |rules: &str| {
+            let config = Config::parse(&format!("{ENE}[idle]\n[reader]\n[vote]\n[hints]\n{rules}")).unwrap();
+            config.unasked().iter().map(|line| line.split(' ').next().unwrap().into()).collect::<Vec<String>>()
+        };
+        assert_eq!(told(""), ["[idle]", "[reader]", "[vote]", "[hints]"]);
+        let rule = "[[when]]\nrest_seconds = 9\ndo = ['!idle', '!vote theme']\n";
+        assert_eq!(told(&format!("{rule}[[pass]]\nwho = 'x'\nkey = 'k'\nsay = ['do.*']")), Vec::<String>::new());
+        assert_eq!(told(rule), ["[reader]", "[hints]"]);
     }
 
     #[test]

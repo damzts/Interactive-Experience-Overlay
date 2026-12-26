@@ -1,12 +1,11 @@
 //! Tells viewers what they can do, one card at a time. It costs nothing: every text is here.
 
-use crate::{crowd::Crowd, vote::about};
+use crate::vote::about;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{Language, system, viewers::Can};
 use pulse_wire::{
-    Signal, responder,
+    Signal, host, responder,
     stage::{self, NoticeProps},
-    twitch,
     vote::{self, Soon},
 };
 use serde_json::json;
@@ -77,15 +76,13 @@ fn coming(language: Language, soon: Soon) -> NoticeProps {
     NoticeProps { title, text, soon: true }
 }
 
-/// Which hint to show, and when.
+/// Which hint to show.
 pub struct Hints {
-    every_ms: u64,
     language: Language,
     /// Each with the time until which it is not advertised.
     cans: Vec<(Can, u64)>,
-    crowd: Crowd,
-    /// Unset until the first tick.
-    next_at: Option<u64>,
+    /// Somebody asked for a hint while a card was on screen.
+    asked: bool,
     /// When the card on screen leaves.
     until: u64,
     /// Where in `cans` to go on.
@@ -93,26 +90,25 @@ pub struct Hints {
 }
 
 impl Hints {
-    pub fn new(every_ms: u64, cans: &[Can], language: Language) -> Self {
+    pub fn new(cans: &[Can], language: Language) -> Self {
         let cans = cans.iter().map(|can| (can.clone(), 0)).collect();
-        Self { every_ms, language, cans, crowd: Crowd::default(), next_at: None, until: 0, turn: 0 }
+        Self { language, cans, asked: false, until: 0, turn: 0 }
     }
 
-    /// Somebody wrote in chat.
-    pub fn hear(&mut self, user_id: &str, now: u64) {
-        self.crowd.hear(user_id, now);
+    /// Shows the next one as soon as the card on screen has left.
+    pub fn ask(&mut self) {
+        self.asked = true;
     }
 
-    /// The hint to show now, if it is time, chat is active, and there is one that works.
+    /// The hint to show now, if somebody asked and there is one that works.
     pub fn due(&mut self, now: u64) -> Option<NoticeProps> {
-        let next = *self.next_at.get_or_insert(now.saturating_add(self.every_ms));
-        if now < next.max(self.until) || self.crowd.there(now) < system::get().hints.active_viewers {
+        if !self.asked || now < self.until {
             return None;
         }
+        self.asked = false;
         let count = self.cans.len();
         let i = (self.turn..self.turn + count).map(|i| i % count).find(|i| self.cans[*i].1 <= now)?;
         self.turn = i + 1;
-        self.next_at = Some(now.saturating_add(self.every_ms));
         self.until = now + show_ms();
         Some(hint(self.language, &self.cans[i].0))
     }
@@ -132,8 +128,8 @@ impl Hints {
 pub struct HintsNode(Hints);
 
 impl HintsNode {
-    pub fn new(every_minutes: u64, cans: &[Can], language: Language) -> Self {
-        Self(Hints::new(every_minutes.saturating_mul(60_000), cans, language))
+    pub fn new(cans: &[Can], language: Language) -> Self {
+        Self(Hints::new(cans, language))
     }
 }
 
@@ -144,7 +140,7 @@ fn show(notice: &NoticeProps, out: &mut Out) {
 impl Node for HintsNode {
     const WHO: &str = "hints";
     const MAY: Grant =
-        Grant { say: &[stage::PUT], hear: &[twitch::CHAT, vote::SOON, responder::UNAVAILABLE], ..Grant::NONE };
+        Grant { say: &[stage::PUT], hear: &[host::DO_HINT, vote::SOON, responder::UNAVAILABLE], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_secs(1))
@@ -153,7 +149,7 @@ impl Node for HintsNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let now = steady_ms();
         match sig.topic.as_str() {
-            twitch::CHAT => self.0.hear(sig.body["user_id"].as_str().unwrap_or(""), now),
+            host::DO_HINT => self.0.ask(),
             vote::SOON => {
                 if let Some(soon) = sig.read() {
                     show(&self.0.vote_soon(soon, now), out);
@@ -178,45 +174,29 @@ mod tests {
 
     const MINUTE: u64 = 60_000;
 
-    /// Every ten minutes, with this many viewers who have just written, and past the first tick.
-    fn hints(cans: &[Can], viewers: usize) -> Hints {
-        let mut hints = Hints::new(10 * MINUTE, cans, Language::English);
-        assert_eq!(hints.due(0), None, "not at the start");
-        write(&mut hints, viewers, 10 * MINUTE);
-        hints
+    fn hints(cans: &[Can]) -> Hints {
+        Hints::new(cans, Language::English)
     }
 
-    fn write(hints: &mut Hints, viewers: usize, now: u64) {
-        (0..viewers).for_each(|i| hints.crowd.hear(&i.to_string(), now));
-    }
-
+    /// What is shown if somebody asks.
     fn title(hints: &mut Hints, now: u64) -> Option<String> {
-        write(hints, 2, now);
+        hints.ask();
         hints.due(now).map(|card| card.title)
     }
 
     #[test]
-    fn hints_take_turns_at_the_pace_of_the_owner() {
-        let mut hints = hints(&[Can::Call("Ene".into()), Can::Stir], 2);
-        assert_eq!(title(&mut hints, 10 * MINUTE - 1), None);
-        assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Talk to Ene"));
-        assert_eq!(title(&mut hints, 20 * MINUTE - 1), None);
-        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Join in"));
-        assert_eq!(title(&mut hints, 30 * MINUTE).as_deref(), Some("Talk to Ene"));
-    }
-
-    #[test]
-    fn a_chat_of_one_or_a_quiet_one_gets_no_hint_until_it_wakes_up() {
-        let mut alone = hints(&[Can::Stir], 1);
-        assert_eq!(alone.due(10 * MINUTE), None);
-        let mut quiet = hints(&[Can::Stir], 9);
-        assert_eq!(quiet.due(15 * MINUTE), None, "they left");
-        assert!(title(&mut quiet, 22 * MINUTE).is_some());
+    fn hints_take_turns_and_only_if_somebody_asks() {
+        let mut hints = hints(&[Can::Call("Ene".into()), Can::Stir]);
+        assert_eq!(hints.due(0), None);
+        assert_eq!(title(&mut hints, MINUTE).as_deref(), Some("Talk to Ene"));
+        assert_eq!(hints.due(9 * MINUTE), None);
+        assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Join in"));
+        assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Talk to Ene"));
     }
 
     #[test]
     fn what_just_failed_is_not_advertised_for_a_while() {
-        let mut hints = hints(&[Can::Call("Ene".into()), Can::Stir], 2);
+        let mut hints = hints(&[Can::Call("Ene".into()), Can::Stir]);
         hints.failed(|can| matches!(can, Can::Call(_)), 9 * MINUTE);
         assert_eq!(title(&mut hints, 10 * MINUTE).as_deref(), Some("Join in"));
         assert_eq!(title(&mut hints, 20 * MINUTE).as_deref(), Some("Join in"));
@@ -227,22 +207,16 @@ mod tests {
 
     #[test]
     fn a_vote_is_announced_at_once_and_a_hint_waits_for_its_card() {
-        let mut hints = hints(&[Can::Stir], 2);
+        let mut hints = hints(&[Can::Stir]);
         let soon = Soon { about: Subject::Theme, in_ms: 2 * MINUTE };
         assert_eq!(hints.vote_soon(soon, 10 * MINUTE).title, "Vote in 2 minutes");
         assert_eq!(title(&mut hints, 10 * MINUTE + show_ms() - 1), None);
-        assert!(title(&mut hints, 10 * MINUTE + show_ms()).is_some());
+        assert!(hints.due(10 * MINUTE + show_ms()).is_some(), "it was not forgotten");
         let at = |in_ms| coming(hints.language, Soon { in_ms, ..soon }).title;
         assert_eq!(
             [at(119_500), at(89_000), at(61_000)],
             ["Vote in 2 minutes", "Vote in a minute", "Vote in a minute"]
         );
-    }
-
-    #[test]
-    fn a_stream_without_anything_to_hint_at_still_announces_votes() {
-        let mut hints = hints(&[], 9);
-        assert_eq!(hints.due(10 * MINUTE), None);
     }
 
     #[test]

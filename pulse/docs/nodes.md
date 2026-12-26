@@ -21,11 +21,11 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `evening` | Counts what stays of an evening: subs and gifts, followers, raids, finished jobs and decided votes | `twitch.event`, `session.done` (peek), `task.done` (peek), `vote.result` (peek) | `stage.put` |
 | `flow` | Tells who says something on the hub, and how much, for a picture of the hub itself | `**` (peek) | `stage.put` |
 | `herald` | Asks for the effects of what happens on Twitch | `twitch.event` | `world.ask`, `stage.put` |
-| `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable` | `stage.put` |
+| `hints` | Tells viewers what they can do, one card at a time | `do.hint`, `vote.soon`, `responder.unavailable` | `stage.put` |
 | `host-caption` | Shows the host's words while they are being said, so viewers can follow both sides | `host.heard`, `host.hearing` | `stage.put` |
 | `host-gate` | Turns what the host types into a `do.*` topic for each command, and what the host says to a persona into talk | `twitch.chat`, `host.heard` | `do.*`, `world.ask` |
 | `host-mic` | Hears the host's mic, through a program that any recognizer can be fitted into | none | `host.heard`, `host.hearing` |
-| `idle` | Says a line of the phrasebook when it has been quiet for long enough | `persona.speak`, `persona.done` | `persona.offer.thought`, `world.ask` |
+| `idle` | Says a line of the phrasebook when the host or a rule asks for one | `persona.speak`, `do.idle` | `persona.offer.thought`, `world.ask` |
 | `mouth` | Decides which line is said next, one at a time | `persona.offer.*`, `do.*`, `persona.speak`, `cue.audio`, `twitch.removed` | `persona.speak`, `persona.done`, `stage.put` |
 | `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `do.now` | `host.now`, `persona.offer.attention`, `stage.put`, `stage.remove` |
 | `presenter` | Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | `stage.put`, `stage.remove` |
@@ -62,6 +62,8 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `do.clear` | `host-gate` | `chat-wall`, `mouth` |
 | `do.digest` | `host-gate` | `chat-digest`, `mouth` |
 | `do.forget` | `host-gate` | `chat-digest`, `mouth`, `responder`, `session-runner`, `task-runner` |
+| `do.hint` | `host-gate` | `hints`, `mouth` |
+| `do.idle` | `host-gate` | `idle`, `mouth` |
 | `do.now` | `host-gate` | `mouth`, `now` |
 | `do.read` | `host-gate` | `chat-reader`, `mouth` |
 | `do.remember` | `host-gate` | `chat-digest`, `mouth` |
@@ -78,7 +80,7 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `host.hearing` | `host-mic` | `host-caption` |
 | `host.now` | `now` | `chat-digest`, `responder` |
 | `part.status` | `twitch`, `voice` | none |
-| `persona.done` | `mouth` | `chat-reader`, `desk`, `idle`, `presenter`, `thanks`, `voice` |
+| `persona.done` | `mouth` | `chat-reader`, `desk`, `presenter`, `thanks`, `voice` |
 | `persona.offer.attention` | `demo`, `now`, `session-runner`, `task-runner`, `thanks` | `mouth` |
 | `persona.offer.digest` | `chat-digest`, `demo` | `mouth` |
 | `persona.offer.read` | `chat-reader` | `mouth` |
@@ -97,7 +99,7 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `task.done` | `task-runner` | `evening` |
 | `task.failed` | `task-runner` | none |
 | `task.start` | `task-runner` | none |
-| `twitch.chat` | `demo`, `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `crowd`, `hints`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
+| `twitch.chat` | `demo`, `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `crowd`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
 | `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `thanks` |
 | `twitch.ignored` | `twitch` | `chat-wall` |
 | `twitch.removed` | `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `mouth`, `responder` |

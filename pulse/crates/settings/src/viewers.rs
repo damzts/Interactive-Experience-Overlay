@@ -1,7 +1,7 @@
 //! What a viewer can do here, besides voting while a vote is open.
 
 use crate::{cast::Cast, config::Config, effects};
-use pulse_wire::world::By;
+use pulse_wire::{host::Command, world::By};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Can {
@@ -20,7 +20,7 @@ pub fn can(config: &Config) -> Vec<Can> {
     let cast = config.cast().ok().flatten();
     let answering = cast.iter().filter(|_| config.responder.is_some());
     let calls = answering.flat_map(Cast::personas).map(|persona| Can::Call(persona.name.clone()));
-    let reader = config.reader.as_ref().filter(|reader| reader.every > 0).zip(cast.as_ref());
+    let reader = config.reader.as_ref().filter(|_| config.asks_for(&Command::Read)).zip(cast.as_ref());
     let reads = reader.is_some_and(|(reader, cast)| cast.doing(&reader.who).any(|p| cast.voice(p).is_some()));
     let rest = [(reads, Can::BeRead), (config.world.shows("crowd"), Can::Stir)];
     let open: Vec<String> = effects::open_to(&config.effects(), By::Viewer).into_iter().map(|e| e.name).collect();
@@ -40,13 +40,18 @@ mod tests {
         let cast = "[claude]\napi_key = 'k'\n[cast]\nmain = 'ene'\n[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n\
                     [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\n";
         assert_eq!(can(&format!("{cast}[responder]")), [Can::Call("Ene".into()), Can::Call("Kaz".into())]);
-        assert_eq!(with(&format!("{cast}[reader]\n{voice}"), "[components.wires]"), [Can::BeRead, Can::Stir]);
-        assert_eq!(can(&format!("{cast}[reader]\n[vote]\n[events]\n[chat]\n[idle]")), [], "nothing is read aloud");
+        let reads = "[[when]]\nrest_seconds = 9\ndo = '!read'\n";
+        assert_eq!(with(&format!("{cast}{reads}[reader]\n{voice}"), "[components.wires]"), [Can::BeRead, Can::Stir]);
+        assert_eq!(
+            can(&format!("{cast}{reads}[reader]\n[vote]\n[events]\n[chat]\n[idle]")),
+            [],
+            "nothing is read aloud"
+        );
         let his = "[persona.kaz.voice]\ncommand = ['v']\n[reader]\n";
-        assert_eq!(can(&format!("{cast}{his}")), [], "she reads, and only he has a voice");
-        assert_eq!(can(&format!("{cast}{his}who = ['ene', 'kaz']")), [Can::BeRead]);
-        assert_eq!(can(&format!("{cast}{voice}[reader]\nwho = ['kaz']")), [Can::BeRead], "in her voice");
-        let by_hand = format!("{cast}{voice}[reader]\nevery = 0\n[digest]");
+        assert_eq!(can(&format!("{cast}{reads}{his}")), [], "she reads, and only he has a voice");
+        assert_eq!(can(&format!("{cast}{reads}{his}who = ['ene', 'kaz']")), [Can::BeRead]);
+        assert_eq!(can(&format!("{cast}{reads}{voice}[reader]\nwho = ['kaz']")), [Can::BeRead], "in her voice");
+        let by_hand = format!("{cast}{voice}[reader]\n[digest]");
         assert_eq!(can(&by_hand), [], "these wait for the host's command");
         assert_eq!(with("[chat]", "[effects.rain]\nby = ['viewer']"), [Can::Effect(vec!["rain".into()])]);
     }

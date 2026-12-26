@@ -197,7 +197,7 @@ async fn somebody_looks_in_until_the_answer_is_said_or_given_up() {
 #[tokio::test]
 async fn read_says_a_viewer_line_once_and_starts_no_loop() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), || Ok(ChatReaderNode::new(0, 10_000, 20_000, &cast(), Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(20_000, &cast(), Some("7".into())))).await.unwrap();
     chat(&hub, "8", "@host look at https://evil.example this is fun");
     chat(&hub, "7", "!read");
     let said = heard(&mut bus).await;
@@ -243,12 +243,17 @@ async fn a_quiet_persona_says_a_phrase() {
     let (hub, mut bus) = start().await;
     let book = Phrasebook::parse(include_str!("../../../phrasebook.toml"), &cast(), 1).unwrap();
     let who = Who::from(vec!["kaz".to_string()]);
-    host(hub.clone(), move || Ok(IdleNode::new(1_000, book.clone()).by(who.clone()))).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    host(hub.clone(), move || Ok(IdleNode::new(book.clone()).by(who.clone()))).await.unwrap();
+    hub.say("rules", "do.idle", json!({}), None).unwrap();
     let said = heard(&mut bus).await;
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
     assert_eq!(of(&said, persona::SPEAK)[0]["kind"], "thought");
     assert_eq!(of(&said, persona::SPEAK)[0]["persona"], "kaz", "and not the main one");
+}
+
+fn asks_idle(idle: &mut IdleNode, from: &str, out: &mut Out) {
+    let (topic, from) = ("do.idle".into(), from.into());
+    idle.on_signal(&Signal { n: 8, at: 0, topic, from, re: None, root: 8, depth: 0, body: Value::Null }, out);
 }
 
 #[test]
@@ -256,33 +261,31 @@ fn a_quiet_persona_that_has_just_talked_says_nothing_until_it_has_rested() {
     let ene = Persona { rest_seconds: 60, ..Persona::new("ene", "Ene", "a tease") };
     let cast = Cast::new(Shared::default(), vec![ene]).unwrap();
     let book = Phrasebook::parse("[[line]]\ntext = 'so dry'", &cast, 1).unwrap();
-    let (mut idle, mut out) = (IdleNode::new(1_000, book).resting(&cast), Out::new(None));
+    let (mut idle, mut out) = (IdleNode::new(book).resting(&cast), Out::new(None));
     let body =
         json!({"persona": "ene", "line_id": "reply-9", "text": "x", "kind": "reply", "mood": "neutral", "est_ms": 1});
     let (topic, from) = (persona::SPEAK.into(), "mouth".into());
-    let now = pulse_link::steady_ms();
     idle.on_signal(&Signal { n: 9, at: 0, topic, from, re: None, root: 9, depth: 0, body }, &mut out);
-    idle.on_tick(now + 50_000, &mut out);
+    asks_idle(&mut idle, "rules", &mut out);
     assert!(out.drain().is_empty());
-    idle.on_tick(now + 70_000, &mut out);
-    assert_eq!(out.drain()[0].1["text"], "so dry");
+    asks_idle(&mut idle, "host-gate", &mut out);
+    assert_eq!(out.drain()[0].1["text"], "so dry", "the host may wake her up");
 }
 
 #[tokio::test]
 async fn an_effect_comes_with_the_line_that_names_it_and_not_with_one_that_is_dropped() {
     let (hub, mut bus) = start_with("persona.**, world.ask", true).await;
     let book = Phrasebook::parse("[[line]]\ntext = 'so dry'\neffect = 'rain'", &cast(), 1).unwrap();
-    host(hub.clone(), move || Ok(IdleNode::new(1_000, book.clone()))).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    host(hub.clone(), move || Ok(IdleNode::new(book.clone()))).await.unwrap();
+    hub.say("rules", "do.idle", json!({}), None).unwrap();
     let said = heard(&mut bus).await;
     let (speak, ask) = (of(&said, persona::SPEAK), of(&said, "world.ask"));
     assert_eq!((speak[0]["text"].as_str(), ask), (Some("so dry"), vec![&json!({"effect": "rain", "by": "persona"})]));
 
     // Another line is said in its place.
     let book = Phrasebook::parse("[[line]]\ntext = 'so dry'\neffect = 'rain'", &cast(), 1).unwrap();
-    let (mut idle, mut out) = (IdleNode::new(1_000, book), Out::new(None));
-    idle.on_tick(0, &mut out);
-    idle.on_tick(1_000, &mut out);
+    let (mut idle, mut out) = (IdleNode::new(book), Out::new(None));
+    asks_idle(&mut idle, "rules", &mut out);
     assert_eq!(out.drain()[0].1["line_id"], "idle-1");
     let other =
         json!({"persona": "ene", "line_id": "reply-9", "text": "x", "kind": "reply", "mood": "neutral", "est_ms": 1});
@@ -293,11 +296,12 @@ async fn an_effect_comes_with_the_line_that_names_it_and_not_with_one_that_is_dr
 }
 
 #[tokio::test]
-async fn a_viewer_line_is_read_without_being_asked() {
+async fn a_viewer_line_is_read_when_a_rule_asks() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &cast(), Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(20_000, &cast(), Some("7".into())))).await.unwrap();
     chat(&hub, "7", "my own words");
     chat(&hub, "8", "what game is this?");
+    hub.say("rules", "do.read", json!({}), None).unwrap();
     let said = heard(&mut bus).await;
     assert_eq!(of(&said, persona::SPEAK).len(), 1);
     assert_eq!(of(&said, persona::SPEAK)[0]["text"], "U says: what game is this?");
@@ -419,7 +423,7 @@ async fn shush_stops_the_sound() {
 #[tokio::test]
 async fn a_message_that_is_removed_while_she_speaks_is_never_said() {
     let (hub, mut bus) = start().await;
-    host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &cast(), Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(20_000, &cast(), Some("7".into())))).await.unwrap();
     let remove = |body| hub.say("twitch", "twitch.removed", body, None).unwrap();
     chat(&hub, "7", "!say one moment");
     // The mouth holds the first, because the host asked for it. The reader holds the second.
@@ -472,7 +476,7 @@ async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
     let (hub, mut bus) = start_hearing("'stage.**', 'persona.**', 'cue.**'").await;
     let voice = voiced("voice-crash", "hi", 3_000).0;
     host(hub.clone(), move || Ok(hers(&voice))).await.unwrap();
-    host(hub.clone(), || Ok(ChatReaderNode::new(1, 10_000, 20_000, &cast(), Some("7".into())))).await.unwrap();
+    host(hub.clone(), || Ok(ChatReaderNode::new(20_000, &cast(), Some("7".into())))).await.unwrap();
     chat(&hub, "7", "!say hi");
     let first = heard(&mut bus).await;
     let speak = first.iter().find(|s| s.topic == persona::SPEAK).unwrap();
@@ -486,8 +490,7 @@ async fn a_mouth_that_breaks_ends_its_line_and_speaks_again() {
     assert_eq!((&done[0].body["outcome"], &done[0].body["why"]), (&json!("dropped"), &json!("restart")));
     assert_eq!((of(&after, stage::REMOVE).len(), of(&after, cue::STOP).len()), (2, 1), "caption, picture and sound");
 
-    // The reader heard the end, so it goes on after its usual pause.
-    tokio::time::sleep(Duration::from_millis(2_000)).await;
+    hub.say("rules", "do.read", json!({}), None).unwrap();
     let later = heard(&mut bus).await;
     let said: Vec<&Value> = [&after, &later].iter().flat_map(|s| of(s, persona::SPEAK)).collect();
     assert_eq!(said.iter().map(|b| b["text"].as_str().unwrap()).collect::<Vec<_>>(), ["U says: what game is this?"]);

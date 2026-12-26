@@ -29,12 +29,10 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("chat", "active_minutes", 1.0, 60.0),
     ("chat", "read_letters", 20.0, 150.0),
     ("chat", "read_within_seconds", 10.0, 600.0),
-    ("chat", "read_pause_seconds", 0.0, 60.0),
-    ("votes", "notice_seconds", 60.0, 600.0),
+    ("votes", "notice_seconds", 0.0, 600.0),
     ("votes", "countdown_seconds", 1.0, 30.0),
     ("world", "effect_most_seconds", 30.0, 600.0),
     ("hints", "show_seconds", 5.0, 120.0),
-    ("hints", "active_viewers", 1.0, 50.0),
     ("hints", "rest_minutes", 1.0, 240.0),
     ("memory", "exchanges", 1.0, 30.0),
     ("memory", "minutes", 1.0, 120.0),
@@ -108,7 +106,6 @@ pub struct Chat {
     pub active_minutes: u64,
     pub read_letters: usize,
     pub read_within_seconds: u64,
-    pub read_pause_seconds: u64,
 }
 
 impl Chat {
@@ -130,7 +127,6 @@ pub struct World {
 #[derive(Debug, Deserialize)]
 pub struct Hints {
     pub show_seconds: u64,
-    pub active_viewers: usize,
     pub rest_minutes: u64,
 }
 
@@ -290,10 +286,6 @@ impl System {
                 hub.signals_per_second
             ));
         }
-        // Or nobody who is there now would still count when the vote opens.
-        if self.votes.notice_seconds >= self.chat.active_minutes * 60 {
-            return Err("[votes] `notice_seconds` must be shorter than `active_minutes` under [chat]".into());
-        }
         if claude.lookup_haiku_seconds < claude.answer_haiku_seconds {
             return Err("[claude] `lookup_haiku_seconds` must be at least `answer_haiku_seconds`".into());
         }
@@ -409,7 +401,6 @@ mod tests {
             ("[claude]\nlookup_haiku_seconds = 3", "at least `answer_haiku_seconds`"),
             ("[hub]\nrestart_seconds = 60", "at least `restart_seconds`"),
             ("[chat]\nlines_at_once = 6", "makes 60 signals a second"),
-            ("[chat]\nactive_minutes = 2", "[votes] `notice_seconds` must be shorter"),
             ("[twitch]\nretry_seconds = 60", "[twitch] `retry_most_seconds` must be at least"),
             ("[twitch]\ncrowd_most_seconds = 5\ncrowd_quiet_seconds = 9", "`crowd_most_seconds` must be at least"),
             ("[hub]\nqeue = 9", "there is no `hub.qeue`. There are: "),
