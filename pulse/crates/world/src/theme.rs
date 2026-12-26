@@ -5,7 +5,7 @@ use pulse_link::{Grant, Node, Out};
 use pulse_settings::themes;
 use pulse_wire::{
     Signal,
-    host::{self, Cmd, Command},
+    host::{self, Cmd},
     stage::{self, Theme, ThemeProps},
     vote::{self, Choice, Outcome},
 };
@@ -29,7 +29,7 @@ fn wear(name: Theme, out: &mut Out) {
 
 impl Node for ThemeNode {
     const WHO: &str = "theme";
-    const MAY: Grant = Grant { say: &[stage::PUT], hear: &[host::CMD, vote::RESULT], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &[stage::PUT], hear: &[host::DO_THEME, vote::RESULT], ..Grant::NONE };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_secs(1))
@@ -42,7 +42,7 @@ impl Node for ThemeNode {
             }
             return;
         }
-        let Some(cmd) = sig.read::<Cmd>().filter(|cmd| cmd.cmd == Command::Theme) else { return };
+        let Some(cmd) = Cmd::of(sig) else { return };
         match themes::named(&cmd.args) {
             Some(theme) => {
                 self.first = None;
@@ -69,7 +69,7 @@ mod tests {
     }
 
     fn command(node: &mut ThemeNode, args: &str) -> Vec<Value> {
-        hear(node, host::CMD, json!({"cmd": "theme", "args": args}))
+        hear(node, host::DO_THEME, json!({"args": args}))
     }
 
     fn hear(node: &mut ThemeNode, topic: &str, body: Value) -> Vec<Value> {

@@ -532,7 +532,7 @@ async fn ask(mut node: ResponderNode, question: &'static Question) -> Result<Ans
                 "text": format!("Ene {}", question.asked), "badges": [], "at": 0});
             signal(1, "twitch.chat", body)
         }
-        _ => signal(1, "host.cmd", json!({"cmd": "talk", "args": question.asked})),
+        _ => signal(1, "do.talk", json!({"args": question.asked})),
     };
     let (mut out, began) = (Out::new(None), Instant::now());
     node.on_signal(&heard, &mut out);

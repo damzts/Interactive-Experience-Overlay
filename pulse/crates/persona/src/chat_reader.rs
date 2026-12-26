@@ -11,8 +11,7 @@ use pulse_settings::{
     text::{clean, denied},
 };
 use pulse_wire::{
-    Signal,
-    host::{self, Command},
+    Signal, host,
     persona::{self, Done, Offer, Speak},
     twitch::{self, Chat, Origin, Removed},
 };
@@ -177,7 +176,7 @@ impl Node for ChatReaderNode {
     const WHO: &str = "chat-reader";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_READ],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, persona::SPEAK, persona::DONE],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::DO_READ, persona::SPEAK, persona::DONE],
         ..Grant::NONE
     };
 
@@ -205,7 +204,7 @@ impl Node for ChatReaderNode {
             if let Some(done) = sig.read::<Done>() {
                 self.reader.finished(&done, now);
             }
-        } else if sig.read::<host::Cmd>().is_some_and(|c| c.cmd == Command::Read)
+        } else if sig.topic == host::DO_READ
             && let Some(offer) = self.reader.read(now)
         {
             out.say(persona::OFFER_READ, json!(offer));

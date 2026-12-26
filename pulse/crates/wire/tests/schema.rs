@@ -14,7 +14,7 @@ fn current() -> Value {
             "twitch.ignored": schema_for!(twitch::Chat),
             "twitch.event": schema_for!(twitch::Event),
             "twitch.removed": schema_for!(twitch::Removed),
-            "host.cmd": schema_for!(host::Cmd),
+            "do": schema_for!(host::Order),
             "host.heard": schema_for!(host::Heard),
             "host.hearing": schema_for!(host::Hearing),
             "host.now": schema_for!(host::Now),

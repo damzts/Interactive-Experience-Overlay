@@ -158,12 +158,12 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
     let talk = |n, text: &str| Signal {
         n,
         at: 0,
-        topic: "host.cmd".into(),
+        topic: "do.talk".into(),
         from: "host-gate".into(),
         re: None,
         root: n,
         depth: 0,
-        body: json!({"cmd":"talk","args":text}),
+        body: json!({"args":text}),
     };
     let mut out = Out::new(None);
     node.on_signal(&talk(1, "how are you"), &mut out);
@@ -445,9 +445,9 @@ async fn whoever_is_named_answers_and_knows_what_the_others_said() {
     // The gate has already found out who the host means, so a name in the words changes nothing.
     for (to, who, name) in [(json!("kaz"), "kaz", "Kaz"), (Value::Null, "ene", "Ene")] {
         api.push_json(200, reply("Yes."));
-        let body = json!({"cmd":"talk","args":"do you like Kaz?","to":to});
+        let body = json!({"args":"do you like Kaz?","to":to});
         let mut out = Out::new(None);
-        node.on_signal(&Signal { topic: "host.cmd".into(), body, ..chat(9, "") }, &mut out);
+        node.on_signal(&Signal { topic: "do.talk".into(), body, ..chat(9, "") }, &mut out);
         for _ in 0..40 {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             node.on_tick(0, &mut out);
@@ -518,7 +518,7 @@ async fn every_model_that_worked_on_a_reply_is_paid_for() {
 }
 
 fn talk(n: u64, text: &str) -> Signal {
-    Signal { topic: "host.cmd".into(), body: json!({"cmd":"talk","args":text}), ..chat(n, "") }
+    Signal { topic: "do.talk".into(), body: json!({"args":text}), ..chat(n, "") }
 }
 
 /// A node whose client keeps real time and does not retry, as the hub builds it.
@@ -848,8 +848,8 @@ async fn a_persona_that_rests_answers_the_host_and_no_viewer() {
     assert_eq!(api.requests().len(), 1, "it costs nothing");
 
     let mut out = Out::new(None);
-    let body = json!({"cmd": "talk", "args": "are you there"});
-    node.on_signal(&Signal { body, topic: "host.cmd".into(), from: "host-gate".into(), ..chat(3, "") }, &mut out);
+    let body = json!({"args": "are you there"});
+    node.on_signal(&Signal { body, topic: "do.talk".into(), from: "host-gate".into(), ..chat(3, "") }, &mut out);
     for _ in 0..40 {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         node.on_tick(0, &mut out);

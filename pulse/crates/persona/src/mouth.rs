@@ -9,7 +9,7 @@ use pulse_settings::{
 };
 use pulse_wire::{
     Signal, cue,
-    host::{self, Command},
+    host::{self, Cmd, Command},
     persona::{self, Done, Kind, Mood, Offer, Outcome, Speak},
     twitch::{self, Origin, Removed},
 };
@@ -264,8 +264,8 @@ impl MouthNode {
     /// the voice, the caption and the sources wait for it.
     pub fn after<'a>(mut self, log: impl Iterator<Item = &'a Signal>) -> Self {
         for sig in log {
-            if sig.topic == host::CMD {
-                self.commanded(sig.n);
+            if Cmd::of(sig).is_some() {
+                self.commanded(sig);
             } else if sig.topic == persona::SPEAK {
                 self.left = sig.read::<Speak>().map(|Speak { persona, line_id, .. }| {
                     let why = Some("restart".into());
@@ -278,8 +278,12 @@ impl MouthNode {
         self
     }
 
-    fn commanded(&mut self, n: u64) {
-        self.commands.push_back(n);
+    /// A program of the owner may command too, but what comes of that keeps to the limits.
+    fn commanded(&mut self, sig: &Signal) {
+        if sig.from != host::GATE {
+            return;
+        }
+        self.commands.push_back(sig.n);
         if self.commands.len() > COMMANDS {
             self.commands.pop_front();
         }
@@ -307,7 +311,7 @@ impl Node for MouthNode {
     const WHO: &str = "mouth";
     const MAY: Grant = Grant {
         say: &[persona::SPEAK, persona::DONE],
-        hear: &["persona.offer.*", host::CMD, persona::SPEAK, cue::AUDIO, twitch::REMOVED],
+        hear: &["persona.offer.*", "do.*", persona::SPEAK, cue::AUDIO, twitch::REMOVED],
         ..Grant::NONE
     };
 
@@ -334,8 +338,8 @@ impl Node for MouthNode {
             if let Some(removed) = sig.read() {
                 say(self.mouth.forget(&removed), out);
             }
-        } else if let Some(cmd) = sig.read::<host::Cmd>() {
-            self.commanded(sig.n);
+        } else if let Some(cmd) = Cmd::of(sig) {
+            self.commanded(sig);
             match cmd.cmd {
                 Command::Say => {
                     let id = format!("say-{}", sig.n);
@@ -345,7 +349,7 @@ impl Node for MouthNode {
                         kind: Kind::Attention,
                         mood: Mood::Neutral,
                         source: sig.from.clone(),
-                        asked: true,
+                        asked: sig.from == host::GATE,
                         persona: None,
                         about: None,
                     };
@@ -362,5 +366,25 @@ impl Node for MouthNode {
             out.answer(speak, persona::DONE, json!(done));
         }
         say(self.mouth.tick(now), out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_host_is_said_whatever_the_limits_are() {
+        let mut node = MouthNode::new("ene", &[]);
+        let mut says = |n: u64, from: &str| {
+            let mut out = Out::new(Some(n));
+            let (topic, body) = (host::DO_SAY.into(), json!({ "args": format!("line {n}") }));
+            node.on_signal(&Signal { n, at: 0, topic, from: from.into(), re: None, root: n, depth: 0, body }, &mut out);
+            out.drain().iter().filter(|(topic, ..)| topic == persona::DONE).count()
+        };
+        let dropped = (1..40).map(|n| says(n, "lamp")).sum::<usize>();
+        assert!(dropped > 0, "a program is held back");
+        assert_eq!(says(50, "lamp"), 1);
+        assert_eq!(says(51, host::GATE), 0, "the host never is");
     }
 }

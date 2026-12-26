@@ -47,8 +47,8 @@ pub fn kit(home: &Path) -> Kit {
 
 /// What the host asks for, as the gate passes it on.
 pub fn asks(cmd: &str, args: &str) -> Signal {
-    let body = json!({"cmd": cmd, "args": args});
-    Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body }
+    let body = json!({"args": args});
+    Signal { n: 1, at: 0, topic: format!("do.{cmd}"), from: "host-gate".into(), re: None, root: 1, depth: 0, body }
 }
 
 pub fn cmd(node: &mut impl Node, out: &mut Out, cmd: &str, args: &str) {
@@ -104,9 +104,9 @@ pub async fn asked_of_kaz(known: &Known, name: &str) -> String {
     let budget = Budget::open(5.0, &home(&format!("ask-{name}")), "responder");
     let node = ResponderNode::new(Responder::default(), &cast(&[]), Some(api.client()), budget);
     let mut node = node.knowing(known.clone());
-    let body = json!({"cmd": "talk", "args": "how is it going?", "to": "kaz"});
+    let body = json!({"args": "how is it going?", "to": "kaz"});
     let sig =
-        Signal { n: 1, at: 0, topic: "host.cmd".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body };
+        Signal { n: 1, at: 0, topic: "do.talk".into(), from: "host-gate".into(), re: None, root: 1, depth: 0, body };
     node.on_signal(&sig, &mut Out::new(None));
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;

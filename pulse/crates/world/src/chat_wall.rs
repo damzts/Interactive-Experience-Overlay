@@ -3,8 +3,7 @@
 use pulse_link::{Grant, Node, Out};
 use pulse_settings::{config::Chat, system};
 use pulse_wire::{
-    Signal,
-    host::{self, Cmd, Command},
+    Signal, host,
     stage::{self, MessageProps},
     twitch::{self, Origin, Removed},
 };
@@ -99,7 +98,7 @@ impl Node for ChatWall {
     const WHO: &str = "chat-wall";
     const MAY: Grant = Grant {
         say: &[stage::PUT, stage::REMOVE, stage::CLEAR],
-        hear: &[twitch::CHAT, twitch::IGNORED, twitch::REMOVED, host::CMD],
+        hear: &[twitch::CHAT, twitch::IGNORED, twitch::REMOVED, host::DO_CLEAR],
         ..Grant::NONE
     };
 
@@ -109,11 +108,9 @@ impl Node for ChatWall {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         // `!clear` from the host. It removes only what the wall put up.
-        if sig.topic == host::CMD {
-            if sig.read::<Cmd>().is_some_and(|cmd| cmd.cmd == Command::Clear) {
-                self.column.clear();
-                out.say(stage::CLEAR, json!({}));
-            }
+        if sig.topic == host::DO_CLEAR {
+            self.column.clear();
+            out.say(stage::CLEAR, json!({}));
             return;
         }
         if sig.topic == twitch::REMOVED {
@@ -260,7 +257,7 @@ mod tests {
         let (mut wall, mut out) = (ChatWall::default(), Out::new(Some(1)));
         let chat = json!({"id":"m","room":"r","login":"v","user_id":"1","display":"V","text":"hi"});
         wall.on_signal(&signal(twitch::CHAT, chat.clone()), &mut out);
-        wall.on_signal(&signal(host::CMD, json!({"cmd":"clear","args":""})), &mut out);
+        wall.on_signal(&signal(host::DO_CLEAR, json!({})), &mut out);
         wall.on_tick(0, &mut out);
         let said: Vec<String> = out.drain().into_iter().map(|(topic, ..)| topic).collect();
         assert_eq!(said, [stage::CLEAR]);
