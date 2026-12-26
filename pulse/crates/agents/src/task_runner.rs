@@ -384,15 +384,18 @@ impl TaskRunner {
 
 impl Node for TaskRunner {
     const WHO: &str = "task-runner";
-    const MAY: Grant =
-        Grant { say: &[persona::OFFER_ATTENTION, "task.*", stage::PUT], hear: &[host::CMD], ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[persona::OFFER_ATTENTION, "task.*", stage::PUT],
+        hear: &[host::DO_TASK, host::DO_ROUND, host::DO_CANCEL, host::DO_FORGET],
+        ..Grant::NONE
+    };
 
     fn tick_every(&self) -> Option<Duration> {
         Some(Duration::from_millis(100))
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Some(cmd) = sig.read::<Cmd>() {
+        if let Some(cmd) = Cmd::of(sig) {
             self.command(&cmd, sig.n, out);
         }
     }

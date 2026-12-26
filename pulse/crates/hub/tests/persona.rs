@@ -26,7 +26,7 @@ impl Node for Fragile {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        assert_ne!(sig.body["cmd"], "crash", "asked to");
+        assert_ne!(sig.topic, "do.crash", "asked to");
         self.0.on_signal(sig, out);
     }
 
@@ -139,7 +139,7 @@ async fn a_line_says_whose_it_is_and_never_keeps_the_name_of_the_one_before() {
 
 /// The host talks to a persona, who answers this.
 fn answers(hub: &Hub, persona: &str, text: &str) {
-    let talk = hub.say("host-gate", "host.cmd", json!({"cmd": "talk", "args": "hi", "to": persona}), None).unwrap().n;
+    let talk = hub.say("host-gate", "do.talk", json!({"args": "hi", "to": persona}), None).unwrap().n;
     let offer = json!({"line_id": format!("reply-{talk}"), "text": text, "persona": persona});
     hub.say("responder", persona::OFFER_REPLY, offer, Some(talk)).unwrap();
 }
@@ -199,7 +199,7 @@ struct Eager;
 
 impl Node for Eager {
     const WHO: &str = "eager";
-    const MAY: Grant = Grant { say: &[persona::OFFER_REPLY], hear: &["host.cmd", "twitch.chat"], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &[persona::OFFER_REPLY], hear: &["do.*", "twitch.chat"], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let text = sig.body["args"].as_str().or(sig.body["text"].as_str()).unwrap();
@@ -214,11 +214,11 @@ async fn a_line_the_host_asked_for_is_not_held_to_the_limits_of_chat() {
     let why = |seen: &[Signal]| -> Vec<Value> {
         of(seen, persona::DONE).iter().map(|d| d.get("why").cloned().unwrap_or(Value::Null)).collect()
     };
-    let ask = |text: &str| hub.say("host-gate", "host.cmd", json!({"cmd": "talk", "args": text}), None).unwrap();
+    let ask = |text: &str| hub.say("host-gate", "do.talk", json!({"args": text}), None).unwrap();
     ask("one");
     ask("two");
     assert_eq!(why(&heard(&mut bus).await), [Value::Null; 0], "the second waits its turn");
-    hub.say("host-gate", "host.cmd", json!({"cmd": "shush"}), None).unwrap();
+    hub.say("host-gate", "do.shush", json!({}), None).unwrap();
     heard(&mut bus).await;
     ask("one");
     let seen = heard(&mut bus).await;
@@ -335,7 +335,7 @@ async fn a_voiced_line_is_cued_and_lasts_as_long_as_the_clip() {
 
 #[tokio::test]
 async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
-    let (hub, mut bus) = start_with("'stage.**', 'persona.**', 'cue.**', 'host.cmd'", true).await;
+    let (hub, mut bus) = start_with("'stage.**', 'persona.**', 'cue.**', 'do.*'", true).await;
     let (ene, her_clip) = voiced("voice-ene", "hello", 100);
     let (mut kaz, _) = voiced("voice-kaz", "hello", 100);
     // Another voice, so another name for the same words.
@@ -376,7 +376,7 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     chat(&hub, "7", "!talk kaz, how are you");
     chat(&hub, "7", "!talk how is kaz doing");
     let typed = heard(&mut bus).await;
-    let cmds: Vec<_> = of(&typed, "host.cmd").iter().map(|c| (c["args"].clone(), c.get("to").cloned())).collect();
+    let cmds: Vec<_> = of(&typed, "do.talk").iter().map(|c| (c["args"].clone(), c.get("to").cloned())).collect();
     assert_eq!(cmds, [(json!("how are you"), Some(json!("kaz"))), (json!("how is kaz doing"), None)]);
 }
 
@@ -495,18 +495,17 @@ async fn the_world_counts_messages_without_ever_being_shown_one() {
 
 #[tokio::test]
 async fn what_the_host_says_becomes_talk() {
-    let (hub, mut bus) = start_hearing("'host.cmd'").await;
+    let (hub, mut bus) = start_hearing("'do.*'").await;
     for text in ["how are you", "shush"] {
         hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
     }
     let seen = heard(&mut bus).await;
-    let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
-    assert_eq!(cmds, [&json!("talk"), &json!("talk")]);
+    assert_eq!(seen.iter().map(|sig| sig.topic.as_str()).collect::<Vec<_>>(), ["do.talk", "do.talk"]);
 }
 
 #[tokio::test]
 async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
-    let (hub, mut bus) = start_with("'host.cmd', 'stage.**'", true).await;
+    let (hub, mut bus) = start_with("'do.*', 'stage.**'", true).await;
     host(hub.clone(), || Ok(HostCaption::new(&["bad word".into()]))).await.unwrap();
     for text in ["this boss is hard", "a Bad Word", "Ene, clear chat."] {
         hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
@@ -523,18 +522,18 @@ async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
             shown(now, "Ene, clear chat."),
         ]
     );
-    let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
-    assert_eq!(cmds, [&json!("talk")]);
+    let told = |seen: &[Signal]| seen.iter().filter(|sig| sig.topic.starts_with("do.")).count();
+    assert_eq!((of(&seen, "do.talk").len(), told(&seen)), (1, 1));
 
     hub.say("host-mic", "host.heard", json!({ "text": "clear chat", "held": true }), None).unwrap();
-    assert_eq!(of(&heard(&mut bus).await, "host.cmd")[0]["args"], "clear chat", "a held key needs no name");
+    assert_eq!(of(&heard(&mut bus).await, "do.talk")[0]["args"], "clear chat", "a held key needs no name");
 
     // Half a sentence is shown as it grows, and is never acted on.
     for text in ["Ene", "Ene, clear chat"] {
         hub.say("host-mic", "host.hearing", json!({ "text": text }), None).unwrap();
     }
     let seen = heard(&mut bus).await;
-    assert!(of(&seen, "host.cmd").is_empty());
+    assert_eq!(told(&seen), 0);
     assert_eq!(
         of(&seen, stage::PUT).into_iter().map(put).collect::<Vec<_>>(),
         [shown("host-caption-before", "clear chat"), shown(now, "Ene"), shown(now, "Ene, clear chat")]

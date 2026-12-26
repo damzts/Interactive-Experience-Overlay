@@ -915,17 +915,13 @@
       "title": "Unavailable",
       "type": "object"
     },
-    "host.cmd": {
+    "do": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "description": "`!say hello there` is `cmd: \"say\"`, `args: \"hello there\"`.",
+      "description": "`!say hello there` is `args: \"hello there\"` on `do.say`.",
       "properties": {
         "args": {
           "default": "",
           "description": "The rest of the line, trimmed. Empty if there was none.",
-          "type": "string"
-        },
-        "cmd": {
-          "description": "Lowercase, without the `!`.",
           "type": "string"
         },
         "to": {
@@ -936,10 +932,7 @@
           ]
         }
       },
-      "required": [
-        "cmd"
-      ],
-      "title": "Cmd",
+      "title": "Order",
       "type": "object"
     },
     "host.heard": {

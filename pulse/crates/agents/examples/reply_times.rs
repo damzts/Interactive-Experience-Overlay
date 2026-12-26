@@ -42,7 +42,7 @@ async fn measure(
         let said = SAID[n as usize % SAID.len()];
         // The host's and a viewer's instructions differ, so both are measured.
         let heard = if n % 2 == 0 {
-            signal(n, "host.cmd", json!({"cmd": "talk", "args": said}))
+            signal(n, "do.talk", json!({"args": said}))
         } else {
             let text = format!("{name} {said}");
             let body = json!({"id": "m", "room": "r", "login": "l", "user_id": n.to_string(), "display": "Vee",

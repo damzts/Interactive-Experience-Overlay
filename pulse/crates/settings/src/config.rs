@@ -107,14 +107,19 @@ pub struct Config {
 
 /// Topics of the features that mean something only from the right node, so at most one may say each. This holds while
 /// that feature is off too.
-pub const RESERVED: [&str; 14] = [
+pub const RESERVED: [&str; 18] = [
     "twitch.chat",
     "twitch.ignored",
     "twitch.event",
     "twitch.removed",
     "host.heard",
     "host.hearing",
-    "host.cmd",
+    // They change the repository or cannot be undone, so only the host may ask for them.
+    "do.session",
+    "do.task",
+    "do.round",
+    "do.cancel",
+    "do.forget",
     "host.now",
     "persona.speak",
     "persona.done",
@@ -663,7 +668,7 @@ mod tests {
     #[test]
     fn reserved_topics_have_at_most_one_sayer() {
         for topic in
-            ["twitch.chat", "host.cmd", "persona.speak", "persona.done", "vote.open", "vote.result", "vote.soon"]
+            ["twitch.chat", "do.session", "persona.speak", "persona.done", "vote.open", "vote.result", "vote.soon"]
         {
             let two = format!(
                 "pass = [{{ who = 'a', key = 'k', say = ['{topic}'] }}, {{ who = 'b', key = 'k', say = ['**'] }}]"

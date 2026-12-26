@@ -376,7 +376,7 @@ impl Node for ResponderNode {
             claude::THINKING,
             claude::DONE,
         ],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::CMD, host::NOW, persona::SPEAK],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::DO_TALK, host::DO_FORGET, host::NOW, persona::SPEAK],
         ..Grant::NONE
     };
 
@@ -385,13 +385,11 @@ impl Node for ResponderNode {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if sig.topic == host::CMD {
-            match sig.read::<Cmd>() {
-                Some(cmd) if cmd.cmd == Command::Talk => self.hear_host(&cmd.args, cmd.to, sig.n, out),
-                Some(cmd)
-                    if cmd.cmd == Command::Forget && self.known.remembers() && self.known.forgets_now(&cmd.args) =>
-                {
-                    self.memory = Memory::default()
+        if let Some(Cmd { cmd, args, to }) = Cmd::of(sig) {
+            match cmd {
+                Command::Talk => self.hear_host(&args, to, sig.n, out),
+                Command::Forget if self.known.remembers() && self.known.forgets_now(&args) => {
+                    self.memory = Memory::default();
                 }
                 _ => {}
             }

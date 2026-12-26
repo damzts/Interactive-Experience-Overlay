@@ -5,7 +5,7 @@ use pulse_link::{Grant, Node, Out};
 use pulse_settings::{Language, cast::Cast, text::clean};
 use pulse_wire::{
     Signal,
-    host::{self, Cmd, Command, Now},
+    host::{self, Cmd, Now},
     persona::{self, Offer},
     stage::{self, NowProps},
 };
@@ -28,12 +28,12 @@ impl Node for NowNode {
     const WHO: &str = "now";
     const MAY: Grant = Grant {
         say: &[host::NOW, persona::OFFER_ATTENTION, stage::PUT, stage::REMOVE],
-        hear: &[host::CMD],
+        hear: &[host::DO_NOW],
         ..Grant::NONE
     };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        let Some(cmd) = sig.read::<Cmd>().filter(|c| c.cmd == Command::Now) else { return };
+        let Some(cmd) = Cmd::of(sig) else { return };
         let told = if cmd.args.is_empty() { Some(String::new()) } else { clean(&cmd.args, &self.cast.deny, MAX_CHARS) };
         let on = told.as_ref().map(|on| on.trim_end_matches('.'));
         let text = match (self.cast.main().language(), on) {
@@ -73,7 +73,7 @@ mod tests {
         let (kaz, ene) = (("kaz", &[][..]), ("ene", &["Spanish"][..]));
         let answer = |args: &str, main: &str| {
             let mut node = NowNode::new(&cast(&if main == "kaz" { [kaz, ene] } else { [ene, kaz] }));
-            let (topic, body) = (host::CMD.into(), json!({"cmd": "now", "args": args}));
+            let (topic, body) = (host::DO_NOW.into(), json!({"args": args}));
             let mut out = Out::new(None);
             let sig = Signal { n: 1, at: 0, topic, from: "x".into(), re: None, root: 1, depth: 0, body };
             node.on_signal(&sig, &mut out);
@@ -89,7 +89,7 @@ mod tests {
     fn what_is_on_is_on_stage_until_the_host_says_that_nothing_is() {
         let mut node = NowNode::new(&cast(&[("ene", &[])]));
         let mut staged = |args: &str, at: u64| {
-            let (topic, body) = (host::CMD.into(), json!({"cmd": "now", "args": args}));
+            let (topic, body) = (host::DO_NOW.into(), json!({"args": args}));
             let mut out = Out::new(None);
             node.on_signal(&Signal { n: 1, at, topic, from: "x".into(), re: None, root: 1, depth: 0, body }, &mut out);
             out.drain()

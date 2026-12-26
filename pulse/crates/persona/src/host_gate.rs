@@ -1,4 +1,4 @@
-//! Turns what the host types into `host.cmd`, and what the host says to a persona into talk. Everyone else's chat stays data.
+//! Turns what the host types into a `do.*` topic for each command, and what the host says to a persona into talk. Everyone else's chat stays data.
 
 use pulse_link::{Grant, Node, Out};
 use pulse_settings::{
@@ -175,7 +175,7 @@ impl HostGate {
 
 impl Node for HostGate {
     const WHO: &str = "host-gate";
-    const MAY: Grant = Grant { say: &[host::CMD, world::ASK], hear: &[twitch::CHAT, host::HEARD], ..Grant::NONE };
+    const MAY: Grant = Grant { say: &["do.*", world::ASK], hear: &[twitch::CHAT, host::HEARD], ..Grant::NONE };
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         let cmd = if sig.topic == host::HEARD {
@@ -190,7 +190,6 @@ impl Node for HostGate {
             })
         };
         let Some(cmd) = cmd else { return };
-        out.say(host::CMD, json!(cmd));
         if cmd.cmd == Command::Effect {
             match effect(&cmd.args, &self.names.effects) {
                 Some(effect) => {
@@ -201,6 +200,8 @@ impl Node for HostGate {
                     tracing::warn!("you cannot bring such an effect. Those you can: {}", names.join(", "));
                 }
             }
+        } else {
+            out.say(&cmd.topic(), json!(cmd.order()));
         }
     }
 }
@@ -377,6 +378,7 @@ mod tests {
 
     #[test]
     fn nobody_else_can_command() {
+        assert_eq!(HostGate::WHO, host::GATE);
         assert_eq!(command(&chat("8", "streamer", "moderator", "!say hi"), Some("7")), None, "a copied login");
         assert_eq!(command(&chat("", "x", "", "!say hi"), Some("")), None, "no id configured, none sent");
         assert_eq!(command(&chat("8", "x", "", "!shush"), None), None);

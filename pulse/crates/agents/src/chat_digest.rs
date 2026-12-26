@@ -408,7 +408,11 @@ impl Node for DigestNode {
             twitch::EVENT,
             twitch::REMOVED,
             vote::RESULT,
-            host::CMD,
+            host::DO_TALK,
+            host::DO_FORGET,
+            host::DO_REMEMBER,
+            host::DO_TIDY,
+            host::DO_DIGEST,
             host::NOW,
             persona::OFFER_REPLY,
             persona::SPEAK,
@@ -470,7 +474,7 @@ impl Node for DigestNode {
             if let Some(speak) = sig.read::<Speak>() {
                 self.talk.spoken(&speak.line_id);
             }
-        } else if let Some(Cmd { cmd, args, .. }) = sig.read() {
+        } else if let Some(Cmd { cmd, args, .. }) = Cmd::of(sig) {
             match cmd {
                 Command::Talk if self.host_is_public => self.talk.host(&args, &self.cast.deny),
                 Command::Forget => self.forget(&args, sig.n, out),

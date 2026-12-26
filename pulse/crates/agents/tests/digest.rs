@@ -32,7 +32,7 @@ fn chat(node: &mut DigestNode, user: u64, text: &str) {
 /// Asks for a digest and collects what the node says, ticking while the call runs.
 async fn ask(node: &mut DigestNode) -> Vec<(String, Value)> {
     let mut out = Out::new(Some(50));
-    node.on_signal(&signal(50, "host.cmd", json!({"cmd":"digest","args":""})), &mut out);
+    node.on_signal(&signal(50, "do.digest", json!({"args":""})), &mut out);
     for _ in 0..200 {
         let said = out.drain();
         if !said.is_empty() {
@@ -273,8 +273,8 @@ async fn recap(node: &mut DigestNode, i: u64) -> Out {
     let mut out = Out::new(None);
     chat(node, 1, &format!("message {i}"));
     chat(node, 2, &format!("and {i}"));
-    node.on_signal(&signal(3, "host.cmd", json!({"cmd": "talk", "args": format!("said {i}")})), &mut out);
-    node.on_signal(&signal(50, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
+    node.on_signal(&signal(3, "do.talk", json!({"args": format!("said {i}")})), &mut out);
+    node.on_signal(&signal(50, "do.digest", json!({"args": ""})), &mut out);
     for _ in 0..100 {
         tokio::time::sleep(std::time::Duration::from_millis(2)).await;
         node.on_tick(i * 120_000 + 1, &mut out);
@@ -296,7 +296,7 @@ fn responder(api: &MockHttpClient, past: Past) -> ResponderNode {
 
 async fn talk_to(node: &mut ResponderNode, text: &str) {
     let mut out = Out::new(Some(1));
-    node.on_signal(&signal(1, "host.cmd", json!({"cmd": "talk", "args": text})), &mut out);
+    node.on_signal(&signal(1, "do.talk", json!({"args": text})), &mut out);
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     node.on_tick(0, &mut out);
 }
@@ -755,7 +755,7 @@ async fn a_recap_covers_her_part_and_what_viewers_may_know_of_the_hosts() {
         let mut node = remembering(&api, &past(&home), host_is_public);
         let mut out = Out::new(None);
         let viewer = json!({"id": "m", "user_id": "7"});
-        node.on_signal(&signal(1, "host.cmd", json!({"cmd": "talk", "args": "I bought a boat"})), &mut out);
+        node.on_signal(&signal(1, "do.talk", json!({"args": "I bought a boat"})), &mut out);
         for (id, text, about) in [
             ("reply-1", "Nice boat!", Value::Null),
             ("reply-2", "Vee, ducks can swim.", viewer.clone()),
@@ -802,7 +802,7 @@ async fn recaps_go_round_and_each_is_written_as_the_one_who_says_it() {
         api.push_json(200, noted(&[]));
         chat(&mut node, i, &format!("message {i}"));
         let mut out = Out::new(None);
-        node.on_signal(&signal(50, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
+        node.on_signal(&signal(50, "do.digest", json!({"args": ""})), &mut out);
         let mut said = vec![];
         for _ in 0..100 {
             tokio::time::sleep(std::time::Duration::from_millis(2)).await;
@@ -829,8 +829,8 @@ async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
     api.push_json(200, noted(&[("Geese.", &[101])]));
     chat(&mut node, 2, "geese are better");
     let mut out = Out::new(None);
-    node.on_signal(&signal(8, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
-    node.on_signal(&signal(9, "host.cmd", json!({"cmd": "forget", "args": ""})), &mut out);
+    node.on_signal(&signal(8, "do.digest", json!({"args": ""})), &mut out);
+    node.on_signal(&signal(9, "do.forget", json!({"args": ""})), &mut out);
     assert!(
         out.drain()
             .iter()
@@ -843,7 +843,7 @@ async fn she_forgets_when_told_and_a_recap_under_way_is_not_kept() {
 
 fn cmd(node: &mut DigestNode, cmd: &str, args: &str) -> String {
     let mut out = Out::new(None);
-    node.on_signal(&signal(9, "host.cmd", json!({"cmd": cmd, "args": args})), &mut out);
+    node.on_signal(&signal(9, &format!("do.{cmd}"), json!({"args": args})), &mut out);
     out.drain().iter().map(|(_, body, _)| body["text"].as_str().unwrap_or_default().to_string()).collect()
 }
 
@@ -902,7 +902,7 @@ async fn what_a_moderator_removed_is_not_remembered() {
     api.push_json(200, noted(&[("Something vile.", &[1])]));
     chat(&mut node, 5, "something vile");
     let mut out = Out::new(None);
-    node.on_signal(&signal(8, "host.cmd", json!({"cmd": "digest", "args": ""})), &mut out);
+    node.on_signal(&signal(8, "do.digest", json!({"args": ""})), &mut out);
     node.on_signal(&signal(9, "twitch.removed", json!({"kind": "viewer", "user_id": "5"})), &mut out);
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     node.on_tick(120_001, &mut out);

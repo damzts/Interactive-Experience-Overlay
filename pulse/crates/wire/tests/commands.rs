@@ -1,6 +1,9 @@
 //! Fails when `host::Command` and the table of `docs/use/commands.md` do not have the same commands.
 
-use pulse_wire::host::Command;
+use pulse_wire::{
+    Signal,
+    host::{Cmd, Command},
+};
 use schemars::schema_for;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -49,4 +52,22 @@ fn a_row_that_is_wrong_or_missing_is_caught() {
     assert_ne!(typed(&PAGE.replace("| `!shush` |", "| `!shhh` |")), commands);
     let rows: Vec<&str> = PAGE.lines().filter(|line| !line.starts_with("| `!round")).collect();
     assert_ne!(typed(&rows.join("\n")), commands);
+}
+
+#[test]
+fn every_command_has_its_topic_and_comes_back_from_it() {
+    let sig = |topic: String, body: Value| Signal { topic, body, ..signal() };
+    for word in words(&schema_for!(Command).to_value()) {
+        let cmd = Cmd { cmd: Command::named(&word), args: "x".into(), to: None };
+        assert_eq!(cmd.topic(), format!("do.{word}"));
+        let body = serde_json::to_value(cmd.clone().order()).unwrap();
+        assert_eq!(Cmd::of(&sig(cmd.topic(), body)), Some(cmd));
+    }
+    let bare = Cmd::of(&sig("do.lamp".into(), Value::Null)).unwrap();
+    assert_eq!((bare.topic(), bare.args), ("do.lamp".into(), String::new()), "a word of the owner, without a body");
+    assert_eq!(Cmd::of(&sig("twitch.chat".into(), Value::Null)), None);
+}
+
+fn signal() -> Signal {
+    Signal { n: 1, at: 0, topic: String::new(), from: "x".into(), re: None, root: 1, depth: 0, body: Value::Null }
 }

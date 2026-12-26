@@ -781,7 +781,7 @@ impl Node for SessionRunner {
     const WHO: &str = "session-runner";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_ATTENTION, "session.*", stage::PUT, claude::DONE],
-        hear: &[host::CMD],
+        hear: &[host::DO_SESSION, host::DO_CANCEL, host::DO_FORGET],
         ..Grant::NONE
     };
 
@@ -790,7 +790,7 @@ impl Node for SessionRunner {
     }
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
-        if let Some(cmd) = sig.read::<Cmd>() {
+        if let Some(cmd) = Cmd::of(sig) {
             self.command(&cmd, sig.n, out);
         }
     }

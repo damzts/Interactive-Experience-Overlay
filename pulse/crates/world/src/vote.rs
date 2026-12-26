@@ -7,7 +7,7 @@ use pulse_link::{Grant, Node, Out, PRIVATE, rng::Rng, steady_ms};
 use pulse_settings::{Language, cast::Cast, config::Vote, effects::Effect, system, themes};
 use pulse_wire::{
     Signal,
-    host::{self, Cmd, Command},
+    host::{self, Cmd},
     persona::{self, Mood, Offer},
     stage::{self, Answer, VoteProps, VoteState},
     twitch,
@@ -288,7 +288,7 @@ impl Node for VoteNode {
     const WHO: &str = "vote";
     const MAY: Grant = Grant {
         say: &[vote::SOON, vote::OPEN, vote::RESULT, world::ASK, persona::OFFER_REPLY, stage::PUT],
-        hear: &[twitch::CHAT, host::CMD],
+        hear: &[twitch::CHAT, host::DO_VOTE],
         ..Grant::NONE
     };
 
@@ -300,7 +300,7 @@ impl Node for VoteNode {
         if sig.topic == twitch::CHAT {
             let text = |key: &str| sig.body[key].as_str().unwrap_or("");
             self.votes.hear(text("user_id"), text("text"), steady_ms());
-        } else if let Some(cmd) = sig.read::<Cmd>().filter(|cmd| cmd.cmd == Command::Vote) {
+        } else if let Some(cmd) = Cmd::of(sig) {
             let args = cmd.args.to_lowercase();
             // Nothing after it means the next subject in turn.
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
@@ -504,7 +504,7 @@ mod tests {
     fn a_flood_of_votes_is_told_once_a_tick_and_the_result_is_said_once() {
         let who = vec!["ene".to_string(), "kaz".into()].into();
         let mut node = new_node(Vote { show_seconds: 20, who, ..Vote::default() }, None, 1);
-        let offers = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "Weather"}));
+        let offers = chat(&mut node, host::DO_VOTE, json!({"args": "Weather"}));
         assert_eq!(offers[0].1["persona"], "ene");
         assert_eq!(
             offers.iter().map(|(topic, _)| topic.as_str()).collect::<Vec<_>>(),
@@ -544,7 +544,7 @@ mod tests {
         assert_eq!(end[2].1, json!({"about": "weather", "pick": "wind", "votes": 1000, "voters": 1000}));
         assert_eq!(end[3].1, json!({"effect": "wind", "by": "vote"}));
         assert!(tick(&mut node, now + 2 * MINUTE).is_empty());
-        let next = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": ""}));
+        let next = chat(&mut node, host::DO_VOTE, json!({"args": ""}));
         assert_eq!(next[0].1["persona"], "kaz");
     }
 
@@ -557,7 +557,7 @@ mod tests {
         let config = Vote { min_voters: 1, who: vec!["kaz".to_string(), "ene".into()].into(), ..Vote::default() };
         let mut node = new_node(config, Some(cast), 1);
         let mut vote = |votes: bool| {
-            let opens = chat(&mut node, host::CMD, json!({"cmd": "vote", "args": "weather"}));
+            let opens = chat(&mut node, host::DO_VOTE, json!({"args": "weather"}));
             let now = steady_ms();
             if votes {
                 chat(&mut node, twitch::CHAT, json!({"user_id": "1", "text": "!1"}));
