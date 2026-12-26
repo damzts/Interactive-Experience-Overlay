@@ -3,10 +3,11 @@
 use crate::{
     github::{Missing, Repo},
     issue::{Goal, Issue, Unfit},
-    job_words::{self, Line, Note, remembered},
+    job_words::{self, Line, Note},
     kit::{Kit, Pack, Wish},
-    known::{Known, Told},
+    known::{Cost, Known, Told},
     private::Private,
+    record::{Entry, Opened, Stands},
 };
 use pulse_core::Secret;
 use pulse_link::{Out, PRIVATE, unix_ms};
@@ -295,12 +296,13 @@ pub(crate) struct End {
     /// For the card. Without it the goal stays.
     text: String,
     report: Option<String>,
+    opened: Option<Opened>,
     may_run: bool,
 }
 
 impl End {
     pub fn failed(line: Line, note: Note, may_run: bool) -> Self {
-        Self { done: false, line, note, text: String::new(), report: None, may_run }
+        Self { done: false, line, note, text: String::new(), report: None, opened: None, may_run }
     }
 }
 
@@ -317,6 +319,9 @@ pub(crate) struct News {
     /// What answers no command and waits to be offered, and when the next may be.
     untold: VecDeque<Offer>,
     next_line: u64,
+    /// The look at how what earlier jobs opened stands now, and when the next is due. Nothing if nobody looks.
+    stands: Call<Vec<(u64, Stands)>>,
+    next_stands: Option<u64>,
     /// Where jobs work, if it is on GitHub.
     repo: Option<Repo>,
     base: String,
@@ -339,6 +344,8 @@ impl News {
             said: 0,
             untold: VecDeque::new(),
             next_line: 0,
+            stands: Call::none(),
+            next_stands: Some(0),
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
             looked: false,
@@ -354,6 +361,7 @@ impl News {
     /// As if GitHub had everything, for tests.
     pub fn trusting(&mut self) {
         self.looked = true;
+        self.next_stands = None;
     }
 
     /// What to await before a job: what is missing on GitHub, until that was seen, and the issue that
@@ -513,6 +521,25 @@ impl News {
             self.next_line = now + system::get().mouth.gap_seconds * 1_000 + BETWEEN_MS;
             out.say(persona::OFFER_ATTENTION, json!(offer));
         }
+        self.look_what_stands(now);
+    }
+
+    /// Whether what earlier jobs opened is merged or closed by now, so that nobody tells an old state.
+    fn look_what_stands(&mut self, now: u64) {
+        if let Came::Reply(stands, _) = self.stands.came() {
+            self.known.stands(&stands);
+        }
+        let Some(repo) = self.repo.clone().filter(|_| self.set_up && self.stands.is_idle()) else { return };
+        if self.next_stands.is_none_or(|next| now < next) {
+            return;
+        }
+        let jobs = &system::get().jobs;
+        self.next_stands = Some(now + jobs.stands_minutes * 60_000);
+        let open: Vec<u64> = self.known.still_open(self.kind.name).iter().map(|one| one.number).collect();
+        if !open.is_empty() {
+            let most = jobs.stands_most;
+            self.stands.spawn(None, async move { repo.stands(open.into_iter().take(most)).await });
+        }
     }
 
     /// Asks which of these to cancel.
@@ -614,7 +641,7 @@ impl News {
     }
 
     pub fn finished(&self, agent: Option<String>, came: &Finished) -> End {
-        let opened = self.private.opened(&came.report);
+        let (opened, on_github) = (self.private.opened(&came.report), self.private.on_github(&came.report));
         let shown = self.manner.on_stream && self.manner.full_report;
         let result = match (self.public(&came.on_stream), &opened) {
             (Some(result), _) => job_words::Came::Result(result),
@@ -627,6 +654,7 @@ impl News {
             note: opened.map_or(Note::Done, Note::Opened),
             text: came.on_stream.clone(),
             report: shown.then(|| self.private.report(&came.report, REPORT_CHARS)).flatten(),
+            opened: on_github,
             may_run: false,
         }
     }
@@ -640,7 +668,7 @@ impl News {
 
     /// Tells everybody how a job ended, and keeps that for later streams.
     pub fn end(&mut self, mut job: Shown, end: End, told: Told, re: Option<u64>, out: &mut Out) {
-        let End { done, line, note, text, report, may_run } = end;
+        let End { done, line, note, text, report, opened, may_run } = end;
         let (state, topic, mood) = match done {
             true => (JobState::Done, self.kind.done, Mood::Happy),
             false => (JobState::Failed, self.kind.failed, Mood::Sad),
@@ -654,15 +682,27 @@ impl News {
         self.put(&job, seconds.saturating_mul(1_000), out);
         let language = self.language_of(job.by.as_deref());
         let said = line.text(language, self.kind);
-        let told = Told { state: said.clone(), ended: Some(unix_ms()), may_run, report, ..told };
+        let ended = unix_ms();
+        // Only what viewers got, because it may be repeated.
+        if let Some(asked) = self.public(&job.of.goal) {
+            self.known.job_ended(Entry {
+                id: job.of.id.clone(),
+                kind: self.kind.name.into(),
+                agent: job.of.agent.clone(),
+                asked,
+                ended: note.ending(may_run).into(),
+                result: said.clone(),
+                opened,
+                minutes: if told.began > 0 { ended.saturating_sub(told.began) / 60_000 } else { 0 },
+                usd: if let Cost::Key { usd, .. } = told.cost { usd } else { None },
+                report: report.clone(),
+                ..Entry::default()
+            });
+        }
+        let told = Told { state: said, ended: Some(ended), may_run, report, ..told };
         self.know(&job, told);
         let Shown { of, by, .. } = job;
         out.say(topic, json!(Job { id: of.id }));
-        // Only what viewers got, because it may be repeated. What came of it goes first, as a long text is cut.
-        if let Some(goal) = self.public(&of.goal) {
-            let text = remembered(language, self.kind, of.agent.as_deref(), &said, &goal);
-            self.known.remember(self.kind.name, &text);
-        }
         self.say_by(by, &line, mood, re, out);
     }
 

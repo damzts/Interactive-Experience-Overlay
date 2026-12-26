@@ -258,6 +258,18 @@ impl Line {
 }
 
 impl Note {
+    /// How a job ended, in a word or two for the memory.
+    pub fn ending(&self, may_run: bool) -> &'static str {
+        match self {
+            _ if may_run => "not followed any more, may still run",
+            Self::Done | Self::Opened(_) => "done",
+            Self::NotStarted => "did not start",
+            Self::OutOfBudget => "out of budget",
+            Self::Cancelled => "cancelled",
+            _ => "failed",
+        }
+    }
+
     /// How much of its limit a job has used, from 0 to 1, if that is known.
     pub fn used(&self) -> Option<f64> {
         match self {
@@ -296,17 +308,6 @@ impl Note {
             (Spanish, Self::Cancelled) => "cancelada",
         };
         text.into()
-    }
-}
-
-/// What is kept for later streams: how a job ended, and what it was.
-pub(crate) fn remembered(language: Language, kind: Kind, agent: Option<&str>, ended: &str, goal: &str) -> String {
-    let job = kind.called(language);
-    match (language, agent) {
-        (English, Some(agent)) => format!("{ended} The {job} for the {agent} was: {goal}"),
-        (English, None) => format!("{ended} The {job} was: {goal}"),
-        (Spanish, Some(agent)) => format!("{ended} La {job} para {agent} era: {goal}"),
-        (Spanish, None) => format!("{ended} La {job} era: {goal}"),
     }
 }
 

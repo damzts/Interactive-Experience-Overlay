@@ -1,6 +1,7 @@
 //! What must not reach viewers in text that an agent or the host wrote: keys, passwords, addresses
 //! and the like. It would rather hide something harmless than show a secret.
 
+use crate::record::{Opened, Stands};
 use pulse_core::Secret;
 use pulse_settings::{jobs::GitHub, text::denied};
 use regex::{Captures, Regex};
@@ -120,10 +121,16 @@ impl Private {
 
     /// "pull request 12" for a link to one in the job's repository.
     pub fn opened(&self, text: &str) -> Option<String> {
-        [("pull request", "pull"), ("issue", "issues")].into_iter().find_map(|(what, path)| {
+        let Opened { number, pull, .. } = self.on_github(text)?;
+        Some(format!("{} {number}", if pull { "pull request" } else { "issue" }))
+    }
+
+    /// The first pull request that the text links to in the job's repository, or else the first issue.
+    pub fn on_github(&self, text: &str) -> Option<Opened> {
+        [(true, "pull"), (false, "issues")].into_iter().find_map(|(pull, path)| {
             let (_, after) = text.split_once(&format!("{}/{path}/", self.repo))?;
             let number: String = after.chars().take_while(char::is_ascii_digit).collect();
-            (!number.is_empty()).then(|| format!("{what} {number}"))
+            Some(Opened { number: number.parse().ok()?, pull, stands: Stands::Open })
         })
     }
 

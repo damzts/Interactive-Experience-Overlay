@@ -112,6 +112,11 @@ other, so two can end in a conflict on GitHub.
 
 If Pulse cannot see how a job is going, she says so and goes on looking. It may be fine.
 
+**How Pulse knows that it ended.** It looks every few seconds. A session is over when Anthropic says so. A task is over when a pull request or an issue with its id is on GitHub.
+
+**How a persona knows.** Whoever talked with you about the job says the result. From that moment every persona has it with each answer: all that is under way, the last session and the last task with their reports, and the ones before in
+short. With `[digest]` on they also remember them on later days. [Jobs in the memory](claude.md#jobs) says how.
+
 ## Do an issue
 
 `!task do issue 127` gives Claude the title and text of that issue. You can add to it: `!task do issue 127 and also add a test`.

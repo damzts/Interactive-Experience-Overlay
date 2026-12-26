@@ -1,7 +1,7 @@
 mod common;
 
 use common::{OWNER, asked_of_kaz, cast, cmd, github, home, issue, kept, kit, run, said, served, until};
-use pulse_agents::{Known, SessionRunner, TaskRunner, check_github};
+use pulse_agents::{Known, Past, SessionRunner, TaskRunner, check_github};
 use pulse_link::{Out, steady_ms};
 use pulse_settings::{
     cast::{Cast, Shared},
@@ -554,4 +554,33 @@ async fn a_task_that_is_too_long_or_would_give_a_key_away_is_not_fired() {
         assert_eq!(said(&mut out), ["I can't start that. Check the console."]);
     }
     assert!(!home.join("cache/task.json").exists(), "nothing was begun");
+}
+
+/// What the personas say of a job has to hold when they say it, and a pull request is merged long after its job.
+#[tokio::test]
+async fn how_an_earlier_pull_request_stands_is_looked_up_and_told() {
+    let home = long_ago("stands");
+    let (url, _) = served(vec![opened("All tests pass.\n\nTask id: 1-4711")]);
+    let knowing = || Known::new(Some(Past::open(&home, &[])));
+    let mut runner = node(&home, &url).knowing(knowing());
+    let mut out = Out::new(None);
+    until(&mut runner, &mut out, steady_ms(), "The task is done. The readme is fixed.").await;
+    let told = "[task] [open PR #12] Asked: g | Result: The task is done. The readme is fixed.";
+    assert!(Past::open(&home, &[]).block().contains(told), "{}", Past::open(&home, &[]).block());
+    drop(runner);
+
+    // After a restart it is told again, once, and what changed on GitHub meanwhile is seen.
+    let merged = json!({"state": "closed", "pull_request": {"merged_at": "2026-12-26T20:00:00Z"}});
+    let (url, asked) = served(vec![(200, merged.to_string())]);
+    let known = knowing();
+    let runner = TaskRunner::new(&table(), &github("ghp_x"), kit(&home), &cast(&[])).unwrap().served_by(&url);
+    let mut runner = runner.knowing(known.clone());
+    while !asked.is_finished() {
+        run(&mut runner, &mut out, steady_ms()).await;
+    }
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert!(asked.join().unwrap()[0].starts_with("GET /repos/o/r/issues/12 "));
+    let sent = asked_of_kaz(&known, "stands").await;
+    assert!(sent.contains("[merged PR #12]") && !sent.contains("[open PR"), "{sent}");
+    assert_eq!(sent.matches("Asked: g").count(), 1, "{sent}");
 }

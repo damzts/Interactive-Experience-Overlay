@@ -265,7 +265,9 @@ async fn a_session_is_told_of_in_the_language_of_whoever_tells_it() {
     run(&mut runner, &mut out, start + 20_000).await;
     assert_eq!(said(&mut out).last().unwrap(), "Coder terminó. El readme está arreglado.");
     let kept = Past::open(&path, &[]).block();
-    assert!(kept.contains("La sesión para coder era: arregla el readme"), "{kept}");
+    let told =
+        "[session by the coder] [done] Asked: arregla el readme | Result: Coder terminó. El readme está arreglado.";
+    assert!(kept.contains(told), "{kept}");
 }
 
 #[tokio::test]
@@ -973,14 +975,14 @@ async fn she_remembers_how_a_session_ended_as_viewers_heard_it() {
             "fix the readme",
             true,
             &done,
-            "Coder is done. The readme is fixed. The session for the coder was: fix the readme",
+            "[session by the coder] [done] Asked: fix the readme | Result: Coder is done. The readme is fixed. (0 min, $0.01)",
         ),
         (
             "failed",
             "fix the readme",
             true,
             &failed,
-            "[session] The session failed. Check the console. The session for the coder was: fix the readme",
+            "[session by the coder] [failed] Asked: fix the readme | Result: The session failed. Check the console. (0 min, $0.01)",
         ),
         ("denied", "fix the forbidden readme", true, &done, ""),
         ("private", "fix the readme", false, &done, ""),

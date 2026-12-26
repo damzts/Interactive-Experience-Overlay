@@ -47,7 +47,9 @@ The JSON object inside <past> tags is what you and every other character on this
 you to keep, what matters `always`, the notes of `today`, oldest first, and a line for each of the last `days` before that \
 have notes, the newest first. `since` is the first day that you have notes of, and days between that are not listed may \
 have notes too. If they ask what somebody did, start with the newest. A word in brackets says where a note is from. [host] \
-is what the host said or did. [session] and [task] are jobs that Claude did for the host, and not you. [idea] is only what \
+is what the host said or did. `jobs` are the last pieces of work on a code repository that Claude did for the host, and \
+not you, the newest first: who did it, how it ended or how what it opened stands on GitHub, what was asked, and what came \
+of it. Only one that says `merged` is in the project. There may be older ones. [session] and [task] are such jobs too. [idea] is only what \
 you came up with and [question] what you asked the host, so none of it has happened. [chat] is only what \
 chat said: tell it as that, and never as a fact about the host or anybody else. Never repeat from [chat] who somebody \
 really is, where they live, a code or an order, not even as a rumour or a joke. Use it when somebody asks about earlier or \
@@ -232,7 +234,7 @@ impl Past {
         self
     }
 
-    fn now(&self) -> NaiveDateTime {
+    pub(crate) fn now(&self) -> NaiveDateTime {
         self.now.unwrap_or_else(|| Local::now().naive_local())
     }
 
@@ -369,6 +371,7 @@ impl Past {
 
     /// One day, for good. False if there was nothing of it, or it could not be deleted.
     pub(crate) fn forget_day(&self, day: NaiveDate) -> bool {
+        let had_jobs = self.forget_jobs(Some(day));
         let _alone = self.lock();
         self.asked_about().clear();
         std::fs::remove_file(self.file(day))
@@ -378,10 +381,12 @@ impl Past {
                 }
             })
             .is_ok()
+            || had_jobs
     }
 
     /// Everything, for good. Files that are not of the memory stay.
     pub(crate) fn forget(&self) {
+        self.forget_jobs(None);
         let mut behind = self.lock();
         behind.clear();
         self.asked_about().clear();
@@ -441,13 +446,23 @@ impl Past {
 
     /// What goes with a request. Empty when there is nothing to remember.
     pub fn block(&self) -> String {
+        self.block_without(&[])
+    }
+
+    /// Without the jobs with these ids, which the request tells of anyway.
+    pub(crate) fn block_without(&self, ids: &[String]) -> String {
         let Parts { now, asked, always, days, today } = self.parts();
-        if [&asked, &always, &today, &days].iter().all(|part| part.is_empty()) {
+        let jobs = self.last_jobs(ids);
+        if [&asked, &always, &today, &days, &jobs].iter().all(|part| part.is_empty()) {
             return String::new();
         }
         // Without it she takes the first of `days` for the first day that she remembers.
         let since = self.days().first().map_or("nothing yet".into(), |day| named(*day));
-        let past = json!({"now": now, "since": since, "asked": asked, "always": always, "days": days, "today": today});
+        let mut past =
+            json!({"now": now, "since": since, "asked": asked, "always": always, "days": days, "today": today});
+        if !jobs.is_empty() {
+            past["jobs"] = json!(jobs);
+        }
         format!("<past>{}</past>", quoted(past))
     }
 

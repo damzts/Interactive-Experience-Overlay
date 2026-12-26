@@ -692,6 +692,48 @@ async fn a_question_about_a_day_brings_its_notes_without_a_second_call() {
 }
 
 #[tokio::test]
+async fn a_question_about_a_job_finds_it_with_its_report_and_without_what_is_denied() {
+    let api = MockHttpClient::new();
+    let job = |id: &str, day: &str, asked: &str, number: u64, stands: &str| {
+        json!({"id": id, "kind": "task", "agent": "coder", "day": day, "time": "21:00", "asked": asked, "ended": "done",
+            "result": "Coder is done.", "opened": {"number": number, "pull": true, "stands": stands}, "minutes": 14,
+            "report": "Seven tests were added."})
+        .to_string()
+    };
+    let known = memory("jobs", &[]);
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("recall-jobs/cache/memory/jobs.jsonl");
+    let lines = [
+        job("1", "2026-11-03", "add a dark theme", 12, "merged"),
+        "a line that somebody broke".into(),
+        job("2", "2026-11-10", "the secretword plan", 13, "open"),
+        job("3", "2026-11-17", "fix the login", 14, "closed"),
+    ];
+    std::fs::write(&file, lines.join("\n")).unwrap();
+    let theme = "2026-11-03 Tuesday 21:00 [task by the coder] [merged PR #12] Asked: add a dark theme | Result: Coder is done. \
+                 (14 min) Report: Seven tests were added.";
+    for (asked, found) in [
+        ("ene what happened with #12?", vec![theme]),
+        ("ene do you remember the dark theme?", vec![theme]),
+        ("ene what did we do on November 3?", vec![theme]),
+        ("ene what did we do on November 10?", vec![]),
+    ] {
+        api.push_json(200, reply("Yes!"));
+        hear(&mut node(&api, Responder::default()).knowing(known.clone()), asked).await;
+        let request = api.last_request().json();
+        assert_eq!(recalled(&request), Some(json!(found)), "{asked}");
+        let sent = request["messages"].to_string();
+        assert!(sent.contains("[closed, not merged, PR #14] Asked: fix the login"), "{sent}");
+        assert!(!sent.contains("secretword"), "{sent}");
+    }
+    // A model may look for one as well.
+    api.push_json(200, looks_up(json!({"words": ["login"], "from": "", "to": ""})));
+    api.push_json(200, reply("Yes!"));
+    hear(&mut node(&api, Responder::default()).knowing(known.clone()), "ene did the login ever work?").await;
+    let result = api.last_request().json()["messages"][2].to_string();
+    assert!(result.contains("fix the login") && !result.contains("dark theme"), "{result}");
+}
+
+#[tokio::test]
 async fn small_talk_brings_nothing_from_before() {
     let api = MockHttpClient::new();
     for asked in ["ene how are you?", "ene may I ask you something?", "ene what are we playing today?"] {

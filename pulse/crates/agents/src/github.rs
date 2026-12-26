@@ -3,6 +3,7 @@
 use crate::{
     issue::{ISSUE_CHARS, Issue, Unfit},
     job::Finished,
+    record::Stands,
 };
 use pulse_settings::jobs::GitHub;
 use regex::Regex;
@@ -372,6 +373,34 @@ impl Repo {
         let body = answer.bytes().await.map_err(fail)?;
         let all = serde_json::from_slice(&body).map_err(|e| format!("GitHub's answer is odd: {e}"))?;
         Ok(Newest { repo: self.name.clone(), all })
+    }
+
+    /// How these pull requests and issues stand. What could not be read is left out.
+    pub async fn stands(&self, numbers: impl Iterator<Item = u64>) -> Vec<(u64, Stands)> {
+        #[derive(Deserialize)]
+        struct One {
+            state: String,
+            pull_request: Option<Pulled>,
+        }
+        #[derive(Deserialize)]
+        struct Pulled {
+            merged_at: Option<String>,
+        }
+        let mut all = vec![];
+        for number in numbers {
+            let stands = match self.look::<One>(&format!("issues/{number}")).await {
+                Ok(Look::There(One { state, .. })) if state == "open" => Stands::Open,
+                Ok(Look::There(One { pull_request: Some(Pulled { merged_at: Some(_) }), .. })) => Stands::Merged,
+                Ok(Look::There(_)) => Stands::Closed,
+                Ok(Look::Nothing | Look::Refused) => continue,
+                Err(why) => {
+                    tracing::warn!(%why, "nobody knows how number {number} stands on GitHub now");
+                    break;
+                }
+            };
+            all.push((number, stands));
+        }
+        all
     }
 
     pub async fn pull(&self, number: u64) -> Result<Pull, String> {

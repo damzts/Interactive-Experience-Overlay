@@ -33,6 +33,11 @@ Each request to Claude gets what always matters, the notes of today, and one lin
 
 At the end of a day a stronger model tidies up. It is stronger because what it drops is gone.
 
+## Jobs keep changing after they end
+
+A job ends when it opens a pull request. Whether that is merged comes later, so a note from that evening would soon be wrong. So jobs are not notes: each has one line in a file of its own, and the part that says how things stand is
+looked up again on GitHub. A persona then says "merged" because it is, and not because somebody hoped so.
+
 ## They must not make up endings
 
 If a note says that something broke, they may not say that it was fixed. In a test with real calls, three of three answers did exactly that before this rule was there.
