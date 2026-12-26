@@ -1,28 +1,22 @@
-//! Hears the host's mic, through programs that any recognizer can be fitted into. A listener prints what was
+//! Hears the host's mic, through a program that any recognizer can be fitted into. It prints what was
 //! said, one line for each thing, after `said `, after `held ` if a key was held to say it to her, and
 //! after `part ` if it is not finished. A sentence can come in several lines: all but the last follow
 //! `more `, and `end` or `drop` can take the place of the last. `missed ` before one of these, without
 //! words, says that its recognizer gave no answer, which silence is not. This node reports the words as `host.heard`, or as `host.hearing` when unfinished.
 //!
-//! For a recognizer that needs a file there are two programs in its place. The recorder prints the path
-//! of a WAV file where the words would be, or only the path for `said `, and the transcriber is given that
-//! path and prints the words. Another program may stay up for either to ask.
-//!
-//! None of them can command anything: the host gate decides what a heard line means.
+//! It cannot command anything: the host gate decides what a heard line means.
 
 use pulse_link::{
     Grant, Node, Out, PRIVATE,
-    program::{Answers, Running, finish, program},
+    program::{Answers, Running, program},
     steady_ms,
 };
-use pulse_settings::system;
 use pulse_wire::host::{self, Heard, Hearing};
 use serde_json::json;
 use std::{
-    collections::VecDeque,
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader},
     path::Path,
-    process::{Command, Output, Stdio},
+    process::Stdio,
     sync::{
         Arc,
         mpsc::{Receiver, TryRecvError, channel},
@@ -38,31 +32,25 @@ enum Take {
     Said,
     /// Said with the key held.
     Held,
-    /// The sentence goes on in the next recording.
+    /// The sentence goes on in the next line.
     More,
-    /// Nothing followed the last recording.
+    /// Nothing followed the last line.
     End,
     /// The sentence that was begun is to be forgotten.
     Drop,
 }
 
-/// How long the transcriber may take for one recording. The longest has 15 seconds of sound, and
-/// one that loads its model each time needs some more.
-fn limit() -> Duration {
-    Duration::from_secs(system::get().mic.transcribe_seconds)
-}
-
 /// Enough for any command. Of a longer sentence the end is kept, because her name may be in it.
 const MOST_BEFORE: usize = 40;
 
-/// Puts together the sentences that the recorder cut.
+/// Puts together the sentences that the listener cut.
 #[derive(Default)]
 struct Sentence {
     before: Vec<String>,
 }
 
 impl Sentence {
-    /// What to report for a finished recording.
+    /// What to report for a finished line.
     fn hear(&mut self, take: Take, text: String) -> Option<Heard> {
         match take {
             Take::Drop => {
@@ -138,50 +126,6 @@ impl HostMic {
         })?;
         Ok(Self { lines, sentence: Sentence::default(), _listener: listener })
     }
-
-    /// Runs two programs in `home`, one that records and one that turns a recording into text.
-    /// `answers` learns whether the second one works.
-    pub fn start(
-        record: &[String],
-        transcribe: &[String],
-        home: &Path,
-        answers: Arc<Answers>,
-    ) -> std::io::Result<Self> {
-        // Checked now, so a bad config fails at start-up and not at the first word.
-        program(transcribe, home)?;
-        let (send, recordings) = channel();
-        let recorder = lines_of(record, home, move |line| send.send(line).is_ok())?;
-        let (transcribe, home) = (transcribe.to_vec(), home.to_path_buf());
-        let (send, lines) = channel();
-        std::thread::spawn(move || {
-            let mut waiting = VecDeque::new();
-            while let Some(line) = waiting.pop_front().or_else(|| recordings.recv().ok()) {
-                waiting.extend(recordings.try_iter());
-                let (take, wav) = recorded(&line);
-                // Speech has moved on, so only the newest look at it is worth the time.
-                if take == Take::Part && !waiting.is_empty() {
-                    forget(&home, wav);
-                    continue;
-                }
-                let text = match take {
-                    Take::End | Take::Drop => String::new(),
-                    _ => {
-                        let asked = steady_ms();
-                        let text = run_transcriber(&transcribe, &home, wav, take, limit());
-                        match text {
-                            Some(_) => answers.answered(),
-                            None => answers.missed(asked),
-                        }
-                        text.unwrap_or_default()
-                    }
-                };
-                if send.send((take, text)).is_err() {
-                    break;
-                }
-            }
-        });
-        Ok(Self { lines, sentence: Sentence::default(), _listener: recorder })
-    }
 }
 
 /// What a line of the listener is of, and the words. Nothing if it does not start with a mark, because
@@ -198,73 +142,6 @@ fn heard(line: &str) -> Option<(Take, &str)> {
         _ => return None,
     };
     Some((take, words.trim()))
-}
-
-/// The recording a line of the recorder names, and what it is of. A path alone is something said.
-fn recorded(line: &str) -> (Take, &str) {
-    heard(line).unwrap_or((Take::Said, line))
-}
-
-/// The recording is the host's voice and is not kept.
-fn forget(home: &Path, wav: &str) {
-    if wav.ends_with(".wav") {
-        let _ = std::fs::remove_file(home.join(wav));
-    }
-}
-
-/// How a program ended, and all it printed. Nothing if it was stopped at the limit.
-fn output(mut command: Command, limit: Duration) -> std::io::Result<Option<Output>> {
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    // Read meanwhile, because a program waits when nobody takes what it prints. On threads that are
-    // left behind if a program that this one started keeps the pipe open.
-    fn read(mut from: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
-        let (send, all) = channel();
-        std::thread::spawn(move || {
-            let mut text = vec![];
-            let _ = from.read_to_end(&mut text);
-            send.send(text)
-        });
-        all
-    }
-    let (said, notes) = (read(child.stdout.take().expect("piped")), read(child.stderr.take().expect("piped")));
-    let Some(status) = finish(&mut child, limit)? else { return Ok(None) };
-    let (stdout, stderr) = (said.recv_timeout(limit), notes.recv_timeout(limit));
-    Ok(stdout.ok().zip(stderr.ok()).map(|(stdout, stderr)| Output { status, stdout, stderr }))
-}
-
-/// What the transcriber makes of one recording, which is then deleted. Empty when it
-/// heard nothing, and none at all when it failed.
-fn run_transcriber(transcribe: &[String], home: &Path, wav: &str, take: Take, limit: Duration) -> Option<String> {
-    let mut command: Vec<String> = transcribe.iter().map(|arg| arg.replace("{wav}", wav)).collect();
-    if command == transcribe {
-        command.push(wav.into());
-    }
-    let run = program(&command, home).and_then(|command| output(command, limit));
-    forget(home, wav);
-    match run {
-        Err(why) => {
-            tracing::warn!(%why, "the transcriber did not run");
-            None
-        }
-        Ok(None) => {
-            tracing::warn!("the transcriber took too long and was stopped");
-            None
-        }
-        Ok(Some(out)) => {
-            // Line breaks are only how a transcriber wraps what was said.
-            let said = String::from_utf8_lossy(&out.stdout).split_whitespace().collect::<Vec<_>>().join(" ");
-            let notes = String::from_utf8_lossy(&out.stderr);
-            match out.status.success() {
-                true if take == Take::Part => {}
-                true => tracing::info!(target: PRIVATE, %said, notes = %notes.trim(), "mic heard"),
-                false => {
-                    tracing::warn!(target: PRIVATE, notes = %notes.trim(), "the transcriber failed");
-                    return None;
-                }
-            }
-            Some(said)
-        }
-    }
 }
 
 impl Node for HostMic {
@@ -299,24 +176,14 @@ impl Node for HostMic {
 mod tests {
     use super::*;
 
-    fn words(args: &[&str]) -> Vec<String> {
-        args.iter().map(|a| a.to_string()).collect()
-    }
-
-    #[test]
-    fn the_recorder_marks_what_a_recording_is_of() {
-        assert_eq!(recorded("part 3.wav"), (Take::Part, "3.wav"));
-        assert_eq!(recorded("held C:\\my mic\\1.wav"), (Take::Held, "C:\\my mic\\1.wav"));
-        assert_eq!(recorded("cache/mic/2.wav"), (Take::Said, "cache/mic/2.wav"));
-        assert_eq!(recorded("more 4.wav"), (Take::More, "4.wav"));
-        assert_eq!(recorded("end"), (Take::End, ""));
-        assert_eq!(recorded("drop"), (Take::Drop, ""));
-    }
-
     #[test]
     fn the_listener_says_what_each_line_is() {
         assert_eq!(heard("said the end"), Some((Take::Said, "the end")));
         assert_eq!(heard("held "), Some((Take::Held, "")), "nothing more was said before the key was let go");
+        assert_eq!(heard("part a"), Some((Take::Part, "a")));
+        assert_eq!(heard("more a"), Some((Take::More, "a")));
+        assert_eq!(heard("end"), Some((Take::End, "")));
+        assert_eq!(heard("drop"), Some((Take::Drop, "")));
         assert_eq!(heard("ending soon"), None, "words are not taken for a mark");
         assert_eq!(heard(""), None);
     }
@@ -344,33 +211,5 @@ mod tests {
         }
         let (_, _, before) = hear(Take::End, "").unwrap();
         assert!(before.starts_with("60|") && before.ends_with("|99"), "{before}");
-    }
-
-    #[test]
-    fn a_transcriber_is_any_program_that_takes_a_file_and_prints_text() {
-        let home = std::env::temp_dir().join(format!("pulse-mic-{}", std::process::id()));
-        std::fs::create_dir_all(&home).unwrap();
-        std::fs::write(home.join("a.wav"), "how are\nyou\n").unwrap();
-        // Prints the file it is given, which stands in for recognizing it.
-        let cat: &[&str] = if cfg!(windows) { &["cmd", "/c", "type"] } else { &["cat"] };
-        assert_eq!(run_transcriber(&words(cat), &home, "a.wav", Take::Said, limit()).as_deref(), Some("how are you"));
-        assert!(!home.join("a.wav").exists(), "the recording is deleted");
-        assert_eq!(run_transcriber(&words(&["no-such-program"]), &home, "b.wav", Take::Said, limit()), None);
-        std::fs::write(home.join("c.wav"), "fine").unwrap();
-        let named: Vec<String> = cat.iter().map(|a| a.to_string()).chain(["{wav}".into()]).collect();
-        assert_eq!(run_transcriber(&named, &home, "c.wav", Take::Part, limit()).as_deref(), Some("fine"));
-        std::fs::write(home.join("e.wav"), "").unwrap();
-        assert_eq!(run_transcriber(&words(cat), &home, "e.wav", Take::Said, limit()).as_deref(), Some(""), "silence");
-        assert_eq!(run_transcriber(&words(cat), &home, "gone.wav", Take::Said, limit()), None, "it failed");
-        std::fs::write(home.join("d.wav"), "").unwrap();
-        let hang: &[&str] = match cfg!(windows) {
-            true => &["powershell", "-NoProfile", "-Command", "Start-Sleep 9 # {wav}"],
-            false => &["sh", "-c", "exec sleep 9 # {wav}"],
-        };
-        let started = std::time::Instant::now();
-        assert_eq!(run_transcriber(&words(hang), &home, "d.wav", Take::Said, Duration::from_millis(300)), None);
-        assert!(started.elapsed() < Duration::from_secs(5), "one that hangs is stopped");
-        assert!(!home.join("d.wav").exists());
-        std::fs::remove_dir_all(home).unwrap();
     }
 }
