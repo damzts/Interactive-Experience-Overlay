@@ -45,6 +45,13 @@ character = "a cheerful, slightly teasing companion on screen during a livestrea
 #rest_seconds = 0            # 0 to 3600. After a line it says nothing unasked for so long. It always answers you
 avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral | happy | sad | excited
 
+#[persona.ene.look]          # how its picture and its captions look. Every persona can have one
+#comes_from = []             # places that take turns: "right", "left", "bottom-right", "bottom-left", "top-right", "top-left". Empty is its place in world.toml
+#moves = "bob"               # while it talks: still | bob | sway | bounce | float | shake | glitch
+#color = "#ff5a5a"           # example. Of its captions. Without it the theme decides
+#caption = "theme"           # theme | plain | bubble | card | neon | tape | glitch. "theme" is what each theme brings
+#words = "rise"              # how they come: still | rise | pop | drop | type | wave | shake
+
 #[persona.ene.voice]
 #engine = "supertonic"       # example. supertonic (setup-voice.ps1) | nemo (setup-nemo.ps1)
 #voice = 1                   # example. supertonic: 0 to 9 | nemo: "Aria", "Jason", "John", "Leo", "Sofia"

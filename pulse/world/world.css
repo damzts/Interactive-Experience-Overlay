@@ -10,6 +10,7 @@
   --accent: #7fd8ff; --spark: #ff5fd2; /* news under way, and small lights */
   --asks: #ffc84a; --done: #4fd68b; --failed: #ff7a6b;
   --panel: #10121cd9; --frame: 0 0 0 0.2em; --corner: 0.4em; --glow: 0 0 0; /* a card, framed and lit in its tone */
+  --speech: none; --hem: 0; --curve: 0; /* what is behind a caption that leaves its look to the theme, its frame and its corners */
   --skin: #5b6cff; --second: #c8407f; --third: #1f8f5f; --fourth: #b0621a; /* the name of each persona */
   --night: #02030c; /* the darkest of the sky while something happens in it */
   --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* the line, its outline, and the pole */

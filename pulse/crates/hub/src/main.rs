@@ -12,7 +12,7 @@ use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
     cast::Cast,
     config::{Config, RESERVED, Shown},
-    own, system,
+    look, own, system,
 };
 use std::{
     net::SocketAddr,
@@ -205,6 +205,9 @@ async fn main() {
     }
     let world = &setup.config.world;
     hub.show(&if setup.demo { world.placeable() } else { world.shown() });
+    if let Ok(Some(cast)) = setup.config.cast() {
+        hub.dress(&look::looks(&cast));
+    }
     let listener = tokio::net::TcpListener::bind(setup.bind).await.unwrap_or_else(|e| {
         eprintln!("pulse: cannot bind {}: {e}", setup.bind);
         exit(1)

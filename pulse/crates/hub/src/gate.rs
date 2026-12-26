@@ -147,11 +147,12 @@ struct WorldPass<'a> {
     key: String,
     world: String,
     components: &'a Value,
+    looks: &'a Value,
 }
 
-/// Changes whenever any world file does, or what is on the canvas. A page loads each module once, so without this
+/// Changes whenever any world file does, or what is on the canvas, or how it looks. A page loads each module once, so without this
 /// it would keep drawing with the old code after the hub is upgraded.
-fn world_build(components: &Value, own: u64) -> String {
+fn world_build(components: &Value, looks: &Value, own: u64) -> String {
     let mut names: Vec<_> = <World as rust_embed::RustEmbed>::iter().collect();
     names.sort();
     let mut build = 0xcbf2_9ce4_8422_2325_u64;
@@ -160,7 +161,7 @@ fn world_build(components: &Value, own: u64) -> String {
             build = (build ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
         }
     };
-    add(format!("{components}{own}").as_bytes());
+    add(format!("{components}{looks}{own}").as_bytes());
     for name in names {
         let Some(file) = <World as rust_embed::RustEmbed>::get(&name) else { continue };
         add(name.as_bytes());
@@ -173,13 +174,13 @@ async fn world_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response
     if !own_host(&headers, hub.origins()) {
         return (StatusCode::FORBIDDEN, "unknown host").into_response();
     }
-    let components = hub.components();
+    let (components, looks) = (hub.components(), hub.looks());
     let key = random_hex();
     let who = format!("world#{}", &random_hex()[..8]);
     hub.bus().issue_world_key(key.clone(), now());
     (
         [(header::CACHE_CONTROL, "no-store")],
-        Json(WorldPass { who, key, world: world_build(components, hub.own_build()), components }),
+        Json(WorldPass { who, key, world: world_build(components, looks, hub.own_build()), components, looks }),
     )
         .into_response()
 }
