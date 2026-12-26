@@ -221,6 +221,62 @@ async fn whoever_is_asked_says_that_there_is_nothing_new_or_that_one_is_under_wa
 }
 
 #[tokio::test]
+async fn what_a_failed_recap_was_made_from_is_in_the_next_one_without_what_was_removed() {
+    let (api, home) = (MockHttpClient::new(), home("failed"));
+    let error = json!({"type":"error","error":{"type":"overloaded_error","message":"busy"}}).to_string();
+    let mut node = remembering(&api, &past(&home), true);
+    let mut out = Out::new(None);
+    let chat = |node: &mut DigestNode, user: u64, text: &str| {
+        let body =
+            json!({"id": text, "room": "r", "login": "l", "user_id": user.to_string(), "display": "V", "text": text});
+        node.on_signal(&signal(user, "twitch.chat", body), &mut Out::new(None));
+    };
+    chat(&mut node, 1, "first");
+    chat(&mut node, 2, "second");
+    node.on_signal(&signal(3, "do.talk", json!({"args": "I bought a boat"})), &mut out);
+    api.push_json(529, error.clone());
+    node.on_signal(&signal(50, "do.digest", json!({"args": ""})), &mut out);
+    // While the call is under way.
+    chat(&mut node, 3, "third");
+    node.on_signal(&signal(51, "twitch.removed", json!({"kind": "message", "id": "second"})), &mut out);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    node.on_tick(1, &mut out);
+    assert!(out.drain().iter().any(|(topic, ..)| topic == "digest.unavailable"));
+
+    api.push_json(529, error);
+    assert_eq!(ask(&mut node).await[0].0, "digest.unavailable");
+    let data = sent(&api);
+    assert!(data.find("first").unwrap() < data.find("third").unwrap() && data.contains("a boat"), "{data}");
+    assert!(!data.contains("second"), "{data}");
+
+    cmd(&mut node, "forget", "");
+    assert_eq!(ask(&mut node).await[0].1["why"], "chat has said nothing new");
+}
+
+#[tokio::test]
+async fn what_only_the_host_said_is_noted_and_no_recap_of_chat() {
+    let (api, home) = (MockHttpClient::new(), home("only-host"));
+    let mut node = remembering(&api, &past(&home), true);
+    node.on_signal(&signal(3, "do.talk", json!({"args": "I bought a boat"})), &mut Out::new(None));
+    api.push_json(200, noted(&[("The host bought a boat.", &[101])]));
+    let said = ask(&mut node).await;
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].1["text"], "Chat has said nothing new, but I went over what you told me.");
+    assert_eq!(file(&home, "2026-12-22"), "21:30 [host] The host bought a boat.\n");
+    assert_eq!(ask(&mut node).await[0].0, "digest.unavailable", "it was covered");
+}
+
+#[tokio::test]
+async fn a_line_that_several_viewers_wrote_can_be_noted() {
+    let (api, home) = (MockHttpClient::new(), home("same-line"));
+    let mut node = remembering(&api, &past(&home), true);
+    (1..4).for_each(|user| chat(&mut node, user, "slower text please"));
+    api.push_json(200, noted(&[("Chat wants slower text.", &[1])]));
+    ask(&mut node).await;
+    assert_eq!(file(&home, "2026-12-22"), "21:30 [chat] Chat wants slower text.\n");
+}
+
+#[tokio::test]
 async fn an_error_reply_costs_nothing_and_a_lost_one_counts_in_full() {
     let api = MockHttpClient::new();
     let body = json!({"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}});
