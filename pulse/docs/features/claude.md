@@ -21,7 +21,7 @@ larger one.
 
 ## What Claude gets
 
-Chat's words without the names of who wrote them, what you said, what is on, and part of the memory. All of it is marked as data, so a viewer cannot give orders. Links, mentions and what `deny`
+`prompts.toml` has all that Claude is told. With it goes what a request is about: chat's words without the names of who wrote them, what you said, what is on, and part of the memory. All of it is marked as data, so a viewer cannot give orders. Links, mentions and what `deny`
 forbids are taken out of what comes back.
 
 ## Answers

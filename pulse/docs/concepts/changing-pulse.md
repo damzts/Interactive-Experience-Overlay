@@ -41,6 +41,7 @@ The tests name what is still missing.
 |---|---|
 | a matter of taste | `pulse.toml` |
 | about what is on screen | `world.toml` |
+| what Claude is told | `prompts.toml`. The code only picks the texts |
 | a limit, a size, a time or a price | `system.toml`, with its range |
 | a guard for keys, or for what viewers may see | the code |
 

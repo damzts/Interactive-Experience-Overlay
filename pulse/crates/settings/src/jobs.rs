@@ -4,6 +4,7 @@
 use crate::{
     cast::Who,
     config::{Config, Model, Table},
+    prompts::fill,
 };
 use pulse_core::secret::Secret;
 use serde::Deserialize;
@@ -98,6 +99,15 @@ pub struct Agent {
     pub effort: Option<Effort>,
     pub max_usd: Option<f64>,
 }
+
+impl Agent {
+    /// A text of `prompts.toml` that says who works.
+    pub fn told(&self, name: &str, text: &str) -> String {
+        let (description, instructions) = (self.description.trim(), self.instructions.trim());
+        fill(text, &[("name", name), ("description", description), ("instructions", instructions)])
+    }
+}
+
 fn opens_both() -> Vec<Opens> {
     vec![Opens::PullRequest, Opens::Issue]
 }

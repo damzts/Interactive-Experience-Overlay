@@ -97,8 +97,8 @@ pub fn picks(name: &str) -> String {
     .to_string()
 }
 
-/// What is sent to the model when the host asks `kaz` something.
-pub async fn asked_of_kaz(known: &Known, name: &str) -> String {
+/// The request when the host asks `kaz` something.
+async fn request_to_kaz(known: &Known, name: &str) -> Value {
     let api = MockHttpClient::new();
     api.push_json(200, picks(""));
     let budget = Budget::open(5.0, &home(&format!("ask-{name}")), "responder");
@@ -114,7 +114,18 @@ pub async fn asked_of_kaz(known: &Known, name: &str) -> String {
             break;
         }
     }
-    let request = api.last_request().json();
+    api.last_request().json()
+}
+
+/// What `kaz` is told to be and to do.
+pub async fn system_of_kaz(known: &Known, name: &str) -> String {
+    let system = &request_to_kaz(known, name).await["system"];
+    system.as_str().or(system[0]["text"].as_str()).unwrap().into()
+}
+
+/// What is sent to the model when the host asks `kaz` something.
+pub async fn asked_of_kaz(known: &Known, name: &str) -> String {
+    let request = request_to_kaz(known, name).await;
     assert_eq!(request["system"].to_string().contains("<jobs>"), request["messages"].to_string().contains("<jobs>"));
     request["messages"][0]["content"]
         .as_str()

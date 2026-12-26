@@ -291,7 +291,7 @@ fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_sta
 fn a_value_of_the_system_out_of_range_stops_the_start() {
     let with = |name: &str, text: &str| check(name, "[chat]", &[("system.toml", text)], 0);
     let (code, said) = with("system", "[mouth]\nqueue = 20");
-    assert!(code == Some(0) && said.contains("system.toml") && !said.contains("is not there"), "{said}");
+    assert!(code == Some(0) && said.contains("system.toml") && !said.contains("system.toml is not there"), "{said}");
     let (code, said) = with("system-wrong", "[mouth]\nqueue = 0");
     assert!(
         code == Some(2) && said.contains("system.toml: [mouth] `queue` must be a whole number, 1 to 100"),
@@ -310,4 +310,13 @@ fn a_check_finds_a_command_of_a_rule_that_nobody_hears() {
         let told = format!("BROKEN  [[when]] does {}: nothing", cmd.split(' ').next().unwrap());
         assert_eq!((code, said.contains(&told)), (Some(i32::from(!works)), !works), "{cmd}: {said}");
     }
+}
+
+#[test]
+fn a_prompt_that_cannot_be_filled_in_stops_the_start() {
+    let with = |name: &str, text: &str| check(name, "[chat]", &[("prompts.toml", text)], 0);
+    let (code, said) = with("prompts", "[answer]\nhost = 'Be bold. {length}'");
+    assert!(code == Some(0) && said.contains("prompts.toml") && !said.contains("prompts.toml is not there"), "{said}");
+    let (code, said) = with("prompts-wrong", "[answer]\nhost = '{lenght}'");
+    assert!(code == Some(2) && said.contains("prompts.toml: [answer] `host` has {lenght}"), "{said}");
 }

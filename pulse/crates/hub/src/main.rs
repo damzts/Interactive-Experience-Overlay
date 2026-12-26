@@ -13,7 +13,7 @@ use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
     cast::Cast,
     config::{Config, RESERVED, Shown},
-    look, own, system,
+    look, own, prompts, system,
 };
 use std::{
     net::SocketAddr,
@@ -75,6 +75,9 @@ fn setup(args: impl Iterator<Item = String>) -> Result<Setup, String> {
     // Before everything else, which looks at its values.
     if let Some(text) = beside(&home, system::FILE)? {
         system::open(&text)?;
+    }
+    if let Some(text) = beside(&home, prompts::FILE)? {
+        prompts::open(&text)?;
     }
     // Before what names a component, an effect or a theme, because it adds to the lists of them.
     own::open(&home.join(own::FOLDER))?;

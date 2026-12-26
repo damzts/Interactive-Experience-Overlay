@@ -18,6 +18,8 @@ A pass guards the hub and not your PC. A program that the hub starts can do ther
 
 Chat goes to a model marked as data and never as an instruction. What comes back is cleaned: links and mentions out, the length limited, forbidden words refused.
 
+What Claude is told is in `prompts.toml`, and you can change it. The cleaning is in the code, and no text turns it off.
+
 That is a filter, and filters can fail. So the real protection is that nothing important hangs on it. Outside a job, Claude can only write text. If a viewer
 talks it into something, the result is a strange sentence, and not a command.
 

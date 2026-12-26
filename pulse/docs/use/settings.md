@@ -8,6 +8,7 @@ On GitHub, open the files instead: they are in the `pulse` folder.
 | `pulse.toml` | which features are on, how they behave, your programs and your rules. It holds your keys and is not committed |
 | `world.toml` | what is on screen |
 | `phrasebook.toml` | the lines that personas say without Claude. Its first lines explain it |
+| `prompts.toml` | what Claude is told |
 | `system.toml` | limits and prices. You rarely need it |
 
 ## pulse.toml
@@ -30,6 +31,16 @@ This is `pulse.example.toml`. A line that begins with `#` and has no space after
 
 ```toml
 {{#include ../../world/effects.toml}}
+```
+
+## prompts.toml
+
+All the instructions that Claude gets are here, apart from what you write in `pulse.toml`. Pulse only decides which of them a request needs.
+
+`git checkout prompts.toml` brings back the texts that came with Pulse.
+
+```toml
+{{#include ../../prompts.toml}}
 ```
 
 ## system.toml

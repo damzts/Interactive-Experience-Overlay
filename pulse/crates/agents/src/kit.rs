@@ -3,7 +3,10 @@
 
 use crate::issue::Goal;
 use pulse_core::Secret;
-use pulse_settings::jobs::{Agent, Opens};
+use pulse_settings::{
+    jobs::{Agent, Opens},
+    prompts::{self, fill},
+};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -116,7 +119,7 @@ impl Kit {
         let mut names: Vec<&String> = vec![];
         if let Some(name) = agent {
             let agent = self.agents.get(name).ok_or_else(|| format!("there is no [agents.{name}]"))?;
-            pack.how = format!("Work as the {name}. {} {}", agent.description.trim(), agent.instructions.trim());
+            pack.how = agent.told(name, &prompts::get().task.who);
             pack.opens = agent.opens.clone();
             for path in &agent.skills {
                 self.add_skill(path, &mut pack)?;
@@ -218,18 +221,19 @@ impl Pack {
     /// How to work, for a routine, which knows neither the agents nor this computer. `goes_on` is with a pull request
     /// that is there already.
     pub fn how(&self, goes_on: bool) -> Result<String, String> {
+        let told = &prompts::get().task;
         let mut how = vec![self.how.clone()];
         how.push(match self.opens[..] {
-            [Opens::Issue] if !goes_on => "Open only an issue, and change nothing.".into(),
-            [Opens::PullRequest] if !goes_on => "Open only a pull request, and no issue.".into(),
+            [Opens::Issue] if !goes_on => told.only_issue.clone(),
+            [Opens::PullRequest] if !goes_on => told.only_pull_request.clone(),
             _ => String::new(),
         });
         for Skill { name, files } in &self.skills {
             if files.is_empty() {
-                how.push(format!("Use your skill {name} where it helps."));
+                how.push(fill(&told.named_skill, &[("name", name)]));
                 continue;
             }
-            how.push(format!("Follow this skill where it applies:\n<skill name=\"{name}\">"));
+            how.push(format!("{}\n<skill name=\"{name}\">", told.skill));
             for (file, bytes) in files {
                 let text = std::str::from_utf8(bytes)
                     .map_err(|_| format!("{file} of the skill {name} is no text, and a task can only be given text"))?;
