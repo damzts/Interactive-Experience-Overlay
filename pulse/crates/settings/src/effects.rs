@@ -16,8 +16,9 @@ const MOST_ANSWERS: usize = 9;
 pub struct Effect {
     /// Also of its file in `world/effects/`.
     pub name: String,
-    english: Words,
-    spanish: Words,
+    /// What viewers see and hear.
+    english: String,
+    spanish: String,
     pub seconds: u64,
     /// The least time from its end until it may come again.
     pub rest_seconds: u64,
@@ -27,26 +28,12 @@ pub struct Effect {
     pub least: Option<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Words {
-    /// What viewers see and hear.
-    called: String,
-    /// What the host can say to bring it.
-    say: Vec<String>,
-}
-
 impl Effect {
     pub fn called(&self, language: Language) -> &str {
         match language {
-            Language::English => &self.english.called,
-            Language::Spanish => &self.spanish.called,
+            Language::English => &self.english,
+            Language::Spanish => &self.spanish,
         }
-    }
-
-    /// Everything that the host can say for it, in both languages.
-    pub fn phrases(&self) -> impl Iterator<Item = &str> {
-        self.english.say.iter().chain(&self.spanish.say).map(String::as_str)
     }
 
     /// Whether an event of this size may bring it.
@@ -60,10 +47,10 @@ impl Effect {
 
     fn check(&self) -> Result<(), String> {
         let named = !self.name.is_empty() && self.name.chars().all(|c| c.is_ascii_lowercase());
-        let worded = [&self.english, &self.spanish].iter().all(|w| !w.called.is_empty());
+        let worded = !self.english.is_empty() && !self.spanish.is_empty();
         if !named || !worded || self.seconds < 1 {
             return Err(format!(
-                "{:?} needs a `name` of small letters, `called` in both languages, and `seconds`",
+                "{:?} needs a `name` of small letters, what it is called in `english` and `spanish`, and `seconds`",
                 self.name
             ));
         }
@@ -113,14 +100,13 @@ pub fn all() -> &'static [Effect] {
 mod tests {
     use super::*;
 
-    const ONE: &str = "[[effect]]\nname = 'snow'\nenglish = { called = 'snow', say = ['let it snow'] }\n\
-                       spanish = { called = 'nieve', say = [] }\nseconds = 9\nrest_seconds = 0\nby = ['host']\n";
+    const ONE: &str = "[[effect]]\nname = 'snow'\nenglish = 'snow'\nspanish = 'nieve'\n\
+                       seconds = 9\nrest_seconds = 0\nby = ['host']\n";
 
     #[test]
     fn an_entry_says_all_there_is_to_know_of_an_effect() {
         let snow = parse(ONE).unwrap().remove(0);
         assert_eq!((snow.called(Language::English), snow.called(Language::Spanish)), ("snow", "nieve"));
-        assert_eq!(snow.phrases().collect::<Vec<_>>(), ["let it snow"]);
         assert!(!snow.is_long() && open_to(&[snow], By::Vote).is_empty());
     }
 
@@ -129,7 +115,7 @@ mod tests {
         for (text, says) in [
             (ONE.repeat(2), "same name"),
             (ONE.replace("'snow'\nenglish", "'../snow'\nenglish"), "small letters"),
-            (ONE.replace("'nieve'", "''"), "both languages"),
+            (ONE.replace("'nieve'", "''"), "`english` and `spanish`"),
             (ONE.replace("['host']", "['cat']"), "`host`, `viewer`"),
             (ONE.replace("seconds = 9", "secs = 9"), "secs"),
             (

@@ -82,7 +82,7 @@ In `[huddle]`, your personas talk over something that happened. It ends in somet
 
 **Bets** are only on what Pulse can count: a raid, followers, messages, or whether a job ends well. One is open at a time. A restart or `!forget` drops it.
 
-**"Do that one"** turns the newest idea into a session. An idea can come from chat, so it always needs your code.
+**`!idea`** turns the newest idea into a session. An idea can come from chat, so it always needs your code.
 
 ## If it does not work
 

@@ -19,14 +19,13 @@ use pulse_settings::{
     system,
 };
 use pulse_wire::{
-    Signal, host,
     job::{self, Job},
-    persona::{self, Mood, Offer, Speak},
+    persona::{self, Mood, Offer},
     stage::{self, JobProps, JobState},
 };
 use serde_json::json;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::BTreeMap,
     hash::{BuildHasher, RandomState},
     sync::{
         Arc, Mutex, PoisonError,
@@ -49,8 +48,6 @@ const GOAL_CHARS: usize = 1_000;
 pub(crate) const PUBLIC_CHARS: usize = 160;
 /// Of what a persona repeats, with the words around it in a line of the mouth.
 pub(crate) const REPEATED_CHARS: usize = 120;
-/// So many of the newest lines are looked at for the words of a persona.
-const LINES: usize = 50;
 const REPORT_CHARS: usize = 3_000;
 /// How fast a report is read, which is a little faster than people read aloud.
 const READ_CHARS_PER_SECOND: u64 = 20;
@@ -215,7 +212,7 @@ impl<T: Clone + AsRef<Goal>> Waiting<T> {
         &self.what
     }
 
-    /// `said` is what came after `!confirm`, by typing or by speech.
+    /// `said` is what came after `!confirm`.
     pub fn given(&mut self, said: &str, kind: Kind, codes: &Codes, now: u64) -> Given<T> {
         let given = digits(said);
         if given != self.code && codes.of_another(kind, &given) {
@@ -350,12 +347,6 @@ pub(crate) struct News {
     /// Who talks with the host about the job that they ask for, and tells about it once it starts.
     by: Option<String>,
     said: u64,
-    /// What personas said last, besides about jobs. The mic may hear it and take it for the host.
-    lines: VecDeque<String>,
-    /// The newest signals that say that the mic heard something. One may come before the command of the last.
-    mic: VecDeque<u64>,
-    /// The command of the moment came by the mic.
-    is_spoken: bool,
     /// Where jobs work, if it is on GitHub.
     repo: Option<Repo>,
     base: String,
@@ -374,9 +365,6 @@ impl News {
             known: Known::default(),
             by: None,
             said: 0,
-            lines: VecDeque::new(),
-            mic: VecDeque::new(),
-            is_spoken: false,
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
             looked: false,
@@ -466,36 +454,10 @@ impl News {
         true
     }
 
-    /// Takes what is no command, and notes where a command came from. True if it was one.
-    pub fn is_command(&mut self, sig: &Signal) -> bool {
-        match sig.topic.as_str() {
-            host::HEARD => {
-                self.mic.push_back(sig.n);
-                self.mic.drain(..self.mic.len().saturating_sub(LINES));
-            }
-            persona::SPEAK => {
-                let Some(speak) = sig.read::<Speak>() else { return false };
-                // What is said about a job repeats what the host asked for.
-                if !KINDS.iter().any(|kind| speak.line_id.starts_with(&format!("{}-", kind.name))) {
-                    self.lines.push_back(speak.text);
-                    self.lines.drain(..self.lines.len().saturating_sub(LINES));
-                }
-            }
-            _ => {
-                self.is_spoken = sig.re.is_some_and(|re| self.mic.contains(&re));
-                return true;
-            }
-        }
-        false
-    }
-
-    /// What the host asks for with these words. They are an idea if they repeat one, or if they came by the
-    /// mic and a persona has just said them.
+    /// What the host asks for with these words. They are an idea if they repeat one.
     pub fn goal(&self, words: &str) -> Goal {
         let ideas = self.known.past().map(|past| past.all_from(&[IDEA])).unwrap_or_default();
-        let is_theirs = ideas.iter().any(|idea| repeats(words, bare(idea)))
-            || self.is_spoken && self.lines.iter().any(|line| repeats(words, line));
-        if is_theirs { Goal::idea(words) } else { Goal::said(words) }
+        if ideas.iter().any(|idea| repeats(words, bare(idea))) { Goal::idea(words) } else { Goal::said(words) }
     }
 
     /// "That one": the newest idea of today, if there is one.
@@ -758,7 +720,7 @@ mod tests {
     }
 
     #[test]
-    fn a_code_is_four_digits_and_is_read_from_typing_or_speech() {
+    fn a_code_is_four_digits_however_it_is_typed() {
         assert_eq!(code().len(), 4);
         assert_eq!(digits("1 2, 3-4."), "1234");
     }

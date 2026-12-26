@@ -10,7 +10,7 @@ param(
     # The one spoken most, like "es" or "en", is faster than "auto", which works it out each time.
     [string]$Language = "auto",
     # Teaches it the spelling of names.
-    [string]$Prompt = "Hey Ene, how are you? Ene, clear chat.",
+    [string]$Prompt = "Hey Ene, how are you?",
     # On the processor, more is faster and leaves less for a game.
     [ValidateRange(1, 64)][int]$Threads = 4,
     [int]$Port = 7790

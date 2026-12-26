@@ -378,7 +378,7 @@ async fn a_task_gets_the_text_of_the_issue_and_viewers_only_its_title() {
     let (url, asked) = served(vec![issue(edited), fired()]);
     let known = Known::default();
     let (mut runner, mut out) = (node(&home, &url).knowing(known.clone()), Out::new(None));
-    cmd(&mut runner, &mut out, "task", "do issue one twenty seven, and also add a test");
+    cmd(&mut runner, &mut out, "task", "do issue 127, and also add a test");
     let ready = "Task ready: do issue 127 (Errands read issues), and also add a test. The code is on your screen.";
     let mut all = until(&mut runner, &mut out, steady_ms(), ready).await;
     cmd(&mut runner, &mut out, "confirm", "4711");

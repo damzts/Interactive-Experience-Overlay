@@ -342,10 +342,7 @@ mod tests {
 
     /// Three weathers, whatever the real list has.
     fn weathers() -> Vec<Effect> {
-        let effect = |name: &str, spanish: &str| {
-            let words = |called: &str| json!({"called": called, "say": []});
-            json!({"name": name, "english": words(name), "spanish": words(spanish), "seconds": 60, "rest_seconds": 0, "by": ["vote"]})
-        };
+        let effect = |name: &str, spanish: &str| json!({"name": name, "english": name, "spanish": spanish, "seconds": 60, "rest_seconds": 0, "by": ["vote"]});
         serde_json::from_value(json!([effect("rain", "lluvia"), effect("wind", "viento"), effect("snow", "nieve")]))
             .unwrap()
     }

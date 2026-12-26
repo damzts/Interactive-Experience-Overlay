@@ -229,8 +229,7 @@ fn locale(language: &str) -> &str {
 /// Phrases that teach whisper how the names are written.
 fn spelling(personas: &[Persona]) -> String {
     let greet = personas.iter().flat_map(Persona::named).map(|name| format!("Hey {name}, how are you?"));
-    let command = personas.first().map(|persona| format!("{}, clear chat.", persona.name));
-    greet.chain(command).collect::<Vec<_>>().join(" ")
+    greet.collect::<Vec<_>>().join(" ")
 }
 
 /// Fills in the programs of every voice.
@@ -376,7 +375,7 @@ mod tests {
             mic("engine = 'whisper'\nhold_key = 'Mouse4'\nopen_key = ''").unwrap();
         assert!(listen.ends_with("listen.ps1 -Server http://127.0.0.1:7790/inference -HoldKey Mouse4 -OpenKey "));
         assert!(record.is_empty() && transcribe.is_empty());
-        let names = "Hey Ene, how are you? Hey Kaz, how are you? Ene, clear chat.";
+        let names = "Hey Ene, how are you? Hey Kaz, how are you?";
         assert!(
             server.ends_with(&format!("whisper-server.ps1 -Device auto -Language auto -Prompt {names}")),
             "{server}"

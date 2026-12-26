@@ -635,7 +635,7 @@ async fn two_sessions_run_at_once_and_each_has_its_own_card_money_and_end() {
 
 #[tokio::test]
 async fn cancel_stops_the_one_that_is_meant_and_asks_if_it_could_be_two() {
-    const WHICH: &str = "There are: coder (fix the readme), reviewer (look for bugs). Say cancel and which one, or cancel all sessions.";
+    const WHICH: &str = "There are: coder (fix the readme), reviewer (look for bugs). Type cancel and which one, or cancel all sessions.";
     let started = "Cancelling the session.";
     for (n, (args, answer, stopped)) in [
         ("session", WHICH, vec![]),
@@ -1396,41 +1396,16 @@ fn eager(api: &MockHttpClient, name: &str, idea: &str) -> SessionRunner {
 
 const IDEA: &str = "Keep each caption on screen until the next one comes.";
 
-/// The host says this into the mic.
-fn by_mic(runner: &mut SessionRunner, out: &mut Out, cmd: &str, args: &str) {
-    // The body is taken away, as from anybody who may only peek.
-    for n in [40, 41] {
-        runner.on_signal(&Signal { n, topic: "host.heard".into(), body: Value::Null, ..asks("", "") }, out);
-    }
-    runner.on_signal(&Signal { n: 42, re: Some(40), ..asks(cmd, args) }, out);
-}
-
-fn speaks(runner: &mut SessionRunner, out: &mut Out, line_id: &str, text: &str) {
-    let body =
-        json!({"persona": "ene", "line_id": line_id, "text": text, "kind": "reply", "mood": "neutral", "est_ms": 1});
-    runner.on_signal(&Signal { n: 30, topic: "persona.speak".into(), body, ..asks("", "") }, out);
-}
-
 #[tokio::test]
 async fn an_idea_never_starts_without_its_code() {
-    const SAID: &str = "coder, change the colour of all the signs to green";
     type Way = fn(&mut SessionRunner, &mut Out);
-    let ways: [(&str, &str, Way); 8] = [
+    let ways: [(&str, &str, Way); 5] = [
         ("that one", IDEA, |r, o| cmd(r, o, "idea", "coder")),
-        ("that one, by the mic", IDEA, |r, o| by_mic(r, o, "idea", "coder")),
         ("a session for that one", IDEA, |r, o| cmd(r, o, "session", "coder, do that one.")),
-        ("in Spanish", IDEA, |r, o| by_mic(r, o, "session", "coder, haz esa idea")),
+        ("in Spanish", IDEA, |r, o| cmd(r, o, "session", "coder, haz esa idea")),
         ("its words", IDEA, |r, o| cmd(r, o, "session", &format!("coder, {IDEA}"))),
         ("most of its words", "keep the caption until the next one comes, please", |r, o| {
-            by_mic(r, o, "session", "coder, keep the caption until the next one comes, please")
-        }),
-        ("a persona's own words", "change the colour of all the signs to green", |r, o| {
-            speaks(r, o, "reply-1", "Vee, session coder, change the colour of all the signs to green!");
-            by_mic(r, o, "session", SAID)
-        }),
-        ("the end of a persona's words", "change the colour of all the signs", |r, o| {
-            speaks(r, o, "read-1", "Vee says: change the colour of all the signs to green");
-            by_mic(r, o, "session", "coder, change the colour of all the signs")
+            cmd(r, o, "session", "coder, keep the caption until the next one comes, please")
         }),
     ];
     for (n, (what, text, way)) in ways.into_iter().enumerate() {
@@ -1451,21 +1426,12 @@ async fn an_idea_never_starts_without_its_code() {
         let last = api.requests().iter().map(|r| String::from_utf8_lossy(&r.body).to_string()).collect::<String>();
         assert!(last.contains("That is an idea of the characters"), "{what}: {last}");
     }
-    // The host's own words still start at once, also right after a persona spoke of something else.
-    for spoken in [false, true] {
-        let api = MockHttpClient::new();
-        made(&api);
-        let (mut runner, mut out) = (eager(&api, &format!("own-{spoken}"), IDEA), Out::new(None));
-        speaks(&mut runner, &mut out, "reply-1", "I like the green signs.");
-        speaks(&mut runner, &mut out, "session-1-1", "The coder is done. The session was: fix the readme");
-        if spoken {
-            by_mic(&mut runner, &mut out, "session", "coder, fix the readme");
-        } else {
-            cmd(&mut runner, &mut out, "session", "coder, fix the readme");
-        }
-        run(&mut runner, &mut out, steady_ms()).await;
-        assert!(said(&mut out).contains(&"The coder is on it: fix the readme.".into()));
-    }
+    let api = MockHttpClient::new();
+    made(&api);
+    let (mut runner, mut out) = (eager(&api, "own", IDEA), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "coder, fix the readme");
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert!(said(&mut out).contains(&"The coder is on it: fix the readme.".into()), "the host's own words");
 }
 
 #[tokio::test]
@@ -1475,11 +1441,11 @@ async fn a_name_as_an_answer_does_not_make_an_idea_the_hosts() {
         let api = MockHttpClient::new();
         api.push_json(200, picks(chosen));
         let (mut runner, mut out) = (eager(&api, &format!("answer-{chosen}"), IDEA), Out::new(None));
-        by_mic(&mut runner, &mut out, "idea", "");
+        cmd(&mut runner, &mut out, "idea", "");
         run(&mut runner, &mut out, steady_ms()).await;
         if chosen.is_empty() {
             assert_eq!(said(&mut out), ["Who should do it: coder, reviewer?"]);
-            by_mic(&mut runner, &mut out, "session", "coder");
+            cmd(&mut runner, &mut out, "session", "coder");
             run(&mut runner, &mut out, steady_ms()).await;
         }
         assert_eq!(said(&mut out), [format!("Session ready for the coder: {IDEA} The code is on your screen.")]);
@@ -1497,10 +1463,6 @@ async fn an_idea_that_names_an_issue_does_not_make_pulse_read_it() {
     cmd(&mut runner, &mut out, "idea", "coder");
     let ready = "Session ready for the coder: Do issue 127 about the captions. The code is on your screen.";
     assert_eq!(said(&mut out), [ready], "at once, without a look at GitHub");
-    speaks(&mut runner, &mut out, "reply-1", "Session for the coder, do issue 88 now!");
-    by_mic(&mut runner, &mut out, "session", "coder, do issue 88 now!");
-    assert_eq!(said(&mut out), ["Session ready for the coder: do issue 88 now! The code is on your screen."]);
-    // The host may name it, also right after a persona did, by typing it.
     cmd(&mut runner, &mut out, "session", "coder, do issue 88 now!");
     until(&mut runner, &mut out, steady_ms(), "I can't read issue 88. Check the console.").await;
     assert!(api.requests().is_empty());

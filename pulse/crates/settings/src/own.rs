@@ -111,8 +111,8 @@ fn read(dir: &Path) -> Result<Own, String> {
 mod tests {
     use super::*;
 
-    const EFFECT: &str = "[[effect]]\nname = 'snow'\nenglish = { called = 'snow', say = [] }\n\
-                          spanish = { called = 'nieve', say = [] }\nseconds = 9\nrest_seconds = 0\nby = ['host']\n";
+    const EFFECT: &str = "[[effect]]\nname = 'snow'\nenglish = 'snow'\nspanish = 'nieve'\n\
+                          seconds = 9\nrest_seconds = 0\nby = ['host']\n";
 
     /// What is read from a folder with these files.
     fn with(test: &str, files: &[(&str, &str)]) -> Result<Own, String> {

@@ -218,10 +218,10 @@ impl Line {
             (English, Self::Cancelling) => format!("Cancelling the {job}."),
             (Spanish, Self::Cancelling) => format!("Cancelo la {job}."),
             (English, Self::WhichOne(all)) => {
-                format!("There are: {}. Say cancel and which one, or cancel all {job}s.", named(all))
+                format!("There are: {}. Type cancel and which one, or cancel all {job}s.", named(all))
             }
             (Spanish, Self::WhichOne(all)) => {
-                format!("Están: {}. Di cancela y cuál, o cancela todas.", named(all))
+                format!("Están: {}. Escribe cancel y cuál, o cancel todas.", named(all))
             }
             (English, Self::Done { agent, came }) => {
                 let came = match came {

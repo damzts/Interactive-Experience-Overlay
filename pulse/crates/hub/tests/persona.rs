@@ -339,8 +339,10 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     let voices = HashMap::from([("ene".to_string(), ene), ("kaz".to_string(), kaz)]);
     host(hub.clone(), move || Ok(VoiceNode::new("ene", voices.clone()))).await.unwrap();
 
-    let say = |text: &str| hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
-    say("Ene, say hello");
+    let say = |to: &str| {
+        hub.say("host-gate", "host.cmd", json!({"cmd": "say", "args": "hello", "to": to}), None).unwrap();
+    };
+    say("ene");
     let first = heard(&mut bus).await;
     assert_eq!(of(&first, persona::SPEAK)[0]["persona"], "ene");
     assert_eq!(of(&first, stage::PUT)[0]["props"]["src"], "/media/ene.png");
@@ -348,7 +350,7 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     assert_eq!((&cue["url"], &cue["volume"]), (&json!(her_clip), &json!(1.0)));
 
     // The same words again, because the host asked for them.
-    say("Kaz, say hello");
+    say("kaz");
     let second = heard(&mut bus).await;
     assert_eq!(of(&second, persona::SPEAK)[0]["persona"], "kaz");
     // A picture of its own, so that hers can fade behind it.
@@ -362,7 +364,7 @@ async fn whoever_the_host_calls_speaks_with_its_own_voice_and_picture() {
     let cue = of(&second, cue::AUDIO)[0];
     assert_eq!((&cue["url"], &cue["volume"]), (&json!(format!("/cue/{clip}")), &json!(0.4)), "the clip is the same");
 
-    say("read chat");
+    hub.say("host-mic", "host.heard", json!({"text": "how are you"}), None).unwrap();
     assert_eq!(heard(&mut bus).await, vec![], "an open mic and nobody named");
     chat(&hub, "7", "!say to nobody");
     assert_eq!(of(&heard(&mut bus).await, persona::SPEAK)[0]["persona"], "ene", "so it is for the main one");
@@ -381,8 +383,8 @@ async fn a_persona_without_a_voice_sounds_like_the_main_one() {
         let voices = HashMap::from([(whose.to_string(), voiced(&format!("voice-of-{whose}"), "hello", 100).0)]);
         host(hub.clone(), move || Ok(VoiceNode::new("ene", voices.clone()))).await.unwrap();
         // Whoever has no voice of its own.
-        let name = if whose == "ene" { "Kaz" } else { "Ene" };
-        hub.say("host-mic", "host.heard", json!({ "text": format!("{name}, say hello") }), None).unwrap();
+        let name = if whose == "ene" { "kaz" } else { "ene" };
+        hub.say("host-gate", "host.cmd", json!({"cmd": "say", "args": "hello", "to": name}), None).unwrap();
         let said = heard(&mut bus).await;
         assert_eq!((of(&said, persona::SPEAK).len(), of(&said, cue::AUDIO).len()), (1, clips), "{name}");
     }
@@ -488,14 +490,14 @@ async fn the_world_counts_messages_without_ever_being_shown_one() {
 }
 
 #[tokio::test]
-async fn what_the_host_says_becomes_a_command_or_talk() {
+async fn what_the_host_says_becomes_talk() {
     let (hub, mut bus) = start_hearing("'host.cmd'").await;
     for text in ["how are you", "shush"] {
         hub.say("host-mic", "host.heard", json!({ "text": text }), None).unwrap();
     }
     let seen = heard(&mut bus).await;
     let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
-    assert_eq!(cmds, [&json!("talk"), &json!("shush")]);
+    assert_eq!(cmds, [&json!("talk"), &json!("talk")]);
 }
 
 #[tokio::test]
@@ -518,10 +520,10 @@ async fn an_open_mic_captions_every_line_and_passes_on_only_hers() {
         ]
     );
     let cmds: Vec<&Value> = of(&seen, "host.cmd").iter().map(|b| &b["cmd"]).collect();
-    assert_eq!(cmds, [&json!("clear")]);
+    assert_eq!(cmds, [&json!("talk")]);
 
     hub.say("host-mic", "host.heard", json!({ "text": "clear chat", "held": true }), None).unwrap();
-    assert_eq!(of(&heard(&mut bus).await, "host.cmd")[0]["cmd"], "clear", "a held key needs no name");
+    assert_eq!(of(&heard(&mut bus).await, "host.cmd")[0]["args"], "clear chat", "a held key needs no name");
 
     // Half a sentence is shown as it grows, and is never acted on.
     for text in ["Ene", "Ene, clear chat"] {

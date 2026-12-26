@@ -305,7 +305,6 @@ impl Start<'_> {
         let names = Names {
             effects: effects::open_to(&config.effects(), By::Host),
             agents: self.session_agents().into_iter().collect(),
-            huddle: config.huddle.is_some(),
         };
         host(self.hub(), move || {
             Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).knowing(names.clone()))

@@ -2,8 +2,8 @@
 # has to know it. The owner may set the last three otherwise, in [effects.<name>] of world.toml.
 #
 # name          one word in small letters. The file is effects/<name>.js
-# english       `called` is its name for viewers, such as an answer of a vote. `say` is what the host can say to
-# spanish       the mic to bring it. Capitals, accents and punctuation make no difference
+# english       its name for viewers, such as an answer of a vote. !effect takes it too
+# spanish       the same in Spanish
 # seconds       how long it lasts, 3 to 3600. From 30 on it is a long one, and only one of those is on at a time
 # rest_seconds  the least time from its end until it may come again, 0 to 86400
 # by            who may bring it: "vote" and "host", and what happens on Twitch: "follow", "sub", "resub", "gift", "gifts"
@@ -16,24 +16,24 @@
 
 [[effect]]
 name = "rain"
-english = { called = "rain", say = ["make it rain", "let it rain"] }
-spanish = { called = "lluvia", say = ["que llueva", "haz que llueva"] }
+english = "rain"
+spanish = "lluvia"
 seconds = 180
 rest_seconds = 30
 by = ["vote", "host", "persona"]
 
 [[effect]]
 name = "wind"
-english = { called = "wind", say = ["make it windy", "let the wind blow"] }
-spanish = { called = "viento", say = ["que haga viento", "que sople el viento"] }
+english = "wind"
+spanish = "viento"
 seconds = 180
 rest_seconds = 30
 by = ["vote", "host", "persona"]
 
 [[effect]]
 name = "static"
-english = { called = "static", say = ["bring the static", "break the signal"] }
-spanish = { called = "estática", say = ["que haya estática", "rompe la señal"] }
+english = "static"
+spanish = "estática"
 seconds = 180
 rest_seconds = 30
 by = ["vote", "host", "persona"]
@@ -41,16 +41,16 @@ by = ["vote", "host", "persona"]
 # Follows are small and come often, so this one is small and short.
 [[effect]]
 name = "spark"
-english = { called = "spark", say = ["send a spark", "light the line"] }
-spanish = { called = "chispa", say = ["manda una chispa", "que salte una chispa"] }
+english = "spark"
+spanish = "chispa"
 seconds = 3
 rest_seconds = 2
 by = ["follow", "host", "persona"]
 
 [[effect]]
 name = "lanterns"
-english = { called = "lanterns", say = ["light the lanterns", "hang the lanterns"] }
-spanish = { called = "farolillos", say = ["enciende los farolillos", "enciende los faroles"] }
+english = "lanterns"
+spanish = "farolillos"
 seconds = 15
 rest_seconds = 5
 by = ["sub", "resub", "gift", "gifts", "host", "persona"]
@@ -58,8 +58,8 @@ by = ["sub", "resub", "gift", "gifts", "host", "persona"]
 # Raids are rare and big.
 [[effect]]
 name = "fireworks"
-english = { called = "fireworks", say = ["launch the fireworks", "bring the fireworks"] }
-spanish = { called = "fuegos artificiales", say = ["lanza los fuegos artificiales", "que haya fuegos artificiales"] }
+english = "fireworks"
+spanish = "fuegos artificiales"
 seconds = 14
 rest_seconds = 5
 by = ["raid", "host", "persona"]
