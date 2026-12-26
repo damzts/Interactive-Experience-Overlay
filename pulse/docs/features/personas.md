@@ -3,10 +3,10 @@
 A persona is a character: a name, a personality, pictures, languages and, if you like, a voice. You can have several. All share the same memory and limits, so a second one costs
 nothing more.
 
-The picture is on screen only while its persona works on an answer or talks. Without a picture it gets a drawn face, whose eyes and mouth
-show the mood.
+The picture is on screen only while its persona works on an answer or talks. Without one, only its
+words are.
 
-With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme, for the name and the drawn face. With many
+With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme, for the name. With many
 personas the colours begin again. A chat message read aloud has a bar beside it like a quotation, a line of a huddle has a dashed frame, and a line because it is quiet is slanted.
 
 ## Add one
@@ -129,7 +129,7 @@ What Claude writes can be in any language. What Pulse brings along is in English
 | ``[cast] `main` must be one of these`` | Set `main` to the id of a persona |
 | `number 1 is not on stream` | An id in `who` has no `[persona.<id>]` table |
 | `is called ..., and so is ...` | Two personas share a name, a nickname or a `heard_as`. Change one |
-| The drawn face, and not your picture | Run `--check`. It names each picture that is not there |
+| No picture of a persona | Run `--check`. It names each picture that is not there |
 | `a line was dropped`, `a line was not voiced` | The reason is on the same line |
 | `nobody can hear her` | Turn on the source with everything in OBS, or the one with `?area=persona` |
 | `run setup-voice.ps1` or `run setup-nemo.ps1` | The engine is not installed, or not for that `device`. Run it |

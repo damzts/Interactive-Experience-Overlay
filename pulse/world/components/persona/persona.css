@@ -1,33 +1,11 @@
-/* Ene: the host's picture, or a face drawn here when there is none. */
-.avatar { position: absolute; left: 50%; bottom: 10%; width: calc(16 * var(--u)); aspect-ratio: 1; margin-left: calc(-8 * var(--u));
-  border-radius: 50%; background: var(--skin); box-shadow: 0 0.2em 0.6em #0008; }
-.avatar[data-picture] { inset: 0; width: auto; aspect-ratio: auto; margin: 0; border-radius: 0; box-shadow: none;
-  background: center bottom / contain no-repeat; filter: drop-shadow(0 0.2em 0.5em #0008); }
-.avatar[data-picture][data-talking] { animation: enter 0.25s, bob 0.5s ease-in-out infinite alternate; }
+/* The owner's picture of a persona. */
+.avatar { position: absolute; inset: 0; background: center bottom / contain no-repeat; filter: drop-shadow(0 0.2em 0.5em #0008);
+  transition: transform 0.45s ease-out; transform-origin: 80% 100%; }
+.avatar[data-talking] { animation: enter 0.25s, bob 0.5s ease-in-out infinite alternate; }
 /* She looks in from the edge while she thinks, and steps out to talk. */
-.avatar { transition: transform 0.45s ease-out; transform-origin: 80% 100%; }
 .avatar[data-thinking] { transform: translate(44%, 5%) rotate(-7deg); }
 @starting-style { .avatar { transform: translate(100%, 7%) rotate(-13deg); } }
 @keyframes bob { to { translate: 0 calc(-0.6 * var(--u)); } }
 /* Whoever stops talking fades out, as long as LEAVE_MS in avatar.js, behind the next one. */
-.avatar[data-leaving], .avatar[data-picture][data-leaving] { opacity: 0; transition: opacity 1.5s ease-in, transform 0.45s; animation: none; }
+.avatar[data-leaving] { opacity: 0; transition: opacity 1.5s ease-in, transform 0.45s; animation: none; }
 .avatar[data-thinking][data-leaving] { transform: translate(100%, 7%) rotate(-13deg); }
-.avatar i, .avatar b { position: absolute; background: var(--text); border-radius: 50%; }
-.avatar i { top: 34%; left: 28%; width: 12%; height: 15%; }
-.avatar i + i { left: auto; right: 28%; }
-.avatar b { left: 38%; top: 66%; width: 24%; height: 7%; }
-/* The colour says who it is, so the shapes say the mood: eyes that smile, that droop, or that sparkle. */
-.avatar[data-mood="happy"] i { width: 16%; left: 25%; height: 14%; background: none; border: solid var(--text); border-width: 0.32em 0 0; border-radius: 50% 50% 0 0; box-sizing: border-box; }
-.avatar[data-mood="happy"] i + i { left: auto; right: 25%; }
-.avatar[data-mood="happy"] b { left: 32%; top: 60%; width: 36%; height: 10%; border-radius: 0 0 50% 50% / 0 0 100% 100%; }
-.avatar[data-mood="sad"] i { top: 38%; height: 11%; border-radius: 10% 10% 50% 50% / 10% 10% 90% 90%; rotate: -18deg; }
-.avatar[data-mood="sad"] i + i { rotate: 18deg; }
-.avatar[data-mood="sad"] b { left: 39%; top: 68%; width: 22%; height: 6%; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
-.avatar[data-mood="excited"] i { top: 28%; left: 20%; width: 22%; height: 24%; border-radius: 0;
-  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-.avatar[data-mood="excited"] i + i { left: auto; right: 20%; }
-.avatar[data-mood="excited"] b { left: 33%; top: 58%; width: 34%; height: 16%; border-radius: 0 0 50% 50% / 0 0 100% 100%; }
-.avatar[data-talking] b { animation: talk 0.28s ease-in-out infinite alternate; }
-@keyframes talk { to { height: 18%; } }
-.avatar[data-mood="excited"][data-talking] b { animation-name: cheer; }
-@keyframes cheer { to { height: 27%; } }
