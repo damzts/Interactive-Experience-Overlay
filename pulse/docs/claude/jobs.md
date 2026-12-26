@@ -105,6 +105,10 @@ refused.
 3. **It runs.** Claude decides by itself, and says in the pull request what it chose.
 4. **She tells you the result**, also after a restart, and the report scrolls by on the card. From then on all personas know it, and chat can ask.
 
+## When it is merged
+
+You merge on GitHub, and some minutes later she says that it landed. This needs `[digest]`. A [rule](../rules/rules.md) can celebrate it, with `hear = "task.merged"` or `"session.merged"`.
+
 ## Do an issue
 
 `!task do issue 127` gives Claude the title and text of that issue. You can add to it: `!task do issue 127 and also add a test`.
@@ -115,7 +119,7 @@ refused.
 
 ## More about sessions
 
-**Money.** A session can end a little over its limit, by one request. Each session sets its whole `max_usd` aside until it ends. If the rest of `max_usd_per_day` is not enough for one more, that one starts by itself when others end. To run more at once, raise that limit, or lower
+**Money.** A session can end a little over its limit, by one request. If its pull request is open by then, she says so. Each session sets its whole `max_usd` aside until it ends. If the rest of `max_usd_per_day` is not enough for one more, that one starts by itself when others end. To run more at once, raise that limit, or lower
 `max_usd` for an agent.
 
 **To stop one**, type `!cancel session`. If it could be several, she asks which one.
@@ -132,7 +136,7 @@ task that gets too long that way is refused, not cut. `opens` is only an instruc
 
 **To stop one**, open the link in the hub's window. `!cancel task` only stops following it.
 
-**How Pulse finds the result.** Each task has a random id, which Claude writes in what it opens. If nothing with that id appears for a long time, the task counts as failed.
+**How Pulse finds the result.** Each task has a random id, which Claude writes in what it opens. If nothing with that id appears for a long time, the task counts as failed. If something comes within a day after that, she still tells you.
 
 ## What viewers see
 

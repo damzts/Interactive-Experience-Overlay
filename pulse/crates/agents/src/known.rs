@@ -110,10 +110,9 @@ impl Known {
         self.past.as_ref().map(|past| past.still_open(kind)).unwrap_or_default()
     }
 
-    pub(crate) fn stands(&self, now: &[(u64, Stands)]) {
-        if let Some(past) = &self.past {
-            past.stands(now);
-        }
+    /// Returns the jobs whose pull request was merged since the last look.
+    pub(crate) fn stands(&self, now: &[(u64, Stands)]) -> Vec<Entry> {
+        self.past.as_ref().map(|past| past.stands(now)).unwrap_or_default()
     }
 
     /// Where a job stands. One that begins or ends takes the place of the one of its kind that ended before.

@@ -93,13 +93,22 @@ impl Ballot {
         Some(Outcome { won, votes: most, voters: self.votes.len() as u32 })
     }
 
-    fn shown(&self, language: Language, weathers: &[Effect], now: u64) -> VoteProps {
+    /// Until `min` viewers have voted, it says how many are missing.
+    fn shown(&self, language: Language, weathers: &[Effect], min: usize, now: u64) -> VoteProps {
         let step = system::get().votes.countdown_seconds;
         let seconds_left = self.until.saturating_sub(now).div_ceil(step * 1_000) * step;
         let of = self.choices.len();
-        let (text, note) = match language {
-            Language::English => (format!("Type !1 to !{of} in chat"), format!("{seconds_left} s left")),
-            Language::Spanish => (format!("Escribe de !1 a !{of} en el chat"), format!("Quedan {seconds_left} s")),
+        let text = match language {
+            Language::English => format!("Type !1 to !{of} in chat"),
+            Language::Spanish => format!("Escribe de !1 a !{of} en el chat"),
+        };
+        let note = match (language, min.saturating_sub(self.votes.len())) {
+            (Language::English, 0) => format!("{seconds_left} s left"),
+            (Language::English, 1) => format!("1 more voter needed, {seconds_left} s left"),
+            (Language::English, more) => format!("{more} more voters needed, {seconds_left} s left"),
+            (Language::Spanish, 0) => format!("Quedan {seconds_left} s"),
+            (Language::Spanish, 1) => format!("Falta 1 votante, quedan {seconds_left} s"),
+            (Language::Spanish, more) => format!("Faltan {more} votantes, quedan {seconds_left} s"),
         };
         let answers = self.choices.iter().zip(self.counts()).enumerate().map(|(i, (choice, count))| Answer {
             call: format!("!{}", i + 1),
@@ -243,7 +252,7 @@ impl VoteNode {
             (Language::Spanish, None) => ("Faltaron votos. Nada cambia.".into(), VoteState::Failed),
         };
         let ttl_ms = self.votes.config.show_seconds.saturating_mul(1_000);
-        let mut props = VoteProps { text, note: String::new(), state, ..ballot.shown(language, weathers, now) };
+        let mut props = VoteProps { text, note: String::new(), state, ..ballot.shown(language, weathers, 0, now) };
         for (answer, choice) in props.answers.iter_mut().zip(&ballot.choices) {
             answer.won = outcome.as_ref().is_some_and(|outcome| outcome.won == *choice);
         }
@@ -304,7 +313,7 @@ impl Node for VoteNode {
             self.announce(out);
         }
         if let Some(ballot) = &self.votes.open {
-            let props = ballot.shown(self.language(None), &self.votes.weathers, now);
+            let props = ballot.shown(self.language(None), &self.votes.weathers, self.votes.config.min_voters, now);
             if self.shown.as_ref() != Some(&props) {
                 // It outlives the vote a little, so that a crash leaves nothing stuck.
                 Self::show(&props, ballot.until.saturating_sub(now) + 2_000, out);
@@ -359,6 +368,22 @@ mod tests {
             votes.hear(who, text, 1);
         }
         assert_eq!(result(&mut votes), weather("wind", 2, 3));
+    }
+
+    #[test]
+    fn it_says_how_many_voters_are_missing() {
+        let mut votes = open();
+        let note = |votes: &Votes, language| {
+            votes.open.as_ref().unwrap().shown(language, &votes.weathers, votes.config.min_voters, 40_000).note
+        };
+        assert_eq!(note(&votes, Language::English), "3 more voters needed, 20 s left");
+        votes.hear("a", "!1", 1);
+        votes.hear("a", "!2", 1);
+        assert_eq!(note(&votes, Language::Spanish), "Faltan 2 votantes, quedan 20 s");
+        votes.hear("b", "!2", 1);
+        assert_eq!(note(&votes, Language::English), "1 more voter needed, 20 s left");
+        votes.hear("c", "!3", 1);
+        assert_eq!(note(&votes, Language::English), "20 s left");
     }
 
     #[test]

@@ -54,10 +54,18 @@ pub(crate) enum Line {
         agent: Option<String>,
         came: Came,
     },
+    /// It reached its limit, and there is something on GitHub all the same.
+    OutOfBudgetWith(String),
     OutOfBudget,
     Failed,
     Cancelled,
     LetGo,
+    /// These pull requests were merged. There are `more` that are not named. Of a single one, what it was for.
+    Merged {
+        numbers: Vec<u64>,
+        more: usize,
+        goal: Option<String>,
+    },
 }
 
 /// What came of a job that is done, as far as viewers may know it.
@@ -108,6 +116,16 @@ fn named(all: &[(String, Option<String>)]) -> String {
         None => agent.clone(),
     };
     all.iter().map(one).collect::<Vec<_>>().join(", ")
+}
+
+/// "12, 14 and 15", or "12, 14 and 3 more"
+fn listed(numbers: &[u64], more: usize, and: &str, others: &str) -> String {
+    let mut all: Vec<String> = numbers.iter().map(u64::to_string).collect();
+    if more > 0 {
+        all.push(format!("{more} {others}"));
+    }
+    let last = all.pop().unwrap_or_default();
+    if all.is_empty() { last } else { format!("{} {and} {last}", all.join(", ")) }
 }
 
 impl Line {
@@ -245,6 +263,12 @@ impl Line {
                 };
                 format!("{} terminó. {came}", of(agent))
             }
+            (English, Self::OutOfBudgetWith(what)) => {
+                format!("The {job} ran out of budget, but it opened {what}. It may not be finished.")
+            }
+            (Spanish, Self::OutOfBudgetWith(what)) => {
+                format!("La {job} se quedó sin presupuesto, pero dejó esto: {what}. Puede que no esté terminado.")
+            }
             (English, Self::OutOfBudget) => format!("The {job} ran out of budget."),
             (Spanish, Self::OutOfBudget) => format!("La {job} se quedó sin presupuesto."),
             (English, Self::Failed) => format!("The {job} failed. Check the console."),
@@ -253,6 +277,16 @@ impl Line {
             (Spanish, Self::Cancelled) => format!("La {job} está cancelada."),
             (English, Self::LetGo) => format!("I stopped following the {job}, but it may still be running."),
             (Spanish, Self::LetGo) => format!("Dejé de seguir la {job}, pero puede que siga en marcha."),
+            (English, Self::Merged { numbers, more, goal }) => match (&numbers[..], more) {
+                ([number], 0) => format!("It landed! Pull request {number} is merged{}", repeated(goal)),
+                _ => format!("They landed! Pull requests {} are merged.", listed(numbers, *more, "and", "more")),
+            },
+            (Spanish, Self::Merged { numbers, more, goal }) => match (&numbers[..], more) {
+                ([number], 0) => format!("¡Ya está dentro! El pull request {number} está fusionado{}", repeated(goal)),
+                _ => {
+                    format!("¡Ya están dentro! Pull requests fusionados: {}.", listed(numbers, *more, "y", "más"))
+                }
+            },
         }
     }
 }
@@ -329,6 +363,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn what_was_merged_together_is_one_line() {
+        let merged = |numbers: &[u64], more, goal: Option<&str>| {
+            let line = Line::Merged { numbers: numbers.into(), more, goal: goal.map(String::from) };
+            [English, Spanish].map(|language| line.text(language, TASK))
+        };
+        let one = merged(&[12], 0, Some("fix the readme"));
+        assert_eq!(one[0], "It landed! Pull request 12 is merged: fix the readme.");
+        assert_eq!(one[1], "¡Ya está dentro! El pull request 12 está fusionado: fix the readme.");
+        assert_eq!(merged(&[12, 14], 0, None)[0], "They landed! Pull requests 12 and 14 are merged.");
+        let many = merged(&[12, 14, 15], 4, None);
+        assert_eq!(many[0], "They landed! Pull requests 12, 14, 15 and 4 more are merged.");
+        assert_eq!(many[1], "¡Ya están dentro! Pull requests fusionados: 12, 14, 15 y 4 más.");
     }
 
     #[test]

@@ -7,7 +7,8 @@ use crate::{
     claude::{Ask, ask, quoted, unhurried},
     cloud::{self, Made, Order, Progress, Usage, Workshop},
     job::{
-        Call, Came, End, Looked, Meant, News, Open, SESSION as KIND, Shown, Subject, Turn, Unstarted, new_id, poll_ms,
+        Call, Came, End, Finished, Looked, Meant, News, Open, SESSION as KIND, Shown, Subject, Turn, Unstarted, new_id,
+        poll_ms,
     },
     job_words::{Line, Note},
     kit::{Kit, Wish},
@@ -166,6 +167,8 @@ enum Reply {
     /// Where it stands, and what it has used if that was read.
     Seen(Result<Progress, String>, Option<Usage>),
     Stopped(Result<(), String>, Option<Usage>),
+    /// It reached its limit, and this is its open pull request.
+    Opened(Result<Option<Finished>, String>),
 }
 
 pub struct SessionRunner {
@@ -601,7 +604,28 @@ impl SessionRunner {
             }
             Reply::Seen(Ok(Progress::OutOfBudget), _) => {
                 tracing::warn!("session {id} reached its limit of ${cap:.2}");
-                self.end(at, cost, End::failed(Line::OutOfBudget, Note::OutOfBudget, false), re, out);
+                // It may have opened its pull request before that.
+                let (repo, branch) = (self.news.repo(), cloud::branch(&id));
+                self.runs[at].call.spawn(re, async move {
+                    Reply::Opened(match repo {
+                        Some(repo) => repo.opened_from(&branch).await,
+                        None => Ok(None),
+                    })
+                });
+            }
+            Reply::Opened(opened) => {
+                let opened = opened.unwrap_or_else(|why| {
+                    tracing::warn!(%why, "nobody knows whether session {id} opened a pull request");
+                    None
+                });
+                let end = match opened {
+                    Some(came) => {
+                        tracing::info!(target: PRIVATE, "session {id} has opened this before:\n{}", came.report);
+                        self.news.cut_short(Some(job.agent.clone()), &came)
+                    }
+                    None => End::failed(Line::OutOfBudget, Note::OutOfBudget, false),
+                };
+                self.end(at, cost, end, re, out);
             }
             Reply::Seen(Ok(Progress::Failed(why)), _) => {
                 tracing::warn!(%why, "session {id} failed");
@@ -645,6 +669,7 @@ impl Node for SessionRunner {
             job::SESSION_START,
             job::SESSION_DONE,
             job::SESSION_FAILED,
+            job::SESSION_MERGED,
             stage::PUT,
             claude::DONE,
         ],

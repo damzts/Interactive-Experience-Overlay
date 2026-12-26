@@ -31,8 +31,8 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `presenter` | Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | `stage.put`, `stage.remove` |
 | `responder` | Answers the host, and a viewer who speaks to a persona by name, as the one who was named | `twitch.chat`, `twitch.removed`, `do.talk`, `do.forget`, `host.now`, `persona.speak` | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` |
 | `rules` | Says something or uses a command when it hears something, as each `[[when]]` of `pulse.toml` tells it | what they name | what they name |
-| `session-runner` | Hands a job to one of the host's own agents, on the API key: a session | `do.session`, `do.cancel`, `do.forget` | `persona.offer.attention`, `session.start`, `session.done`, `session.failed`, `stage.put`, `claude.done` |
-| `task-runner` | Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task | `do.task`, `do.round`, `do.cancel`, `do.forget` | `persona.offer.attention`, `task.start`, `task.done`, `task.failed`, `stage.put` |
+| `session-runner` | Hands a job to one of the host's own agents, on the API key: a session | `do.session`, `do.cancel`, `do.forget` | `persona.offer.attention`, `session.start`, `session.done`, `session.failed`, `session.merged`, `stage.put`, `claude.done` |
+| `task-runner` | Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task | `do.task`, `do.round`, `do.cancel`, `do.forget` | `persona.offer.attention`, `task.start`, `task.done`, `task.failed`, `task.merged`, `stage.put` |
 | `thanks` | Thanks people for subs, gifts, raids and new followers | `twitch.event`, `persona.done` | `persona.offer.attention` |
 | `theme` | Sets the look of the overlay | `do.theme`, `vote.result` | `stage.put` |
 | `twitch` | Twitch sense: reads a channel's chat anonymously and says `twitch.chat` to the hub, and `twitch.event` for subs, gifts and raids, and `twitch.removed` for what a moderator took away | none | `twitch.chat`, `twitch.ignored`, `twitch.event`, `twitch.removed`, `part.status` |
@@ -92,12 +92,14 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `responder.unavailable` | `responder` | `desk`, `hints`, `presenter` |
 | `session.done` | `demo`, `session-runner` | `evening` |
 | `session.failed` | `demo`, `session-runner` | none |
+| `session.merged` | `session-runner` | none |
 | `session.start` | `demo`, `session-runner` | none |
 | `stage.clear` | `chat-wall` | none |
 | `stage.put` | `backstage`, `chat-reader`, `chat-wall`, `crowd`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `mouth`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
 | `stage.remove` | `backstage`, `chat-wall`, `desk`, `now`, `presenter`, `world-keeper` | none |
 | `task.done` | `task-runner` | `evening` |
 | `task.failed` | `task-runner` | none |
+| `task.merged` | `task-runner` | none |
 | `task.start` | `task-runner` | none |
 | `twitch.chat` | `demo`, `twitch` | `chat-digest`, `chat-reader`, `chat-wall`, `crowd`, `host-gate`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
 | `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `thanks` |

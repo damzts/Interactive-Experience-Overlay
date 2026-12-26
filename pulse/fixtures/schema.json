@@ -872,6 +872,10 @@
       "properties": {
         "why": {
           "type": "string"
+        },
+        "lasts": {
+          "description": "The next one would most likely fail too: no key, no money left for today, or no answer from Claude.",
+          "type": "boolean"
         }
       },
       "required": [

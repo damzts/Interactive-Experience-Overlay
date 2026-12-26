@@ -403,6 +403,26 @@ impl Repo {
         all
     }
 
+    /// The open pull request from this branch of the repository itself.
+    pub async fn opened_from(&self, branch: &str) -> Result<Option<Finished>, String> {
+        let owner = self.name.split_once('/').unwrap_or_default().0;
+        let path = format!("pulls?state=open&per_page=1&head={}", encoded(&format!("{owner}:{branch}")));
+        match self.look::<Vec<Opened>>(&path).await? {
+            Look::There(all) => Ok(all.into_iter().next().map(|one| Finished {
+                report: format!(
+                    "https://github.com/{}/pull/{}\n{}",
+                    self.name,
+                    one.number,
+                    one.body.unwrap_or_default()
+                ),
+                on_stream: one.title,
+                pull: Some(one.number),
+            })),
+            Look::Refused => Err(Missing::Token.advice().into()),
+            Look::Nothing => Err(Missing::Repo.advice().into()),
+        }
+    }
+
     pub async fn pull(&self, number: u64) -> Result<Pull, String> {
         match self.look(&format!("pulls/{number}")).await? {
             Look::There(pull) => Ok(pull),

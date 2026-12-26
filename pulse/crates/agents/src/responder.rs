@@ -214,7 +214,13 @@ impl ResponderNode {
 
     fn unavailable(why: String, re: u64, out: &mut Out) {
         tracing::warn!(%why, "no reply");
-        out.answer(re, responder::UNAVAILABLE, json!(Unavailable { why }));
+        out.answer(re, responder::UNAVAILABLE, json!(Unavailable { why, lasts: false }));
+    }
+
+    /// As [`Self::unavailable`], when the next one would fail too.
+    fn broken(why: String, re: u64, out: &mut Out) {
+        tracing::warn!(%why, "no reply");
+        out.answer(re, responder::UNAVAILABLE, json!(Unavailable { why, lasts: true }));
     }
 
     /// A viewer who gets no answer. Only the log says so, because a raid could bring hundreds.
@@ -253,7 +259,7 @@ impl ResponderNode {
             Err(why) => return Self::unavailable(why.into(), re, out),
         };
         if self.client.is_none() {
-            return Self::unavailable("no API key under [claude]".into(), re, out);
+            return Self::broken("no API key under [claude]".into(), re, out);
         }
         let said = Said { to, text, re, viewer: None };
         if !self.host.is_busy() {
@@ -293,7 +299,7 @@ impl ResponderNode {
         let lane = if to.viewer.is_some() { &mut self.viewers } else { &mut self.host };
         let set_aside = match lane.reserve(worst) {
             Ok(set_aside) => set_aside,
-            Err(why) => return Self::unavailable(why.into(), to.re, out),
+            Err(why) => return Self::broken(why.into(), to.re, out),
         };
         let (persona, thinks) = (me.id.clone(), line_id(to.re));
         out.answer(to.re, responder::THINKING, json!(responder::Thinking { line_id: thinks, persona }));
@@ -320,7 +326,7 @@ impl ResponderNode {
                 if let Some(viewer) = &to.viewer {
                     self.rest.give_back(&viewer.from.user_id);
                 }
-                Self::unavailable(why, to.re, out);
+                Self::broken(why, to.re, out);
             }
         }
     }
@@ -387,7 +393,8 @@ impl Node for ResponderNode {
                 {
                     // Whoever shows that she works on it may have heard of the removal before that.
                     if !*gone {
-                        out.answer(*re, responder::UNAVAILABLE, json!(Unavailable { why: "it was removed".into() }));
+                        let why = "it was removed".into();
+                        out.answer(*re, responder::UNAVAILABLE, json!(Unavailable { why, lasts: false }));
                     }
                     *gone = true;
                     self.viewers.watch.hush(out);

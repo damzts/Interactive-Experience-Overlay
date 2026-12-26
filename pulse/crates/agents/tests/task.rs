@@ -327,6 +327,56 @@ async fn one_look_that_fails_does_not_end_a_task() {
     until(&mut runner, &mut out, now + 10_000, "The task is done. The readme is fixed.").await;
 }
 
+/// It was told as failed, or its start was cut off, and it opens its pull request after that.
+#[tokio::test]
+async fn a_late_result_is_told_all_the_same() {
+    let (home, now) = (long_ago("too-late"), steady_ms());
+    let (url, _) = served(vec![(200, "[]".into()), opened("All tests pass.\n\nTask id: 1-4711")]);
+    let knowing = || Known::new(Some(Past::open(&home, &[])));
+    let (mut runner, mut out) = (node(&home, &url).knowing(knowing()), Out::new(None));
+    until(&mut runner, &mut out, now, "The task failed. Check the console.").await;
+    let all = until(&mut runner, &mut out, now + 61_000, "The task is done. The readme is fixed.").await;
+    assert!(all.contains(&"task.done".into()), "{all:?}");
+    assert_eq!(kept(&home, "task"), json!({"jobs": [], "pulls": [12], "later": []}), "and a round can follow");
+    let memory = Past::open(&home, &[]).block();
+    assert!(memory.contains("[open PR #12]") && !memory.contains("[failed]"), "{memory}");
+
+    let home = common::home("cut-off");
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "goal": "g", "began": 1});
+    std::fs::write(home.join("cache/task.json"), json!({"jobs": [job]}).to_string()).unwrap();
+    let (url, _) = served(vec![opened("Task id: 1-4711")]);
+    let mut runner = node(&home, &url);
+    assert_eq!(kept(&home, "task")["late"][0]["job"]["id"], "1-4711", "its day has begun");
+    until(&mut runner, &mut out, now, "The task is done. The readme is fixed.").await;
+}
+
+#[tokio::test]
+async fn a_task_whose_start_got_no_answer_is_looked_for_until_its_day_is_over() {
+    let (home, now) = (home("lost"), steady_ms());
+    let (url, asked) = served(vec![(200, "odd".into()), (200, "[]".into())]);
+    let (mut runner, mut out) = (node(&home, &url), Out::new(None));
+    cmd(&mut runner, &mut out, "task", "fix the readme");
+    until(&mut runner, &mut out, now, "I don't know if the task started. Check the console.").await;
+    while !asked.is_finished() {
+        run(&mut runner, &mut out, now).await;
+    }
+    let mut now_kept = kept(&home, "task");
+    assert_eq!(now_kept["late"][0]["job"]["goal"], "fix the readme");
+    drop(runner);
+    now_kept["late"][0]["since"] = json!(1);
+    std::fs::write(home.join("cache/task.json"), now_kept.to_string()).unwrap();
+    let (url, _) = served(vec![(200, "[]".into())]);
+    let mut runner = node(&home, &url);
+    for _ in 0..100 {
+        run(&mut runner, &mut out, now).await;
+        if kept(&home, "task").get("late").is_none() {
+            return;
+        }
+    }
+    panic!("it is looked for for ever");
+}
+
 #[tokio::test]
 async fn an_id_in_markdown_is_found_and_not_shown() {
     for (n, line) in ["**Task id:** 1-4711", "`Task id: 1-4711`", "Task ID: `1-4711`"].iter().enumerate() {
@@ -580,6 +630,9 @@ async fn how_an_earlier_pull_request_stands_is_looked_up_and_told() {
     }
     run(&mut runner, &mut out, steady_ms()).await;
     assert!(asked.join().unwrap()[0].starts_with("GET /repos/o/r/issues/12 "));
+    let lines = said(&mut out);
+    let told = |what: &str| lines.iter().filter(|line| *line == what).count();
+    assert_eq!((told("task.merged"), told("It landed! Pull request 12 is merged: g.")), (1, 1), "{lines:?}");
     let sent = asked_of_kaz(&known, "stands").await;
     assert!(sent.contains("[merged PR #12]") && !sent.contains("[open PR"), "{sent}");
     assert_eq!(sent.matches("Asked: g").count(), 1, "{sent}");
