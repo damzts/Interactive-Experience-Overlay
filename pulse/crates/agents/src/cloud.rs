@@ -46,6 +46,7 @@ use std::{
     collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
     path::Path,
+    sync::{Mutex, PoisonError},
     time::Duration,
 };
 
@@ -98,6 +99,38 @@ pub struct Made {
     agents: BTreeMap<String, Item>,
     #[serde(default)]
     skills: BTreeMap<String, Item>,
+}
+
+/// What all sessions share, and make when it is missing. Clones of [`Made`] are what it was at a moment.
+#[derive(Default)]
+pub struct Workshop {
+    /// Held while something is made or looked for, so that two sessions do not make the same twice.
+    busy: tokio::sync::Mutex<()>,
+    made: Mutex<Made>,
+}
+
+impl Workshop {
+    pub fn with(made: Made) -> Self {
+        Self { made: Mutex::new(made), ..Self::default() }
+    }
+
+    pub fn made(&self) -> Made {
+        self.made.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn put(&self, made: &Made) {
+        *self.made.lock().unwrap_or_else(PoisonError::into_inner) = made.clone();
+    }
+
+    /// Whether another try may work: something that was used is no longer in the account, or was made again meanwhile.
+    async fn mends(&self, client: &Client, used: &Made, agent: &str) -> bool {
+        let _alone = self.busy.lock().await;
+        let mut made = self.made();
+        let is_new = made != *used;
+        let is_missing = forget_missing(client, &mut made, agent).await;
+        self.put(&made);
+        is_new || is_missing
+    }
 }
 
 /// The kind of thing an agent is doing. Viewers get these words and nothing of the call itself.
@@ -406,15 +439,22 @@ pub async fn begin(
     config: &SessionTable,
     kit: &Kit,
     github: &GitHub,
-    made: &mut Made,
+    workshop: &Workshop,
     order: &Order,
 ) -> Result<String, Unstarted> {
     let mut checked = false;
     loop {
         let no = |why| Err(Unstarted { why, may_run: false });
-        let (fault, starting) = match provision(client, config, kit, github, order, made).await {
+        let (hired, made) = {
+            let _alone = workshop.busy.lock().await;
+            let mut made = workshop.made();
+            let hired = provision(client, config, kit, github, order, &mut made).await;
+            workshop.put(&made);
+            (hired, made)
+        };
+        let (fault, starting) = match hired {
             Err(fault) => (fault, false),
-            Ok(agent) => match start(client, github, made, agent, order).await {
+            Ok(agent) => match start(client, github, &made, agent, order).await {
                 Ok(session) => return Ok(session),
                 Err(fault) => (fault, true),
             },
@@ -422,7 +462,7 @@ pub async fn begin(
         match fault.kind {
             // Something it needs may have been deleted, or the key is of another workspace.
             Kind::Refused if !std::mem::replace(&mut checked, true) => {
-                if !forget_missing(client, made, &order.agent).await {
+                if !workshop.mends(client, &made, &order.agent).await {
                     return no(fault.why);
                 }
                 tracing::warn!("{}. Something was deleted in the Console, so it is made again", fault.why);

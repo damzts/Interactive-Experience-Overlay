@@ -61,6 +61,15 @@ runs, the notes made from it go too. What you said becomes a note only while the
 - **You can edit any file**, also while the hub runs. Your change counts from the next answer on. A line without a word in brackets is yours.
 - **`!remember`** adds to your part of `always.md`. **`!forget`** deletes everything, or one day, for good. What had moved from that day to `always.md` stays there.
 
+### Jobs
+
+What became of each session and task is in `cache/memory/jobs.jsonl`, a line for each: who did it, what you asked, how it ended, what it opened, the time, the cost and the report. Only what viewers may see is in it, so nothing
+if `on_stream = false`.
+
+- **With each answer** go the last of them, in short. Each says where it stands now, like `[merged PR #12]` or `[open PR #12]`. Pulse looks that up on GitHub every few minutes.
+- **Older ones, and the reports,** are found by the same search as the notes. "What happened with #12?" is looked up at once.
+- **`!forget`** deletes them too, all or those of a day.
+
 **Tidying up.** When a day ends, Claude joins what repeats, drops what was only of the moment, and writes a headline. What came up on several days moves to `always.md`. Your own lines never change. If
 a file changes while Claude works, its result is thrown away. To have a day tidied again, delete its headline. `!tidy` does it earlier, and the day still goes on.
 

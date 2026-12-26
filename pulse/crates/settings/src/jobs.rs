@@ -46,9 +46,6 @@ pub struct SessionTable {
     pub model: Model,
     #[serde(default)]
     pub effort: Option<Effort>,
-    /// How many may be under way at once.
-    #[serde(default = "default_at_once")]
-    pub at_once: usize,
     /// The most one session may spend.
     #[serde(default = "default_usd")]
     pub max_usd: f64,
@@ -65,9 +62,6 @@ pub struct SessionTable {
     /// The least time the result stays on screen. A long report stays until it has been read.
     #[serde(default = "default_show_seconds")]
     pub show_seconds: u64,
-}
-fn default_at_once() -> usize {
-    2
 }
 fn default_usd() -> f64 {
     5.0
@@ -128,8 +122,6 @@ pub enum Effort {
 
 /// Longer names do not fit in what is said about them.
 const NAME: usize = 20;
-/// More cards than these, and one of a task, have no room in the picture.
-const AT_ONCE: usize = 4;
 
 impl Table for SessionTable {
     fn job(&self) -> Option<&Who> {
@@ -142,9 +134,6 @@ impl Table for SessionTable {
         }
         if !money(self.max_usd) || !money(self.max_usd_per_day) {
             return Err("[session] `max_usd` and `max_usd_per_day` must be at least 0.01".into());
-        }
-        if !(1..=AT_ONCE).contains(&self.at_once) {
-            return Err(format!("[session] `at_once` must be from 1 to {AT_ONCE}"));
         }
         Ok(())
     }

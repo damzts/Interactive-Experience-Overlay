@@ -50,6 +50,9 @@ today_letters = 3000        # 500 to 8000. Room for the notes of today
 days_letters = 1500         # 500 to 8000. Room for the days before
 days = 7                    # 1 to 60. So many days before today
 full_notes = 40             # 10 to 200. With so many notes a day is tidied before it is over
+jobs = 500                  # 10 to 5000. Sessions and tasks that are written down. The oldest go
+jobs_letters = 2000         # 0 to 8000. Room for the last of them, in short, with every request
+found_report_letters = 400  # 0 to 3000. Of the report of a job that a search finds
 found_lines = 20            # 1 to 100. Notes that a search may bring
 found_bytes = 4000          # 500 to 16000. Room for them
 
@@ -57,6 +60,11 @@ found_bytes = 4000          # 500 to 16000. Room for them
 [jobs]
 look_seconds = 10           # 5 to 60. How often Pulse looks how a job is doing
 lost_looks = 6              # 2 to 60. After so many failed looks in a row it says so
+goal_letters = 1000         # 100 to 4000. What you may type after !session, !task and !round
+least_usd = 0.10            # 0.01 to 5. With less than this left for the day no session starts
+stands_minutes = 5          # 1 to 1440. How often Pulse looks whether what a job opened is merged or closed
+stands_most = 20            # 1 to 100. So many of the newest at a time. Each is one request to GitHub
+rounds = 50                 # 1 to 500. So many pull requests of tasks can be gone on with
 task_minutes = 120          # 10 to 1440. A task of which nothing was seen by then counts as failed
 
 # The connection to Twitch, and new followers.
