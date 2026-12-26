@@ -16,7 +16,9 @@ use pulse_settings::{
 };
 use pulse_twitch::{TwitchNode, login};
 use pulse_wire::world::By;
-use pulse_world::{Backstage, ChatWall, DeskNode, FlowNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{
+    Backstage, ChatWall, DeskNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode, WorldKeeper,
+};
 use std::{net::TcpListener, path::Path};
 
 /// What was looked at, and what to do if it is broken.
@@ -69,6 +71,12 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     found.into_iter().chain(plain).chain(more).collect()
 }
 
+/// The pass of the owner's rules, which is all that they name.
+pub fn rules(config: &Config) -> Pass {
+    let (say, hear) = config.when.iter().map(|rule| (rule.say.clone(), rule.hear.clone())).unzip();
+    Pass { say, hear, ..pass_of::<RulesNode>() }
+}
+
 /// The passes of the nodes that the hub starts with these settings. A test compares them with a real start.
 pub fn built_in(config: &Config) -> Vec<Pass> {
     let cast = config.cast().ok().flatten();
@@ -80,6 +88,7 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
         (true, pass_of::<WorldKeeper>()),
         (true, pass_of::<Herald>()),
         (config.world.shows("flow"), pass_of::<FlowNode>()),
+        (!config.when.is_empty(), rules(config)),
         (config.chat.is_some(), pass_of::<ChatWall>()),
         (viewers, pass_of::<ViewerGate>()),
         (config.hints.is_some(), pass_of::<HintsNode>()),
@@ -111,7 +120,7 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
 fn clashes(setup: &Setup) -> Vec<Found> {
     let mut passes = setup.passes.clone();
     let refused = built_in(&setup.config).into_iter().filter_map(|pass| {
-        let what = format!("[[pass]] and `{}`, which comes with Pulse", pass.who);
+        let what = format!("[[pass]] or [[when]] and `{}`, which comes with Pulse", pass.who);
         Some((what, Err(passes.admit(pass).err()?)))
     });
     refused.collect()

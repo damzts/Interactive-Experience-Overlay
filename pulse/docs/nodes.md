@@ -30,6 +30,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `now` | Keeps what is on, as the host tells it: `!now Elden Ring` | `host.cmd` | `host.now`, `persona.offer.attention` |
 | `presenter` | Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer | `responder.thinking`, `responder.unavailable`, `persona.speak`, `persona.done`, `cue.audio` | `stage.put`, `stage.remove` |
 | `responder` | Answers the host, and a viewer who speaks to a persona by name, as the one who was named | `twitch.chat`, `twitch.removed`, `host.cmd`, `host.now`, `persona.speak` | `persona.offer.reply`, `responder.thinking`, `responder.asked`, `responder.unavailable`, `claude.start`, `claude.thinking`, `claude.done` |
+| `rules` | Says something when it hears something, as each `[[when]]` of `pulse.toml` tells it | what they name | what they name |
 | `session-runner` | Hands a job to one of the host's own agents, on the API key: a session | `host.cmd`, `persona.speak`, `host.heard` (peek) | `persona.offer.attention`, `session.*`, `stage.put`, `claude.done` |
 | `task-runner` | Hands a job to a routine on claude.ai, which runs on the owner's Claude subscription: a task | `host.cmd`, `persona.speak`, `host.heard` (peek) | `persona.offer.attention`, `task.*`, `stage.put` |
 | `thanks` | Thanks people for subs, gifts, raids and new followers | `twitch.event`, `persona.done` | `persona.offer.attention` |
