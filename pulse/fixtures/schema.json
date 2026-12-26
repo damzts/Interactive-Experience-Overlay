@@ -986,7 +986,7 @@
           "type": "string"
         },
         "to": {
-          "description": "The id of the persona that the host called by name, if any.",
+          "description": "The id of the persona that the host called by name. Only `talk` has it.",
           "type": [
             "string",
             "null"

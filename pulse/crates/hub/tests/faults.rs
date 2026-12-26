@@ -335,14 +335,14 @@ fn shell(line: &str) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_recorder_that_ends_is_started_again() {
+async fn a_listener_that_ends_is_started_again() {
     let hub = Hub::with_limits(Passes::default(), quick());
     let home = std::env::temp_dir();
-    // It records one thing and ends, as if the mic was unplugged. The transcriber prints the name.
-    let make = move || Ok(HostMic::start(&shell("echo hello"), &shell("echo {wav}"), &home, Arc::default())?);
+    // It hears one thing and ends, as if the mic was unplugged.
+    let make = move || Ok(HostMic::listen(&shell("echo said hello"), &home, Arc::default())?);
     host(hub.clone(), make).await.unwrap();
     let heard = || hub.bus().recent().filter(|s| s.topic == "host.heard" && s.body["text"] == "hello").count();
-    until("a third recorder", || heard() >= 3).await;
+    until("a third listener", || heard() >= 3).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
