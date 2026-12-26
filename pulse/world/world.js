@@ -4,7 +4,7 @@
 // `?who=&key=` uses a configured pass instead of a fetched one.
 
 import { drawn } from "./drawn.js";
-import { from } from "./facts.js";
+import { dress, from } from "./facts.js";
 import { report, stir, voice, wake } from "./kit.js";
 import * as effect from "./kinds/effect.js";
 import * as theme from "./kinds/theme.js";
@@ -205,10 +205,13 @@ async function credentials() {
 async function connect() {
   let pass;
   try {
-    const { world, components, ...rest } = await credentials();
+    const { world, components, looks, ...rest } = await credentials();
     // A different hub build: this page's modules are stale, so start over.
     if (build && world !== build) return location.reload();
-    if (!build) await fill(components);
+    if (!build) {
+      dress(looks);
+      await fill(components);
+    }
     build = world;
     pass = rest;
   } catch {

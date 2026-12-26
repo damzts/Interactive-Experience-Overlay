@@ -8,6 +8,7 @@
   --asks: #ff5fcf; --done: #5dffb0; --failed: #ff5470;
   --panel: repeating-linear-gradient(#02040aeb 0 0.18em, #071019eb 0.18em 0.3em);
   --frame: 0.08em; --corner: 0; --glow: 0 0 0.7em -0.1em;
+  --speech: linear-gradient(90deg, #02040ae0, #071019b8); --hem: 0 0 0 0.16em; --curve: 0;
   --skin: #0b6f8a; --second: #7038d0; --third: #1a7d4c; --fourth: #a8324e;
   --night: #010207;
   --wire: #35f0ff; --under: #02040a; --pole: #03060c; --lit: #0a2733; --edge: #35f0ffb0;

@@ -15,6 +15,41 @@ import { report } from "./kit.js";
  * @param {{ id: string, cast?: string[] } | undefined} who */
 export const nth = (who) => Math.max(0, who?.cast?.indexOf(who.id) ?? 0) % 4;
 
+/** How a persona looks, as `[persona.<id>.look]` says.
+ * @typedef {{ comes_from: string[], moves: string, color?: string | null, caption: string, words: string }} Dress */
+/** @type {Record<string, Dress>} */
+let looks = {};
+/** @param {Record<string, Dress> | null | undefined} all By the id. */
+export const dress = (all) => { looks = all ?? {}; };
+/** @param {{ id: string } | undefined} who @returns {Dress} */
+export const lookOf = (who) => ({ comes_from: [], moves: "bob", caption: "theme", words: "rise", ...(who && looks[who.id]) });
+
+/** Whoever comes back sooner stands where it stood. Longer than the picture takes to go. */
+const AWAY_MS = 2500;
+/** Where each persona stands or stood, whose turn is next, and since when it is away. @type {Map<string, { side?: string, turn: number, away: number | null }>} */
+const stood = new Map();
+const corner = (/** @type {string | undefined} */ side) => side?.replace("bottom-", "");
+
+/** Where each persona with a picture stands now, by its id. It is nothing for a place in world.toml. Every component gets the same answer.
+ * @param {Fact[]} facts @param {number} now @returns {Map<string, string | undefined>} */
+export function stands(facts, now) {
+  const here = facts.flatMap(({ kind, props }) => (kind === "speaker" && props.src && props.who ? [/** @type {{ id: string }} */ (props.who)] : []));
+  for (const [id, one] of stood) if (one.away === null && !here.some((who) => who.id === id)) one.away = now;
+  for (const who of here) {
+    const before = stood.get(who.id);
+    if (before && (before.away === null || now - before.away < AWAY_MS)) {
+      before.away = null;
+      continue;
+    }
+    const from = lookOf(who).comes_from, first = before?.turn ?? 0;
+    const taken = [...stood.values()].filter(({ away }) => away === null).map(({ side }) => corner(side));
+    const turns = from.map((_, i) => (first + i) % from.length);
+    const turn = turns.find((i) => !taken.includes(corner(from[i]))) ?? turns[0] ?? 0;
+    stood.set(who.id, { side: from[turn], turn: turn + 1, away: null });
+  }
+  return new Map(here.map(({ id }) => [id, stood.get(id)?.side]));
+}
+
 /** A fact that is not in the table is for others. A program outside the hub may say anything, and that must not stop the rest.
  * @param {Table} table @param {Fact} fact @returns {Drawn[]} */
 export function show(table, { id, kind, props, live }) {

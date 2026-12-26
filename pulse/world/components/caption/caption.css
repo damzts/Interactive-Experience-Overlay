@@ -1,8 +1,73 @@
 #caption { display: flex; flex-direction: column; justify-content: flex-end; }
-#caption > .text { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
-#caption > [data-by="host"] { font-size: calc(2.7 * var(--u)); color: var(--host); margin-bottom: 0.3em; }
-#caption b { font-size: 0.85em; font-weight: inherit; margin-right: 0.2em; color: color-mix(in srgb, var(--skin) 48%, var(--text)); }
+#caption > .text { text-align: center; font-size: calc(2.7 * var(--u)); line-height: 1.25; color: var(--host); margin-bottom: 0.3em; }
+
+/* What a persona says. All of its colours come from --skin: --bright can be read over any game, and --ink on top of --skin. */
+.speech { --bright: oklch(from var(--skin) max(l, 0.76) c h); --ink: oklch(from var(--skin) clamp(0.16, (0.64 - l) * 1000, 0.99) min(c, 0.03) h);
+  display: flex; justify-content: center; animation: none; text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
+.speech > div { box-sizing: border-box; max-width: 100%; position: relative; animation: arrive 0.4s cubic-bezier(0.25, 1.5, 0.45, 1) backwards; }
+.speech p { display: inline; margin: 0; overflow-wrap: anywhere; }
+.speech b { font-size: 0.85em; font-weight: inherit; margin-right: 0.2em; color: var(--bright); }
+.speech[data-leaving] { opacity: 0; translate: 0 calc(1 * var(--u)); transition: opacity 0.3s, translate 0.3s ease-in; }
+@keyframes arrive { from { opacity: 0; translate: 0 calc(2.5 * var(--u)); scale: 0.92; } }
+
+/* The looks. The first is up to the theme. */
+.speech:is([data-caption="theme"], [data-caption="plain"], [data-caption="glitch"]) { color: color-mix(in oklab, var(--bright) 55%, var(--text)); }
+.speech[data-caption="theme"] > div { padding: 0.12em 0.7em 0.18em; border: solid var(--bright); border-width: var(--hem); border-radius: var(--curve); background: var(--speech); }
+
+.speech:is([data-caption="bubble"], [data-caption="card"], [data-caption="tape"])[data-side$="right"] { justify-content: flex-end; }
+.speech:is([data-caption="bubble"], [data-caption="card"], [data-caption="tape"])[data-side$="left"] { justify-content: flex-start; }
+
+.speech[data-caption="bubble"] > div { padding: 0.35em 0.95em 0.45em; border-radius: 1.1em; background: linear-gradient(color-mix(in oklab, var(--skin) 82%, #fff), var(--skin) 60%);
+  color: var(--ink); text-shadow: none; box-shadow: 0 0.12em 0.7em #0009; animation: arrive 0.4s cubic-bezier(0.25, 1.5, 0.45, 1) backwards, drift 3s 0.4s ease-in-out infinite alternate; }
+.speech[data-caption="bubble"] b { color: inherit; opacity: 0.8; }
+/* It points to her. */
+.speech[data-caption="bubble"][data-side$="right"] > div { margin-right: 0.8em; transform-origin: 100% 60%; }
+.speech[data-caption="bubble"][data-side$="left"] > div { margin-left: 0.8em; transform-origin: 0 60%; }
+.speech[data-caption="bubble"]:is([data-side$="right"], [data-side$="left"]) > div::after { content: ""; position: absolute; bottom: 0.45em; width: 1em; height: 0.85em; background: var(--skin); }
+.speech[data-caption="bubble"][data-side$="right"] > div::after { left: calc(100% - 0.25em); clip-path: polygon(0 0, 100% 100%, 0 80%); }
+.speech[data-caption="bubble"][data-side$="left"] > div::after { right: calc(100% - 0.25em); clip-path: polygon(100% 0, 0 100%, 100% 80%); }
+
+.speech[data-caption="card"] { text-align: left; }
+.speech[data-caption="card"] > div { padding: 0.4em 0.9em 0.45em; border-radius: var(--corner); background: var(--panel); color: var(--text);
+  box-shadow: inset 0.24em 0 var(--bright), 0 0 0.9em -0.2em var(--bright); animation: arrive 0.4s cubic-bezier(0.25, 1.5, 0.45, 1) backwards, drift 3.4s 0.4s ease-in-out infinite alternate; }
+.speech[data-caption="card"] b { display: block; font-size: 0.7em; }
+
+.speech[data-caption="neon"] { color: color-mix(in oklab, var(--bright) 22%, #fff);
+  text-shadow: 0 0 0.12em #000, 0 0 0.2em var(--skin), 0 0 0.45em var(--skin), 0 0 0.9em var(--skin), 0 0 0.25em #000; }
+.speech[data-caption="neon"] > div { animation: light 0.7s steps(1) backwards, hum 2.6s 0.7s ease-in-out infinite alternate; }
+
+.speech[data-caption="tape"] { line-height: 1.5; }
+.speech[data-caption="tape"] > div { rotate: -1.4deg; padding: 0 0.5em; animation: unroll 0.35s ease-out backwards, drift 3s 0.4s ease-in-out infinite alternate; }
+.speech[data-caption="tape"] :is(p, b) { padding: 0.12em 0.45em; background: var(--skin); color: var(--ink); text-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.speech[data-caption="tape"] b { margin-right: 0; background: var(--ink); color: var(--skin); }
+
+.speech[data-caption="glitch"] { --split: 0.05em; font-family: "Cascadia Mono", Consolas, monospace; }
+.speech[data-caption="glitch"] > div { text-shadow: calc(-1 * var(--split)) 0 #ff2f6d, var(--split) 0 #22e6ff, var(--shade); animation: arrive 0.3s steps(3) backwards, tear 2.8s 0.3s steps(1) infinite; }
+
 /* A line of chat read aloud is a quotation, and what the personas say to each other is an aside. */
-#caption > [data-tone="read"] { align-self: center; text-align: left; padding-left: 0.5em; border-left: 0.14em solid var(--accent); }
-#caption > [data-tone="huddle"] { align-self: center; font-size: calc(2.8 * var(--u)); padding: 0.15em 0.8em; border: 0.08em dashed var(--accent);
-  border-radius: calc(var(--corner) * 2); background: color-mix(in srgb, var(--under) 45%, transparent); }
+.speech[data-tone="read"] p { display: inline-block; text-align: left; padding-left: 0.5em; border-left: 0.14em solid currentColor; }
+.speech[data-tone="huddle"] { font-size: calc(2.8 * var(--u)); }
+.speech[data-tone="huddle"] > div { outline: 0.08em dashed var(--bright); outline-offset: 0.2em; }
+.speech[data-tone="huddle"]:is([data-caption="theme"], [data-caption="plain"]) > div { padding-inline: 0.8em; background-color: color-mix(in srgb, var(--under) 45%, transparent); }
+
+/* How the words come. */
+.speech span { display: inline-block; max-width: 100%; animation: 0.35s var(--at) ease-out backwards; }
+.speech[data-words="rise"] span { animation-name: rise; }
+.speech[data-words="pop"] span { animation-name: pop; }
+.speech[data-words="drop"] span { animation-name: fall; animation-timing-function: cubic-bezier(0.3, 1.7, 0.5, 1); }
+.speech[data-words="type"] span { animation-name: type; animation-duration: 0.01s; }
+.speech[data-words="wave"] span { animation: rise 0.35s var(--at) ease-out backwards, wave 1.3s calc(0.35s + var(--at)) ease-in-out infinite; }
+.speech[data-words="shake"] span { animation: pop 0.3s var(--at) backwards, tremble 0.32s calc(0.3s + var(--at)) linear infinite; }
+.speech[data-words="still"] :is(div, span) { animation: none; }
+
+@keyframes drift { from { translate: 0 calc(0.25 * var(--u)); } to { translate: 0 calc(-0.35 * var(--u)); } }
+@keyframes light { 0%, 30% { opacity: 0; } 12%, 40% { opacity: 0.9; } 55% { opacity: 0.35; } 70% { opacity: 1; } }
+@keyframes hum { to { opacity: 0.86; } }
+@keyframes unroll { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% 0 -20% 0); } }
+@keyframes tear { 0%, 47%, 53%, 100% { translate: 0; --split: 0.05em; } 44% { translate: -0.18em 0; --split: 0.16em; } 50% { translate: 0.14em 0; --split: 0.12em; } }
+@keyframes rise { from { opacity: 0; translate: 0 0.6em; } }
+@keyframes pop { from { opacity: 0; scale: 0.3; } 65% { opacity: 1; scale: 1.18; } }
+@keyframes fall { from { opacity: 0; translate: 0 -1em; rotate: -14deg; } }
+@keyframes type { from { opacity: 0; } }
+@keyframes wave { 25% { translate: 0 -0.14em; } 75% { translate: 0 0.1em; } }
+@keyframes tremble { 25% { translate: 0.03em -0.04em; } 50% { translate: -0.04em 0.02em; } 75% { translate: 0.02em 0.04em; rotate: 0.8deg; } }

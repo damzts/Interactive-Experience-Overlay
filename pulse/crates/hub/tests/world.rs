@@ -3,7 +3,7 @@
 use pulse_core::Limits;
 use pulse_hub::{Hub, gate};
 use pulse_link::{Join, Link};
-use pulse_settings::{config::Config, effects, themes};
+use pulse_settings::{config::Config, effects, look::looks, themes};
 use pulse_wire::{Code, Down};
 use std::time::Duration;
 use tokio::{
@@ -87,6 +87,25 @@ async fn a_page_is_told_what_is_on_and_reloads_when_that_changes() {
         for file in ["wires.js", "wires.css"] {
             assert!(get(&addr, &format!("/components/wires/{file}"), &addr).await.contains("200 OK"), "{file}");
         }
+        builds.push(told["world"].clone());
+    }
+    assert_ne!(builds[0], builds[1]);
+}
+
+#[tokio::test]
+async fn a_page_is_told_how_each_persona_looks_and_reloads_when_that_changes() {
+    let mut builds = vec![];
+    for color in ["#ff5a5a", "#5aff5a"] {
+        let ene = format!("[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n[persona.ene.look]\ncolor = '{color}'");
+        let config = Config::parse(&ene).unwrap();
+        let hub = Hub::new(config.passes());
+        hub.dress(&looks(&config.cast().unwrap().unwrap()));
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(async move { axum::serve(l, gate::router(hub)).await.unwrap() });
+        let response = get(&addr, "/world/pass", &addr).await;
+        let told: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!((&told["looks"]["ene"]["color"], &told["looks"]["ene"]["moves"]), (&color.into(), &"bob".into()));
         builds.push(told["world"].clone());
     }
     assert_ne!(builds[0], builds[1]);

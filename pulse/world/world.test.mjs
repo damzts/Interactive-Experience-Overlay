@@ -563,6 +563,38 @@ test("a persona is the owner's picture, and without one nothing is drawn", async
   assert.deepEqual([drawn({}), drawn({ src: null })], [undefined, undefined]);
 });
 
+test("a persona takes its places in turn, stays while it talks on, and leaves a taken place to the other", async () => {
+  const { dress, stands } = await import("./facts.js");
+  dress({ tia: { comes_from: ["right", "left"], caption: "bubble" }, bo: { comes_from: ["bottom-right", "top-left"] } });
+  const at = (now, ...ids) => ids.length ? [...stands(ids.map((id) => ({ id, kind: "speaker", props: { src: "/media/a.png", who: { id } } })), now).values()] : void stands([], now);
+  assert.deepEqual([at(0, "tia"), at(9_000, "tia")], [["right"], ["right"]], "a long line");
+  at(10_000);
+  assert.deepEqual(at(11_000, "tia"), ["right"], "it goes on at once");
+  assert.deepEqual(at(12_000, "tia", "bo"), ["right", "top-left"], "the first place of bo is taken");
+  at(13_000);
+  assert.deepEqual(at(20_000, "tia"), ["left"]);
+  at(21_000);
+  assert.deepEqual([at(30_000, "tia", "bo"), at(30_000, "nobody")], [["right", "top-left"], [undefined]], "without a look it is where the owner put it");
+  const { default: caption } = await import("./components/caption/caption.js");
+  const { default: persona } = await import("./components/persona/persona.js");
+  at(40_000);
+  const who = { id: "tia", name: "Tia", cast: ["tia"] };
+  const all = { speaker: { talking: true, src: "/media/a.png", who }, caption: { by: "persona", text: "hi", tone: "reply", who } };
+  const [said, seen] = [caption, persona].map((make) => shown(make(), all, 50_000));
+  assert.deepEqual([said.get("caption").props.side, seen.get("speaker").props.side], ["left", "left"], "both know the same place");
+  assert.deepEqual([said.get("caption").props.look.caption, said.get("caption").props.look.words, seen.get("speaker").props.said], ["bubble", "rise", "hi"]);
+  dress(null);
+});
+
+test("every look that the settings allow is drawn", () => {
+  const rust = readFileSync(new URL("../crates/settings/src/look.rs", import.meta.url), "utf8");
+  const css = (name) => readFileSync(new URL(`./components/${name}/${name}.css`, import.meta.url), "utf8");
+  const words = (name) => rust.match(new RegExp(`pub enum ${name} \\{([^}]*)\\}`))[1].match(/^    [A-Z]\w+/gm).map((one) => one.trim().toLowerCase());
+  for (const one of words("Moves")) assert.ok(one === "still" || css("persona").includes(`[data-moves="${one}"]`), one);
+  for (const one of words("Caption")) assert.ok(css("caption").includes(`[data-caption="${one}"]`), one);
+  for (const one of words("Words")) assert.ok(css("caption").includes(`[data-words="${one}"]`), one);
+});
+
 test("a theme sets every property of the look and nothing else", () => {
   const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "");
   const names = (css) => [...css.matchAll(/(--[a-z]+)\s*:/g)].map((m) => m[1]);

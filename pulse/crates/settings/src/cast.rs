@@ -3,6 +3,7 @@
 use crate::{
     engine::{Device, SPEED, Speaks, Which},
     language::Language,
+    look::Look,
 };
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::Error};
@@ -86,6 +87,8 @@ pub struct Persona {
     /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
     #[serde(default)]
     pub avatar: HashMap<Mood, String>,
+    #[serde(default)]
+    pub look: Look,
     /// Without one it sounds like the main persona.
     pub voice: Option<Voice>,
 }
@@ -102,6 +105,7 @@ impl Persona {
             answer_letters: answer_letters(),
             rest_seconds: 0,
             avatar: HashMap::new(),
+            look: Look::default(),
             voice: None,
         }
     }
