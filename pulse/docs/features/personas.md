@@ -33,7 +33,7 @@ insults and personal details are built in, so nothing in `character` removes the
 
 ## How one looks
 
-`[persona.<id>.look]` is for the picture and the captions of one persona, so that you can tell them apart at once, also if they share a picture in other colours.
+`[persona.<id>.look]` is for the picture and the captions of one persona.
 
 ```toml
 [persona.shintaro.look]
@@ -42,11 +42,11 @@ color = "#ff5a5a"
 caption = "bubble"
 ```
 
-- **Places take turns.** Each time it comes on, it is in the next one. If it talks again right away, it stays where it is. Of two personas on screen, the second takes a free place if it has one.
-- **`right` and `left`** are its place in `world.toml` and the same place mirrored. It steps in from the side, or with `bottom-` rises from below. With `top-` it hangs head down.
-- **Chat and captions step aside** for it, and come back when it is gone. With a source for each component in OBS they cannot, because each is a page of its own.
-- **Its voice moves it** too, as loud as the clip is. An excited one moves faster, and a sad one slower.
-- **Captions follow the theme.** Each theme brings a look of its own, and the others use its letters, corners and panels. `color` stays the same in every theme, and is made lighter where it could not be read.
+- **Places take turns** each time it comes on. If it talks again right away, it stays. Of two personas on screen, the second takes a free place if it has one.
+- **`right` and `left`** are its place in `world.toml` and the same place mirrored. With `bottom-` it rises from below, and with `top-` it hangs head down.
+- **Chat and captions step aside** for it. With a source for each component in OBS they cannot, because each is a page of its own.
+- **Its voice moves it**, as loud as the clip is, and an excited one moves faster.
+- **Captions follow the theme.** Each theme brings a look of its own, and the other looks use its letters and panels. `color` stays, but is made lighter where it could not be read.
 
 ## Who speaks
 
