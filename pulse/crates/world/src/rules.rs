@@ -30,13 +30,14 @@ fn word(value: &Value) -> String {
 }
 
 /// `part` with the values of `body` in it, by the same rules as in `world/drawn.js`: a text that is only `{name}` is that value,
-/// and what is not there is left out.
-fn fill(part: &Value, body: &Value) -> Option<Value> {
-    Some(match part {
+/// and what is not there is null, which
+/// takes the value of before off the stage.
+fn fill(part: &Value, body: &Value) -> Value {
+    match part {
         Value::String(text) => {
             let name = text.strip_prefix('{').and_then(|rest| rest.strip_suffix('}'));
             if let Some(name) = name.filter(|name| !name.is_empty() && !name.contains(['{', '}'])) {
-                return at(body, name).cloned();
+                return at(body, name).cloned().unwrap_or_default();
             }
             let (mut made, mut rest) = (String::new(), text.as_str());
             while let Some((before, after)) = rest.split_once('{') {
@@ -54,12 +55,10 @@ fn fill(part: &Value, body: &Value) -> Option<Value> {
             }
             Value::String(made + rest)
         }
-        Value::Array(all) => all.iter().map(|one| fill(one, body).unwrap_or_default()).collect(),
-        Value::Object(all) => {
-            Value::Object(all.iter().filter_map(|(name, one)| Some((name.clone(), fill(one, body)?))).collect())
-        }
+        Value::Array(all) => all.iter().map(|one| fill(one, body)).collect(),
+        Value::Object(all) => Value::Object(all.iter().map(|(name, one)| (name.clone(), fill(one, body))).collect()),
         other => other.clone(),
-    })
+    }
 }
 
 impl RulesNode {
@@ -74,7 +73,7 @@ impl RulesNode {
                 continue;
             }
             *next = now.saturating_add(rule.rest_seconds.saturating_mul(1_000));
-            out.say(&rule.say, fill(&Value::Object(rule.body.clone()), &sig.body).unwrap_or_default());
+            out.say(&rule.say, fill(&Value::Object(rule.body.clone()), &sig.body));
         }
     }
 }
@@ -128,10 +127,9 @@ mod tests {
             (json!("{list}"), json!(["a", "b"])),
             (json!("{who} has {n} of {f}{gone}, {list.1}{list}"), json!("Vee has 3 of 4, b")),
             (json!("{odd} {{ {} {n"), json!("{n} {{ {} {n")),
-            (json!({"a": ["{n}", 1, "{gone}"], "b": "{gone}"}), json!({"a": [3, 1, null]})),
+            (json!({"a": ["{n}", 1, "{gone}"], "b": "{gone}"}), json!({"a": [3, 1, null], "b": null})),
         ] {
-            assert_eq!(fill(&part, &heard), Some(made));
+            assert_eq!(fill(&part, &heard), made);
         }
-        assert_eq!(fill(&json!("{gone}"), &heard), None);
     }
 }

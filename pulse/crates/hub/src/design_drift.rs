@@ -5,7 +5,10 @@
 use super::{check::built_in, setup, start::start};
 use pulse_hub::{Hub, Pass};
 use pulse_settings::{components, config::Config};
-use pulse_wire::{stage, topic, twitch};
+use pulse_wire::{
+    stage, topic, twitch,
+    world::{self, By},
+};
 use serde_json::json;
 use std::{fs, net::TcpListener, path::Path, path::PathBuf};
 
@@ -277,6 +280,19 @@ async fn whoever_reads_chat_hears_what_was_removed() {
     }
     nodes.push(Pass { who: "butler".into(), hear: vec!["twitch.chat".into()], ..Pass::default() });
     assert_eq!(never_forget(&nodes), ["butler"]);
+}
+
+#[tokio::test]
+async fn every_node_that_asks_for_an_effect_is_believed_and_no_other() {
+    let nodes = nodes("asks").await;
+    let mut ask: Vec<_> = nodes.iter().filter(|node| topic::matches_any(&node.say, world::ASK)).collect();
+    ask.sort_by(|a, b| a.who.cmp(&b.who));
+    let ask: Vec<_> = ask.iter().map(|node| node.who.as_str()).collect();
+    let all = [By::Vote, By::Host, By::Viewer, By::Persona, By::Follow, By::Raid];
+    let mut believed: Vec<_> = all.into_iter().filter_map(By::node).collect();
+    believed.sort_unstable();
+    believed.dedup();
+    assert_eq!(ask, believed);
 }
 
 /// Every name that may stand at the top level of `pulse.toml`, as its own error lists them.

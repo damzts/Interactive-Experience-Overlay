@@ -33,9 +33,31 @@ impl By {
         Self::Program
     }
 
+    /// The one node whose word counts for this. A program may take its name only while it is off. Anybody may ask as a program.
+    pub fn node(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Vote => "vote",
+            Self::Host => "host-gate",
+            Self::Viewer => "viewer-gate",
+            Self::Persona => "idle",
+            Self::Program => return None,
+            Self::Follow | Self::Sub | Self::Resub | Self::Gift | Self::Gifts | Self::Raid => "herald",
+        })
+    }
+
     /// Whether it can be big or small: months, subs or viewers.
     pub fn has_size(self) -> bool {
         matches!(self, Self::Resub | Self::Gifts | Self::Raid)
+    }
+}
+
+impl Ask {
+    /// What it says of itself, if that is for `who` to say.
+    pub fn said_by(mut self, who: &str) -> Self {
+        if self.by.node() != Some(who) {
+            self.by = By::Program;
+        }
+        self
     }
 }
 
@@ -56,7 +78,7 @@ impl From<Alert> for By {
 pub struct Ask {
     /// Its name in `world/effects.toml`.
     pub effect: String,
-    /// Without it, a program asks.
+    /// Without it, or if it is not for the sender to say, a program asks.
     #[serde(default = "By::program")]
     pub by: By,
 }

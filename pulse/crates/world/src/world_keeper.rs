@@ -139,8 +139,8 @@ impl Node for WorldKeeper {
 
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if sig.topic == world::ASK {
-            if let Some(ask) = sig.read() {
-                self.bring(&ask, steady_ms(), out);
+            if let Some(ask) = sig.read::<Ask>() {
+                self.bring(&ask.said_by(&sig.from), steady_ms(), out);
             }
         } else {
             self.messages.count += 1;
@@ -214,6 +214,21 @@ mod tests {
         world.list[0].by.push(By::Program);
         assert!(world.ask(&ask, 0).is_ok());
         assert!(world.ask(&ask, 1_000).is_err(), "it rests as for everybody");
+    }
+
+    #[test]
+    fn whoever_claims_to_be_somebody_else_counts_as_a_program() {
+        let brings = |from: &str, by: &str| {
+            let mut keeper = WorldKeeper { effects: effects(), ..WorldKeeper::new(vec![]) };
+            let (topic, body, mut out) = (world::ASK.into(), json!({"effect": "rain", "by": by}), Out::new(Some(1)));
+            let sig = Signal { n: 1, at: 0, topic, from: from.into(), re: None, root: 1, depth: 0, body };
+            keeper.on_signal(&sig, &mut out);
+            !out.drain().is_empty()
+        };
+        assert!(brings("host-gate", "host") && brings("vote", "vote") && brings("viewer-gate", "viewer"));
+        for (from, by) in [("lamp", "host"), ("rules", "vote"), ("viewer-gate", "host"), ("lamp", "program")] {
+            assert!(!brings(from, by), "{from} as {by}, and it is not open to programs");
+        }
     }
 
     #[test]

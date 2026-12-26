@@ -15,7 +15,7 @@ cargo run -p pulse-hub -- --watch --config sketches/sketch.toml
 3. Knock at the door, in PowerShell. A card appears for 8 seconds:
 
 ```powershell
-Invoke-RestMethod -Method Post http://127.0.0.1:7790/hello -Headers @{ "x-word" = "knock" } -Body '{"text":"Hi"}'
+Invoke-RestMethod -Method Post http://127.0.0.1:7760/hello -Headers @{ "x-word" = "knock" } -Body '{"text":"Hi"}'
 ```
 
 ## The inputs
