@@ -92,12 +92,15 @@ fn accepted(text: &str) -> Result<(), String> {
     Config::parse(&with(table, parsed(AROUND)).to_string()).map(drop)
 }
 
-fn is_component(example: &Example) -> bool {
-    example.text.parse::<Table>().is_ok_and(|table| table.contains_key("shows"))
+/// Whether it is a piece of `my-world`: a `component.toml`, or an entry of `effects.toml`.
+fn is_own(example: &Example) -> bool {
+    example.text.parse::<Table>().is_ok_and(|table| table.contains_key("shows") || table.contains_key("effect"))
 }
 
-/// Opens a `my-world` with these components. A process can do so once.
-fn open_own(components: &[&Example]) -> Result<(), String> {
+/// Opens a `my-world` with these. A process can do so once.
+fn open_own(own: &[&Example]) -> Result<(), String> {
+    let (effects, components): (Vec<&Example>, Vec<&Example>) =
+        own.iter().partition(|one| one.text.starts_with("[[effect]]"));
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("docs").join(own::FOLDER);
     let _ = fs::remove_dir_all(&dir);
     for (one, name) in components.iter().zip('a'..='z') {
@@ -108,6 +111,9 @@ fn open_own(components: &[&Example]) -> Result<(), String> {
         {
             fs::write(folder.join(file), text).unwrap();
         }
+    }
+    if !effects.is_empty() {
+        fs::write(dir.join("effects.toml"), effects.iter().map(|one| one.text.as_str()).collect::<String>()).unwrap();
     }
     own::open(&dir)
 }
@@ -121,12 +127,12 @@ fn every_example_in_the_docs_is_accepted() {
         examples(&name, &fs::read_to_string(page).unwrap())
     };
     let all: Vec<Example> = found.iter().flat_map(read).collect();
-    let (components, pieces): (Vec<&Example>, Vec<&Example>) = all.iter().partition(|one| is_component(one));
-    assert!(!components.is_empty() && pieces.len() > 20, "the examples are not found any more");
+    let (own, pieces): (Vec<&Example>, Vec<&Example>) = all.iter().partition(|one| is_own(one));
+    assert!(!own.is_empty() && pieces.len() > 20, "the examples are not found any more");
 
     let mut refused = vec![];
-    if let Err(why) = open_own(&components) {
-        let at: Vec<_> = components.iter().map(|one| one.at.as_str()).collect();
+    if let Err(why) = open_own(&own) {
+        let at: Vec<_> = own.iter().map(|one| one.at.as_str()).collect();
         refused.push(format!("{}: {why}", at.join(" or ")));
     }
     refused.extend(pieces.iter().filter_map(|one| Some(format!("{}: {}", one.at, accepted(&one.text).err()?))));
