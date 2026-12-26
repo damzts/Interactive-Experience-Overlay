@@ -32,7 +32,7 @@ A command asks a part of Pulse to do something. You type it in your chat, and a 
 | `!cancel task` | Stops following it, in the same way |
 
 - **To pick who answers**, begin with the name: `!talk Shintaro, how are you?`.
-- **A command whose feature is off** does nothing.
+- **A command whose feature is off** does nothing. Without a persona in `pulse.toml`, none of them does, because Pulse then does not listen for yours.
 - **Your own programs can command too.** `!digest` is the topic `do.digest`, so a pass with it in `say` may ask for a recap. One that hears `do.lamp` gets your `!lamp`. Jobs, `!cancel` and `!forget` are only for you.
 - **From another account**, put its Twitch user id, a number, in `user_id` under `[host]`.
 

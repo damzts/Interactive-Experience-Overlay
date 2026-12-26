@@ -5,7 +5,8 @@ import { drawn, fill } from "./drawn.js";
 import { way } from "./kinds/trend.js";
 import { left } from "./kinds/timer.js";
 import { lengths } from "./kinds/bars.js";
-import { address } from "./kinds/image.js";
+import image, { address, reached } from "./kinds/image.js";
+import count, { counted } from "./kinds/count.js";
 import { lit } from "./kinds/lights.js";
 import { part, short, tone } from "./kinds/number.js";
 
@@ -22,6 +23,7 @@ test("a value of the fact goes where its name is, and what is not there is nothi
   assert.equal(fill("{a}", body), 5, "it stays a number");
   assert.deepEqual(fill("{list}", body), [1]);
   assert.equal(fill("{a} of {b.c}, {gone}{none}{b}{zero}", body), "5 of x, 0");
+  assert.equal(fill("{c} degrees", { c: 21.456789 }), "21.46 degrees", "not more digits than one can read");
   for (const text of ["{gone}", "{b.gone.more}", "{constructor}", "{b.toString}"]) assert.equal(fill(text, body), undefined, text);
   assert.equal(fill(40, body), 40);
 });
@@ -48,6 +50,32 @@ test("a fact picks the owner's picture, and what it says stays inside the folder
   assert.equal(file({ effect: "rain" }), "/media/sky/rain.png");
   assert.equal(file({ effect: 'a b"#?' }), "/media/sky/a%20b%22%23%3F.png");
   assert.equal(address(props({ as: "image", file: "{gone}" }, {}).file), "", "nothing");
+});
+
+test("a number picks the last picture that it has reached", () => {
+  const steps = [{ from: 0, file: "calm.png" }, { from: 10, file: "busy.png" }, { from: 50, file: "{it}/wild.png" }];
+  assert.deepEqual([-1, 0, 9.9, 10, "12", 999].map((value) => reached(value, steps)), [undefined, "calm.png", "calm.png", "busy.png", "busy.png", "{it}/wild.png"]);
+  for (const value of [undefined, null, "", "?"]) assert.equal(reached(value, steps), undefined, `${value} is no number`);
+  const file = (n) => props({ as: "image", value: "{n}", steps }, { n, it: "a" }).file;
+  assert.deepEqual([file(3), file(60), file(undefined)], ["calm.png", "a/wild.png", undefined]);
+});
+
+test("a picture is there as often as the value says, and up to the most the rest is dim", (t) => {
+  assert.deepEqual([counted(3, 5), counted("3"), counted(9, 5), counted(-1, 2), counted(2.9, 3)].map(({ all, full }) => [all, full]), [[5, 3], [3, 3], [5, 5], [2, 0], [3, 2]]);
+  assert.deepEqual([counted(1e9), counted(2, 1e9)].map(({ all }) => all), [20, 20], "never too many");
+  for (const value of [undefined, null, "", "?"]) assert.equal(counted(value, 5).all, 0, `${value} is no number, and not 0`);
+  globalThis.document = { createElement: element };
+  t.after(() => { delete globalThis.document; });
+  const el = element("div"), dim = () => el.children.map((img) => img.on);
+  count(el, props({ as: "count", file: "life.png", value: "{lives}", most: 3 }, { lives: 2 }));
+  assert.deepEqual([dim(), el.children[0].src], [[false, false, true], "/media/life.png"]);
+  const [first] = el.children;
+  first.onload();
+  count(el, { file: "life.png", value: 1, most: 2 });
+  assert.ok(el.children[0] === first && !el.hidden);
+  assert.deepEqual(dim(), [false, true]);
+  count(el, { file: "life.png", value: undefined });
+  assert.deepEqual([el.children.length, el.hidden], [0, true]);
 });
 
 test("a trend has the points of its last minutes, and one for each time that it was said", () => {
@@ -80,6 +108,14 @@ test("a timer goes to a moment or on from one, however that is written", () => {
   assert.equal(left("1970-01-01T00:00:10Z", undefined, 0), "0:10");
   assert.equal(left("soon", undefined, 0), "");
   assert.equal(left(undefined, undefined, 0), "", "the fact has no such value");
+});
+
+test("a timer to the end of its fact follows that, and is not there for a fact that stays", () => {
+  const { look } = drawn({ shows: "it", as: "timer", title: "{why}", until: "end" });
+  const seen = (expires_at) => look([{ id: "one", kind: "it", props: { why: "Tea", until: 5 }, expires_at }], 0).drawn.map((one) => one.props);
+  assert.partialDeepStrictEqual(seen(300_000), [{ title: "Tea", until: 300_000 }]);
+  assert.partialDeepStrictEqual(seen(400_000), [{ until: 400_000 }], "it was said again");
+  assert.deepEqual(seen(undefined), []);
 });
 
 test("a number is as short as one can read it", () => {
@@ -119,6 +155,8 @@ const element = (tag) => ({
   style: { setProperty(_, value) { this.part = value; } },
   get firstChild() { return this.children[0]; },
   append(...all) { for (const one of all) { one.home = this; this.children.push(one); } },
+  getAttribute(name) { return this[name] ?? null; },
+  setAttribute(name, value) { this[name] = value; },
   remove() { this.home.children.splice(this.home.children.indexOf(this), 1); },
   toggleAttribute(_, on) { this.on = on; },
 });
@@ -143,7 +181,29 @@ test("bars, lights and lines keep their elements, so that a change can be seen t
 
 test("what a table draws fades for as long as it stays", async () => {
   const [, seconds] = /\.drawn > \.prop[^{]*\{ transition: opacity ([\d.]+)s/.exec(readFileSync(new URL("./world.css", import.meta.url), "utf8"));
-  for (const name of ["bars", "card", "dial", "lights", "list", "number", "trend"]) {
+  for (const name of ["bars", "card", "count", "dial", "image", "lights", "list", "number", "timer", "trend"]) {
     assert.equal((await import(`./kinds/${name}.js`)).LEAVE_MS, 1000 * Number(seconds), name);
   }
+});
+
+test("a picture takes room only while it is there, and is not loaded again for nothing", (t) => {
+  globalThis.document = { createElement: element };
+  t.after(() => { delete globalThis.document; });
+  const el = element("div");
+  image(el, { file: "a.png" });
+  const [img] = el.children;
+  assert.deepEqual([img.src, el.hidden], ["/media/a.png", true], "not before it is loaded");
+  img.onload();
+  assert.equal(el.hidden, false);
+  let loads = 0;
+  img.setAttribute = (_, value) => { img.src = value; loads++; };
+  image(el, { file: "a.png" });
+  assert.equal(loads, 0);
+  image(el, { file: "b.png" });
+  assert.deepEqual([img.src, el.hidden, el.children.length], ["/media/b.png", false, 1], "the one before stays until then");
+  img.onerror();
+  assert.equal(el.hidden, true, "no such file");
+  img.onload();
+  image(el, { file: undefined });
+  assert.deepEqual([img.src, el.hidden], ["", true]);
 });

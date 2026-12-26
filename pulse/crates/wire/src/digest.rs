@@ -16,4 +16,7 @@ pub struct Ready {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Unavailable {
     pub why: String,
+    /// The next one would most likely fail too: no key, no money left for today, or no answer from Claude.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lasts: bool,
 }

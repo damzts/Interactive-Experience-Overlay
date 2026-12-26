@@ -7,9 +7,13 @@ use serde::{Deserialize, Serialize};
 pub const SESSION_START: &str = "session.start";
 pub const SESSION_DONE: &str = "session.done";
 pub const SESSION_FAILED: &str = "session.failed";
+/// The pull request of a session was merged. That can be long after its end.
+pub const SESSION_MERGED: &str = "session.merged";
 pub const TASK_START: &str = "task.start";
 pub const TASK_DONE: &str = "task.done";
 pub const TASK_FAILED: &str = "task.failed";
+/// As [`SESSION_MERGED`], of a task.
+pub const TASK_MERGED: &str = "task.merged";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Job {

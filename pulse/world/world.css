@@ -107,10 +107,21 @@ p[data-scroll] span { display: block; animation: scroll linear both; }
 
 /* Components that are only a table in world.toml. The words are the owner's, so their letters stay as they are. */
 .drawn { display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
-.image { position: absolute; inset: 0; background: center / contain no-repeat; }
 /* As long as LEAVE_MS in kinds/number.js. It goes with a transition, so one that comes back is light again at once and does not enter anew. */
 .drawn > .prop, .component > .card { transition: opacity 0.3s; }
 .drawn > [data-leaving], .component > .card[data-leaving] { opacity: 0; }
+/* Several share the height, and one alone has all of it. */
+:is(.image, .count) { flex: 1 1 0; min-height: 0; }
+/* One that goes while others are there makes room at once, or the others would jump when it has faded. */
+:is(.image, .count):is([hidden], [data-leaving]:not(:only-child)) { display: none; }
+.image img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.count { --gap: calc(0.6 * var(--u)); display: flex; gap: var(--gap); }
+.count img { height: 100%; max-width: calc((100% + var(--gap)) / var(--all) - var(--gap)); object-fit: contain; transition: opacity 0.3s; }
+.count img[data-missing] { opacity: 0.25; }
+/* The property is there only while there is wind, so without any nothing is animated. It blows from the right, and they hang. */
+:root[style*="--air-wind"] :is(.image, .count) img { transform-origin: 50% 0; animation: sway 1.8s ease-in-out infinite alternate; }
+:root[style*="--air-wind"] .count img:nth-child(even) { animation-delay: -0.8s; }
+@keyframes sway { from { rotate: calc(0.5deg * var(--air-wind, 0)); } to { rotate: calc(4deg * var(--air-wind, 0)); } }
 .drawn b { text-transform: none; }
 .drawn b:empty, .drawn small:empty { display: none; }
 :is(.number, .trend, .timer, .list p, .bars p) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.8em; }

@@ -8,7 +8,10 @@ use crate::{
     budget::{load, save},
     github::{Newest, Pull, Repo},
     issue::Goal,
-    job::{Call, Came, End, Looked, Meant, News, Open, Shown, Subject, TASK as KIND, Turn, Unstarted, new_id, poll_ms},
+    job::{
+        Call, Came, End, Finished, Looked, Meant, News, Open, Shown, Subject, TASK as KIND, Turn, Unstarted, new_id,
+        poll_ms,
+    },
     job_words::{Line, Note},
     kit::{Kit, Wish},
     known::{Cost, Known, Told},
@@ -30,6 +33,9 @@ use pulse_wire::{
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, time::Duration};
 
+/// How long Pulse goes on looking for what a task opened after it was told as over, and how often. Most open nothing any more.
+const LATE_MS: u64 = 24 * 60 * 60_000;
+const LATE_LOOK_MS: u64 = 60_000;
 /// Under the folder of `pulse.toml`.
 const KEPT: &str = "cache/task.json";
 
@@ -90,6 +96,21 @@ struct Later {
     goal: String,
 }
 
+/// A task that was told as over, or whose start was cut off, while it may still open something.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Late {
+    job: Running,
+    /// Since when, in unix milliseconds.
+    since: u64,
+}
+
+impl Late {
+    fn new(job: Running) -> Self {
+        Self { job, since: unix_ms() }
+    }
+}
+
 /// What is kept between runs of the hub.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -97,6 +118,8 @@ struct Kept {
     jobs: Vec<Running>,
     pulls: Vec<u64>,
     later: Vec<Later>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    late: Vec<Late>,
     /// The only ones, in a file from before there could be several.
     #[serde(skip_serializing)]
     job: Option<Running>,
@@ -114,11 +137,12 @@ pub struct TaskRunner {
     /// Those under way, the oldest first.
     runs: Vec<Run>,
     later: Vec<Later>,
+    late: Vec<Late>,
     /// The pull requests of tasks, the newest last. One may be merged or closed by now.
     pulls: Vec<u64>,
     /// One look at GitHub tells of all that are under way.
     look: Call<Result<Newest, String>>,
-    next_look: u64,
+    last_look: Option<u64>,
 }
 
 impl TaskRunner {
@@ -132,16 +156,19 @@ impl TaskRunner {
         kept.pulls.extend(kept.pull.take());
         let mut news = News::new(KIND, table.into(), github, &[&table.routine_token], cast);
         let mut runs = vec![];
+        let mut found = false;
         for job in kept.jobs {
             if job.session.is_none() {
                 tracing::warn!("task {} was cut off while starting: look for it on claude.ai/code", job.id);
+                kept.late.push(Late::new(job));
+                found = true;
                 continue;
             }
             tracing::info!(task = %job.id, "following a task from before the restart");
             let by = news.next_teller();
             runs.push(Run { shown: news.show(by, job.subject()), job, call: Call::none() });
         }
-        Ok(Self {
+        let node = Self {
             kit,
             routine: Routine::of(table, &github.base)?,
             repo: Repo::of(github)?,
@@ -150,10 +177,16 @@ impl TaskRunner {
             asked: vec![],
             runs,
             later: kept.later,
+            late: kept.late,
             pulls: kept.pulls,
             look: Call::none(),
-            next_look: 0,
-        })
+            last_look: None,
+        };
+        // Else its day would begin again with each restart.
+        if found {
+            node.keep();
+        }
+        Ok(node)
     }
 
     /// Asks `url` instead of claude.ai and GitHub, so a test can answer.
@@ -181,7 +214,8 @@ impl TaskRunner {
     /// False if the tasks could not be written down.
     fn keep(&self) -> bool {
         let jobs = self.runs.iter().map(|run| run.job.clone()).collect();
-        let kept = Kept { jobs, pulls: self.pulls.clone(), later: self.later.clone(), ..Kept::default() };
+        let (pulls, later, late) = (self.pulls.clone(), self.later.clone(), self.late.clone());
+        let kept = Kept { jobs, pulls, later, late, ..Kept::default() };
         let written = save(&self.file, &kept);
         if let Err(e) = &written {
             tracing::warn!(%e, "tasks will be forgotten if the hub restarts");
@@ -392,6 +426,9 @@ impl TaskRunner {
             Err(Unstarted { why, may_run }) => {
                 let page = if may_run { ". It may be running: look on claude.ai/code" } else { "" };
                 tracing::warn!(%why, "task {} did not start{page}", job.id);
+                if may_run && job.stopping.is_none() {
+                    self.late.push(Late::new(job.clone()));
+                }
                 self.end(at, News::unstarted(may_run), re, out);
             }
         }
@@ -410,22 +447,56 @@ impl TaskRunner {
         };
         let minutes = system::get().jobs.task_minutes;
         if let Some(came) = newest.came(&job.id, job.pull) {
-            tracing::info!(target: PRIVATE, "task {} is done:\n{}\n{}", job.id, came.report, came.on_stream);
-            if let Some(pull) = came.pull.or(job.pull) {
-                self.pulls.retain(|other| *other != pull);
-                self.pulls.push(pull);
-                let over = self.pulls.len().saturating_sub(system::get().jobs.rounds);
-                self.pulls.drain(..over);
-            }
-            let end = self.news.finished(job.agent.clone(), &came);
+            let job = job.clone();
+            let end = self.done(&job, &came);
             self.end(at, end, None, out);
         } else if unix_ms().saturating_sub(job.began) > minutes * 60_000 {
             let page = job.session.as_deref().map(routine::page).unwrap_or_default();
             tracing::warn!("task {} opened nothing in {minutes} minutes. Look at its page: {page}", job.id);
+            self.late.push(Late::new(job.clone()));
             self.end(at, End::failed(Line::Failed, Note::Failed, false), None, out);
         } else {
             self.news.working(shown, Note::Working, job.told("working"), out);
         }
+    }
+
+    /// A task whose result is on GitHub. More rounds can follow on it.
+    fn done(&mut self, job: &Running, came: &Finished) -> End {
+        tracing::info!(target: PRIVATE, "task {} is done:\n{}\n{}", job.id, came.report, came.on_stream);
+        if let Some(pull) = came.pull.or(job.pull) {
+            self.pulls.retain(|other| *other != pull);
+            self.pulls.push(pull);
+            let over = self.pulls.len().saturating_sub(system::get().jobs.rounds);
+            self.pulls.drain(..over);
+        }
+        self.news.finished(job.agent.clone(), came)
+    }
+
+    /// Tells of those that opened something after all, and gives up on the oldest.
+    fn looked_late(&mut self, newest: &Newest, out: &mut Out) {
+        let before = self.late.len();
+        for late in std::mem::take(&mut self.late) {
+            if let Some(came) = newest.came(&late.job.id, late.job.pull) {
+                let by = self.news.next_teller();
+                let shown = self.news.show(by, late.job.subject());
+                let end = self.done(&late.job, &came);
+                self.news.end(shown, end, late.job.told(""), None, out);
+            } else if unix_ms().saturating_sub(late.since) < LATE_MS {
+                self.late.push(late);
+            }
+        }
+        if self.late.len() != before {
+            self.keep();
+        }
+    }
+
+    /// Whether to look at GitHub now. For those that are late that is seldom.
+    fn is_look_due(&self, now: u64) -> bool {
+        let runs = self.runs.iter().any(|run| run.job.session.is_some());
+        let every = if runs { poll_ms() } else { LATE_LOOK_MS };
+        (runs || !self.late.is_empty())
+            && self.look.is_idle()
+            && self.last_look.is_none_or(|last| now >= last.saturating_add(every))
     }
 
     /// Starts the rounds whose pull request is free again. No command of the host is answered then.
@@ -448,7 +519,14 @@ fn numbered(goal: &str) -> Option<(u64, &str)> {
 impl Node for TaskRunner {
     const WHO: &str = "task-runner";
     const MAY: Grant = Grant {
-        say: &[persona::OFFER_ATTENTION, job::TASK_START, job::TASK_DONE, job::TASK_FAILED, stage::PUT],
+        say: &[
+            persona::OFFER_ATTENTION,
+            job::TASK_START,
+            job::TASK_DONE,
+            job::TASK_FAILED,
+            job::TASK_MERGED,
+            stage::PUT,
+        ],
         hear: &[host::DO_TASK, host::DO_ROUND, host::DO_CANCEL, host::DO_FORGET],
         ..Grant::NONE
     };
@@ -493,10 +571,13 @@ impl Node for TaskRunner {
                     self.looked(at, &newest, out);
                 }
             }
+            if let Ok(newest) = &newest {
+                self.looked_late(newest, out);
+            }
         }
         self.start_later(out);
-        if now >= self.next_look && self.look.is_idle() && self.runs.iter().any(|run| run.job.session.is_some()) {
-            self.next_look = now + poll_ms();
+        if self.is_look_due(now) {
+            self.last_look = Some(now);
             let repo = self.repo.clone();
             self.look.spawn(None, async move { repo.newest().await });
         }

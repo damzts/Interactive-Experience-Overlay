@@ -67,7 +67,7 @@ value = "{celsius}"
 unit = "°C"
 ```
 
-`shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a dial, a text, a list, bars, lights, a trend and a timer. [Show your own
+`shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a dial, a text, a picture, a list, bars, lights, a trend and a timer. [Show your own
 things](../world/own.md) explains them, and how to draw something of your own.
 
 ## 4. Run it
@@ -103,3 +103,10 @@ its name and that key from you.
 - If it keeps or shows what viewers write, let it hear `twitch.removed` too, and forget what a moderator took away.
 - `*` stands for one word of a topic, and `**` at its end for all that follow: `room.*`, `room.**`.
 - What comes with Pulse uses the same topics, so your program can hear chat too. They are all in the [list of nodes and topics](../nodes.md).
+
+## If it does not work
+
+| What you see | What to do |
+|---|---|
+| Nothing on screen | Look for `was refused` in the hub's window. Then see that a table in `world.toml` draws the `kind` that the program says |
+| `stopped, starting it again` | The program ended. The lines above that say why, if it printed anything |

@@ -27,7 +27,8 @@ The word in brackets says where a note is from: Pulse itself, you (`host`), or c
 
 - **One viewer is not chat.** A note from chat needs at least two, and no note has a viewer's name.
 - **If a moderator removes a message** while the hub runs, the notes made from it go too.
-- **What you said** becomes a note only while the captions of `[mic]` are on.
+- **What chat says about a real name, an address or a phone number** is not kept.
+- **What you said to a persona** can become a note, typed or spoken. With `captions = false` under `[mic]` none of it does.
 - **What a persona said is never a source**, or its mistakes would become facts.
 
 ## Put something in, take something out
@@ -38,7 +39,7 @@ The word in brackets says where a note is from: Pulse itself, you (`host`), or c
 
 ## What a persona gets
 
-With each answer go `always.md`, the notes of today, and a line for each of the last days. That stays the same size after a year. For older things they search all files by words and dates, which can take a second
+With each answer go `always.md`, the notes of today, a line for each of the last days, and the last jobs in short. That stays the same size after a year. For older things they search all files by words and dates, which can take a second
 call. If nothing is there, they say so. They may not make up how something ended.
 
 ## When a day ends
@@ -51,7 +52,7 @@ on which it ends.
 
 ## Jobs
 
-What became of each session and task is in `cache/memory/jobs.jsonl`: who did it, what you asked, how it ended, what it opened, the time, the cost and the report. Only what viewers may see is in it, so nothing
+With `[digest]`, what became of each session and task is in `cache/memory/jobs.jsonl`: who did it, what you asked, how it ended, what it opened, the time, the cost and the report. Only what viewers may see is in it, so nothing
 if `on_stream = false`.
 
 Whether a pull request was merged comes later, so Pulse looks that up on GitHub every few minutes. A persona then says "merged" because it is. Older jobs are found by the same search as the notes, and `!forget`

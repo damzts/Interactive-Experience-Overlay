@@ -232,6 +232,11 @@ impl Config {
         if self.persona.is_empty() { Ok(None) } else { Cast::new(shared, self.persona.clone()).map(Some) }
     }
 
+    /// The folder of the owner's pictures, relative to the file. It is there without a persona too.
+    pub fn media(&self) -> Option<&str> {
+        self.cast.as_ref()?.media.as_deref()
+    }
+
     /// What can happen in the world.
     pub fn effects(&self) -> Vec<Effect> {
         self.world.effects()
@@ -344,7 +349,7 @@ impl Config {
             feature("chat", chat, &[]),
             feature("hints", hints, &[]),
             Feature { name: "persona", needs: &[], table: persona.first().map(|one| one as _) },
-            feature("cast", cast, &[Persona]),
+            feature("cast", cast, if cast.as_ref().is_some_and(Shared::needs_persona) { &[Persona] } else { &[] }),
             feature("reader", reader, &[Persona]),
             feature("idle", idle, &[Persona]),
             feature("events", events, &[Persona]),
@@ -507,11 +512,20 @@ mod tests {
         let ids: Vec<&str> = cast.personas().iter().map(|persona| persona.id.as_str()).collect();
         assert_eq!((ids, cast.main().id.as_str()), (vec!["ene", "kaz"], "kaz"));
         assert!(cast.personas()[0].voice.is_some() && cast.main().voice.is_none());
-        assert_eq!((cast.deny.as_slice(), cast.media.as_deref()), (["x".to_string()].as_slice(), Some("m")));
+        assert_eq!(cast.deny, ["x"]);
 
         let alone = Config::parse(ENE).unwrap().cast().unwrap().unwrap();
         assert_eq!(alone.main().id, "ene", "nobody else could be meant");
         assert!(Config::parse("[chat]").unwrap().cast().unwrap().is_none());
+    }
+
+    #[test]
+    fn the_folder_of_pictures_needs_no_persona() {
+        let config = Config::parse("[cast]\nmedia = 'm'").unwrap();
+        assert!(config.media() == Some("m") && config.cast().unwrap().is_none());
+        assert_eq!(Config::parse("[chat]").unwrap().media(), None);
+        let why = Config::parse("[cast]\nmedia = 'm'\ndeny = ['x']").unwrap_err();
+        assert!(why.contains("[cast] needs a persona"), "{why}");
     }
 
     #[test]

@@ -107,12 +107,13 @@ impl Past {
         read(&self.record()).lines().filter_map(Entry::read).collect()
     }
 
-    /// Writes down how a job ended. The oldest go when there are too many.
+    /// Writes down how a job ended, in place of an earlier end of the same one. The oldest go when there are too many.
     pub(crate) fn job_ended(&self, entry: Entry) {
         let now = self.now();
         let entry = Entry { day: self.day_at(now).to_string(), time: now.format("%H:%M").to_string(), ..entry };
         let Ok(line) = serde_json::to_string(&entry) else { return };
         self.change_jobs(|lines| {
+            lines.retain(|line| Entry::read(line).is_none_or(|other| other.id != entry.id));
             lines.push(line);
             let over = lines.len().saturating_sub(system::get().memory.jobs);
             lines.drain(..over);
@@ -130,15 +131,23 @@ impl Past {
         open
     }
 
-    /// Writes down how these stand on GitHub now, by their number.
-    pub(crate) fn stands(&self, now: &[(u64, Stands)]) {
-        let changed = |line: &str| {
+    /// Writes down how these stand on GitHub now, by their number. Returns the jobs whose pull request was merged
+    /// since the last look, the newest one of each.
+    pub(crate) fn stands(&self, now: &[(u64, Stands)]) -> Vec<Entry> {
+        let mut merged: Vec<Entry> = vec![];
+        let mut changed = |line: &str| {
             let mut entry = Entry::read(line)?;
             let opened = entry.opened.as_mut()?;
             let (_, stands) =
                 now.iter().find(|(number, stands)| *number == opened.number && *stands != opened.stands)?;
             opened.stands = *stands;
-            serde_json::to_string(&entry).ok()
+            let (number, is_merged) = (opened.number, opened.pull && *stands == Stands::Merged);
+            let line = serde_json::to_string(&entry).ok();
+            if is_merged {
+                merged.retain(|other| other.opened.is_none_or(|opened| opened.number != number));
+                merged.push(entry);
+            }
+            line
         };
         self.change_jobs(|lines| {
             for line in lines {
@@ -147,6 +156,7 @@ impl Past {
                 }
             }
         });
+        merged
     }
 
     /// Drops the jobs that ended on this day, or all of them. False if there was none.
