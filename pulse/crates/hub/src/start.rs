@@ -89,7 +89,7 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
 }
 
 /// A rule with its commands as the gate would pass them on.
-fn ready(when: &When, config: &Config, cast: Option<&Cast>) -> Rule {
+pub fn ready(when: &When, config: &Config, cast: Option<&Cast>) -> Rule {
     let said = when.say.iter().map(|topic| Does::Say { topic: topic.clone(), body: when.body.clone() });
     let done = when.commands().map(|cmd| {
         if cmd.cmd != Command::Effect {
