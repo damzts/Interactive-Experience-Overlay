@@ -234,6 +234,7 @@ const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
   caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
+  evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
 };
 
 for (const name of names) {

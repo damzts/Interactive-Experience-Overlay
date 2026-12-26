@@ -46,6 +46,19 @@ pub struct FlowNode {
     pub count: u32,
 }
 
+/// What stays of an evening, as counts. They only go up, and name nobody.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EveningProps {
+    /// New subs, months that were renewed, and each gift.
+    pub subs: u32,
+    pub follows: u32,
+    pub raids: u32,
+    /// Sessions and tasks that were done.
+    pub jobs: u32,
+    /// Those that somebody won.
+    pub votes: u32,
+}
+
 /// People who came together from another channel.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RaidProps {

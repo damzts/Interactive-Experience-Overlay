@@ -18,6 +18,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `chat-wall` | Shows the newest lines of chat for a few seconds | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `host.cmd` | `stage.put`, `stage.remove`, `stage.clear` |
 | `demo` | `pulse --demo`: stands in for all that is outside, so that the overlay can be seen without a stream | none | `twitch.chat`, `twitch.event`, `responder.thinking`, `responder.asked`, `persona.offer.reply`, `persona.offer.digest`, `persona.offer.attention`, `claude.start`, `claude.thinking`, `claude.done`, `session.*`, `stage.put` |
 | `desk` | Opens one window with the viewer's question that a persona is working on | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | `stage.put`, `stage.remove` |
+| `evening` | Counts what stays of an evening: subs and gifts, followers, raids, finished jobs and decided votes | `twitch.event`, `session.done` (peek), `task.done` (peek), `vote.result` (peek) | `stage.put` |
 | `flow` | Tells who says something on the hub, and how much, for a picture of the hub itself | `**` (peek) | `stage.put` |
 | `herald` | Asks for the effects of what happens on Twitch | `twitch.event` | `world.ask`, `stage.put` |
 | `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | `stage.put` |
@@ -74,21 +75,21 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `responder.asked` | `demo`, `responder` | `desk` |
 | `responder.thinking` | `demo`, `responder` | `presenter` |
 | `responder.unavailable` | `responder` | `desk`, `hints`, `presenter` |
-| `session.done` | `demo`, `session-runner` | `huddle` |
+| `session.done` | `demo`, `session-runner` | `evening`, `huddle` |
 | `session.failed` | `demo`, `session-runner` | `huddle` |
 | `session.start` | `demo`, `session-runner` | none |
 | `stage.clear` | `chat-wall` | none |
-| `stage.put` | `backstage`, `chat-wall`, `demo`, `desk`, `herald`, `hints`, `host-caption`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
+| `stage.put` | `backstage`, `chat-wall`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
 | `stage.remove` | `backstage`, `chat-wall`, `desk`, `now`, `presenter`, `world-keeper` | none |
-| `task.done` | `task-runner` | `huddle` |
+| `task.done` | `task-runner` | `evening`, `huddle` |
 | `task.failed` | `task-runner` | `huddle` |
 | `task.start` | `task-runner` | none |
 | `twitch.chat` | `demo`, `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `hints`, `host-gate`, `huddle`, `responder`, `viewer-gate`, `vote`, `world-keeper` |
-| `twitch.event` | `demo`, `twitch` | `chat-digest`, `herald`, `huddle`, `thanks` |
+| `twitch.event` | `demo`, `twitch` | `chat-digest`, `evening`, `herald`, `huddle`, `thanks` |
 | `twitch.ignored` | `twitch` | `chat-wall` |
 | `twitch.removed` | `twitch` | `chat-asker`, `chat-digest`, `chat-reader`, `chat-wall`, `desk`, `huddle`, `mouth`, `responder` |
 | `vote.open` | `vote` | `huddle` |
-| `vote.result` | `vote` | `chat-digest`, `huddle`, `theme` |
+| `vote.result` | `vote` | `chat-digest`, `evening`, `huddle`, `theme` |
 | `vote.soon` | `vote` | `hints` |
 | `world.ask` | `herald`, `host-gate`, `idle`, `viewer-gate`, `vote` | `world-keeper` |
 

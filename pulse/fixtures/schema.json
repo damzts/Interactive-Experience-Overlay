@@ -148,6 +148,49 @@
       "title": "EffectProps",
       "type": "object"
     },
+    "evening": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What stays of an evening, as counts. They only go up, and name nobody.",
+      "properties": {
+        "follows": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "jobs": {
+          "description": "Sessions and tasks that were done.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "raids": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "subs": {
+          "description": "New subs, months that were renewed, and each gift.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "votes": {
+          "description": "Those that somebody won.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "subs",
+        "follows",
+        "raids",
+        "jobs",
+        "votes"
+      ],
+      "title": "EveningProps",
+      "type": "object"
+    },
     "flow": {
       "$defs": {
         "FlowNode": {

@@ -30,7 +30,8 @@ use pulse_settings::{
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
 use pulse_world::{
-    Backstage, ChatWall, DeskNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode, WorldKeeper,
+    Backstage, ChatWall, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
+    WorldKeeper, evening::Counts,
 };
 use std::{
     collections::HashMap,
@@ -103,6 +104,10 @@ impl Start<'_> {
         // First, so that it knows everybody.
         if self.setup.demo || config.world.shows("flow") {
             host(self.hub(), || Ok(FlowNode::default())).await?;
+        }
+        if self.setup.demo || config.world.shows("evening") {
+            let counts = Counts::default();
+            host(self.hub(), move || Ok(EveningNode::new(counts.clone()))).await?;
         }
         if !config.when.is_empty() {
             host_with(self.hub(), rules(config), || Ok(RulesNode::new(&config.when))).await?;

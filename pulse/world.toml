@@ -36,7 +36,7 @@
 #[components.hint-card]      # needs [hints]
 
 #[components.now-card]       # what you say is on, with !now, and for how long. Needs a persona
-
+#[components.street]         # houses along the bottom edge, which light up with each sub, raid and finished job of the evening
 #[components.flow]           # the hub itself: who says something, and how much. With `alone = true`, only you see it
 
 # One of your own, without a file. `shows` is the kind of the fact that a program says, and {name} is a value in it. `as` is number,
