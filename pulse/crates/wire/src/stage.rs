@@ -182,6 +182,14 @@ pub struct NoticeProps {
     pub soon: bool,
 }
 
+/// What is on, as the host says it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NowProps {
+    pub text: String,
+    /// When the host said it, in milliseconds of 1970.
+    pub since: u64,
+}
+
 /// Something that happens in the world. The hub takes it away when it is over.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EffectProps {

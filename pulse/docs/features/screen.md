@@ -23,6 +23,7 @@ This is where each one is by itself:
 | `flow` | nothing | 34% | 4% | 32% | 44% | 614 x 475 |
 | `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
+| `now-card` | `[persona]` | 4% | 95% | 66% | 4% | 1267 x 43 |
 | `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
 | `vote-card` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
@@ -70,6 +71,11 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
 
 Nothing moves without a reason. While nothing happens the page draws nothing new, so it takes no power from your game.
+
+## What is on
+
+`[components.now-card]` shows what you last said with `!now`, and for how long that has been on. It is one line under the captions, and a long title is cut. It
+moves only when you say something new. `!now` alone takes it away. If your game has something at that edge, give it another place.
 
 ## The hub itself
 

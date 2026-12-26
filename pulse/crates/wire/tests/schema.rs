@@ -49,6 +49,7 @@ fn current() -> Value {
             "speaker": schema_for!(stage::SpeakerProps),
             "caption": schema_for!(stage::CaptionProps),
             "notice": schema_for!(stage::NoticeProps),
+            "now": schema_for!(stage::NowProps),
             "effect": schema_for!(stage::EffectProps),
             "theme": schema_for!(stage::ThemeProps),
         },

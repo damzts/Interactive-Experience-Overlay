@@ -266,6 +266,27 @@
       "title": "NoticeProps",
       "type": "object"
     },
+    "now": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What is on, as the host says it.",
+      "properties": {
+        "since": {
+          "description": "When the host said it, in milliseconds of 1970.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "since"
+      ],
+      "title": "NowProps",
+      "type": "object"
+    },
     "question": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "description": "The viewer's question that is being answered.",

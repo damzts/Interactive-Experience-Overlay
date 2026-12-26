@@ -233,7 +233,7 @@ const names = readdirSync(new URL("./components/", import.meta.url));
 const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
-  caption: { by: "persona" }, notice: {}, flow: { nodes: [] },
+  caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
 };
 
 for (const name of names) {
@@ -338,6 +338,12 @@ test("what is drawn has its order from what it is", async () => {
   const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
   const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];
   assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
+});
+
+test("how long something is on is told in minutes, and not in the first one", async () => {
+  const { lasted } = await import("./components/now-card/now.js");
+  const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));
+  assert.deepEqual(told, ["", "", "1 min", "59 min", "1 h", "1 h 1 min", "10 h 5 min"]);
 });
 
 test("a theme sets every property of the look and nothing else", () => {
