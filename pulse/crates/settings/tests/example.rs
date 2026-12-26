@@ -55,8 +55,7 @@ fn a_demo_drops_every_feature_that_reaches_outside() {
 
 /// Settings that are off with another value than Pulse uses without them, and that are not called an example.
 fn not_defaults(example: &str, read: impl Fn(&str) -> Result<String, String>) -> Vec<&str> {
-    // The pictures are kept in no order, so they cannot be compared. None of them is a default.
-    let lines: Vec<&str> = example.lines().filter(|line| !line.contains("avatar = ")).collect();
+    let lines: Vec<&str> = example.lines().collect();
     let config = |lines: &[&str]| read(&all_on(&lines.join("\n")));
     let all = config(&lines);
     let (mut found, mut table) = (vec![], "");

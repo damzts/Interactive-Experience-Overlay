@@ -7,7 +7,7 @@ use crate::{
 };
 use pulse_wire::persona::Mood;
 use serde::{Deserialize, Deserializer, de::Error};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 /// What speaks a persona's lines. `engine::fit_voices` fills in the programs of an `engine`.
 #[derive(Debug, Clone, Deserialize)]
@@ -58,6 +58,60 @@ fn speed() -> f64 {
     SPEED
 }
 
+/// Files inside `media`. In the settings one file stands for a list of one.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(from = "OneOrMore")]
+pub struct Files(pub Vec<String>);
+
+#[derive(Deserialize)]
+#[serde(untagged, expecting = "expected a file, or a list of files")]
+enum OneOrMore {
+    One(String),
+    More(Vec<String>),
+}
+
+impl From<OneOrMore> for Files {
+    fn from(files: OneOrMore) -> Self {
+        Self(match files {
+            OneOrMore::One(file) => vec![file],
+            OneOrMore::More(files) => files,
+        })
+    }
+}
+
+/// The pictures for each mood, and for the time in which it works on an answer.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Avatar {
+    pub neutral: Files,
+    pub happy: Files,
+    pub sad: Files,
+    pub excited: Files,
+    pub thinking: Files,
+}
+
+impl Avatar {
+    /// Each file, with the name of what it is for.
+    pub fn all(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        let Self { neutral, happy, sad, excited, thinking } = self;
+        [("neutral", neutral), ("happy", happy), ("sad", sad), ("excited", excited), ("thinking", thinking)]
+            .into_iter()
+            .flat_map(|(what, files)| files.0.iter().map(move |file| (what, file.as_str())))
+    }
+
+    /// Those for a line in this mood, or without one those for thinking. What has none uses those of `neutral`.
+    pub fn of(&self, mood: Option<Mood>) -> &[String] {
+        let own = match mood {
+            None => &self.thinking,
+            Some(Mood::Neutral) => &self.neutral,
+            Some(Mood::Happy) => &self.happy,
+            Some(Mood::Sad) => &self.sad,
+            Some(Mood::Excited) => &self.excited,
+        };
+        if own.0.is_empty() { &self.neutral.0 } else { &own.0 }
+    }
+}
+
 /// Somebody on stream. Each has a table `[persona.<id>]`, all with the same keys.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,9 +138,8 @@ pub struct Persona {
     /// From the end of a line until it says something unasked again.
     #[serde(default)]
     pub rest_seconds: u64,
-    /// A picture inside `media` for each mood. Moods without one use `neutral`'s.
     #[serde(default)]
-    pub avatar: HashMap<Mood, String>,
+    pub avatar: Avatar,
     #[serde(default)]
     pub look: Look,
     /// Without one it sounds like the main persona.
@@ -104,7 +157,7 @@ impl Persona {
             heard_as: vec![],
             answer_letters: answer_letters(),
             rest_seconds: 0,
-            avatar: HashMap::new(),
+            avatar: Avatar::default(),
             look: Look::default(),
             voice: None,
         }
@@ -258,7 +311,7 @@ impl Cast {
                     "[persona.{id}.voice] `volume` must be 0 to 1, where 1 is as loud as the voice is"
                 ));
             }
-            if !persona.avatar.is_empty() && media.is_none() {
+            if persona.avatar.all().next().is_some() && media.is_none() {
                 return Err(format!("{at} avatar needs `media` under [cast], the folder the pictures are in"));
             }
             for name in persona.called() {

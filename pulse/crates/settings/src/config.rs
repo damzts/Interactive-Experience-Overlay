@@ -420,7 +420,7 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pulse_wire::stage::Theme;
+    use pulse_wire::{persona::Mood, stage::Theme};
 
     const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
     const KAZ: &str = "[persona.kaz]\nname = 'Kaz'\ncharacter = 'a robot'\n";
@@ -526,6 +526,24 @@ mod tests {
         assert_eq!(Config::parse("[chat]").unwrap().media(), None);
         let why = Config::parse("[cast]\nmedia = 'm'\ndeny = ['x']").unwrap_err();
         assert!(why.contains("[cast] needs a persona"), "{why}");
+    }
+
+    #[test]
+    fn a_mood_has_one_picture_or_a_list_and_without_any_that_of_neutral() {
+        let avatar = |set: &str| {
+            let config = Config::parse(&format!("[cast]\nmedia = 'm'\n{ENE}avatar = {{ {set} }}\n"));
+            config.map(|config| config.persona[0].avatar.clone())
+        };
+        let own = avatar("neutral = 'a.png', sad = ['b.png', 'c.png'], thinking = 'd.png', happy = []").unwrap();
+        assert_eq!([own.of(Some(Mood::Sad)), own.of(None)].concat(), ["b.png", "c.png", "d.png"]);
+        assert_eq!([own.of(Some(Mood::Happy)), own.of(Some(Mood::Excited))].concat(), ["a.png", "a.png"]);
+        assert_eq!(avatar("neutral = 'a.png'").unwrap().of(None), ["a.png"]);
+        let what: Vec<_> = own.all().map(|(what, _)| what).collect();
+        assert_eq!(what, ["neutral", "sad", "sad", "thinking"]);
+        for (wrong, says) in [("angry = 'x.png'", "`thinking`"), ("sad = 1", "expected a file, or a list of files")] {
+            let why = avatar(wrong).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
     }
 
     #[test]

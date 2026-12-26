@@ -1,5 +1,6 @@
 //! Shows who is on stage: whoever talks, with a caption, and before that whoever thinks about an answer.
 
+use crate::pictures::Pictures;
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{cast::Cast, system};
 use pulse_wire::{
@@ -9,6 +10,7 @@ use pulse_wire::{
     stage::{self, CaptionProps, SpeakerProps, Who},
 };
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 const CAPTION: &str = "caption";
 const SPEAKER: &str = "speaker";
@@ -28,27 +30,15 @@ fn who(persona: &str, cast: &Cast) -> Option<Who> {
     Some(Who { id: known.id.clone(), name: known.name.clone(), cast })
 }
 
-fn speaker(persona: &str, mood: Mood, talking: bool, cast: &Cast) -> SpeakerProps {
-    let pictures = cast.personas().iter().find(|known| known.id == persona).map(|known| &known.avatar);
-    let picture = pictures.and_then(|own| own.get(&mood).or_else(|| own.get(&Mood::Neutral)));
-    let src = picture.map(|file| format!("/media/{file}"));
-    SpeakerProps { mood, talking, src, who: who(persona, cast) }
-}
-
 fn put_speaker(persona: &str, props: SpeakerProps, ttl_ms: u64) -> (&'static str, Value) {
     (stage::PUT, json!({"id": speaker_id(persona), "kind": SPEAKER, "props": props, "ttl_ms": ttl_ms}))
 }
 
-fn look_in(persona: &str, cast: &Cast, ttl_ms: u64) -> (&'static str, Value) {
-    put_speaker(persona, speaker(persona, Mood::Neutral, false, cast), ttl_ms)
-}
-
 /// Returns the `stage.*` signals for a line. The hub's timer takes them down, so a
 /// crashed persona leaves nothing stuck.
-fn show(line: &Speak, cast: &Cast) -> [(&'static str, Value); 2] {
+fn show(line: &Speak, speaker: SpeakerProps, cast: &Cast) -> [(&'static str, Value); 2] {
     let caption = CaptionProps::Persona { text: line.text.clone(), tone: line.kind, who: who(&line.persona, cast) };
     let caption = json!({"id": CAPTION, "kind": CAPTION, "props": caption, "ttl_ms": line.est_ms});
-    let speaker = speaker(&line.persona, line.mood, true, cast);
     [put_speaker(&line.persona, speaker, line.est_ms), (stage::PUT, caption)]
 }
 
@@ -85,12 +75,31 @@ pub struct Presenter {
     showing: Option<(String, String)>,
     /// When the hub takes the current line down.
     until: u64,
+    /// By the id of the persona.
+    pictures: HashMap<String, Pictures>,
     cast: Cast,
 }
 
 impl Presenter {
     pub fn new(cast: Cast) -> Self {
-        Self { thoughts: vec![], showing: None, until: 0, cast }
+        Self { thoughts: vec![], showing: None, until: 0, pictures: HashMap::new(), cast }
+    }
+
+    /// Somebody who is on screen until then, with a line in this mood or without one with a thought.
+    fn speaker(&mut self, persona: &str, line: Option<Mood>, now: u64, until: u64) -> SpeakerProps {
+        let known = self.cast.personas().iter().find(|known| known.id == persona);
+        let files = known.map_or(&[][..], |known| known.avatar.of(line));
+        let own = self.pictures.entry(persona.into()).or_default();
+        let src = own.pick(files, now).map(|file| format!("/media/{file}"));
+        own.until = until;
+        SpeakerProps { mood: line.unwrap_or_default(), talking: line.is_some(), src, who: who(persona, &self.cast) }
+    }
+
+    /// It left the screen before its time, so the next picture may be another one.
+    fn gone(&mut self, persona: &str, now: u64) {
+        if let Some(own) = self.pictures.get_mut(persona) {
+            own.until = now;
+        }
     }
 
     fn speaks(&self, persona: &str, now: u64) -> bool {
@@ -102,6 +111,7 @@ impl Presenter {
         let ended: Vec<Thought> = self.thoughts.extract_if(.., |thought| which(thought)).collect();
         for Thought { persona, .. } in ended {
             if !self.speaks(&persona, now) && !self.thoughts.iter().any(|thought| thought.persona == persona) {
+                self.gone(&persona, now);
                 let (topic, body) = look_away(&persona);
                 out.say(topic, body);
             }
@@ -109,11 +119,12 @@ impl Presenter {
     }
 
     /// Lets somebody look in who works on something and does not talk meanwhile.
-    fn look_in(&self, persona: &str, now: u64, out: &mut Out) {
+    fn look_in(&mut self, persona: &str, now: u64, out: &mut Out) {
         let until =
             self.thoughts.iter().filter(|thought| thought.persona == persona).map(|thought| thought.until).max();
         if let Some(until) = until.filter(|until| now < *until && !self.speaks(persona, now)) {
-            let (topic, body) = look_in(persona, &self.cast, until - now);
+            let speaker = self.speaker(persona, None, now, until);
+            let (topic, body) = put_speaker(persona, speaker, until - now);
             out.say(topic, body);
         }
     }
@@ -146,6 +157,9 @@ impl Node for Presenter {
                 && steady_ms() < self.until
             {
                 self.until = steady_ms() + audio.duration_ms + 300;
+                if let Some(own) = self.pictures.get_mut(persona) {
+                    own.until = self.until;
+                }
                 for (topic, put) in extend(persona, audio.duration_ms + 300) {
                     out.say(topic, put);
                 }
@@ -153,14 +167,19 @@ impl Node for Presenter {
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = sig.read::<Speak>() {
                 self.thoughts.retain(|thought| thought.line_id != speak.line_id);
-                for (topic, put) in show(&speak, &self.cast) {
+                self.until = now + speak.est_ms;
+                let speaker = self.speaker(&speak.persona, Some(speak.mood), now, self.until);
+                for (topic, put) in show(&speak, speaker, &self.cast) {
                     out.say(topic, put);
                 }
-                self.until = steady_ms() + speak.est_ms;
                 self.showing = Some((speak.line_id, speak.persona));
             }
         } else if let Some(done) = sig.read::<Done>() {
-            for (topic, remove) in hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str())) {
+            let hidden = hide(&done, self.showing.as_ref().map(|(line_id, _)| line_id.as_str()));
+            if !hidden.is_empty() {
+                self.gone(&done.persona, now);
+            }
+            for (topic, remove) in hidden {
                 out.say(topic, remove);
             }
             self.showing.take_if(|(line_id, _)| *line_id == done.line_id);

@@ -54,7 +54,9 @@ character = "a cheerful, slightly teasing companion on screen during a livestrea
 #languages = []              # like ["Spanish", "English"], best first
 #answer_letters = 150        # 40 to 250. How long an answer to you or to a viewer may be. Longer ones take longer to say
 #rest_seconds = 0            # 0 to 3600. After a line it says nothing unasked for so long. It always answers you
-avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral | happy | sad | excited
+# neutral | happy | sad | excited | thinking, which is while it works on an answer. Each takes one picture, or a list like
+# ["ene/a.webp", "ene/b.webp"] that takes turns. What is left out shows neutral
+avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }
 
 #[persona.ene.look]          # how its picture and its captions look. Every persona can have one
 #comes_from = []             # places that take turns: "right", "left", "bottom-right", "bottom-left", "top-right", "top-left". Empty is its place in world.toml
@@ -79,7 +81,7 @@ avatar = { neutral = "ene/Ene_2.webp", excited = "ene/Ene_1.webp" }   # neutral 
 #name = "Shintaro"
 #heard_as = ["shin taro", "sin taro"]
 #character = "a bored genius who would rather be at home. You answer in few words, and you are kinder than you sound."
-#avatar = { neutral = "shintaro/Shintaro_2.webp" }
+#avatar = { neutral = ["shintaro/Shintaro_2.webp", "shintaro/Shintaro_4.webp"], happy = "shintaro/Shintaro_2.webp", sad = "shintaro/Shintaro_4.webp", thinking = "shintaro/Shintaro_4.webp" }
 #[persona.shintaro.voice]    # example
 #engine = "nemo"
 #device = "gpu"              # gpu | cpu, nemo

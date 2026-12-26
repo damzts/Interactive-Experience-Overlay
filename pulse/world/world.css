@@ -22,6 +22,8 @@ body { font: 600 calc(2.6 * var(--u)) var(--font); font-variant-numeric: lining-
 /* world.js says where one is. With `?area=chat` it fills the page, and the unit grows by as much as it shrank, so a source of
    its own size looks exactly like that part of the whole canvas. */
 .component { position: absolute; inset: 0; isolation: isolate; font-size: calc(2.6 * var(--u)); }
+/* Inside its edge, so that one as large as the page has it too. */
+[data-boxes] .component:not(#effects)::after { content: attr(id); position: absolute; inset: 0; z-index: 999; padding: 0 0.3em; outline: 2px dashed #fff; outline-offset: -2px; box-shadow: inset 0 0 0 2px #000; }
 
 .prop { animation: enter 0.25s; }
 #effects > .prop { position: absolute; left: 0; top: 0; }
