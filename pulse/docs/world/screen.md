@@ -25,7 +25,7 @@ Where each one is by itself:
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
 | `now-card` | `[persona]` | 4% | 95% | 66% | 4% | 1267 x 43 |
 | `panel` | nothing | 30% | 3% | 40% | 46% | 768 x 497 |
-| `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
+| `persona` | `[persona]` | 76% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
 | `street` | `[twitch]` or `[session]` or `[task]` | 0% | 92% | 100% | 8% | 1920 x 86 |
 | `vote-card` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
