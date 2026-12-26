@@ -5,13 +5,14 @@ import { from } from "./facts.js";
 import * as bars from "./kinds/bars.js";
 import * as card from "./kinds/card.js";
 import * as dial from "./kinds/dial.js";
+import * as image from "./kinds/image.js";
 import * as lights from "./kinds/lights.js";
 import * as list from "./kinds/list.js";
 import * as number from "./kinds/number.js";
 import * as timer from "./kinds/timer.js";
 import * as trend from "./kinds/trend.js";
 
-const kinds = { bars, card, dial, lights, list, number, timer, trend };
+const kinds = { bars, card, dial, image, lights, list, number, timer, trend };
 
 /** `{a.b}` is `b` of `a`. @param {any} body @param {string} path */
 const at = (body, path) => path.split(".").reduce((found, name) => (found != null && Object.hasOwn(Object(found), name) ? found[name] : undefined), body);
@@ -47,6 +48,7 @@ export function drawn({ as, shows, text, value, lit, rows: where, at_most, minut
     number: (body) => ({ kind: "number", props: { ...filled(body), value: fill(value, body) } }),
     dial: (body) => ({ kind: "dial", props: { ...filled(body), value: fill(value, body) } }),
     text: (body) => ({ kind: "card", props: { ...filled(body), text: fill(text, body) } }),
+    image: (body) => ({ kind: "image", props: filled(body) }),
     list: (body) => ({ kind: "list", props: several(body, { text, value }) }),
     bars: (body) => ({ kind: "bars", props: several(body, { text, value }) }),
     lights: (body) => ({ kind: "lights", props: several(body, { text, lit }) }),

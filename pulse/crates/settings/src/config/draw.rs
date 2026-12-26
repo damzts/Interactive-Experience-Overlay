@@ -44,6 +44,12 @@ pub enum Draw {
         text: Fill,
         note: Option<Fill>,
     },
+    /// A picture of the owner, from the folder `media`.
+    Image {
+        shows: String,
+        /// Its path in there. With `{name}` the fact picks one of several.
+        file: String,
+    },
     /// A line for each of several things, in their order.
     List {
         shows: String,
@@ -112,6 +118,7 @@ impl Draw {
             Self::Number { shows, .. }
             | Self::Dial { shows, .. }
             | Self::Text { shows, .. }
+            | Self::Image { shows, .. }
             | Self::List { shows, .. }
             | Self::Bars { shows, .. }
             | Self::Lights { shows, .. }
@@ -168,6 +175,7 @@ mod tests {
             ("as = 'dial'\nvalue = '{a}'\nmost = '{b}'", "most", "{b}"),
             ("as = 'bars'\nrows = '{a}'\ntext = '{b}'\nvalue = '{c}'", "value", "{c}"),
             ("as = 'lights'\nrows = '{a}'\ntext = '{b}'\nlit = '{c}'", "lit", "{c}"),
+            ("as = 'image'\nfile = '{a}.png'", "file", "{a}.png"),
         ] {
             let world = room(draw).unwrap().world;
             let told = serde_json::to_value(&world.shown()[0].draw).unwrap();
@@ -191,6 +199,7 @@ mod tests {
             ("as = 'lights'\nrows = '{a}'\ntext = '{b}'", "missing field `lit`"),
             ("as = 'lights'\nrows = '{a}'\ntext = '{b}'\nlit = 1\nat_most = 0", "`at_most` must be 1 to 20"),
             ("as = 'trend'\nvalue = '{a}'\nminutes = 999", "`minutes` must be 1 to 240"),
+            ("as = 'image'", "missing field `file`"),
             ("as = 'timer'", "`until` or `since`"),
         ] {
             let why = room(draw).unwrap_err();

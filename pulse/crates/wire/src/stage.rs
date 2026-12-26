@@ -176,7 +176,7 @@ pub struct Who {
 pub struct SpeakerProps {
     pub mood: Mood,
     pub talking: bool,
-    /// A picture under `/media/`. Without one the page draws its own. `null` takes away that of the line before.
+    /// A picture under `/media/`. Without one only the words are shown. `null` takes away that of the line before.
     #[serde(default)]
     pub src: Option<String>,
     #[serde(default)]

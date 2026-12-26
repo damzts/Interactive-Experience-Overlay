@@ -189,6 +189,9 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
         add(format!("[{table}]"), Ok(()));
         let mut pictures: Vec<_> = persona.avatar.iter().map(|(mood, file)| (format!("{mood:?}"), file)).collect();
         pictures.sort();
+        if pictures.is_empty() {
+            add(format!("[{table}] has no `avatar`, so only its words are on screen"), Ok(()));
+        }
         for (mood, file) in pictures {
             add(format!("[{table}] {} picture {file:?}", mood.to_lowercase()), picture(&dir, file));
         }

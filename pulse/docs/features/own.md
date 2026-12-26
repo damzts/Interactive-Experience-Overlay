@@ -30,19 +30,26 @@ warn_below = 100
 | `number` | a value, and a bar if it has a `most` | `value`, and if you like `unit`, `least`, `most`, `warn_above`, `warn_below` |
 | `dial` | a value on a round dial, to read from far away | `value` and `most`, and if you like `unit`, `least`, `warn_above`, `warn_below` |
 | `text` | words | `text`, and if you like `note` |
+| `image` | a picture of yours | `file`, its path in the folder `media` of `[cast]` |
 | `list` | a line for each of several things | `rows`, and of each row `text` and if you like `value`. `at_most` lines |
 | `bars` | several things compared, with a bar for each | `rows`, and of each row `text` and `value`. The longest bar is full, or one that reaches `most`. `at_most` bars |
 | `lights` | a small light for each of several things | `rows`, and of each row `text` and `lit`. `at_most` lights |
 | `trend` | how a value went | `value`, and if you like `unit`, `least`, `most`. The last `minutes` |
 | `timer` | the time to a moment or since one | `until` or `since`, in milliseconds of 1970 or as a date |
 
-- All of them can have a `title`. Every setting is a value, or a text with `{name}` where a value of the fact goes. What is not in the fact stays empty.
+- All but the image can have a `title`. Every setting is a value, or a text with `{name}` where a value of the fact goes. What is not in the fact stays empty.
 - `rows` is a list, such as `"{players}"`. If its rows are plain words, each is `{it}`. If it is names with values, each is `{key}` and `{value}`.
 - A light is lit by `true`, by a number above 0, and by any text except an empty one, `false`, `off` and `0`.
 - No value is good or bad by itself. Only `warn_above` and `warn_below` change the colour.
 - Bars and lights stand in the order of the rows. A bar moves when its value changes.
 - Several facts of one kind stand below each other. The theme decides the colours.
 - A trend begins again when the page is loaded again, because only the page remembers it.
+
+The fact can pick the picture. This one shows `sky/rain.png` while it rains and `sky/wind.png` in the wind. A picture that is not there is not shown:
+
+```toml
+draw = { shows = "effect", as = "image", file = "sky/{effect}.png" }
+```
 
 For example, a program or a rule says `"props": { "doors": { "Front": "off", "Garden": true } }`, and this draws two lights:
 

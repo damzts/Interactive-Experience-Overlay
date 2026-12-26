@@ -469,7 +469,7 @@
         },
         "src": {
           "default": null,
-          "description": "A picture under `/media/`. Without one the page draws its own. `null` takes away that of the line before.",
+          "description": "A picture under `/media/`. Without one only the words are shown. `null` takes away that of the line before.",
           "type": [
             "string",
             "null"
