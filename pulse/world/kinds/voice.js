@@ -1,8 +1,8 @@
-// Her voice, which is not seen. It runs along the line for as long as she talks, as loud as the clip is. A page without sound
+// Her voice, which is not seen. It shakes the place `on` for as long as she talks, as loud as the clip is. A page without sound
 // goes by the letters.
-import { animate, place, voice, width } from "../../kit.js";
+import { animate, place, voice, width } from "../kit.js";
 
-/** How hard it shakes the line, how fast, and how long a letter and what comes before the first one take. */
+/** How hard it shakes it, how fast, and how long a letter and what comes before the first one take. */
 const FORCE = 2300, BEAT_MS = 23, LETTER_MS = 58, STARTS_MS = 250;
 /** @type {WeakMap<HTMLElement, (said: string) => void>} */
 const speakers = new WeakMap();
@@ -17,12 +17,12 @@ export function guess(said, ms) {
 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
 export default function shake(el, props) {
-  if (!speakers.has(el)) speakers.set(el, speaker(el));
+  if (!speakers.has(el)) speakers.set(el, speaker(el, String(props.on)));
   speakers.get(el)?.(String(props.text ?? ""));
 }
 
-/** @param {HTMLElement} el */
-function speaker(el) {
+/** @param {HTMLElement} el @param {string} on */
+function speaker(el, on) {
   // A page that was opened later does not know how far she is.
   let said = "", start = "live" in el.dataset ? 0 : -Infinity, smooth = 0;
   const quiet = () => { voice.from = null; };
@@ -30,8 +30,8 @@ function speaker(el) {
     start ||= now;
     // Once there was a sound, she is silent until the next clip comes, and that wakes the page.
     const waits = voice.sounds && !voice.loud;
-    const loud = voice.loud ? voice.loud() : waits ? 0 : guess(said, now - start), line = place("line");
-    if (loud === null || !line) {
+    const loud = voice.loud ? voice.loud() : waits ? 0 : guess(said, now - start), to = place(on);
+    if (loud === null || !to) {
       quiet();
       return false;
     }
@@ -40,7 +40,7 @@ function speaker(el) {
       Object.assign(voice, { from: she ? (100 * (she.left + she.width / 2)) / innerHeight : width(), at: now });
     }
     smooth += (loud - smooth) * (1 - Math.exp(-24 * dt));
-    line.touch(line.ends()[1] - 4, Math.sin(now / BEAT_MS) * smooth * FORCE * dt);
+    to.touch(to.ends()[1] - 4, Math.sin(now / BEAT_MS) * smooth * FORCE * dt);
     return !waits;
   }, quiet);
   return (/** @type {string} */ next) => {

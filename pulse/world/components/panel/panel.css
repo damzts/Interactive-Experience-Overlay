@@ -1,0 +1,53 @@
+/* A strip, and under it the news, which are one panel together. */
+#panel { display: flex; flex-direction: column; align-items: center; }
+#panel > div { box-sizing: border-box; border: solid var(--accent); border-width: var(--frame); background: var(--panel); box-shadow: var(--glow) var(--accent); }
+#panel > .strip { z-index: 1; display: flex; align-items: center; gap: 0.6em; width: 50%; height: calc(5 * var(--u)); padding: 0 1em; border-radius: calc(2.5 * var(--u));
+  transition: width 0.35s ease-out, border-radius 0.35s; }
+#panel:has(> .news > .item:not([data-leaving])) > .strip { width: 100%; border-radius: var(--corner) var(--corner) 0 0; }
+#panel > .news { display: flex; flex-direction: column; width: 100%; border-radius: 0 0 var(--corner) var(--corner); border-top: 0; overflow: hidden; }
+#panel > .news:not(:has(> .item)) { visibility: hidden; border: 0; }
+#panel .prop { animation: none; }
+#panel .strip > :is(.voice, .beat) { display: none; }
+#panel .surface { flex: 1; height: 82%; }
+#panel .surface svg { display: block; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--accent); stroke-width: calc(0.42 * var(--u)); stroke-linecap: round; }
+#panel .surface path { vector-effect: non-scaling-stroke; }
+#panel .strip > .lamp { flex: none; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--spark); box-shadow: 0 0 0.7em var(--spark); animation: wait 0.9s ease-in-out infinite alternate; }
+#panel .strip > .lamp[data-leaving] { opacity: 0; transition: opacity 0.4s; }
+#panel .spent { font-size: 0.7em; opacity: 0.85; }
+#panel .spent:empty { display: none; }
+
+/* It opens to the height that it needs, and the rest moves down. */
+#panel .item { --tone: var(--accent); display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.35s ease-out, opacity 0.35s; }
+#panel .item:is([data-tone="asks"], [data-tone="open"]) { --tone: var(--asks); }
+#panel .item[data-tone="done"] { --tone: var(--done); }
+#panel .item[data-tone="failed"] { --tone: var(--failed); }
+@starting-style { #panel .item { grid-template-rows: 0fr; opacity: 0; } }
+#panel .item[data-leaving] { grid-template-rows: 0fr; opacity: 0; }
+#panel .item > div { min-height: 0; overflow: hidden; }
+#panel .said { padding: 0.5em 1em 0.55em; line-height: 1.3; overflow-wrap: anywhere; }
+#panel .said > b { display: block; color: var(--tone); font-size: 0.85em; }
+#panel .said > b::first-letter { text-transform: capitalize; }
+#panel .said > p { margin: 0.1em 0 0; white-space: pre-line; }
+#panel .said > p[data-scroll] { max-height: var(--room, 5.2em); overflow: hidden; }
+#panel .said > p[data-scroll] span { display: block; animation: scroll linear both; }
+#panel .said > small { display: block; font-size: 0.75em; opacity: 0.8; }
+#panel .said > :is(p, small):empty { display: none; }
+#panel .item[data-large] b { font-size: 1.9em; line-height: 1.1; text-align: center; }
+/* How much of its limit a job has used. */
+#panel .item i { display: block; height: 0.25em; background: linear-gradient(var(--tone) 0 0) no-repeat 0 / calc(100% * var(--part)) 100%; transition: background-size 0.6s; }
+#panel .item i[hidden] { display: none; }
+/* The answers of a vote. The longest bar is the one that leads. */
+#panel .rows > p { position: relative; isolation: isolate; display: flex; gap: 0.6em; margin: 0 0.6em 0.35em; padding: 0.2em 0.5em; }
+#panel .rows > p::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--corner);
+  background: linear-gradient(color-mix(in srgb, var(--tone) 38%, transparent) 0 0) no-repeat 0 / calc(100% * var(--part)) 100%, color-mix(in srgb, currentColor 10%, transparent); transition: background-size 0.5s; }
+#panel .rows b { color: var(--tone); }
+#panel .rows span { flex: 1; }
+#panel .rows span::first-letter { text-transform: capitalize; }
+
+/* Whatever waits is one line. */
+#panel .item[data-small] { border-top: 0.08em solid color-mix(in srgb, currentColor 18%, transparent); font-size: 0.75em; }
+#panel .item[data-small] .said { display: flex; gap: 0.6em; padding-block: 0.35em; }
+#panel .item[data-small] .said > b { flex: none; font-size: 1em; line-height: inherit; }
+#panel .item[data-small] .said > p { flex: 1; min-width: 0; margin: 0; max-height: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#panel .item[data-small] .said > p[data-scroll] span { display: inline; animation: none; }
+#panel .item[data-small] :is(.said > small, .rows) { display: none; }

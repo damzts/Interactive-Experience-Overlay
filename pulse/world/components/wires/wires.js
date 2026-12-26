@@ -1,7 +1,7 @@
 // @ts-check
 // The telephone wires: a bird for each message, and all that hangs from the line or is on the pole. The page tells it the facts, and
 // the hub knows nothing of this file.
-import { layered, show } from "../../facts.js";
+import { layered, news, show, standing } from "../../facts.js";
 import * as bird from "./bird.js";
 import * as card from "./card.js";
 import * as lamp from "./lamp.js";
@@ -10,7 +10,7 @@ import * as meter from "./meter.js";
 import * as pole from "./pole.js";
 import * as sign from "./sign.js";
 import * as tag from "./tag.js";
-import * as voice from "./voice.js";
+import * as voice from "../../kinds/voice.js";
 import * as window from "./window.js";
 
 export const kinds = { bird, card, lamp, line, meter, pole, sign, tag, voice, window };
@@ -24,29 +24,24 @@ const BIRDS = 12, RAIDERS = 24, SITS_MS = 45_000;
 const FACTS = {
   raid: ({ viewers }, id) => Array.from({ length: Math.min(RAIDERS, viewers) }, (_, turn) => (
     { id: `raid-${turn}`, kind: "bird", part: "sky", z: 1, props: { on: "line", message: id, turn } })),
-  vote({ question, text, note, state, answers }) {
-    const one = { kind: "sign", part: "board" }, of = answers.length;
-    const signs = answers.map((/** @type {any} */ answer, /** @type {number} */ i) => ({
-      ...one, id: perch(i), props: { on: "line", title: answer.call, text: answer.text, count: answer.count, at: i + 1, of, tone: state },
-    }));
-    // The winner stays up beside the result, and the other answers go.
-    const stay = signs.filter((/** @type {any} */ _, /** @type {number} */ i) => state === "open" || answers[i].won);
-    return [{ ...one, props: { on: "line", title: question, text, note, of, tone: state } }, ...stay];
+  vote(vote) {
+    const one = { kind: "sign", part: "board" }, of = vote.answers.length;
+    return [
+      { ...one, props: { on: "line", of, ...news.vote(vote) } },
+      ...standing(vote).map(({ call, text, count, at }) => ({ ...one, id: perch(at - 1), props: { on: "line", title: call, text, count, at, of, tone: vote.state } })),
+    ];
   },
   // The styles know a job by its id, because a thought and a hint are cards too.
-  job: ({ who, what, note, state, used, read_seconds }, id) => [{
-    id: `job-${id}`, kind: state === "working" ? "tag" : "card", part: "board",
-    props: { on: "pole", title: who, text: what, note, used, tone: state === "starting" ? "working" : state, scroll_seconds: read_seconds },
-  }],
-  work: ({ work, title, text, note }) => [
-    { id: `lamp-${work}`, kind: "lamp", part: "sky", z: 1, props: { on: "lamp" } },
-    ...(title ? [{ id: `thinking-${work}`, kind: "card", part: "board", z: 1, props: { title, text, note, tone: "working" } }] : []),
+  job: (job, id) => [{ id: `job-${id}`, kind: job.state === "working" ? "tag" : "card", part: "board", props: { on: "pole", ...news.job(job) } }],
+  work: (work) => [
+    { id: `lamp-${work.work}`, kind: "lamp", part: "sky", z: 1, props: { on: "lamp" } },
+    ...(work.title ? [{ id: `thinking-${work.work}`, kind: "card", part: "board", z: 1, props: news.work(work) }] : []),
   ],
   usage: (props) => [{ kind: "meter", part: "board", z: 2, props: { ...props, on: "dial", tone: "done" } }],
   question: () => [{ kind: "window", part: "desk" }],
-  caption: ({ by, text }) => (by === "persona" ? [{ kind: "voice", part: "sky", props: { text } }] : []),
+  caption: ({ by, text }) => (by === "persona" ? [{ kind: "voice", part: "sky", props: { on: "line", text } }] : []),
   // Last on the board, so that it moves nothing when it comes and goes.
-  notice: ({ title, text, soon }) => [{ kind: "card", part: "board", z: 3, props: { title, text, tone: soon ? "asks" : "working" } }],
+  notice: (notice) => [{ kind: "card", part: "board", z: 3, props: news.notice(notice) }],
 };
 
 /** The sign of an answer, counted from 0, which is also a place. @param {number} answer */

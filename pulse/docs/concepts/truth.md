@@ -7,7 +7,7 @@ News is over once it is told. But a page that opens in the middle of a stream ha
                         │
  the stage:    keeps it for as long as it is true
                         │
- the page:     wires → signs with birds      vote card → rows in a card
+ the page:     wires → signs with birds      panel → bars in a panel
 ```
 
 ## The stage

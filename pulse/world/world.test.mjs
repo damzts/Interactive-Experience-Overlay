@@ -189,6 +189,36 @@ test("the line sways in the wind and drips in the wet, and is still again after 
   wire.isConnected = false;
 });
 
+test("a message, the wind and the rain move the strip, and then it draws no frame", async (t) => {
+  const { el, run, setAir, wake } = await weather(t);
+  const [{ default: surface }, { default: beat }] = await Promise.all([import("./components/panel/surface.js"), import("./components/panel/beat.js")]);
+  const path = { setAttribute(_, d) { this.d = d; } }, message = el();
+  const strip = Object.assign(el(), { querySelector: () => path }), sky = el();
+  const high = () => Math.max(...[...path.d.matchAll(/v([\d.]+)/g)].map(([, one]) => Number(one)));
+  surface(strip);
+  run();
+  assert.ok(high() < 0.1);
+  beat(message, { on: "strip", messages: 7 });
+  assert.equal(run(), 0, "what came before the page was open is no news");
+  beat(message, { on: "strip", messages: 8 });
+  wake();
+  run(6);
+  assert.ok(high() > 1, `${high()}`);
+  assert.ok(run() < 400 && high() < 0.1);
+  for (const what of ["wind", "wet"]) {
+    setAir(sky, { [what]: 1 }, 1);
+    wake();
+    assert.equal(run(200), Infinity, what);
+    assert.ok(high() > 0.5 && high() < 14, `${what} ${high()}`);
+    assert.doesNotMatch(path.d, /NaN/);
+    setAir(sky, {}, 0);
+    assert.ok(run() < 500, `${what} is over`);
+  }
+  strip.isConnected = false;
+  wake();
+  run();
+});
+
 test("what hangs from the line never covers what hung there before, and rises when that goes", async (t) => {
   const { el, run } = browser(t);
   // Two lines of chat, in pixels: one where the second thing hangs, and one below it.
@@ -286,7 +316,7 @@ test("a voice is as loud as its clip, or as its letters", async () => {
   const clip = Float32Array.from({ length: 1600 }, (_, i) => (i < 640 ? 0 : i < 1280 ? 0.5 : 0.25) * (i % 2 ? 1 : -1));
   assert.deepEqual(pieces(clip, 16000), [0, 1, 0.5]);
   assert.deepEqual(pieces(new Float32Array(700), 16000), [0, 0], "silence");
-  const { guess } = await import("./components/wires/voice.js");
+  const { guess } = await import("./kinds/voice.js");
   const at = [0, 260, 320, 380, 440].map((ms) => guess("sí a", ms));
   assert.deepEqual(at, [0, 0.5, 1, 0.1, 1]);
   assert.equal(guess("sí a", 600), null, "and then it is over");
@@ -487,6 +517,18 @@ test("what cannot be read is told once, what is for others is left to them, and 
   const all = { nap: {}, toString: {}, vote: {}, raid: { viewers: "many" }, crowd: { messages: 1 }, notice: {} };
   for (let i = 0; i < 2; i++) assert.deepEqual([...shown(look, all).keys()], ["line", "pole", "notice"]);
   assert.equal(told.mock.callCount(), 1, "a vote without answers");
+});
+
+test("the panel has what matters most in full, and a line for each other thing", async () => {
+  const { default: panel } = await import("./components/panel/panel.js");
+  const items = (all) => panel()(facts(all), 0).drawn.filter(({ part }) => part === "news").map(({ id, props }) => [id, props.small]);
+  const answers = [{ call: "!1", text: "a", count: 1, won: false }, { call: "!2", text: "b", count: 2, won: true }];
+  const all = { notice: {}, job: { state: "working" }, vote: { state: "open", answers }, work: { work: "reply", title: "x" } };
+  assert.deepEqual(items(all), [["vote", false], ["job-job", true], ["work", true], ["notice", true]]);
+  assert.deepEqual(items({ notice: {}, work: all.work, job: { state: "done" } }).slice(0, 2), [["job-job", false], ["work", true]]);
+  assert.deepEqual(items({ crowd: { messages: 3 }, usage: {}, work: { work: "reply", title: "" } }), [], "the strip has these");
+  const rows = (state) => shown(panel(), { vote: { state, answers } }).get("vote").props.rows.map(({ call }) => call);
+  assert.deepEqual([rows("open"), rows("done")], [["!1", "!2"], ["!2"]]);
 });
 
 test("what is drawn has its order from what it is", async () => {

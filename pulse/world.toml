@@ -28,7 +28,9 @@
 [components.persona]         # the picture of who talks. Needs a persona
 [components.caption]         # what a persona and you say. Needs a persona
 
-# The wires show these too. With both on, you see them twice.
+#[components.panel]          # all that the wires tell, in one panel that opens when there is news. Turn on this or the wires
+
+# The wires and the panel show these too. With both on, you see them twice.
 #[components.vote-card]      # needs [vote]
 #[components.job-card]       # needs [session] or [task]
 #[components.work-card]      # what Claude thinks about and what it used. Needs [backstage]
@@ -40,7 +42,7 @@
 #[components.flow]           # the hub itself: who says something, and how much. With `alone = true`, only you see it
 
 # One of your own, without a file. `shows` is the kind of the fact that a program says, and {name} is a value in it. `as` is number,
-# dial, text, list, bars, lights, trend or timer. What each of them takes is in docs/features/own.md.
+# dial, text, image, list, bars, lights, trend or timer. What each of them takes is in docs/features/own.md.
 #[components.room]           # example
 #x = 4
 #y = 70

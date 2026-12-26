@@ -9,7 +9,7 @@ nothing back to the hub.
 
 A component is one part of the picture, such as chat or a card. Each is on when its table is in `world.toml`.
 
-Two of them can show the same thing, such as a vote, as signs on the wire and as a card. Turn on only one of the two. If a component's feature
+Two of them can show the same thing, such as a vote, on the wires, in the panel and as a card. Turn on only one of them. If a component's feature
 is off, the hub's window says so at the start.
 
 Where each one is by itself:
@@ -24,6 +24,7 @@ Where each one is by itself:
 | `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
 | `now-card` | `[persona]` | 4% | 95% | 66% | 4% | 1267 x 43 |
+| `panel` | nothing | 30% | 3% | 40% | 46% | 768 x 497 |
 | `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
 | `street` | `[twitch]` or `[session]` or `[task]` | 0% | 92% | 100% | 8% | 1920 x 86 |
@@ -57,20 +58,26 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 ## Chat lines
 
 `[chat]` shows the newest messages for a short time. Only so many new lines appear in a second as can be read, so in a raid older ones are never drawn.
-A long line is cut. Viewers keep the colours they chose on Twitch.
+A long line is cut.
 
 ## The wires
 
 `[components.wires]` is a telephone line over the top with a pole at the right. It shows nearly everything in its own way:
 
-- **Chat:** each message is a bird that lands on the line. When the line is full, the oldest one hops for a new message. The page only gets a count, never who wrote or
-  what.
+- **Chat:** each message is a bird that lands on the line. The page only gets a count, never who wrote or what.
 - **A persona talks:** the voice runs along the line, and the birds turn to it.
 - **A vote:** a sign for each answer hangs from the line, and the one with the most votes hangs lowest.
-- **A job:** it is packed as a parcel, leaves over the pole, and a tag stays there until it is back.
+- **A job:** it leaves over the pole as a parcel, and a tag stays there until it is back.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
 
 While nothing happens the page draws nothing new, so it takes no power from your game.
+
+## The panel
+
+`[components.panel]` tells the same as the wires, without scenery. Turn on one of the two.
+
+- **While it is quiet** it is a small strip that moves with each message and each voice, and with wind and rain.
+- **With news it opens.** What matters most is large, and each other thing is one line below it.
 
 ## The street
 
@@ -79,21 +86,14 @@ the hub ends, in counts without names:
 
 - **A window** lights up for each sub or gift, and **a lamp** for some followers.
 - **A flag** is a raid, **smoke** a finished job, and **a weather vane** a vote.
-- More of anything brings more houses. When the street is full, one light stands for several.
-
-While a persona talks or thinks, somebody is at home behind the big window.
-
-## The hub itself
-
-`[components.flow]` draws the hub with everybody who said something since it started. A thicker line says more. It never knows what they say. With
-`alone = true`, only you see it.
+- More of anything brings more houses.
 
 ## Effects
 
 An effect crosses the whole picture once and ends by itself. Rain, wind and static are long. A spark for a follower, lanterns for a sub or gift, and
 fireworks for a raid are short.
 
-In the wind the line sways and chat leans, and in the rain it drips.
+The rest heeds the weather. In the wind chat leans and the line sways, and in the rain it drips.
 
 You, a vote, an event, a viewer, or a line of your phrasebook can ask for one. One place decides whether it happens:
 
