@@ -51,8 +51,7 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 - The component fills that source, so its size is the width and height in OBS. A larger height makes the text larger, and a larger
   width gives each line more room.
 - Use these or the source with everything, not both, or you see and hear all of it twice. Voices come from `?area=persona`.
-- With `alone = true` in its table, a component is only at its own address, and not on the page with everything. So you can look at it in a browser while viewers
-  never see it.
+- With `alone = true` in its table, a component is only at its own address, and not on the page with everything.
 - Dragging the corners in OBS stretches the finished picture, so text gets blurry. **Custom CSS** in OBS does nothing.
 
 ## Chat lines
@@ -66,7 +65,7 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 
 - **Chat:** each message is a bird that lands on the line. When the line is full, the oldest one hops for a new message. The page only gets a count, never who wrote or
   what.
-- **A persona talks:** the voice runs along the line, and the birds turn to it. In a browser without sound it goes by the letters.
+- **A persona talks:** the voice runs along the line, and the birds turn to it.
 - **A vote:** a sign for each answer hangs from the line, and the one with the most votes hangs lowest.
 - **A job:** it is packed as a parcel, leaves over the pole, and a tag stays there until it is back.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
