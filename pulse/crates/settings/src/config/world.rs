@@ -48,9 +48,6 @@ struct Placed {
     draw: Option<Draw>,
 }
 
-/// Of a component that is only a table.
-const DRAWN: Position = Position { x: 4.0, y: 4.0, width: 26.0, height: 24.0 };
-
 impl Placed {
     fn position(&self, own: Option<Position>) -> Result<Option<Position>, String> {
         let Some(own) = own else {
@@ -65,18 +62,25 @@ impl Placed {
         };
         position.check().map(|()| Some(position))
     }
+
+    fn shown(&self, one: Component) -> Shown {
+        Shown {
+            position: self.position(one.position).unwrap_or(one.position),
+            on: !self.alone,
+            name: one.name,
+            draw: one.draw,
+        }
+    }
 }
 
 /// A component, as the page is told.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shown {
     pub name: String,
-    /// On the page that shows all of them. Without one it fills the canvas.
+    /// On the page that shows all of them. Without one it fills the canvas. Alone on a page, its height is the size of its text.
     pub position: Option<Position>,
     /// On the page that shows all of them. Without this, only a page that asks for it by name has it.
     pub on: bool,
-    /// How much of the height it has by itself. Its text has the size that goes with that.
-    pub height: f64,
     /// How the page draws it. Without this it has a file for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draw: Option<Draw>,
@@ -142,55 +146,33 @@ impl World {
         Self { effects: long.map(|effect| (effect.name.clone(), short())).collect(), ..self }
     }
 
-    fn on(&self) -> impl Iterator<Item = (&'static Component, &Placed)> {
-        components::all().iter().filter_map(|one| Some((one, self.components.get(&one.name)?)))
-    }
-
-    /// Those of the owner that are only a table.
-    fn drawn(&self) -> impl Iterator<Item = (&String, &Placed, &Draw)> {
-        self.components.iter().filter_map(|(name, placed)| Some((name, placed, placed.draw.as_ref()?)))
+    /// Back to front: what fills the canvas, then what is on it, and last what is only a table here.
+    fn on(&self) -> Vec<(Component, &Placed)> {
+        let listed = components::all().iter().filter_map(|one| Some((one.clone(), self.components.get(&one.name)?)));
+        let drawn = self
+            .components
+            .iter()
+            .filter_map(|(name, placed)| Some((Component::drawn(name, placed.draw.as_ref()?).ok()?, placed)));
+        let mut on: Vec<_> = listed.chain(drawn).collect();
+        on.sort_by_key(|(one, _)| one.position.is_some());
+        on
     }
 
     /// The components that are on, back to front.
     pub fn shown(&self) -> Vec<Shown> {
-        let mut on: Vec<_> = self.on().collect();
-        // What fills the canvas is behind what is on it.
-        on.sort_by_key(|(one, _)| one.position.is_some());
-        let shown = on.into_iter().map(|(one, placed)| Shown {
-            name: one.name.clone(),
-            position: placed.position(one.position).unwrap_or(one.position),
-            on: !placed.alone,
-            height: one.position.map_or(100.0, |own| own.height),
-            draw: None,
-        });
-        let drawn = self.drawn().map(|(name, placed, draw)| Shown {
-            name: name.clone(),
-            position: placed.position(Some(DRAWN)).unwrap_or(Some(DRAWN)),
-            on: !placed.alone,
-            height: DRAWN.height,
-            draw: Some(draw.clone()),
-        });
-        shown.chain(drawn).collect()
+        self.on().into_iter().map(|(one, placed)| placed.shown(one)).collect()
     }
 
     /// Those that are on, and then the rest for whoever asks for one by name. A demo has them all, to place them in OBS.
     pub fn placeable(&self) -> Vec<Shown> {
-        let mut all = self.shown();
+        let alone = Placed { alone: true, ..Placed::default() };
         let off = components::all().iter().filter(|one| !self.components.contains_key(&one.name));
-        all.extend(off.map(|one| Shown {
-            name: one.name.clone(),
-            position: one.position,
-            on: false,
-            height: one.position.map_or(100.0, |own| own.height),
-            draw: None,
-        }));
-        all
+        self.shown().into_iter().chain(off.map(|one| alone.shown(one.clone()))).collect()
     }
 
     /// Whether something on the canvas draws props of this kind.
     pub fn shows(&self, kind: &str) -> bool {
-        self.on().any(|(one, _)| one.shows.iter().any(|shown| shown == kind))
-            || self.drawn().any(|(_, _, draw)| draw.shows() == kind)
+        self.on().iter().any(|(one, _)| one.shows(kind))
     }
 
     /// The components that are on and have nothing to show, each with the tables of which it needs one. `says` is whether something of
@@ -199,10 +181,11 @@ impl World {
         &self,
         is_on: impl Fn(&str) -> bool,
         says: impl Fn(&str) -> bool,
-    ) -> Vec<(&'static str, &'static [String])> {
-        let idle = self.on().filter(|(one, _)| !one.needs.is_empty() && !one.needs.iter().any(|need| is_on(need)));
-        let idle = idle.filter(|(one, _)| !one.shows.iter().any(|kind| says(kind)));
-        idle.map(|(one, _)| (one.name.as_str(), one.needs.as_slice())).collect()
+    ) -> Vec<(String, Vec<String>)> {
+        let mut idle = self.on();
+        idle.retain(|(one, _)| !one.needs.is_empty() && !one.needs.iter().any(|need| is_on(need)));
+        idle.retain(|(one, _)| !one.shows.iter().any(|kind| says(kind)));
+        idle.into_iter().map(|(one, _)| (one.name, one.needs)).collect()
     }
 
     fn check(&self) -> Result<(), String> {
@@ -210,29 +193,17 @@ impl World {
             return Err(format!("{:?} is no theme. There are: {}", self.theme.name(), themes::names()));
         }
         for (name, placed) in &self.components {
-            let one = components::all().iter().find(|one| one.name == *name);
-            let own = match (one, &placed.draw) {
-                (Some(one), None) => one.position,
-                (None, Some(draw)) => {
-                    components::named(name)
-                        .and_then(|()| draw.check())
-                        .map_err(|e| format!("[components.{name}] {e}"))?;
-                    Some(DRAWN)
-                }
-                (Some(_), Some(_)) => {
-                    return Err(format!(
-                        "[components.{name}] has a look already. Give yours another name, or delete `draw`"
-                    ));
-                }
+            let listed = components::all().iter().find(|one| one.name == *name);
+            let is = match (listed, &placed.draw) {
+                (Some(one), None) => Ok(one.position),
+                (None, Some(draw)) => Component::drawn(name, draw).map(|one| one.position),
+                (Some(_), Some(_)) => Err("has a look already. Give yours another name, or delete `draw`".into()),
                 (None, None) => {
                     let names: Vec<&str> = components::all().iter().map(|one| one.name.as_str()).collect();
-                    let names = names.join(", ");
-                    return Err(format!(
-                        "[components.{name}] is no component. There are: {names}. Or give it a `draw`"
-                    ));
+                    Err(format!("is no component. There are: {}. Or give it a `draw`", names.join(", ")))
                 }
             };
-            placed.position(own).map_err(|why| format!("[components.{name}] {why}"))?;
+            is.and_then(|own| placed.position(own)).map_err(|why| format!("[components.{name}] {why}"))?;
         }
         for (name, set) in &self.effects {
             let Some(effect) = effects::all().iter().find(|effect| effect.name == *name) else {
@@ -322,12 +293,11 @@ mod tests {
         assert_eq!(shown(""), []);
         let two = shown("[components.chat]\ny = 20\n[components.wires]");
         assert_eq!(two.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["wires", "chat"], "back to front");
-        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, height: 100.0, draw: None });
+        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, draw: None });
         let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
         assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
-        assert_eq!(shown("[components.chat]\nheight = 30")[0].height, own.height, "a smaller box has no smaller text");
         for (text, says) in [
-            ("[components.char]", "[components.char] is no component. There are: caption, chat"),
+            ("[components.char]", "[components.char] is no component. There are: beat, caption, chat"),
             ("[components.wires]\nx = 3", "[components.wires] it fills the canvas"),
             ("[components.chat]\nx = 80", "[components.chat] `x` must be 0 or more"),
             ("[components.chat]\nleft = 80", "line 2: unknown field `left`"),

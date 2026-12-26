@@ -18,16 +18,21 @@ Where each one is by itself:
 
 | Component | Needs | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |
 |---|---|---|---|---|---|---|
+| `beat` | `[twitch]` | 61% | 51% | 14% | 6% | 269 x 65 |
 | `caption` | `[persona]` | 8% | 76% | 66% | 18% | 1267 x 194 |
 | `chat` | `[chat]` | 4% | 8% | 56% | 66% | 1075 x 713 |
+| `chatters` | `[twitch]` | 61% | 58% | 14% | 16% | 269 x 173 |
 | `flow` | nothing | 34% | 4% | 32% | 44% | 614 x 475 |
 | `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
+| `moment` | nothing | 20% | 30% | 60% | 24% | 1152 x 259 |
 | `now-card` | `[persona]` | 4% | 95% | 66% | 4% | 1267 x 43 |
 | `panel` | nothing | 30% | 3% | 40% | 46% | 768 x 497 |
 | `persona` | `[persona]` | 76% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
 | `street` | `[twitch]` or `[session]` or `[task]` | 0% | 92% | 100% | 8% | 1920 x 86 |
+| `ticker` | nothing | 0% | 0% | 100% | 4% | 1920 x 43 |
+| `vote-bars` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
 | `vote-card` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
 | `wires` | nothing | 0% | 0% | 100% | 100% | 1920 x 1080 |
 | `work-card` | `[backstage]` | 66% | 27% | 32% | 14% | 614 x 151 |
@@ -35,7 +40,7 @@ Where each one is by itself:
 <!-- end -->
 
 - Places and sizes are in percent of the canvas, and text follows the height. So the page fits any canvas, and its size is only in OBS.
-- To move one, set `x`, `y`, `width` and `height` in its table. What you leave out stays. The text keeps its size.
+- To move one, set `x`, `y`, `width` and `height` in its table. What you leave out stays. The text keeps its size, except at the component's own address, where a smaller `height` makes it larger.
 
 ```toml
 [components.chat]
@@ -71,6 +76,8 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 followers. A flag is a raid, smoke a finished job, and a weather vane a vote.
 
 **The flow**, `[components.flow]`, is a picture of the hub itself: who says something, and how much. With `alone = true`, only you see it.
+
+`world.toml` has a line about each of the others.
 
 ## What the features show
 

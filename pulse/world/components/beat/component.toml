@@ -1,0 +1,4 @@
+# The rhythm of chat without a word: a bar for each few seconds of the last minute or so.
+shows = ["crowd"]
+needs = ["twitch"]
+position = { x = 61, y = 51, width = 14, height = 6 }

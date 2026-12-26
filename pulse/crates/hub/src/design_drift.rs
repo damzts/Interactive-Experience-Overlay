@@ -484,7 +484,7 @@ fn a_word_that_is_not_used_is_caught() {
 /// What Pulse is made of. Each has a folder in `docs`.
 const PARTS: [&str; 4] = ["inputs", "rules", "claude", "world"];
 
-/// The most words on a page in these folders.
+/// The most words on a page in these folders, without a table made from the code, which grows with that.
 const LENGTH: [(&str, usize); 5] =
     [("inputs", 900), ("rules", 1100), ("claude", 1600), ("world", 1100), ("inside", 900)];
 
@@ -499,7 +499,12 @@ fn a_page_is_short_and_stands_by_itself() {
         assert!(!pages.is_empty(), "{part}");
         for page in &pages {
             let doc = fs::read_to_string(page).unwrap();
-            let words = doc.split_whitespace().count();
+            let made = doc
+                .split("<!-- made from the code")
+                .skip(1)
+                .filter_map(|rest| Some(rest.split_once("<!-- end -->")?.0));
+            let words =
+                doc.split_whitespace().count() - made.map(|table| table.split_whitespace().count()).sum::<usize>();
             assert!(words <= most, "{} has {words} words, and {most} is the most in {part}", page.display());
             let others = links(&doc).filter(|(file, _)| !file.is_empty()).count();
             assert!(others <= MOST_LINKS, "{} sends the reader to {others} other places", page.display());

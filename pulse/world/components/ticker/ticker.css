@@ -1,0 +1,19 @@
+/* One band from edge to edge. */
+#ticker > .line { box-sizing: border-box; height: 100%; border-bottom: calc(0.25 * var(--u)) solid var(--accent); background: var(--panel);
+  font-size: 0.85em; line-height: calc(3.75 * var(--u)); transition: opacity 0.3s; }
+#ticker > [data-leaving] { opacity: 0; }
+/* The soft ends are no wider than the space before an item, so a line that stands still has none. */
+#ticker .line > div { height: 100%; overflow: hidden; mask: linear-gradient(90deg, #0000, #000 0.8em calc(100% - 0.8em), #0000); }
+#ticker .line > div > div { position: relative; display: flex; width: max-content; }
+#ticker p { --tone: var(--accent); display: flex; flex: none; gap: 0.5em; margin: 0; padding: 0 1.4em 0 0.9em; white-space: nowrap;
+  font-variant-numeric: lining-nums tabular-nums; transition: opacity 0.3s, margin 0.5s; animation: ticker-in 0.4s; }
+#ticker p[data-gone] { opacity: 0; }
+#ticker p[data-tone="asks"] { --tone: var(--asks); }
+#ticker p[data-tone="done"] { --tone: var(--done); }
+#ticker p[data-tone="failed"] { --tone: var(--failed); }
+#ticker p[data-tone="host"] { --tone: var(--host); }
+#ticker :is(i, b) { color: var(--tone); font-style: normal; }
+/* A report may be of any length, and the others wait for their turn. The padding has room for the shadow, which would be cut to a box. */
+#ticker :is(b, span) { max-width: 40em; margin: 0 -0.6em; padding: 0 0.6em; overflow: hidden; text-overflow: ellipsis; }
+#ticker :is(b, span):empty { display: none; }
+@keyframes ticker-in { from { opacity: 0; } }

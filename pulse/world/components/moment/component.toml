@@ -1,0 +1,3 @@
+# Large words for a few seconds when a raid comes, a vote is won or a job is done.
+shows = ["raid", "vote", "job"]
+position = { x = 20, y = 30, width = 60, height = 24 }

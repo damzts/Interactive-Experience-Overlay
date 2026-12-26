@@ -94,7 +94,10 @@ fn accepted(text: &str) -> Result<(), String> {
 
 /// Whether it is a piece of `my-world`: a `component.toml`, or an entry of `effects.toml`.
 fn is_own(example: &Example) -> bool {
-    example.text.parse::<Table>().is_ok_and(|table| table.contains_key("shows") || table.contains_key("effect"))
+    example
+        .text
+        .parse::<Table>()
+        .is_ok_and(|table| ["shows", "position", "effect"].iter().any(|key| table.contains_key(*key)))
 }
 
 /// Opens a `my-world` with these. A process can do so once.

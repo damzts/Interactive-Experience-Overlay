@@ -1,0 +1,4 @@
+# A vote as bars that race each other.
+needs = ["vote"]
+position = { x = 4, y = 4, width = 26, height = 40 }
+draw = { shows = "vote", as = "bars", title = "{question}", rows = "{answers}", text = "{call} {text}", value = "{count}", at_most = 9 }

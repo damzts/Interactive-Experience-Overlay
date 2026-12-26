@@ -1,8 +1,6 @@
 #job-card { display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
-/* With several at once each has two lines, so that they fit. */
-#job-card:has(> .card + .card) > .card p { --room: 2.6em; max-height: 2.6em; overflow: hidden; }
-/* From three on each is its name and one line, and its colour says how it went. */
-#job-card:has(> .card:nth-child(3)) { gap: calc(0.35 * var(--u)); }
-#job-card:has(> .card:nth-child(3)) > .card { display: flex; gap: 0.6em; padding-block: 0.1em; overflow: hidden; }
-#job-card:has(> .card:nth-child(3)) > .card p { --room: 1.3em; flex: 1; max-height: 1.3em; margin: var(--lap, 0); }
-#job-card:has(> .card:nth-child(3)) > .card small { display: none; }
+/* With several at once each is its name and one line, so that they fit, and its colour says how it went. */
+#job-card:has(> .card + .card) { gap: calc(0.35 * var(--u)); }
+#job-card:has(> .card + .card) > .card { display: flex; gap: 0.6em; padding-block: 0.1em; overflow: hidden; }
+#job-card:has(> .card + .card) > .card p { --room: 1.3em; flex: 1; max-height: 1.3em; margin: var(--lap, 0); }
+#job-card:has(> .card + .card) > .card small { display: none; }

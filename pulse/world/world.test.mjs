@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { drawn } from "./drawn.js";
 import { empty, expire, reduce } from "./reduce.js";
 import wires, { kinds as onWires, parts } from "./components/wires/wires.js";
 
@@ -481,17 +482,38 @@ const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true, src: "/media/a.png" },
   caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
-  evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
+  chat: { viewers: 3 }, evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
 };
+
+/** The `draw` of a component that has no other file. It is on one line. */
+function tableOf(name) {
+  const draw = readFileSync(new URL(`./components/${name}/component.toml`, import.meta.url), "utf8").match(/^draw = (\{.*\})/m)?.[1];
+  return draw && JSON.parse(draw.replace(/(\w+) = /g, '"$1": '));
+}
+const drawnBy = (table) => ({ default: () => drawn(table).look, kinds: drawn(table).kinds });
+const schema = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url)));
+
+test("a component that is only a table names values that its fact has", () => {
+  for (const { text, value, lit, ...table } of names.map(tableOf).filter(Boolean)) {
+    const has = Object.keys(schema.props[table.shows].properties);
+    // With rows, these three are of a row.
+    const its = table.rows ? table : { ...table, text, value, lit };
+    for (const [, name] of JSON.stringify(its).matchAll(/\{(\w+)\}/g)) assert.ok(has.includes(name), `${table.shows} has no ${name}`);
+  }
+});
+
+/** For a component that waits until something is over. */
+const OVER = { moment: { vote: { state: "done", question: "x", answers: [{ text: "x", won: true }] }, job: { state: "done", who: "x" } } };
 
 for (const name of names) {
   test(`${name} draws the facts that its component.toml names and no other, with what it has`, async () => {
     const file = (end) => readFileSync(new URL(`./components/${name}/${end}`, import.meta.url), "utf8");
-    const named = file("component.toml").match(/^shows = \[(.*)\]/m)[1].match(/\w+/g);
-    const { default: make, kinds, parts = [undefined] } = await import(`./components/${name}/${name}.js`);
-    file(`${name}.css`);
+    const table = tableOf(name);
+    const named = table ? [table.shows] : file("component.toml").match(/^shows = \[(.*)\]/m)[1].match(/\w+/g);
+    const { default: make, kinds, parts = [undefined] } = table ? drawnBy(table) : await import(`./components/${name}/${name}.js`);
+    if (!table) file(`${name}.css`);
     const without = make()([], 0).drawn.length;
-    for (const [kind, props] of Object.entries(EXAMPLES)) {
+    for (const [kind, props] of Object.entries({ ...EXAMPLES, ...OVER[name] })) {
       const look = make(), { drawn } = look(facts({ [kind]: kind === "crowd" ? { messages: 0 } : props }), 0);
       const all = kind === "crowd" ? look(facts({ crowd: props }), 0).drawn : drawn;
       assert.equal(all.length > without, named.includes(kind), kind);
@@ -501,10 +523,9 @@ for (const name of names) {
 }
 
 /** What rules wait for. A table with `draw` can show them. */
-const FOR_RULES = ["chat", "voice", "reader"];
+const FOR_RULES = ["voice", "reader"];
 
 test("every fact of the contract is shown by a component or by the page itself, or is for rules", () => {
-  const schema = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url)));
   assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme", ...FOR_RULES].sort(), Object.keys(schema.props).sort());
 });
 
