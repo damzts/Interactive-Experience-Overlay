@@ -24,6 +24,7 @@ pub use chat::Chat;
 pub use claude::{Claude, Model};
 pub use desk::Desk;
 pub use digest::Digest;
+pub use draw::Draw;
 pub use events::Events;
 pub use feature::{Feature, Need, Table};
 pub use hints::Hints;
@@ -246,7 +247,7 @@ impl Config {
     pub fn waiting(&self) -> Vec<String> {
         let features = self.features();
         let is_on = |name: &str| features.iter().any(|one| one.name == name && one.table.is_some());
-        let line = |(name, needs): (&str, &[String])| {
+        let line = |(name, needs): (String, Vec<String>)| {
             let tables: Vec<_> = needs.iter().map(|need| format!("[{need}]")).collect();
             format!("[components.{name}] has nothing to show without {} in pulse.toml", tables.join(" or "))
         };

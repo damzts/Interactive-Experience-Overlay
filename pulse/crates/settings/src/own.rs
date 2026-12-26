@@ -72,10 +72,13 @@ fn read(dir: &Path) -> Result<Own, String> {
         }
         let at = format!("components/{name}");
         let file = format!("{at}/component.toml");
-        own.components.push(components::parse(&name, &text(dir, &file)?).map_err(|e| format!("{FOLDER}/{file}: {e}"))?);
+        let one = components::parse(&name, &text(dir, &file)?).map_err(|e| format!("{FOLDER}/{file}: {e}"))?;
         is_new("component", &name, components::shipped().iter().map(|one| one.name.as_str()))?;
-        is_there(dir, &format!("{at}/{name}.js"))?;
-        is_there(dir, &format!("{at}/{name}.css"))?;
+        if one.draw.is_none() {
+            is_there(dir, &format!("{at}/{name}.js"))?;
+            is_there(dir, &format!("{at}/{name}.css"))?;
+        }
+        own.components.push(one);
     }
 
     if dir.join("effects.toml").exists() {
@@ -154,6 +157,12 @@ mod tests {
         assert_eq!(own.components[0].name, "clock");
         assert_eq!((own.effects[0].name.as_str(), own.themes[0].name()), ("snow", "night"));
         assert_eq!(with("empty", &[]).unwrap(), Own::default());
+    }
+
+    #[test]
+    fn a_component_with_a_draw_needs_no_other_file() {
+        let drawn = "draw = { shows = 'boss', as = 'text', text = '{name}' }";
+        assert!(with("drawn", &[("components/boss/component.toml", drawn)]).unwrap().components[0].shows("boss"));
     }
 
     #[test]

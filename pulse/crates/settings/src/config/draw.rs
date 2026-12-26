@@ -151,7 +151,7 @@ impl Draw {
         }
     }
 
-    pub(super) fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         let within = |name: &str, value: &u32, range: RangeInclusive<u32>| match range.contains(value) {
             true => Ok(()),
             false => Err(format!("`{name}` must be {} to {}", range.start(), range.end())),
