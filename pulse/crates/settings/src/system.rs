@@ -42,6 +42,7 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("chat", "read_within_seconds", 10.0, 600.0),
     ("chat", "recap_messages", 10.0, 100.0),
     ("chat", "recap_each", 1.0, 100.0),
+    ("chat", "recap_letters", 60.0, 250.0),
     ("votes", "notice_seconds", 0.0, 600.0),
     ("votes", "countdown_seconds", 1.0, 30.0),
     ("world", "effect_most_seconds", 30.0, 600.0),
@@ -59,6 +60,8 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("memory", "full_notes", 10.0, 200.0),
     ("memory", "worth_notes", 1.0, 10.0),
     ("memory", "retry_minutes", 1.0, 1_440.0),
+    ("memory", "recap_notes", 1.0, 10.0),
+    ("memory", "tidied_lines", 3.0, 40.0),
     ("memory", "raid_viewers", 1.0, 10_000.0),
     ("memory", "asked_notes", 1.0, 100.0),
     ("memory", "jobs", 10.0, 5_000.0),
@@ -147,6 +150,7 @@ pub struct Chat {
     pub read_within_seconds: u64,
     pub recap_messages: usize,
     pub recap_each: usize,
+    pub recap_letters: usize,
 }
 
 impl Chat {
@@ -185,6 +189,8 @@ pub struct Memory {
     pub full_notes: usize,
     pub worth_notes: usize,
     pub retry_minutes: u64,
+    pub recap_notes: usize,
+    pub tidied_lines: usize,
     pub raid_viewers: u32,
     pub asked_notes: usize,
     pub jobs: usize,

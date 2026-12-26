@@ -17,7 +17,6 @@ use pulse_wire::twitch::Origin;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-const MOST: usize = 12;
 const LINE_CHARS: usize = 200;
 const HEADLINE_CHARS: usize = 160;
 
@@ -48,6 +47,8 @@ pub(crate) struct Job {
     always: String,
     entries: Vec<Entry>,
     data: String,
+    /// What Claude is told to do with it.
+    rules: String,
 }
 
 /// Why a day was not tidied.
@@ -73,7 +74,7 @@ impl Job {
     fn request(&self, model: Model) -> Ask<'_> {
         Ask {
             model,
-            system: &prompts::get().tidy.rules,
+            system: &self.rules,
             data: &self.data,
             schema: schema(),
             max_tokens: system::get().claude.tidy_tokens,
@@ -197,7 +198,9 @@ impl Past {
         let data = json!({"day": named(day), "notes": numbered(Of::Day), "always": numbered(Of::Always),
             "recalled": numbered(Of::Recalled), "days": before, "wrote": wrote});
         let data = format!("<day>{}</day>", quoted(data));
-        Job { day, is_over: day < self.today(), is, always, entries, data }
+        let most = system::get().memory.tidied_lines.to_string();
+        let rules = prompts::fill(&prompts::get().tidy.rules, &[("most", &most)]);
+        Job { day, is_over: day < self.today(), is, always, entries, data, rules }
     }
 
     /// Tidies a day. When it fails the notes stay as they are.
@@ -258,13 +261,13 @@ impl Past {
             |lines: &[Line]| lines.iter().filter_map(|l| self.made(&behind, job, l, LINE_CHARS)).collect::<Vec<_>>();
         let mut notes = lines(&tidied.notes);
         notes.retain(of_day);
-        notes.truncate(MOST);
+        notes.truncate(system::get().memory.tidied_lines);
         notes.sort_by_key(|made| made.at);
         if notes.is_empty() {
             return Err(Missed::Never("nothing was left of the day".into()));
         }
         let mut always = lines(&tidied.always);
-        always.truncate(MOST);
+        always.truncate(system::get().memory.tidied_lines);
         // A time of one day means nothing there.
         always.iter_mut().for_each(|made| made.time.clear());
         let headline = self.made(&behind, job, &tidied.headline, HEADLINE_CHARS).filter(|made| made.from != CHAT);

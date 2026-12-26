@@ -59,9 +59,6 @@ const NO_MONEY: [&str; 2] =
     ["I can't recap chat. The money for it is used up.", "No puedo resumir el chat. Se acabó el dinero para eso."];
 const FAILED: [&str; 2] = ["I could not recap chat. Check the console.", "No pude resumir el chat. Revisa la consola."];
 
-/// The most notes of one recap, which Claude is told as well.
-const MAX_NOTES: usize = 3;
-
 struct Calling {
     /// The id of the persona that it is written as, who will say it.
     by: String,
@@ -218,7 +215,7 @@ impl DigestNode {
         // A shorter name is also a word that anybody may use.
         let names: Vec<String> =
             viewers.iter().map(|(_, name)| name.clone()).filter(|name| name.chars().count() > 2).collect();
-        for note in notes.iter().take(MAX_NOTES).filter(|note| !denied(&note.text, &names)) {
+        for note in notes.iter().take(system::get().memory.recap_notes).filter(|note| !denied(&note.text, &names)) {
             if let Some((from, who)) = source(note, viewers) {
                 past.add_from(from, &note.text, who);
             }

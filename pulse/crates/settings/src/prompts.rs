@@ -93,7 +93,9 @@ impl Prompts {
         for (table, texts) in &mut all {
             for (name, text) in texts.as_table_mut().into_iter().flatten() {
                 let Value::String(text) = text else { return Err(format!("[{table}] `{name}` must be a text")) };
-                let known = shipped[table][name].as_str().map(blanks).unwrap_or_default();
+                let mut known = shipped[table][name].as_str().map(blanks).unwrap_or_default();
+                // One that is there twice is told once.
+                known.dedup();
                 if let Some(other) = blanks(text).iter().find(|blank| !known.contains(blank)) {
                     let known: Vec<String> = known.iter().map(|blank| format!("{{{blank}}}")).collect();
                     let known = if known.is_empty() { "none".into() } else { known.join(", ") };
@@ -220,7 +222,8 @@ mod tests {
                 "[answer]\nhost = 'Hi {nmae}'",
                 "[answer] `host` has {nmae}, which Pulse cannot fill in. It has: {length}",
             ),
-            ("[tidy]\nrules = '{name}'", "It has: none"),
+            ("[tidy]\nrules = '{name}'", "It has: {most}"),
+            ("[memory]\npast = '{name}'", "It has: none"),
             ("[answer]\nhost = 3", "[answer] `host` must be a text"),
             ("[answer]\nhots = ''", "there is no `answer.hots`. There are: "),
             ("answer = ''", "write [answer]"),
