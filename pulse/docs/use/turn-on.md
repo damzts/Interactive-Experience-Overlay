@@ -56,7 +56,7 @@ max_usd_per_day = 3.0
 
 ## Jobs on your GitHub repository
 
-Claude opens a pull request while you stream. `[session]` runs on your API key and `[task]` on your Claude subscription. Both also need `[github]`.
+Claude opens a pull request while you stream. `[session]` runs on your API key and `[task]` on your Claude subscription. Both also need `[github]`, and `[agents]` says who does them.
 The steps are in [Jobs](../features/jobs.md).
 
 ## What it looks like

@@ -26,8 +26,6 @@ const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye"
 pub struct Names {
     /// What the host may bring to the world.
     pub effects: Vec<Effect>,
-    /// Whom a session can be given to. Each is one word in small letters.
-    pub agents: Vec<String>,
 }
 
 /// Who a line is for, and what is left of it.
@@ -188,10 +186,6 @@ impl Node for HostGate {
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
             typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
                 Some(Meant { to, text }) if cmd.cmd == Command::Talk => Cmd { args: text, to, ..cmd },
-                // `!cancel coder` is about a session, and leaves a task alone.
-                _ if cmd.cmd == Command::Cancel && self.names.agents.contains(&cmd.args.to_lowercase()) => {
-                    Cmd { args: format!("session {}", cmd.args), ..cmd }
-                }
                 _ => cmd,
             })
         };

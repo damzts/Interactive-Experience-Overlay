@@ -86,7 +86,7 @@ fn a_check_names_each_thing_that_is_missing() {
         .replace("record = ['", "record = ['no-such-program', '")
         .replace("[events]", "[events]\nphrasebook = 'lines.toml'")
         + "[github]\nrepo = 'r'\nbase = 'b'\n\
-        [session.agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n";
+        [session]\n[agents.coder]\ndescription = 'x'\nskills = ['skills/dev']\n[context]\nstyle = 'notes/style.md'\n";
     let files = [
         ("neural-voice.ps1", ""),
         ("phrasebook.toml", "line = [{ text = 'his', who = ['ene'] }]"),
@@ -106,7 +106,8 @@ fn a_check_names_each_thing_that_is_missing() {
         ("[mic] record", "no-such-program"),
         ("[events]", "may only use {name}"),
         ("[idle] lines for kaz", "no line that it may say"),
-        ("[session] skills", "skills/dev"),
+        ("[agents.coder]", "skills/dev"),
+        ("[context] style", "style.md"),
         ("[github] token", "`github_token` is empty"),
     ];
     assert_eq!(broken.len(), want.len(), "{said}");

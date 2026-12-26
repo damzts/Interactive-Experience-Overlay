@@ -6,11 +6,11 @@ You type what you want done in your chat, and Claude does it on your GitHub repo
 |---|---|---|
 | Table | `[session]` | `[task]` |
 | Paid by | your API key, with a limit in dollars | your Claude subscription, with the limits of your plan |
-| Who works | agents that you describe | a routine that you make on claude.ai |
+| Where | a cloud computer that Pulse sets up | a routine that you make on claude.ai |
 | At once | several | one |
 | Pulse knows | each step, and the cost | only that it began, and what is on GitHub in the end |
 
-You can have both.
+You can have both. You ask for them in the same way, and the same agents can do them.
 
 ## Set up GitHub
 
@@ -32,26 +32,8 @@ You can have both.
 ## Set up sessions
 
 1. Set your API key under `[claude]`.
-2. Add `[session]` and at least one agent. The example has a coder. Two more:
-
-   ```toml
-   [session.agents.reviewer]
-   description = "Looks for bugs, risks and causes. Changes nothing and reports in an issue."
-   instructions = "Only report. Prove each problem before you write it down."
-   skills = ["skills/pulse-dev", "skills/pulse-review"]
-   opens = ["issue"]
-   max_usd = 3.0
-
-   [session.agents.writer]
-   description = "Writes and corrects documentation, the README and other text. Does not change code."
-   instructions = "Write short, plain sentences. Check every claim against the code."
-   model = "sonnet"
-   max_usd = 1.0
-   ```
-
+2. Add `[session]` and at least one agent.
 3. Restart the hub and type `!session coder fix the typo in the README`.
-
-`description` decides which jobs an agent gets if you name none. `instructions` say how to work. `skills` are folders with a `SKILL.md`.
 
 ## Set up tasks
 
@@ -73,6 +55,50 @@ Claude now calls a routine a **scheduled task**, also when it has no schedule.
 5. Restart the hub and type `!task fix one typo in the README`.
 
 When `task-routine.md` changes, paste it into your routine again.
+
+## Agents
+
+An agent is a way to work, with a name, in a table `[agents.<name>]`. The example has a coder. Two more:
+
+```toml
+[agents.reviewer]
+description = "Looks for bugs, risks and causes. Changes nothing and reports in an issue."
+instructions = "Only report. Prove each problem before you write it down."
+skills = ["skills/pulse-dev", "skills/pulse-review"]
+opens = ["issue"]
+max_usd = 3.0
+
+[agents.writer]
+description = "Writes and corrects documentation, the README and other text. Does not change code."
+instructions = "Write short, plain sentences. Check every claim against the code."
+model = "sonnet"
+max_usd = 1.0
+```
+
+`instructions` say how to work. `skills` are folders with a `SKILL.md`. A session needs an agent. If you name none, Claude picks the one whose `description` fits, and if none does, she
+says who there is. A task needs none, and `!task` without a name uses none.
+
+## Ask for a job
+
+```
+!session [agent] [+name ...] <goal>
+!task    [agent] [+name ...] <goal>
+!round   [agent] [+name ...] <goal>
+```
+
+`+name` adds something to this one job. You list what there is under `[context]`: a text file, like notes on your style, or a skill.
+
+```toml
+[context]
+style = "notes/style.md"
+review = "skills/pulse-review"
+```
+
+`!task coder +style rewrite the welcome page` gives your coder that file too. What an agent always needs goes in its own `context`. The names come before the goal. If one is not on the list,
+nothing starts, and the hub's window says which there are.
+
+**These files leave your PC.** Pulse reads them when the job starts. It refuses `pulse.toml`, everything in `cache`, and any file that has one of your keys in it. `--check` says what is missing or
+refused.
 
 ## How a job goes
 
@@ -104,9 +130,10 @@ other, so two can end in a conflict on GitHub.
 
 ## More about tasks
 
-**Another round.** `!round make it smaller` goes on with the pull request of your newest task, until it is merged or closed. Each round knows only what is in the pull request and what you say now.
+**Another round.** `!round make it smaller` goes on with the pull request of your newest task, until it is merged or closed. Each round knows only what is in the pull request and what you say now, so name the agent again.
 
-**Your instructions.** `instructions` goes with every task. Skills are read from the repository, so a folder that is only on your PC does nothing.
+**Your instructions.** `instructions` under `[task]` goes with every task, with an agent or without. A routine cannot reach your PC, so Pulse writes the agent, its skills and the context into the task itself. A
+task that gets too long that way is refused, not cut. `opens` is only an instruction there, and only text files of a skill can go.
 
 **Cost.** If a limit of your plan is reached, the task does not start. If you turned on **usage credits** for your plan, it goes on with those and costs money, and no limit in `pulse.toml` stops it.
 
@@ -135,5 +162,7 @@ one. Add your own secret words to `deny`.
 | `must be only the id` | Set `routine` to the `trig_...` part of the address |
 | `firing the routine failed: 401` | Generate a new token and paste it |
 | The task's page says `403`, or no GitHub access | Install the Claude GitHub App. If it is there, connect GitHub again |
+| "Nothing has that plus name" | Correct the name, or add it under `[context]` |
+| "I can't start that" | The hub's window names the file, or says that the task is too long |
 | "There is no open task" | Your newest task opened no pull request, or it is merged or closed |
 | Another round opens a second pull request | Your routine has an old prompt. Paste it again |

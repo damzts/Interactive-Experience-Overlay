@@ -35,7 +35,7 @@ fn a_file_with_everything() -> String {
         "[twitch]\nchannel = 'fakechannel'\n[host]\nuser_id = 'FAKE-HOST'\n[chat]\n[reader]\n[idle]\n[events]\n\
          [claude]\napi_key = 'FAKE-KEY'\n[digest]\n[responder]\n[backstage]\n[desk]\n\
          [github]\ngithub_token = 'FAKE-TOKEN'\nrepo = 'https://github.com/fake/fake'\nbase = 'fake'\n\
-         [session.agents.coder]\ndescription = 'x'\n[task]\nroutine = 'trig_01'\nroutine_token = 'FAKE-ROUTINE'\n\
+         [session]\n[agents.coder]\ndescription = 'x'\n[task]\nroutine = 'trig_01'\nroutine_token = 'FAKE-ROUTINE'\n\
          [mic]\nrecord = {record}\ntranscribe = {record}\nserver = {server}\n\
          [cast]\nmain = 'ene'\nmedia = 'pics'\n[persona.kaz]\nname = 'Kaz'\ncharacter = 'FAKE-CHARACTER'\n\
          [persona.ene]\nname = 'Ene'\ncharacter = 'FAKE-CHARACTER'\nvoice = {{ command = {voice}, server = {voice} }}\n\

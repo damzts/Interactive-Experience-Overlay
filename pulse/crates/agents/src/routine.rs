@@ -4,12 +4,15 @@
 use crate::{
     github::{Pull, http},
     job::Unstarted,
+    kit::Pack,
 };
 use pulse_settings::jobs::TaskTable;
 use serde::Deserialize;
 use serde_json::json;
 
 const API: &str = "https://api.anthropic.com";
+/// The API refuses a longer text.
+const TEXT_CHARS: usize = 65_536;
 /// Starts the line, in what Claude opens, by which it is found. `task-routine.md` asks for it.
 const MARK: &str = "Task id:";
 
@@ -46,9 +49,9 @@ impl Routine {
         Self { api: url.into(), ..self }
     }
 
-    /// Starts the task, or another round on `pull`, and returns the id of its page on claude.ai. It is
+    /// Starts a task with what [`Self::brief`] made, and returns the id of its page on claude.ai. It is
     /// asked for once, because each request starts one.
-    pub async fn fire(&self, id: &str, goal: &str, pull: Option<&Pull>) -> Result<String, Unstarted> {
+    pub async fn fire(&self, brief: &str) -> Result<String, Unstarted> {
         let no = |why: String, may_run| Unstarted { why: format!("firing the routine failed: {why}"), may_run };
         let request = self
             .http
@@ -57,7 +60,7 @@ impl Routine {
             .header("anthropic-version", "2023-06-01")
             .header("anthropic-beta", "experimental-cc-routine-2026-04-01")
             .header("content-type", "application/json")
-            .body(json!({"text": self.brief(id, goal, pull)}).to_string());
+            .body(json!({"text": brief}).to_string());
         let answer = request.send().await.map_err(|e| no(e.to_string(), !e.is_connect()))?;
         let status = answer.status();
         if !status.is_success() {
@@ -69,16 +72,23 @@ impl Routine {
         Ok(fired.claude_code_session_id)
     }
 
-    /// What the routine's saved prompt does not know.
-    fn brief(&self, id: &str, goal: &str, pull: Option<&Pull>) -> String {
-        let how = match self.instructions.as_str() {
-            "" => String::new(),
-            how => format!("How to work: {how}\n"),
-        };
+    /// What the routine's saved prompt does not know, for a task or for another round on `pull`. An error if it does not
+    /// fit, because a part of it could say the opposite of the whole.
+    pub fn brief(&self, id: &str, pack: &Pack, goal: &str, pull: Option<&Pull>) -> Result<String, String> {
+        let how = [self.instructions.clone(), pack.how(pull.is_some())?];
+        let how: Vec<String> = how.into_iter().filter(|part| !part.is_empty()).collect();
+        let how = if how.is_empty() { String::new() } else { format!("How to work: {}\n", how.join("\n")) };
         let pull = pull.map_or_else(String::new, |pull| {
             format!("Continue the pull request: {}, on the branch {}\n", pull.number, pull.branch())
         });
-        format!("{MARK} {id}\nStart from the branch: {}\n{pull}{how}The owner asks: {goal}", self.base)
+        let asked = pack.brief(goal);
+        let text = format!("{MARK} {id}\nStart from the branch: {}\n{pull}{how}{asked}", self.base);
+        match text.chars().count() {
+            0..=TEXT_CHARS => Ok(text),
+            long => Err(format!(
+                "with its skills and context it has {long} characters, and a routine takes {TEXT_CHARS}. Give it less"
+            )),
+        }
     }
 }
 

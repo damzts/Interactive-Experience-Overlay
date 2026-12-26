@@ -4,7 +4,7 @@ use anthropic::{
     RequestOptions,
     transport::{TransportError, TransportErrorKind, mock::MockHttpClient},
 };
-use common::{asked_of_kaz, cast, cmd, github, home, issue, kept, picks, run, said, served, until};
+use common::{asked_of_kaz, cast, cmd, github, home, issue, kept, kit, picks, run, said, served, until};
 use pulse_agents::{Known, Past, SessionRunner, budget::Day};
 use pulse_link::{Out, steady_ms};
 use pulse_settings::jobs::SessionTable;
@@ -19,17 +19,13 @@ use std::{
 };
 
 fn table() -> SessionTable {
-    let agents = json!({
-        "coder": {"description": "Changes code.", "instructions": "Be brief.", "skills": ["skills/dev", "pdf"], "effort": "high"},
-        "reviewer": {"description": "Reports defects.", "opens": ["issue"], "model": "haiku", "max_usd": 2.0},
-    });
-    serde_json::from_value(json!({"max_usd_per_day": 6.0, "agents": agents})).unwrap()
+    serde_json::from_value(json!({"max_usd_per_day": 6.0})).unwrap()
 }
 
 fn node(api: &MockHttpClient, token: &str, home: &Path) -> SessionRunner {
     // No retries, as the hub builds it.
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    SessionRunner::new(table(), github(token), &cast(&["forbidden"]), client, home).unwrap().trusting_github()
+    SessionRunner::new(table(), github(token), kit(home), &cast(&["forbidden"]), client).trusting_github()
 }
 
 const AT: &str = "2026-01-01T00:00:00Z";
@@ -105,7 +101,7 @@ async fn it_starts_when_the_host_asks_and_the_limits_stay() {
     let quick = |day: f64, name: &str| {
         let mut table = table();
         table.max_usd_per_day = day;
-        SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home(name)).unwrap().trusting_github()
+        SessionRunner::new(table, github("ghp_x"), kit(&home(name)), &cast(&[]), api.client()).trusting_github()
     };
     let mut out = Out::new(None);
     let mut poor = quick(0.01, "poor");
@@ -137,8 +133,7 @@ fn a_session_is_told_by_one_persona_and_the_next_by_another() {
     let mut table = table();
     table.who = vec!["ene".to_string(), "kaz".into()].into();
     let mut runner =
-        SessionRunner::new(table, github("ghp_x"), &cast(&[]), MockHttpClient::new().client(), &home("turns"))
-            .unwrap()
+        SessionRunner::new(table, github("ghp_x"), kit(&home("turns")), &cast(&[]), MockHttpClient::new().client())
             .trusting_github();
     let mut by = || {
         let mut out = Out::new(None);
@@ -240,10 +235,10 @@ async fn a_session_is_told_of_in_the_language_of_whoever_tells_it() {
     table.who = vec!["kaz".to_string()].into();
     let path = home("spanish");
     let past = Past::open(&path, &[]);
-    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &path).unwrap().trusting_github();
+    let runner = SessionRunner::new(table, github("ghp_x"), kit(&path), &cast(&[]), api.client()).trusting_github();
     let mut runner = runner.knowing(Known::new(Some(past)));
     let mut out = Out::new(None);
-    cmd(&mut runner, &mut out, "session", "coder");
+    cmd(&mut runner, &mut out, "session", "");
     assert_eq!(said(&mut out), ["Di quién debe hacerlo, y qué: coder, reviewer."]);
     cmd(&mut runner, &mut out, "session", "coder, arregla el readme");
     api.push_json(200, events(json!([]))).push_json(200, session("sesn_1", "10"));
@@ -300,8 +295,9 @@ async fn she_repeats_only_what_viewers_may_know() {
         ("fix it", false, "The coder is on it."),
     ] {
         let table = SessionTable { on_stream, ..table() };
-        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home("repeats"));
-        let (mut runner, mut out) = (runner.unwrap().trusting_github(), Out::new(None));
+        let runner =
+            SessionRunner::new(table, github("ghp_x"), kit(&home("repeats")), &cast(&["forbidden"]), api.client());
+        let (mut runner, mut out) = (runner.trusting_github(), Out::new(None));
         cmd(&mut runner, &mut out, "session", &format!("coder, {goal}"));
         until(&mut runner, &mut out, steady_ms(), says).await;
     }
@@ -332,7 +328,7 @@ async fn before_the_first_session_she_says_what_is_missing_on_github() {
         let home = home(&format!("missing-{n}"));
         let api = MockHttpClient::new();
         let cloud = Cloud::on(&api);
-        let runner = SessionRunner::new(table(), github("ghp_x"), &cast(&[]), api.client(), &home).unwrap();
+        let runner = SessionRunner::new(table(), github("ghp_x"), kit(&home), &cast(&[]), api.client());
         let (mut runner, mut out) = (runner.served_by(&url), Out::new(None));
         cmd(&mut runner, &mut out, "session", "coder, fix it");
         let mut said = until(&mut runner, &mut out, steady_ms(), first).await;
@@ -348,7 +344,7 @@ async fn what_was_mended_on_github_is_seen_the_next_time_and_then_no_more_is_ask
     let api = MockHttpClient::new();
     Cloud::on(&api);
     let (url, asked) = served([vec![(401, "{}".into())], on_github(true)].concat());
-    let runner = SessionRunner::new(table(), github("ghp_x"), &cast(&[]), api.client(), &home("mended")).unwrap();
+    let runner = SessionRunner::new(table(), github("ghp_x"), kit(&home("mended")), &cast(&[]), api.client());
     let (mut runner, mut out) = (runner.served_by(&url), Out::new(None));
     cmd(&mut runner, &mut out, "session", "coder, fix it");
     until(&mut runner, &mut out, steady_ms(), "GitHub does not accept the token. Check the console.").await;
@@ -506,7 +502,7 @@ impl Cloud {
 /// With so much for the day.
 fn rich(api: &MockHttpClient, home: &Path, day: f64) -> SessionRunner {
     let table = SessionTable { max_usd_per_day: day, ..table() };
-    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), home).unwrap();
+    let runner = SessionRunner::new(table, github("ghp_x"), kit(home), &cast(&[]), api.client());
     runner.trusting_github()
 }
 
@@ -694,14 +690,42 @@ async fn a_session_whose_cost_cannot_be_kept_does_not_start() {
     assert!(api.requests().is_empty());
 }
 
-#[test]
-fn a_skill_that_is_not_there_is_found_at_start() {
-    let home = home("skill");
+/// The files are read when the session starts, so one that is gone meanwhile stops it before anything is made.
+#[tokio::test]
+async fn a_session_whose_files_are_not_there_does_not_start() {
+    let (api, home) = (MockHttpClient::new(), home("skill"));
+    let (mut runner, mut out) = (node(&api, "ghp_x", &home), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "coder +style fix it");
     std::fs::remove_file(home.join("skills/dev/SKILL.md")).unwrap();
-    let Err(why) = SessionRunner::new(table(), github("t"), &cast(&[]), MockHttpClient::new().client(), &home) else {
-        panic!("started")
-    };
-    assert!(why.contains("[session.agents.coder]") && why.contains("skills/dev"), "{why}");
+    cmd(&mut runner, &mut out, "session", "coder fix it");
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert_eq!(said(&mut out), ["I can't start that. Check the console."; 2]);
+    assert!(api.requests().is_empty());
+}
+
+#[tokio::test]
+async fn what_the_host_adds_goes_with_that_session_only() {
+    let (api, home) = (MockHttpClient::new(), home("adds"));
+    std::fs::write(home.join("style.md"), "Short words.").unwrap();
+    std::fs::create_dir_all(home.join("skills/more")).unwrap();
+    std::fs::write(home.join("skills/more/SKILL.md"), "---\nname: more\ndescription: d\n---\n").unwrap();
+    let cloud = Cloud::on(&api);
+    let (mut runner, mut out) = (rich(&api, &home, 10.0), Out::new(None));
+    cmd(&mut runner, &mut out, "session", "coder +stile fix it");
+    assert_eq!(said(&mut out), ["Nothing has that plus name, so I start nothing. Check the console."]);
+    cmd(&mut runner, &mut out, "session", "coder +style +more fix it");
+    cmd(&mut runner, &mut out, "session", "coder add a test");
+    run(&mut runner, &mut out, steady_ms()).await;
+    assert!(said(&mut out).contains(&"The coder is on it: fix it.".into()));
+    assert_eq!(cloud.begun(), 2);
+    let sent: Vec<_> = api.requests().iter().filter(|r| !r.body.is_empty()).map(|r| r.uri.path().to_string()).collect();
+    assert_eq!(sent.iter().filter(|path| path.ends_with("/agents")).count(), 1, "the agent stays as it is: {sent:?}");
+    let begun = api.requests().into_iter().filter(|r| r.method == "POST" && r.uri.path().ends_with("/sessions"));
+    let begun: Vec<Value> = begun.map(|r| r.json()).collect();
+    let skills = |n: usize| begun[n]["agent"]["skills"].as_array().map(Vec::len);
+    assert_eq!((skills(0), skills(1)), (Some(3), None), "{begun:?}");
+    let brief = |n: usize| begun[n]["initial_events"].to_string();
+    assert!(brief(0).contains("Short words.") && !brief(1).contains("Short words."), "{begun:?}");
 }
 
 /// A session for the coder that runs, with its limit of 5 dollars.
@@ -878,9 +902,8 @@ async fn a_session_kept_off_the_stream_still_shows_its_step_and_cost() {
     made(&api);
     let mut table = table();
     table.on_stream = false;
-    let runner = SessionRunner::new(table, github("ghp_x"), &cast(&[]), api.client(), &home("private"))
-        .unwrap()
-        .trusting_github();
+    let runner =
+        SessionRunner::new(table, github("ghp_x"), kit(&home("private")), &cast(&[]), api.client()).trusting_github();
     let mut runner = runner.watched(true);
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder, fix the readme");
@@ -924,8 +947,7 @@ async fn she_remembers_how_a_session_ended_as_viewers_heard_it() {
         let home = home(&format!("remember-{name}"));
         let mut table = table();
         table.on_stream = on_stream;
-        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home)
-            .unwrap()
+        let runner = SessionRunner::new(table, github("ghp_x"), kit(&home), &cast(&["forbidden"]), api.client())
             .trusting_github();
         let mut runner = runner.knowing(Known::new(Some(Past::open(&home, &[]))));
         let mut out = Out::new(None);
@@ -1157,8 +1179,7 @@ async fn viewers_get_the_whole_report_unless_the_host_says_no() {
         let mut table = table();
         (table.full_report, table.on_stream) = (full_report, on_stream);
         let home = home(&format!("report-{name}"));
-        let runner = SessionRunner::new(table, github("ghp_x"), &cast(&["forbidden"]), api.client(), &home)
-            .unwrap()
+        let runner = SessionRunner::new(table, github("ghp_x"), kit(&home), &cast(&["forbidden"]), api.client())
             .trusting_github();
         let known = Known::default();
         let mut runner = runner.knowing(known.clone());
@@ -1200,7 +1221,7 @@ async fn the_clone_address_of_a_repository_will_do() {
     let mut github = github("ghp_x");
     github.repo = "https://github.com/o/r.git".into();
     let client = api.client().with_options(RequestOptions::new().max_retries(0));
-    let mut runner = SessionRunner::new(table(), github, &cast(&[]), client, &home("clone")).unwrap().trusting_github();
+    let mut runner = SessionRunner::new(table(), github, kit(&home("clone")), &cast(&[]), client).trusting_github();
     let mut out = Out::new(None);
     cmd(&mut runner, &mut out, "session", "coder, fix it");
     run(&mut runner, &mut out, steady_ms()).await;

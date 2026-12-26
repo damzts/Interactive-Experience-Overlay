@@ -173,6 +173,20 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 #repo = "https://github.com/you/your_repo"
 #base = "main"               # the branch that work starts from and goes into
 
+#[agents.coder]              # example. Who can do a session or a task. The name is one word in small letters
+#description = "Builds features and fixes bugs. Changes code and opens a pull request." # decides which sessions it gets
+#instructions = "Make the smallest change that does the job, with tests." # how it should work
+#skills = ["skills/pulse-dev"] # folders with a SKILL.md, or pdf, docx, xlsx, pptx
+#context = ["style"]         # names under [context] that go with each of its jobs
+#opens = ["pull_request", "issue"] # what it may open on GitHub
+#model = "opus"              # these three as in [session], for this agent only. A task uses the model of the routine
+#effort = "high"
+#max_usd = 5.0
+
+#[context]                   # example. What !session +style <goal> or !task +style <goal> adds. Claude gets these files
+#style = "notes/style.md"    # a text file
+#review = "skills/pulse-review" # or a skill, as in `skills`
+
 #[session]                   # on your API key, costs money
 #who = []
 #model = "opus"
@@ -183,14 +197,6 @@ channel = "your_channel"     # as in the address of your Twitch page, without #
 #on_stream = true            # false keeps the job and the result in the hub's window
 #full_report = true          # false keeps the report in the hub's window
 #show_seconds = 60           # the result stays at least so long. A long report stays until it was read
-#[session.agents.coder]      # example, see docs/features/jobs.md. The name is one word in small letters
-#description = "Builds features and fixes bugs. Changes code and opens a pull request." # decides which jobs it gets
-#instructions = "Make the smallest change that does the job, with tests." # how it should work
-#skills = ["skills/pulse-dev"] # folders with a SKILL.md, or pdf, docx, xlsx, pptx
-#opens = ["pull_request", "issue"] # what it may open on GitHub
-#model = "opus"              # these three as in [session], for this agent only
-#effort = "high"
-#max_usd = 5.0
 
 #[task]                      # on your Claude subscription, see docs/features/jobs.md
 #routine = "trig_YourRoutineId"            # example

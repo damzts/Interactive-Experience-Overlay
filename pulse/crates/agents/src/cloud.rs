@@ -4,6 +4,7 @@
 use crate::{
     claude::{billed, model_id},
     job::{Finished, Unstarted},
+    kit::{Kit, PREBUILT},
 };
 use anthropic::{
     CallError, Client, Upload,
@@ -19,7 +20,8 @@ use anthropic::{
         },
         environments::{BetaCloudConfigParams, BetaLimitedNetworkParams, EnvironmentCreateParams},
         sessions::{
-            BetaManagedAgentsBranchCheckout, BetaManagedAgentsBudget, BetaManagedAgentsGitHubRepositoryResourceParams,
+            BetaManagedAgentsAgentWithOverridesParams, BetaManagedAgentsBranchCheckout, BetaManagedAgentsBudget,
+            BetaManagedAgentsCreateSessionAgentParams, BetaManagedAgentsGitHubRepositoryResourceParams,
             BetaManagedAgentsListOrder, BetaManagedAgentsSessionInitialEventParams,
             BetaManagedAgentsSessionResourceParams, SessionCreateParams, SessionListParams,
             events::{
@@ -52,9 +54,6 @@ const GITHUB: &str = "github";
 const GITHUB_MCP: &str = "https://api.githubcopilot.com/mcp/";
 /// Starts the last line of a report, the only part of it that viewers get.
 const ON_STREAM: &str = "ON STREAM:";
-/// Skills Anthropic hosts. Any other name is a folder.
-pub const PREBUILT: [&str; 4] = ["pdf", "docx", "xlsx", "pptx"];
-
 /// What every agent is told after its own description and instructions.
 const SYSTEM: &str = "You do one job for the owner of the repository cloned at /workspace/repo. Its default work \
 branch is the one checked out. If your role is to change things: make a new branch named session/<the session id> \
@@ -215,18 +214,6 @@ fn title(id: &str) -> String {
     format!("session {id}")
 }
 
-/// Every skill that is a folder must be one, which is found out at start and not mid-stream.
-pub fn check_skills(config: &SessionTable, home: &Path) -> Result<(), String> {
-    for (name, agent) in &config.agents {
-        for skill in agent.skills.iter().filter(|s| !PREBUILT.contains(&s.as_str())) {
-            if !home.join(skill).join("SKILL.md").is_file() {
-                return Err(format!("[session.agents.{name}] skill {skill:?} is not a folder with a SKILL.md in it"));
-            }
-        }
-    }
-    Ok(())
-}
-
 fn hash_folder(folder: &Path, into: &mut DefaultHasher) -> std::io::Result<()> {
     let mut entries: Vec<_> = std::fs::read_dir(folder)?.collect::<Result<_, _>>()?;
     entries.sort_by_key(|e| e.file_name());
@@ -265,17 +252,34 @@ async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Res
     Ok(id)
 }
 
+async fn skills(
+    client: &Client,
+    home: &Path,
+    names: &[String],
+    made: &mut Made,
+) -> Result<Vec<BetaManagedAgentsSkillParams>, Fault> {
+    let mut skills = vec![];
+    for name in names {
+        skills.push(match PREBUILT.contains(&name.as_str()) {
+            true => BetaManagedAgentsSkillParams::anthropic(name),
+            false => BetaManagedAgentsSkillParams::custom(skill(client, home, name, made).await?),
+        });
+    }
+    Ok(skills)
+}
+
 /// Makes whatever the agent `name` still lacks and returns its id. What was made stays in
 /// `made` even when a later step fails.
 async fn provision(
     client: &Client,
     config: &SessionTable,
+    kit: &Kit,
     github: &GitHub,
-    home: &Path,
-    name: &str,
+    order: &Order,
     made: &mut Made,
-) -> Result<String, Fault> {
-    let agent = config.agents.get(name).ok_or_else(|| format!("there is no agent {name}"))?;
+) -> Result<BetaManagedAgentsCreateSessionAgentParams, Fault> {
+    let (name, home) = (order.agent.as_str(), kit.home());
+    let agent = kit.agents().get(name).ok_or_else(|| format!("there is no agent {name}"))?;
     let beta = client.beta();
     if made.environment.is_empty() {
         let network = BetaLimitedNetworkParams::new().allow_package_managers(true).allow_mcp_servers(true);
@@ -285,19 +289,22 @@ async fn provision(
     }
     vault(client, github, made).await?;
 
-    let mut skills = vec![];
-    for name in &agent.skills {
-        skills.push(match PREBUILT.contains(&name.as_str()) {
-            true => BetaManagedAgentsSkillParams::anthropic(name),
-            false => BetaManagedAgentsSkillParams::custom(skill(client, home, name, made).await?),
-        });
-    }
+    let skills = skills(client, home, &agent.skills, made).await?;
+    // The agent stays as it is, because the next job may be without them.
+    let with = match order.skills == agent.skills {
+        true => None,
+        false => Some(self::skills(client, home, &order.skills, made).await?),
+    };
+    let hired = |id: &str| match with {
+        None => id.into(),
+        Some(skills) => BetaManagedAgentsAgentWithOverridesParams::new(id).skills(skills).into(),
+    };
     let system = format!("You are the {name}. {} {} {SYSTEM}", agent.description.trim(), agent.instructions.trim());
     let model = agent.model.unwrap_or(config.model);
     let effort = agent.effort.or(config.effort);
     let from = fingerprint((&system, model_id(model), effort, &agent.opens, format!("{skills:?}")));
     if let Some(have) = made.agents.get(name).filter(|a| a.from == from) {
-        return Ok(have.id.clone());
+        return Ok(hired(&have.id));
     }
     let mut runs_on = BetaManagedAgentsModelConfigParams::new(model_id(model));
     if let Some(effort) = effort {
@@ -318,7 +325,7 @@ async fn provision(
         .skills(skills);
     let id = beta.agents().create(tools(params, agent)).await.map_err(fault("making the agent"))?.id;
     made.agents.insert(name.into(), Item { from, id: id.clone() });
-    Ok(id)
+    Ok(hired(&id))
 }
 
 fn tools(params: AgentCreateParams, agent: &Agent) -> AgentCreateParams {
@@ -363,8 +370,14 @@ async fn vault(client: &Client, github: &GitHub, made: &mut Made) -> Result<(), 
 }
 
 /// Starts a session on the job and returns its id.
-async fn start(client: &Client, github: &GitHub, made: &Made, agent: &str, order: &Order) -> Result<String, Fault> {
-    let Order { id, goal, max_usd, language, .. } = order;
+async fn start(
+    client: &Client,
+    github: &GitHub,
+    made: &Made,
+    agent: BetaManagedAgentsCreateSessionAgentParams,
+    order: &Order,
+) -> Result<String, Fault> {
+    let Order { id, brief, max_usd, language, .. } = order;
     let cents = (max_usd * 100.0).round().max(1.0) as u64;
     let cap = BetaMonetaryAmount::builder().amount(cents.to_string()).currency(BetaCurrency::Usd).build();
     // The API refuses an address that ends in `.git` or a slash.
@@ -374,7 +387,7 @@ async fn start(client: &Client, github: &GitHub, made: &Made, agent: &str, order
         .checkout(BetaManagedAgentsBranchCheckout::new(&github.base))
         .mount_path("/workspace/repo".to_string());
     // A persona reads that line out, and speaks one language.
-    let asked = format!("Session id: {id}\nWrite the `{ON_STREAM}` line in {language:?}.\nThe owner asks: {goal}");
+    let asked = format!("Session id: {id}\nWrite the `{ON_STREAM}` line in {language:?}.\n{brief}");
     let params = SessionCreateParams::builder()
         .agent(agent)
         .environment_id(&made.environment)
@@ -390,7 +403,10 @@ async fn start(client: &Client, github: &GitHub, made: &Made, agent: &str, order
 pub struct Order {
     pub id: String,
     pub agent: String,
-    pub goal: String,
+    /// All that it has for this job.
+    pub skills: Vec<String>,
+    /// What it is told, with what the owner asks.
+    pub brief: String,
     pub max_usd: f64,
     /// Of whoever tells of it.
     pub language: Language,
@@ -405,17 +421,17 @@ pub fn page(session: &str) -> String {
 pub async fn begin(
     client: &Client,
     config: &SessionTable,
+    kit: &Kit,
     github: &GitHub,
-    home: &Path,
     made: &mut Made,
     order: &Order,
 ) -> Result<String, Unstarted> {
     let mut checked = false;
     loop {
         let no = |why| Err(Unstarted { why, may_run: false });
-        let (fault, starting) = match provision(client, config, github, home, &order.agent, made).await {
+        let (fault, starting) = match provision(client, config, kit, github, order, made).await {
             Err(fault) => (fault, false),
-            Ok(agent) => match start(client, github, made, &agent, order).await {
+            Ok(agent) => match start(client, github, made, agent, order).await {
                 Ok(session) => return Ok(session),
                 Err(fault) => (fault, true),
             },

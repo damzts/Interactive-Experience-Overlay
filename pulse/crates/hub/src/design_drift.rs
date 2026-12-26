@@ -336,7 +336,7 @@ fn names(text: &str, setting: &str) -> bool {
 }
 
 /// Those that no feature is turned on with: what features share, and `[[pass]]` for programs outside the hub.
-const NO_FEATURE: [&str; 6] = ["bind", "origins", "cast", "host", "github", "pass"];
+const NO_FEATURE: [&str; 8] = ["bind", "origins", "cast", "host", "github", "agents", "context", "pass"];
 
 /// Settings that `doc` says nothing about.
 fn unnamed(doc: &str, settings: &[String]) -> Vec<String> {

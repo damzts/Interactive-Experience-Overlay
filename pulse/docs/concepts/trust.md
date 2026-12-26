@@ -27,6 +27,7 @@ A job changes your repository, so it is guarded more than the rest:
 
 - **Only you can ask for one.** You type it in your chat. Nothing that is said aloud or by a viewer can start one.
 - **Issues are written by strangers.** So Claude gets only an issue that you wrote and nobody else edited. If GitHub does not say, it counts as no.
+- **Your files go only if you name them.** Pulse refuses one that has a key of yours in it, and its own.
 - **An instruction is no lock.** Claude is told not to merge, but the token could do more. Only GitHub's own rules protect your main branch.
 
 `!cancel` stops a session at any time. A task you stop on its own page.

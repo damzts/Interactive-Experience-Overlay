@@ -4,6 +4,7 @@ use crate::{
     github::{Missing, Repo},
     issue::{Goal, Issue, Unfit},
     job_words::{self, Line, Note, remembered},
+    kit::{Kit, Pack, Wish},
     known::{Known, Told},
     private::Private,
 };
@@ -49,6 +50,8 @@ pub(crate) struct Kind {
     start: &'static str,
     done: &'static str,
     failed: &'static str,
+    /// Whether an agent has to do it.
+    needs_agent: bool,
     /// What `!cancel` stops: the job, or only that Pulse follows it.
     stops: &'static str,
 }
@@ -60,6 +63,7 @@ pub(crate) const SESSION: Kind = Kind {
     start: job::SESSION_START,
     done: job::SESSION_DONE,
     failed: job::SESSION_FAILED,
+    needs_agent: true,
     stops: "it",
 };
 pub(crate) const TASK: Kind = Kind {
@@ -69,6 +73,7 @@ pub(crate) const TASK: Kind = Kind {
     start: job::TASK_START,
     done: job::TASK_DONE,
     failed: job::TASK_FAILED,
+    needs_agent: false,
     stops: "following it",
 };
 /// Every kind, which only the words of the host need.
@@ -85,9 +90,11 @@ impl Kind {
     /// Whether `!cancel <said>` is for this kind. Words that name none are for all of them, so that
     /// nothing goes on that the host wanted to stop.
     pub fn is_meant(self, said: &str) -> bool {
-        let said = said.to_lowercase();
-        let named = |kind: Kind| said.split(|c: char| !c.is_alphabetic()).any(|word| kind.is_word(word));
-        named(self) || !KINDS.into_iter().any(named)
+        self.is_named(said) || !KINDS.into_iter().any(|kind| kind.is_named(said))
+    }
+
+    pub fn is_named(self, said: &str) -> bool {
+        said.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|word| self.is_word(word))
     }
 
     /// Whether the host calls this kind so.
@@ -240,6 +247,8 @@ pub(crate) struct News {
     base: String,
     /// Whether everything that a job needs was seen on GitHub, or the owner was told.
     looked: bool,
+    /// Whether there is a token for GitHub.
+    set_up: bool,
 }
 
 impl News {
@@ -256,6 +265,7 @@ impl News {
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
             looked: false,
+            set_up: github.github_token.reveal().is_some(),
         }
     }
 
@@ -300,17 +310,17 @@ impl News {
         })
     }
 
-    /// The goal with the issue that it names, or nothing if a job must not start. Says why.
-    pub fn goes_on(&mut self, found: Looked, goal: Goal, re: u64, out: &mut Out) -> Option<Goal> {
+    /// The wish with the issue that it names, or nothing if a job must not start. Says why.
+    pub fn goes_on(&mut self, found: Looked, wish: Wish, re: u64, out: &mut Out) -> Option<Wish> {
         if !found.missing.is_none_or(|missing| self.is_ready(missing, re, out)) {
             return None;
         }
         match found.issue {
-            None => Some(goal),
+            None => Some(wish),
             Some(Ok(issue)) => {
                 let Issue { number, title, text } = &issue;
                 tracing::info!(target: PRIVATE, "issue {number}, as Claude gets it: {title}\n{text}");
-                Some(goal.with(issue))
+                Some(Wish { goal: wish.goal.with(issue), ..wish })
             }
             Some(Err(unfit)) => {
                 if let Unfit::NotOwners(number) = unfit {
@@ -418,21 +428,50 @@ impl News {
         }
     }
 
-    /// Says why a new job cannot be asked for now, if so.
-    pub fn refuses(&mut self, goal: &str, token: &Secret, busy: bool, re: u64, out: &mut Out) -> bool {
+    /// What the host wants after `!session`, `!task` or `!round`, or nothing if no job can come of it. Says why.
+    pub fn wish(&mut self, kit: &Kit, said: &str, busy: bool, re: u64, out: &mut Out) -> Option<Wish> {
+        // One that is under way stays with whoever told of it so far.
+        if !busy {
+            self.next_teller();
+        }
         let name = self.kind.name;
-        let (line, mood) = if token.reveal().is_none() {
+        let (line, mood) = if !self.set_up {
             tracing::warn!("a {name} needs `github_token` under [github]");
             (Line::NotSetUp, Mood::Sad)
         } else if busy {
             (Line::Busy, Mood::Neutral)
-        } else if goal.chars().count() > GOAL_CHARS {
+        } else if said.chars().count() > GOAL_CHARS {
             (Line::TooLong, Mood::Neutral)
         } else {
-            return false;
+            match kit.wish(said.trim()) {
+                Ok(wish) if !wish.goal.words().is_empty() => return Some(wish),
+                Ok(Wish { agent: None, .. }) if self.kind.needs_agent => (Line::say_who(kit), Mood::Neutral),
+                Ok(_) => (Line::SayWhat, Mood::Neutral),
+                Err(why) => {
+                    tracing::warn!("the {name} does not start: {why}");
+                    (Line::NoSuchName, Mood::Neutral)
+                }
+            }
         };
         self.say(&line, mood, Some(re), out);
-        true
+        None
+    }
+
+    /// What goes with a job, read now, or nothing if it must not start. Says why.
+    pub fn pack(
+        &mut self,
+        kit: &Kit,
+        wish: (Option<&str>, &[String]),
+        by: Option<String>,
+        re: Option<u64>,
+        out: &mut Out,
+    ) -> Option<Pack> {
+        let pack = kit.pack(wish.0, wish.1);
+        if let Err(why) = &pack {
+            tracing::warn!("the {} does not start: {why}", self.kind.name);
+            self.say_by(by, &Line::CannotStart, Mood::Sad, re, out);
+        }
+        pack.ok()
     }
 
     pub fn cannot_start(&mut self, re: u64, out: &mut Out) {

@@ -6,9 +6,9 @@ use crate::{
     budget::{Book, DAY_FULL, Day, Spent, dollars, load, save, worst_case},
     claude::{Ask, ask, quoted, unhurried},
     cloud::{self, Made, Order, Progress, Usage},
-    issue::Goal,
     job::{Call, Came, End, Looked, News, SESSION as KIND, Shown, Subject, Unstarted, new_id, poll_ms},
     job_words::{Line, Note},
+    kit::{Kit, Wish},
     known::{Cost, Known, Told},
     watch::Watch,
 };
@@ -31,11 +31,7 @@ use pulse_wire::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{
-    collections::VecDeque,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::{collections::VecDeque, path::Path, time::Duration};
 
 /// In `cache` under the folder of `pulse.toml`, and the name under which the limit of the day counts sessions.
 pub(crate) const KEPT: &str = "session.json";
@@ -131,6 +127,8 @@ struct Next {
     /// As it is shown, and as the agent gets it.
     goal: String,
     brief: String,
+    /// What the host added by name.
+    with: Vec<String>,
     max_usd: f64,
     /// Who tells about it. After a restart that is whose turn it is.
     #[serde(skip)]
@@ -142,24 +140,24 @@ enum Talk {
     Free,
     /// GitHub is looked at, before the first session and for an issue.
     Looking {
-        agent: Option<String>,
-        goal: Goal,
+        wish: Wish,
         re: u64,
     },
     /// A model is choosing the agent.
     Choosing {
-        goal: Goal,
+        wish: Wish,
         re: u64,
     },
 }
 
 impl Talk {
     /// Who should do what, as far as that is known.
-    fn about(&self) -> Option<(Option<&str>, &Goal)> {
+    fn about(&self) -> Option<(Option<&str>, &str)> {
         match self {
             Self::Free => None,
-            Self::Choosing { goal, .. } => Some((None, goal)),
-            Self::Looking { agent, goal, .. } => Some((agent.as_deref(), goal)),
+            Self::Looking { wish, .. } | Self::Choosing { wish, .. } => {
+                Some((wish.agent.as_deref(), wish.goal.words()))
+            }
         }
     }
 }
@@ -226,7 +224,7 @@ pub struct SessionRunner {
     github: GitHub,
     deny: Vec<String>,
     client: Client,
-    home: PathBuf,
+    kit: Kit,
     news: News,
     talk: Talk,
     /// What was asked for meanwhile, with the host's command, in its order.
@@ -246,27 +244,9 @@ pub struct SessionRunner {
     picks: Vec<Watch>,
 }
 
-/// The agent the goal names first, as in "coder, fix it" or "for the coder: fix it", and the rest.
-fn named<'a>(table: &SessionTable, goal: &'a str) -> Option<(String, &'a str)> {
-    let mut rest = goal;
-    loop {
-        let (word, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-        let word = word.trim_end_matches([',', ':', '.']).to_lowercase();
-        if table.agents.contains_key(&word) {
-            return Some((word, after.trim_start_matches([' ', ',', ':'])));
-        }
-        if after.is_empty() || !["for", "the", "para", "el", "la", "al"].contains(&word.as_str()) {
-            return None;
-        }
-        rest = after.trim_start();
-    }
-}
-
 impl SessionRunner {
-    /// `home` is the folder of `pulse.toml`, where skills are found and state is kept.
-    pub fn new(table: SessionTable, github: GitHub, cast: &Cast, client: Client, home: &Path) -> Result<Self, String> {
-        cloud::check_skills(&table, home)?;
-        let read = read(&home.join("cache").join(KEPT));
+    pub fn new(table: SessionTable, github: GitHub, kit: Kit, cast: &Cast, client: Client) -> Self {
+        let read = read(&kit.home().join("cache").join(KEPT));
         // Spending found out only now, which is written down at once.
         let mut found = read.is_err();
         let mut kept = read.unwrap_or_else(|why| {
@@ -300,7 +280,7 @@ impl SessionRunner {
             github,
             deny: cast.deny.clone(),
             client,
-            home: home.into(),
+            kit,
             talk: Talk::Free,
             later: VecDeque::new(),
             call: Call::none(),
@@ -315,7 +295,7 @@ impl SessionRunner {
         if found {
             node.keep();
         }
-        Ok(node)
+        node
     }
 
     /// Asks `url` instead of GitHub, so a test can answer.
@@ -385,7 +365,7 @@ impl SessionRunner {
         let jobs = self.runs.iter().map(|run| run.job.clone()).collect();
         let kept =
             Kept { made: self.made.clone(), jobs, job: None, waiting: self.waiting.clone(), spent: self.spent.clone() };
-        let written = save(&self.home.join("cache").join(KEPT), &kept);
+        let written = save(&self.kit.home().join("cache").join(KEPT), &kept);
         if let Err(e) = &written {
             tracing::warn!(%e, "sessions and their cost will be forgotten if the hub restarts");
         }
@@ -396,9 +376,9 @@ impl SessionRunner {
         match cmd.cmd {
             Command::Session => {
                 if matches!(self.talk, Talk::Free) || self.is_busy() {
-                    self.ask(cmd.args.trim(), re, out);
+                    self.ask(&cmd.args, re, out);
                 } else {
-                    self.later.push_back((cmd.args.trim().into(), re));
+                    self.later.push_back((cmd.args.clone(), re));
                 }
             }
             Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(&cmd.args, re, out),
@@ -407,45 +387,26 @@ impl SessionRunner {
         }
     }
 
-    fn ask(&mut self, goal: &str, re: u64, out: &mut Out) {
+    fn ask(&mut self, said: &str, re: u64, out: &mut Out) {
         let busy = self.is_busy();
-        if !busy {
-            self.news.next_teller();
-        }
-        if self.news.refuses(goal, &self.github.github_token, busy, re, out) {
-            return;
-        }
-        let (agent, goal) = match named(&self.table, goal) {
-            Some((agent, goal)) => (Some(agent), goal),
-            None => (None, goal),
-        };
-        let goal = Goal::said(goal);
-        if goal.words().is_empty() {
-            return self.say_who(re, out);
-        }
-        self.begin(agent, goal, re, out);
-    }
-
-    fn begin(&mut self, agent: Option<String>, goal: Goal, re: u64, out: &mut Out) {
-        if let Some(look) = self.news.look(&goal) {
-            self.talk = Talk::Looking { agent, goal, re };
+        let Some(wish) = self.news.wish(&self.kit, said, busy, re, out) else { return };
+        if let Some(look) = self.news.look(&wish.goal) {
+            self.talk = Talk::Looking { wish, re };
             return self.call.spawn(Some(re), async move { Found::Looked(look.await) });
         }
-        self.assign(agent, goal, re, out);
+        self.assign(wish, re, out);
     }
 
     /// Finds somebody for a job if the host named nobody.
-    fn assign(&mut self, agent: Option<String>, goal: Goal, re: u64, out: &mut Out) {
-        if let Some(agent) = agent {
-            return self.prepare(agent, goal, re, out);
+    fn assign(&mut self, wish: Wish, re: u64, out: &mut Out) {
+        let agents = self.kit.agents();
+        let only = agents.keys().next().filter(|_| agents.len() == 1);
+        if let Some(agent) = wish.agent.clone().or_else(|| only.cloned()) {
+            return self.prepare(agent, wish, re, out);
         }
-        if let (Some(only), 1) = (self.table.agents.keys().next(), self.table.agents.len()) {
-            return self.prepare(only.clone(), goal, re, out);
-        }
-        let mut data: String =
-            self.table.agents.iter().map(|(name, a)| format!("{name}: {}\n", a.description.trim())).collect();
-        data += &format!("<job>{}</job>", quoted(goal.words()));
-        let mut names: Vec<&str> = self.table.agents.keys().map(String::as_str).collect();
+        let mut data: String = agents.iter().map(|(name, a)| format!("{name}: {}\n", a.description.trim())).collect();
+        data += &format!("<job>{}</job>", quoted(wish.goal.words()));
+        let mut names: Vec<&str> = agents.keys().map(String::as_str).collect();
         names.push("");
         let schema = json!({
             "type": "object",
@@ -461,7 +422,7 @@ impl SessionRunner {
             return self.nothing_left(self.news.teller(), Some(re), out);
         }
         self.spent.add(unix_ms(), worst);
-        self.talk = Talk::Choosing { goal, re };
+        self.talk = Talk::Choosing { wish, re };
         self.keep();
         let mut pick = Watch::new(Work::Session, &self.deny, false);
         pick.on = self.watched;
@@ -498,13 +459,13 @@ impl SessionRunner {
 
     /// She keeps nothing of it, so the host asks again with a name.
     fn say_who(&mut self, re: u64, out: &mut Out) {
-        let names = self.table.agents.keys().cloned().collect();
-        self.news.say(&Line::SayWho(names), Mood::Neutral, Some(re), out);
+        self.news.say(&Line::say_who(&self.kit), Mood::Neutral, Some(re), out);
     }
 
-    fn prepare(&mut self, agent: String, goal: Goal, re: u64, out: &mut Out) {
+    fn prepare(&mut self, agent: String, wish: Wish, re: u64, out: &mut Out) {
+        let Wish { goal, with, .. } = wish;
         self.talk = Talk::Free;
-        let cap = self.table.agents.get(&agent).and_then(|a| a.max_usd).unwrap_or(self.table.max_usd);
+        let cap = self.kit.agents().get(&agent).and_then(|a| a.max_usd).unwrap_or(self.table.max_usd);
         // It can wait for what the others may still give back.
         let left = self.left_usd().min(self.day.left_usd()) + self.running_usd();
         let max_usd = cap.min(left);
@@ -521,11 +482,15 @@ impl SessionRunner {
             self.news.how_to_stop(),
         );
         let by = self.news.teller();
-        let next = Next { id: new_id(), agent, goal: goal.words().into(), brief: goal.brief(), max_usd, by };
+        let next = Next { id: new_id(), agent, goal: goal.words().into(), brief: goal.brief(), with, max_usd, by };
 
         // Nobody goes before those that wait already.
         if self.waiting.is_empty() && self.has_room(max_usd) {
             return self.launch(next, Some(re), out);
+        }
+        // Better to say now than when its turn has come that something is not there.
+        if self.news.pack(&self.kit, (Some(&next.agent), &next.with), next.by.clone(), Some(re), out).is_none() {
+            return;
         }
         let line = Line::Waits { agent: next.agent.clone(), goal: self.news.repeated(&goal) };
         self.waiting.push(next);
@@ -547,7 +512,8 @@ impl SessionRunner {
     }
 
     fn launch(&mut self, next: Next, re: Option<u64>, out: &mut Out) {
-        let Next { id, agent, goal, brief, max_usd: most, by } = next;
+        let Next { id, agent, goal, brief, with, max_usd: most, by } = next;
+        let Some(pack) = self.news.pack(&self.kit, (Some(&agent), &with), by.clone(), re, out) else { return };
         // The others may have spent something since the host asked.
         let left = self.left_usd();
         let given = (left >= most.min(LEAST_USD)).then(|| self.day.give(KEPT, most.min(left), most.min(LEAST_USD)));
@@ -559,8 +525,9 @@ impl SessionRunner {
         }
         let began = unix_ms();
         let job = Running { id, agent: agent.clone(), goal, max_usd, began, ..Running::default() };
-        let order =
-            Order { id: job.id.clone(), agent, goal: brief, max_usd, language: self.news.language_of(by.as_deref()) };
+        let (skills, brief) = (pack.skills(), pack.brief(&brief));
+        let language = self.news.language_of(by.as_deref());
+        let order = Order { id: job.id.clone(), agent, skills, brief, max_usd, language };
         let run = Run::new(job, by.clone(), &self.news);
         self.runs.push(Run { order: Some((order, re)), ..run });
         if !self.keep() {
@@ -585,10 +552,10 @@ impl SessionRunner {
                 self.end(at, 0.0, End::failed(Line::Cancelled, Note::Cancelled, false), re, out);
                 continue;
             }
-            let (client, home, mut made) = (self.client.clone(), self.home.clone(), self.made.clone());
+            let (client, kit, mut made) = (self.client.clone(), self.kit.clone(), self.made.clone());
             let (table, github) = (self.table.clone(), self.github.clone());
             run.call.spawn(re, async move {
-                let session = cloud::begin(&client, &table, &github, &home, &mut made, &order).await;
+                let session = cloud::begin(&client, &table, &kit, &github, &mut made, &order).await;
                 Reply::Started(made, session)
             });
         }
@@ -598,7 +565,7 @@ impl SessionRunner {
     fn meant(&self, said: &str) -> Meant {
         let words: Vec<String> =
             said.split(|c: char| !c.is_alphanumeric()).map(fold).filter(|w| !w.is_empty()).collect();
-        let agent = words.iter().find(|word| self.table.agents.contains_key(*word));
+        let agent = words.iter().find(|word| self.kit.agents().contains_key(*word));
         let is_session = words.iter().any(|word| KIND.is_word(word));
         if words.iter().any(|word| ALL.contains(&word.as_str())) || !is_session && agent.is_none() {
             return Meant::All;
@@ -611,7 +578,7 @@ impl SessionRunner {
             let is_theirs = agent.is_none_or(|agent| of == Some(agent.as_str()));
             is_theirs.then(|| hits.filter(|word| goal.contains(word)).count())
         };
-        let talk = self.talk.about().and_then(|(agent, goal)| fits(agent, goal.words()));
+        let talk = self.talk.about().and_then(|(agent, goal)| fits(agent, goal));
         let runs: Vec<(usize, usize)> =
             self.open().filter_map(|(at, agent, goal)| Some((at, fits(Some(agent), goal)?))).collect();
         let most = runs.iter().map(|(_, hits)| *hits).chain(talk).max();
@@ -637,6 +604,14 @@ impl SessionRunner {
     /// One under way is stopped on a later tick, once it exists and no call is in flight.
     fn cancel(&mut self, said: &str, re: u64, out: &mut Out) {
         let is_talk = !matches!(self.talk, Talk::Free);
+        // `!cancel coder` may be about a task.
+        if !KIND.is_named(said)
+            && let Some(agent) = self.kit.named_in(said)
+            && self.talk.about().is_none_or(|(theirs, _)| theirs != Some(&agent))
+            && self.open().all(|(_, theirs, _)| theirs != agent)
+        {
+            return;
+        }
         if !is_talk && self.runs.is_empty() && self.waiting.is_empty() {
             return;
         }
@@ -696,11 +671,11 @@ impl SessionRunner {
         self.spent.add(unix_ms(), usd);
         self.keep();
         // Cancelled or replaced meanwhile, and what replaced it stays.
-        let Talk::Choosing { goal, re } = &self.talk else { return };
-        let (goal, re) = (goal.clone(), *re);
+        let Talk::Choosing { wish, re } = &self.talk else { return };
+        let (wish, re) = (wish.clone(), *re);
         self.talk = Talk::Free;
         match pick {
-            Ok(pick) if self.table.agents.contains_key(&pick.agent) => self.prepare(pick.agent, goal, re, out),
+            Ok(pick) if self.kit.agents().contains_key(&pick.agent) => self.prepare(pick.agent, wish, re, out),
             Ok(_) => self.say_who(re, out),
             Err(why) => {
                 tracing::warn!(%why, "no agent was chosen");
@@ -715,11 +690,11 @@ impl SessionRunner {
             Found::Looked(looked) => looked,
         };
         // Cancelled or replaced meanwhile, and what replaced it stays.
-        let Talk::Looking { agent, goal, re } = &self.talk else { return };
-        let (agent, goal, re) = (agent.clone(), goal.clone(), *re);
+        let Talk::Looking { wish, re } = &self.talk else { return };
+        let (wish, re) = (wish.clone(), *re);
         self.talk = Talk::Free;
-        if let Some(goal) = self.news.goes_on(looked, goal, re, out) {
-            self.assign(agent, goal, re, out);
+        if let Some(wish) = self.news.goes_on(looked, wish, re, out) {
+            self.assign(wish, re, out);
         }
     }
 
@@ -849,26 +824,5 @@ impl Node for SessionRunner {
         for run in &mut self.runs {
             run.follow(&self.client, now);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_session_can_name_its_agent_the_way_people_talk() {
-        let agent = json!({"description": "x"});
-        let table: SessionTable =
-            serde_json::from_value(json!({"agents": {"coder": agent, "reviewer": agent}})).unwrap();
-        let who = |goal| named(&table, goal).map(|(who, goal)| (who, goal.to_string()));
-        let coder = |goal: &str| Some(("coder".to_string(), goal.to_string()));
-        assert_eq!(who("Coder, fix the readme"), coder("fix the readme"));
-        assert_eq!(who("for the coder: fix it"), coder("fix it"));
-        assert_eq!(who("para el coder, arregla el readme"), coder("arregla el readme"));
-        assert_eq!(who("al coder: arréglalo"), coder("arréglalo"));
-        assert_eq!(who("coder"), coder(""));
-        assert_eq!(who("fix what the coder did"), None);
-        assert_eq!(who("the"), None);
     }
 }

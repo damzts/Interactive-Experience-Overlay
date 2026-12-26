@@ -1,7 +1,7 @@
 //! What is said and shown about a job, in both languages. A line is in the language of whoever says
 //! it, and the card in that of the main persona. Nothing here decides anything.
 
-use crate::{cloud::Step, github::Missing, issue::Unfit, job::Kind};
+use crate::{cloud::Step, github::Missing, issue::Unfit, job::Kind, kit::Kit};
 use pulse_settings::Language::{self, English, Spanish};
 
 /// What a persona says about a job. Whatever others wrote in it has been through `Private`.
@@ -16,6 +16,8 @@ pub(crate) enum Line {
     /// The issue that the host named is not handed over.
     Unfit(Unfit),
     SayWhat,
+    /// Nothing under `[context]` is called so. The names could be too many to say.
+    NoSuchName,
     /// No task has a pull request that more could be done on.
     NothingOpen,
     /// The pull request of the task is merged or closed.
@@ -101,6 +103,10 @@ fn named(all: &[(String, Option<String>)]) -> String {
 }
 
 impl Line {
+    pub fn say_who(kit: &Kit) -> Self {
+        Self::SayWho(kit.agents().keys().cloned().collect())
+    }
+
     pub fn text(&self, language: Language, kind: Kind) -> String {
         let job = kind.called(language);
         // Both kinds are feminine in Spanish.
@@ -152,6 +158,8 @@ impl Line {
             },
             (English, Self::SayWhat) => format!("Say what the {job} is."),
             (Spanish, Self::SayWhat) => format!("Di cuál es la {job}."),
+            (English, Self::NoSuchName) => "Nothing has that plus name, so I start nothing. Check the console.".into(),
+            (Spanish, Self::NoSuchName) => "No hay nada con ese nombre, así que no empiezo. Revisa la consola.".into(),
             (English, Self::NothingOpen) => format!("There is no open {job}. Ask for a new one."),
             (Spanish, Self::NothingOpen) => format!("No hay ninguna {job} abierta. Pide una nueva."),
             (English, Self::PullOver { number, merged }) => {

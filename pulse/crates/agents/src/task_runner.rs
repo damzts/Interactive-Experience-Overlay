@@ -6,13 +6,12 @@
 use crate::{
     budget::{load, save},
     github::{Pull, Repo},
-    issue::Goal,
     job::{Call, Came, End, Finished, Looked, News, Shown, Subject, TASK as KIND, Unstarted, new_id, poll_ms},
     job_words::{Line, Note},
+    kit::{Kit, Wish},
     known::{Cost, Known, Told},
     routine::{self, Routine},
 };
-use pulse_core::Secret;
 use pulse_link::{Grant, Node, Out, PRIVATE, unix_ms};
 use pulse_settings::{
     cast::Cast,
@@ -26,11 +25,7 @@ use pulse_wire::{
     stage,
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{path::PathBuf, time::Duration};
 
 /// Under the folder of `pulse.toml`.
 const KEPT: &str = "cache/task.json";
@@ -41,6 +36,7 @@ struct Running {
     id: String,
     /// Its id on claude.ai. `None` until it is there.
     session: Option<String>,
+    agent: Option<String>,
     goal: String,
     /// The pull request that it goes on with, if it is another round.
     pull: Option<u64>,
@@ -53,12 +49,12 @@ struct Running {
 
 impl Running {
     fn subject(&self) -> Subject {
-        Subject { id: self.id.clone(), agent: None, goal: self.goal.clone() }
+        Subject { id: self.id.clone(), agent: self.agent.clone(), goal: self.goal.clone() }
     }
 
     /// What the personas know of it when it is at `state`.
     fn told(&self, state: &str) -> Told {
-        Told { state: state.into(), cost: Cost::Plan, began: self.began, ..Told::default() }
+        Told { agent: self.agent.clone(), state: state.into(), cost: Cost::Plan, began: self.began, ..Told::default() }
     }
 }
 
@@ -69,16 +65,16 @@ struct Run {
 }
 
 struct Asked {
-    goal: Goal,
+    wish: Wish,
     /// The pull request to go on with, if it is another round.
-    pull: Option<Arc<Pull>>,
+    pull: Option<Pull>,
 }
 
 enum State {
     Free,
     /// GitHub is looked at, before the first task, for an issue and before another round.
     Looking {
-        goal: Goal,
+        wish: Wish,
         re: u64,
     },
     Busy(Box<Run>),
@@ -100,7 +96,7 @@ enum Reply {
 }
 
 pub struct TaskRunner {
-    token: Secret,
+    kit: Kit,
     routine: Routine,
     repo: Repo,
     file: PathBuf,
@@ -113,9 +109,8 @@ pub struct TaskRunner {
 }
 
 impl TaskRunner {
-    /// `home` is the folder of `pulse.toml`, where state is kept.
-    pub fn new(table: &TaskTable, github: &GitHub, cast: &Cast, home: &Path) -> Result<Self, String> {
-        let file = home.join(KEPT);
+    pub fn new(table: &TaskTable, github: &GitHub, kit: Kit, cast: &Cast) -> Result<Self, String> {
+        let file = kit.home().join(KEPT);
         let kept = load::<Kept>(&file).map(Option::unwrap_or_default).unwrap_or_else(|_| {
             tracing::warn!("{} is damaged, so a task that was under way is not followed", file.display());
             Kept::default()
@@ -135,7 +130,7 @@ impl TaskRunner {
             None => State::Free,
         };
         Ok(Self {
-            token: github.github_token.clone(),
+            kit,
             routine: Routine::of(table, &github.base)?,
             repo: Repo::of(github)?,
             file,
@@ -185,37 +180,27 @@ impl TaskRunner {
     fn command(&mut self, cmd: &Cmd, re: u64, out: &mut Out) {
         match cmd.cmd {
             Command::Task | Command::Round => {
-                self.ask(cmd.args.trim(), cmd.cmd == Command::Round, re, out);
+                self.ask(&cmd.args, cmd.cmd == Command::Round, re, out);
             }
-            Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(re, out),
+            Command::Cancel if KIND.is_meant(&cmd.args) => self.cancel(&cmd.args, re, out),
             Command::Forget => self.news.told_to_forget(&cmd.args),
             _ => {}
         }
     }
 
     /// `more` is another round on the pull request of the newest task.
-    fn ask(&mut self, goal: &str, more: bool, re: u64, out: &mut Out) {
+    fn ask(&mut self, said: &str, more: bool, re: u64, out: &mut Out) {
         let busy = !matches!(self.state, State::Free);
-        // One that is under way stays with whoever told of it so far.
-        if !busy {
-            self.news.next_teller();
-        }
-        if self.news.refuses(goal, &self.token, busy, re, out) {
-            return;
-        }
+        let Some(wish) = self.news.wish(&self.kit, said, busy, re, out) else { return };
         let pull = self.pull.filter(|_| more);
         if more && pull.is_none() {
             return self.news.say(&Line::NothingOpen, Mood::Neutral, Some(re), out);
         }
-        if goal.is_empty() {
-            return self.news.say(&Line::SayWhat, Mood::Neutral, Some(re), out);
-        }
-        let goal = Goal::said(goal);
-        let look = self.news.look(&goal);
+        let look = self.news.look(&wish.goal);
         if look.is_none() && pull.is_none() {
-            return self.start(Asked { goal, pull: None }, re, out);
+            return self.start(Asked { wish, pull: None }, re, out);
         }
-        self.state = State::Looking { goal, re };
+        self.state = State::Looking { wish, re };
         let repo = self.repo.clone();
         self.call.spawn(Some(re), async move {
             let looked = match look {
@@ -235,17 +220,17 @@ impl TaskRunner {
         &mut self,
         looked: Option<Looked>,
         pull: Option<Result<Pull, String>>,
-        goal: Goal,
+        wish: Wish,
         re: u64,
         out: &mut Out,
     ) -> Option<Asked> {
-        let goal = match looked {
-            Some(looked) => self.news.goes_on(looked, goal, re, out)?,
-            None => goal,
+        let wish = match looked {
+            Some(looked) => self.news.goes_on(looked, wish, re, out)?,
+            None => wish,
         };
         match pull {
-            None => Some(Asked { goal, pull: None }),
-            Some(Ok(pull)) if pull.is_open() => Some(Asked { goal, pull: Some(Arc::new(pull)) }),
+            None => Some(Asked { wish, pull: None }),
+            Some(Ok(pull)) if pull.is_open() => Some(Asked { wish, pull: Some(pull) }),
             Some(Ok(Pull { number, merged, .. })) => {
                 self.pull = None;
                 self.keep();
@@ -261,13 +246,23 @@ impl TaskRunner {
     }
 
     fn start(&mut self, asked: Asked, re: u64, out: &mut Out) {
-        let Asked { goal, pull } = asked;
+        let Asked { wish: Wish { agent, with, goal }, pull } = asked;
         let on = pull.as_ref().map_or_else(String::new, |pull| format!(", on pull request {}", pull.number));
         let stop = self.news.how_to_stop();
         tracing::info!(target: PRIVATE, "task asked: {:?}{on}, on your Claude subscription. {stop}", goal.words());
+        let by = self.news.teller();
+        let Some(pack) = self.news.pack(&self.kit, (agent.as_deref(), &with), by, Some(re), out) else { return };
         let (began, id) = (unix_ms(), new_id());
+        let brief = match self.routine.brief(&id, &pack, &goal.brief(), pull.as_ref()) {
+            Ok(brief) => brief,
+            Err(why) => {
+                tracing::warn!("the task does not start: {why}");
+                return self.news.cannot_start(re, out);
+            }
+        };
         let job = Running {
-            id: id.clone(),
+            id,
+            agent,
             goal: goal.words().into(),
             pull: pull.as_ref().map(|pull| pull.number),
             began,
@@ -283,12 +278,20 @@ impl TaskRunner {
             self.news.working(&mut run.shown, Note::Starting, told, out);
         }
         let routine = self.routine.clone();
-        self.call
-            .spawn(Some(re), async move { Reply::Started(routine.fire(&id, &goal.brief(), pull.as_deref()).await) });
+        self.call.spawn(Some(re), async move { Reply::Started(routine.fire(&brief).await) });
     }
 
     /// A task can be stopped only on its page, so this lets go of it.
-    fn cancel(&mut self, re: u64, out: &mut Out) {
+    fn cancel(&mut self, said: &str, re: u64, out: &mut Out) {
+        let agent = match &self.state {
+            State::Free => None,
+            State::Looking { wish, .. } => wish.agent.as_ref(),
+            State::Busy(run) => run.job.agent.as_ref(),
+        };
+        // `!cancel coder` may be about a session.
+        if !KIND.is_named(said) && self.kit.named_in(said).is_some_and(|named| Some(&named) != agent) {
+            return;
+        }
         match &mut self.state {
             State::Free => {}
             State::Looking { .. } => {
@@ -320,10 +323,10 @@ impl TaskRunner {
     fn take(&mut self, reply: Reply, re: Option<u64>, out: &mut Out) {
         let reply = match reply {
             Reply::Looked(looked, pull) => {
-                let State::Looking { goal, re } = &self.state else { return };
-                let (goal, re) = (goal.clone(), *re);
+                let State::Looking { wish, re } = &self.state else { return };
+                let (wish, re) = (wish.clone(), *re);
                 self.state = State::Free;
-                if let Some(asked) = self.goes_on(looked, pull, goal, re, out) {
+                if let Some(asked) = self.goes_on(looked, pull, wish, re, out) {
                     self.start(asked, re, out);
                 }
                 return;
