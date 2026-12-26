@@ -3,7 +3,7 @@
 //! It also puts a raid on the stage, by its size alone.
 
 use pulse_link::{Grant, Node, Out};
-use pulse_settings::effects::Effect;
+use pulse_settings::{effects::Effect, system};
 use pulse_wire::{
     Signal,
     stage::{self, RaidProps},
@@ -13,7 +13,9 @@ use pulse_wire::{
 use serde_json::json;
 
 /// How long the raiders are new.
-const RAID_MS: u64 = 45_000;
+fn raid_ms() -> u64 {
+    system::get().world.raid_seconds * 1_000
+}
 
 pub struct Herald {
     effects: Vec<Effect>,
@@ -35,7 +37,7 @@ impl Node for Herald {
         if let Happening::Raid { viewers, .. } = event.what {
             // A new id for each raid, because the next one may be as big.
             let (id, props) = (format!("raid-{}", sig.n), RaidProps { viewers });
-            out.say(stage::PUT, json!({"id": id, "kind": "raid", "props": props, "ttl_ms": RAID_MS}));
+            out.say(stage::PUT, json!({"id": id, "kind": "raid", "props": props, "ttl_ms": raid_ms()}));
         }
         let (alert, size) = event.what.alert();
         let by = alert.into();
@@ -98,7 +100,7 @@ mod tests {
             Signal { n: 1, at: 0, topic: twitch::EVENT.into(), from: "x".into(), re: None, root: 1, depth: 0, body };
         let mut out = Out::new(Some(1));
         Herald::new(vec![]).on_signal(&sig, &mut out);
-        let raid = json!({"id": "raid-1", "kind": "raid", "props": {"viewers": 42}, "ttl_ms": RAID_MS});
+        let raid = json!({"id": "raid-1", "kind": "raid", "props": {"viewers": 42}, "ttl_ms": raid_ms()});
         assert_eq!(out.drain(), [(stage::PUT.to_string(), raid, Some(1))]);
     }
 

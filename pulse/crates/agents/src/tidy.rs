@@ -17,8 +17,6 @@ use pulse_wire::twitch::Origin;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// A day with fewer is as short as it can be. A call would be paid for nothing.
-const WORTH_IT: usize = 4;
 const MOST: usize = 12;
 const LINE_CHARS: usize = 200;
 const HEADLINE_CHARS: usize = 160;
@@ -83,7 +81,7 @@ impl Job {
 
     /// Whether there is enough to pay a call for.
     pub fn is_worth_it(&self) -> bool {
-        self.entries.iter().filter(|e| e.of == Of::Day).count() >= WORTH_IT
+        self.entries.iter().filter(|e| e.of == Of::Day).count() >= system::get().memory.worth_notes
     }
 
     fn request(&self, model: Model) -> Ask<'_> {
@@ -185,7 +183,7 @@ impl Past {
     pub(crate) fn so_far(&self, tidied: &str) -> Option<Job> {
         let is = read(&self.file(self.today()));
         let is_new = |line: &&str| is_pulses(line) && !tidied.lines().any(|old| old == *line);
-        let enough = is.lines().filter(is_new).count() >= WORTH_IT;
+        let enough = is.lines().filter(is_new).count() >= system::get().memory.worth_notes;
         enough.then(|| self.job(self.today(), is)).filter(Job::is_worth_it)
     }
 

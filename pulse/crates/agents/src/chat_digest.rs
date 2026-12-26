@@ -7,7 +7,7 @@ use crate::{
     claude::on_now,
     day::{CHAT, named},
     past::{Forget, Kept, Past, read},
-    summarize::{Noted, Summary, request, summarize, system},
+    summarize::{self, Noted, Summary, request, summarize},
     tidy::{Job, Missed},
     watch::Watch,
     window::{MAX_MESSAGES, Talk, Window},
@@ -15,7 +15,7 @@ use crate::{
 use anthropic::Client;
 use chrono::NaiveDate;
 use pulse_link::{Grant, Node, Out};
-use pulse_settings::{Language, cast::Cast, config::Digest, text::denied};
+use pulse_settings::{Language, cast::Cast, config::Digest, system, text::denied};
 use pulse_wire::{
     Signal,
     claude::{self, Work},
@@ -28,9 +28,8 @@ use pulse_wire::{
 use serde_json::json;
 use std::time::Duration;
 
-/// How often to look whether a day of the memory needs tidying, and how long to wait after a failure.
+/// How often to look whether a day of the memory needs tidying.
 const LOOK_MS: u64 = 60_000;
-const AGAIN_MS: u64 = 60 * 60_000;
 
 /// A day that is tidied, and whether it was over.
 type Turn = (NaiveDate, bool);
@@ -60,11 +59,8 @@ const NO_MONEY: [&str; 2] =
     ["I can't recap chat. The money for it is used up.", "No puedo resumir el chat. Se acabó el dinero para eso."];
 const FAILED: [&str; 2] = ["I could not recap chat. Check the console.", "No pude resumir el chat. Revisa la consola."];
 
-/// The most notes of one recap.
+/// The most notes of one recap, which Claude is told as well.
 const MAX_NOTES: usize = 3;
-
-/// Nobody asks later about a raid that was smaller.
-const RAID: u32 = 5;
 
 struct Calling {
     /// The id of the persona that it is written as, who will say it.
@@ -314,8 +310,9 @@ impl DigestNode {
         let (day, _) = turn;
         match missed {
             Missed::Later(why) => {
-                tracing::warn!(%why, "{day} was not tidied up. The next try is in an hour");
-                self.next_look = now.saturating_add(AGAIN_MS);
+                let minutes = system::get().memory.retry_minutes;
+                tracing::warn!(%why, "{day} was not tidied up. The next try is in {minutes} minutes");
+                self.next_look = now.saturating_add(minutes * 60_000);
             }
             // The next day need not wait for this one.
             Missed::Never(why) => {
@@ -359,7 +356,7 @@ impl DigestNode {
         let (talk, answered) = said.take(&me.name);
         let past = self.past.as_ref().map(Past::block).unwrap_or_default();
         let (model, remember) = (self.config.model, self.past.is_some());
-        let system = system(me, remember, !past.is_empty());
+        let system = summarize::system(me, remember, !past.is_empty());
         let block = [on_now(&self.now), past, talk, chat].concat();
         let set_aside = match self.recap.reserve(request(model, remember, &system, &block).worst_case()) {
             Ok(set_aside) => set_aside,
@@ -464,7 +461,7 @@ impl Node for DigestNode {
             }
         } else if sig.topic == twitch::EVENT {
             if let Some(Event { what: Happening::Raid { viewers, .. }, .. }) = sig.read()
-                && viewers >= RAID
+                && viewers >= system::get().memory.raid_viewers
             {
                 self.happened("raid", &format!("{viewers} viewers came with a raid."));
             }

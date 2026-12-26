@@ -4,7 +4,7 @@
 
 use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::{
-    system::{self, System},
+    system,
     text::{denied, fold},
 };
 use pulse_wire::{
@@ -32,23 +32,27 @@ fn is_filler(kind: Kind) -> bool {
 
 /// A queued line older than this is no longer worth saying.
 fn max_age_ms(kind: Kind) -> u64 {
-    match kind {
-        Kind::Attention | Kind::Digest => 60_000,
-        Kind::Reply => System::ANSWER_WAITS_MS,
-        Kind::Read => 20_000,
-        Kind::Thought => 0,
-    }
+    let mouth = &system::get().mouth;
+    1_000
+        * match kind {
+            Kind::Attention | Kind::Digest => mouth.late_seconds,
+            Kind::Reply => mouth.reply_late_seconds,
+            Kind::Read => mouth.read_late_seconds,
+            Kind::Thought => 0,
+        }
 }
 
 /// Least time between two accepted lines of one kind.
 fn kind_gap_ms(kind: Kind) -> u64 {
-    match kind {
-        Kind::Attention => 0,
-        Kind::Digest => 30_000,
-        Kind::Reply => 3_000,
-        Kind::Read => 10_000,
-        Kind::Thought => 20_000,
-    }
+    let mouth = &system::get().mouth;
+    1_000
+        * match kind {
+            Kind::Attention => 0,
+            Kind::Digest => mouth.recap_gap_seconds,
+            Kind::Reply => mouth.reply_gap_seconds,
+            Kind::Read => mouth.read_gap_seconds,
+            Kind::Thought => mouth.idle_gap_seconds,
+        }
 }
 
 /// How long a caption stays up: long enough to read it.

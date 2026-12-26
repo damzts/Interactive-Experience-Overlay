@@ -18,6 +18,23 @@ queue = 16                  # 1 to 100. Lines that may wait to be said
 gap_seconds = 1             # 0 to 60. Between two lines from the same source
 repeat_seconds = 60         # 0 to 3600. Before the same words are said again
 longest_clip_seconds = 30   # 5 to 120. A longer clip no longer holds back the next line
+reply_gap_seconds = 3       # 0 to 600. Between two answers
+read_gap_seconds = 10       # 0 to 600. Between two messages that are read out loud
+recap_gap_seconds = 30      # 0 to 600. Between two recaps
+idle_gap_seconds = 20       # 0 to 600. Between two lines of the phrasebook for when it is quiet
+reply_late_seconds = 30     # 5 to 600. An answer that could not be said by then is dropped
+read_late_seconds = 20      # 5 to 600. The same for a message
+late_seconds = 60           # 5 to 600. The same for thanks, recaps and what a job found
+
+# One line for news that comes together, such as many gifts.
+[thanks]
+together_seconds = 2        # 0 to 60. So long after the first one
+names = 3                   # 1 to 10. More people than this are told as a number
+
+# What you say, as text on the overlay.
+[mic]
+caption_most_seconds = 12   # 2 to 60. The last sentence stays no longer
+before_seconds = 3          # 1 to 60. The sentence before it stays so long
 
 [chat]
 letters = 78                # 20 to 78. A line on the wall, name included. A longer one is cut, so that eight lines always fit
@@ -25,6 +42,8 @@ lines_at_once = 3           # 1 to 50. New lines on the wall in a fifth of a sec
 active_minutes = 5          # 1 to 60. Whoever wrote within this counts as there, in `chat.viewers` for your rules
 read_letters = 150          # 20 to 150. Of a message that is read out loud. A longer one is not read
 read_within_seconds = 60    # 10 to 600. An older message is not read out loud unasked
+recap_messages = 100        # 10 to 100. The newest ones since the last recap go into the next
+recap_each = 5              # 1 to 100. So many of them from one viewer
 
 [votes]
 notice_seconds = 120        # 0 to 600. A vote that a rule asks for is announced this long before
@@ -32,6 +51,7 @@ countdown_seconds = 5       # 1 to 30. The steps of the countdown
 
 [world]
 effect_most_seconds = 60    # 30 to 600. More gifts or followers make a short effect last longer, but never longer than this
+raid_seconds = 45           # 5 to 600. A raid is on screen
 
 [hints]
 show_seconds = 20           # 5 to 120. A hint is on screen
@@ -48,6 +68,10 @@ today_letters = 3000        # 500 to 8000. Room for the notes of today
 days_letters = 1500         # 500 to 8000. Room for the days before
 days = 7                    # 1 to 60. So many days before today
 full_notes = 40             # 10 to 200. With so many notes a day is tidied before it is over
+worth_notes = 4             # 1 to 10. A day with fewer is not tidied, because that costs money
+retry_minutes = 60          # 1 to 1440. After a day could not be tidied, until the next try
+raid_viewers = 5            # 1 to 10000. A smaller raid is not noted
+asked_notes = 10            # 1 to 100. The last notes that somebody asked about are kept in mind when a day is tidied
 jobs = 500                  # 10 to 5000. Sessions and tasks that are written down. The oldest go
 jobs_letters = 2000         # 0 to 8000. Room for the last of them, in short, with every request
 found_report_letters = 400  # 0 to 3000. Of the report of a job that a search finds

@@ -2,7 +2,10 @@
 //! ever held, let alone sent. What is sent has a number for each message and no names.
 
 use crate::claude::quoted;
-use pulse_settings::text::{clean, shortened};
+use pulse_settings::{
+    system,
+    text::{clean, shortened},
+};
 use pulse_wire::{
     persona::Offer,
     twitch::{Chat, Origin, Removed},
@@ -10,10 +13,9 @@ use pulse_wire::{
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 
+/// What the host says is numbered after these. `recap_messages` is never more.
 pub(crate) const MAX_MESSAGES: usize = 100;
 const MAX_CHARS: usize = 150;
-/// One viewer cannot fill the window.
-const PER_USER: usize = 5;
 /// The most chat text in one request.
 const MAX_BYTES: usize = 4_000;
 
@@ -36,14 +38,16 @@ impl Window {
         if self.lines.iter().any(|l| l.text.eq_ignore_ascii_case(&text)) {
             return;
         }
+        let limits = &system::get().chat;
+        // One viewer cannot fill the window.
         let is_theirs = |l: &Line| l.from.user_id == chat.user_id;
-        if self.lines.iter().filter(|l| is_theirs(l)).count() >= PER_USER
+        if self.lines.iter().filter(|l| is_theirs(l)).count() >= limits.recap_each
             && let Some(oldest) = self.lines.iter().position(is_theirs)
         {
             self.lines.remove(oldest);
         }
         self.lines.push_back(Line { from: chat.origin(), display: chat.display.clone(), text });
-        if self.lines.len() > MAX_MESSAGES {
+        if self.lines.len() > limits.recap_messages {
             self.lines.pop_front();
         }
     }
@@ -207,7 +211,7 @@ mod tests {
     fn one_viewer_and_one_window_are_bounded() {
         let mut window = Window::default();
         (0..20).for_each(|i| window.hear(&chat("1", &format!("line {i}")), &[]));
-        assert_eq!(window.lines.len(), PER_USER);
+        assert_eq!(window.lines.len(), 5);
         assert_eq!(window.lines[0].text, "line 15", "the newest are kept");
         (0..200).for_each(|i| window.hear(&chat(&i.to_string(), &format!("{i} {}", "x".repeat(140))), &[]));
         assert_eq!(window.lines.len(), MAX_MESSAGES);
