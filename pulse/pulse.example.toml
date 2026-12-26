@@ -22,6 +22,11 @@
 #say = "stage.put"
 #body = { id = "hot", kind = "notice", ttl_ms = 8000, props = { title = "It is warm", text = "{celsius} degrees now" } } # {} without it
 
+#[[when]]                    # example. The same with commands, as you type them in chat
+#hear = "twitch.event"
+#is = { kind = "raid" }      # only if these values are exactly so
+#do = ["!say {viewers} people came with a raid!", "!clear"] # in place of `say`. One command, or a list
+
 # ---- 1. Your personas ----
 
 [cast]

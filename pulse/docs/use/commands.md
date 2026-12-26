@@ -31,7 +31,7 @@ Type a command in your chat. Only you can command. What you say into the mic is 
 
 - **To pick who answers**, begin with the name: `!talk Shintaro, how are you?`.
 - **A command whose feature is off** does nothing.
-- **Your own programs can command too.** `!digest` is the topic `do.digest`, so a pass with it in `say` may ask for a recap. One that hears `do.lamp` gets your `!lamp`. Jobs, `!cancel` and `!forget` are only for you.
+- **Your own programs can command too.** `!digest` is the topic `do.digest`, so a pass with it in `say` may ask for a recap. One that hears `do.lamp` gets your `!lamp`. Jobs, `!cancel` and `!forget` are only for you. A rule, `[[when]]`, can use commands without a program.
 - **From another account**, put its Twitch user id, a number, in `user_id` under `[host]`.
 
 **Viewers** have three things: a persona's name to get an answer, `!1` or `!2` in a vote, and `!effect <name>` for the effects that you open to them.

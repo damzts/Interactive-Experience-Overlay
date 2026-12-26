@@ -1,7 +1,7 @@
 //! What can happen in the world. `world/effects.toml` is the one list, so that a new effect needs no
 //! change here.
 
-use crate::{Language, own};
+use crate::{Language, own, words::fold};
 use pulse_wire::world::By;
 use serde::Deserialize;
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -63,6 +63,17 @@ pub fn open_to(effects: &[Effect], by: By) -> Vec<Effect> {
     effects.iter().filter(|effect| effect.by.contains(&by)).cloned().collect()
 }
 
+/// The one with this name, in any of the languages: `!effect rain`, `!effect lluvia`.
+pub fn named<'a>(effects: &'a [Effect], name: &str) -> Option<&'a Effect> {
+    let folded = |text: &str| text.split_whitespace().map(fold).collect::<Vec<_>>();
+    let is = |effect: &&Effect| {
+        [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)]
+            .iter()
+            .any(|called| folded(called) == folded(name))
+    };
+    effects.iter().find(is)
+}
+
 pub(crate) fn parse(text: &str) -> Result<Vec<Effect>, String> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -108,6 +119,17 @@ mod tests {
         let snow = parse(ONE).unwrap().remove(0);
         assert_eq!((snow.called(Language::English), snow.called(Language::Spanish)), ("snow", "nieve"));
         assert!(!snow.is_long() && open_to(&[snow], By::Vote).is_empty());
+    }
+
+    #[test]
+    fn an_effect_is_known_by_its_name_in_any_language() {
+        for effect in all() {
+            for name in [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)] {
+                assert_eq!(named(all(), &format!(" {name}.")), Some(effect));
+            }
+        }
+        assert_eq!(named(all(), ""), None);
+        assert_eq!(named(all(), "rain tomorrow"), None);
     }
 
     #[test]

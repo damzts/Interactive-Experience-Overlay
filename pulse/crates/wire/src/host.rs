@@ -118,6 +118,14 @@ pub struct Cmd {
 }
 
 impl Cmd {
+    /// A command as it is typed: `!say hello there`.
+    pub fn typed(line: &str) -> Option<Self> {
+        let line = line.strip_prefix('!')?;
+        let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+        let named = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        named.then(|| Self { cmd: Command::named(&name.to_ascii_lowercase()), args: args.trim().into(), to: None })
+    }
+
     /// The command in a `do.*` signal. Without a body nothing goes with it.
     pub fn of(sig: &Signal) -> Option<Self> {
         let cmd = Command::named(sig.topic.strip_prefix("do.")?);

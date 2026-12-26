@@ -4,23 +4,27 @@
 use super::{Setup, claude, fake_github, kit, phrasebook, twitch_login};
 use pulse_agents::{DigestNode, ResponderNode, SessionRunner, TaskRunner, check_github};
 use pulse_hub::{Pass, gate, host::pass_of};
-use pulse_link::program;
+use pulse_link::{Node, program};
 use pulse_persona::{
     ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate, VoiceNode,
     host_mic::HostMic,
 };
 use pulse_settings::{
     cast::Cast,
-    config::{Config, Feature, Need},
+    config::{Config, Feature, Need, When},
     effects, own, system,
 };
 use pulse_twitch::{TwitchNode, login};
-use pulse_wire::world::By;
+use pulse_wire::{
+    host::{Cmd, Command},
+    topic,
+    world::By,
+};
 use pulse_world::{
     Backstage, ChatWall, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
     WorldKeeper,
 };
-use std::{net::TcpListener, path::Path};
+use std::{collections::BTreeSet, net::TcpListener, path::Path};
 
 /// What was looked at, and what to do if it is broken.
 type Found = (String, Result<(), String>);
@@ -56,6 +60,7 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     let with_key = on.iter().filter(|feature| feature.needs.contains(&Need::Key));
     more.extend(with_key.map(|feature| (format!("[{}] key, not tried", feature.name), key())));
     more.extend(clashes(setup));
+    more.extend(unheard(setup));
     let programs = setup.passes.all().iter().filter(|pass| !pass.run.is_empty());
     more.extend(
         programs.map(|pass| (format!("[[pass]] {}, its `run`", pass.who), program::find(&pass.run, &setup.home))),
@@ -74,8 +79,24 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
 
 /// The pass of the owner's rules, which is all that they name.
 pub fn rules(config: &Config) -> Pass {
-    let (say, hear) = config.when.iter().map(|rule| (rule.say.clone(), rule.hear.clone())).unzip();
+    let say = config.when.iter().flat_map(When::says).collect();
+    let hear = config.when.iter().map(|rule| rule.hear.clone()).collect();
     Pass { say, hear, ..pass_of::<RulesNode>() }
+}
+
+/// The commands of rules that nobody would hear, each with what to do.
+pub fn unheard(setup: &Setup) -> Vec<Found> {
+    let nodes = [built_in(&setup.config), setup.passes.all().to_vec()].concat();
+    let does = |node: &Pass, cmd: &Cmd| {
+        // The mouth hears every command, to know the answers to them.
+        let own = node.who != MouthNode::WHO || matches!(cmd.cmd, Command::Say | Command::Shush);
+        own && topic::matches_any(&node.hear, &cmd.topic())
+    };
+    let cmds = setup.config.when.iter().flat_map(When::commands).filter(|cmd| cmd.cmd != Command::Effect);
+    let lost = cmds.filter(|cmd| !nodes.iter().any(|node| node.who != RulesNode::WHO && does(node, cmd)));
+    let words: BTreeSet<_> = lost.map(|cmd| cmd.cmd.word()).collect();
+    let why = "nothing that is on does it. Turn its table on, or let a program hear it";
+    words.into_iter().map(|word| (format!("[[when]] does !{word}"), Err(why.into()))).collect()
 }
 
 /// The passes of the nodes that the hub starts with these settings. A test compares them with a real start.

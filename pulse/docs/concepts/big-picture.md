@@ -38,7 +38,7 @@ The other two belong to the personas and Claude.
 | **Node** | Whatever joins the hub, to hear topics and say topics. Yours, or one that comes with Pulse |
 | **Sense**, **mind**, **agent** | A node that reports, one that decides, one that asks Claude |
 | **Pass** | What a node may say and hear |
-| **Rule** | When one thing is said, say another. A table `[[when]]` in `pulse.toml` |
+| **Rule** | When one thing is said, use a command or say another. A table `[[when]]` in `pulse.toml` |
 | **Feature** | Something that comes with Pulse and that you turn on with a table in `pulse.toml`. It is one or more nodes |
 | **Persona** | A character. It is data, and not a node |
 | **Stage** | The hub's list of what is true on screen now. An entry is a **prop** |

@@ -35,10 +35,18 @@ const AGAIN_MS: u64 = 60 * 60_000;
 /// A day that is tidied, and whether it was over.
 type Turn = (NaiveDate, bool);
 
+/// What asked for something.
+#[derive(Clone, Copy)]
+struct Re {
+    n: u64,
+    /// Whether the host typed it. Nobody waits for an answer to a rule or a program.
+    host: bool,
+}
+
 struct Tidying {
     turn: Turn,
     /// The `!tidy` that asked, if one did.
-    asked: Option<u64>,
+    asked: Option<Re>,
 }
 
 const NOT_TIDIED: [&str; 2] =
@@ -70,7 +78,7 @@ struct Calling {
     /// She was told to forget everything meanwhile.
     forget: bool,
     /// The `!digest` that asked.
-    re: u64,
+    re: Re,
 }
 
 pub struct DigestNode {
@@ -147,7 +155,7 @@ impl DigestNode {
     }
 
     /// Everything from before and this stream too, or one day.
-    fn forget(&mut self, args: &str, re: u64, out: &mut Out) {
+    fn forget(&mut self, args: &str, re: Re, out: &mut Out) {
         let Some(past) = &self.past else { return };
         let (what, today) = (Forget::read(args, past.today()), past.today());
         let text = match what {
@@ -176,7 +184,7 @@ impl DigestNode {
     }
 
     /// Keeps what the host asked for, and says so.
-    fn keep(&mut self, fact: &str, re: u64, out: &mut Out) {
+    fn keep(&mut self, fact: &str, re: Re, out: &mut Out) {
         let Some(past) = &self.past else { return };
         let text = match past.ask_to_keep(fact) {
             Ok(()) => ["Got it. I will remember that.", "Anotado. Lo voy a recordar."],
@@ -194,7 +202,10 @@ impl DigestNode {
     }
 
     /// Answers a command in the language of whoever says it: English, or else Spanish. Nobody is the main one.
-    fn reply(&mut self, [english, spanish]: [String; 2], by: Option<String>, re: u64, out: &mut Out) {
+    fn reply(&mut self, [english, spanish]: [String; 2], by: Option<String>, re: Re, out: &mut Out) {
+        if !re.host {
+            return tracing::info!("to a rule or a program: {english}");
+        }
         let text = match self.cast.get(by.as_deref()).language() {
             Language::English => english,
             Language::Spanish => spanish,
@@ -202,7 +213,7 @@ impl DigestNode {
         self.made += 1;
         let line_id = format!("digest-{}", self.made);
         let line = Offer { line_id, text, mood: Default::default(), about: None, persona: by };
-        out.answer(re, persona::OFFER_DIGEST, json!(line));
+        out.answer(re.n, persona::OFFER_DIGEST, json!(line));
     }
 
     /// Keeps what a recap found worth it. True if some of it is from chat.
@@ -246,7 +257,7 @@ impl DigestNode {
     }
 
     /// The error says why no call was made.
-    fn start_tidying(&mut self, job: Job, asked: Option<u64>, out: &mut Out) -> Result<(), &'static str> {
+    fn start_tidying(&mut self, job: Job, asked: Option<Re>, out: &mut Out) -> Result<(), &'static str> {
         let (Some(past), Some(client)) = (self.past.clone(), self.client.clone()) else {
             return Err("no API key under [digest]");
         };
@@ -259,7 +270,7 @@ impl DigestNode {
     }
 
     /// `!tidy`: today, which goes on. When it is over it is tidied like any other day.
-    fn tidy_now(&mut self, re: u64, out: &mut Out) {
+    fn tidy_now(&mut self, re: Re, out: &mut Out) {
         let Some(past) = &self.past else { return };
         let text = if self.tidying.is_busy() {
             ["I am tidying up already.", "Ya estoy ordenando."]
@@ -322,14 +333,14 @@ impl DigestNode {
     }
 
     /// The log says why, and so does whoever was asked, in few words.
-    fn unavailable(&mut self, why: &str, says: [&str; 2], by: Option<String>, re: u64, out: &mut Out) {
+    fn unavailable(&mut self, why: &str, says: [&str; 2], by: Option<String>, re: Re, out: &mut Out) {
         tracing::warn!(%why, "no digest");
-        out.answer(re, digest::UNAVAILABLE, json!(Unavailable { why: why.into() }));
+        out.answer(re.n, digest::UNAVAILABLE, json!(Unavailable { why: why.into() }));
         self.reply(says.map(String::from), by, re, out);
     }
 
     /// `!digest`: what is in the window, or why not.
-    fn start(&mut self, re: u64, out: &mut Out) {
+    fn start(&mut self, re: Re, out: &mut Out) {
         if self.recap.is_busy() {
             let by = self.recap.about().map(|calling| calling.by.clone());
             return self.reply(BUSY.map(String::from), by, re, out);
@@ -387,8 +398,8 @@ impl DigestNode {
             about: None,
             persona: Some(by),
         });
-        out.answer(re, digest::READY, json!(ready));
-        out.answer(re, persona::OFFER_DIGEST, line);
+        out.answer(re.n, digest::READY, json!(ready));
+        out.answer(re.n, persona::OFFER_DIGEST, line);
     }
 }
 
@@ -475,12 +486,13 @@ impl Node for DigestNode {
                 self.talk.spoken(&speak.line_id);
             }
         } else if let Some(Cmd { cmd, args, .. }) = Cmd::of(sig) {
+            let re = Re { n: sig.n, host: sig.from == host::GATE };
             match cmd {
-                Command::Talk if self.host_is_public => self.talk.host(&args, &self.cast.deny),
-                Command::Forget => self.forget(&args, sig.n, out),
-                Command::Remember => self.keep(&args, sig.n, out),
-                Command::Tidy => self.tidy_now(sig.n, out),
-                Command::Digest => self.start(sig.n, out),
+                Command::Talk if self.host_is_public && re.host => self.talk.host(&args, &self.cast.deny),
+                Command::Forget => self.forget(&args, re, out),
+                Command::Remember => self.keep(&args, re, out),
+                Command::Tidy => self.tidy_now(re, out),
+                Command::Digest => self.start(re, out),
                 _ => {}
             }
         }

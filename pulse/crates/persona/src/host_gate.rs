@@ -2,9 +2,8 @@
 
 use pulse_link::{Grant, Node, Out};
 use pulse_settings::{
-    Language,
     cast::Cast,
-    effects::Effect,
+    effects::{self, Effect},
     words::{fold, sound},
 };
 use pulse_wire::{
@@ -94,17 +93,6 @@ fn named(words: &[&str], heard: &[String], cast: &Cast, by_sound: bool) -> Optio
     Some((Meant { to: Some(to.to_string()), text: words.join(" ") }, false))
 }
 
-/// The effect with this name, in any of the languages: `!effect rain`, `!effect lluvia`.
-fn effect<'a>(name: &str, effects: &'a [Effect]) -> Option<&'a Effect> {
-    let folded = |text: &str| text.split_whitespace().map(fold).collect::<Vec<_>>();
-    let named = |effect: &Effect| {
-        [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)]
-            .iter()
-            .any(|called| folded(called) == folded(name))
-    };
-    effects.iter().find(|effect| named(effect))
-}
-
 /// What the host said into the mic, and to whom. It is talk and never a command. Nothing if it is for nobody here.
 fn asked(text: &str, free: bool, cast: &Cast) -> Option<Cmd> {
     let Meant { to, text } = meant_for(text, free, cast)?;
@@ -136,22 +124,21 @@ pub fn is_host(chat: &Chat, host_id: Option<&str>) -> bool {
 }
 
 fn command(chat: &Chat, host_id: Option<&str>) -> Option<Cmd> {
-    typed(chat).filter(|_| is_host(chat, host_id))
+    Cmd::typed(&chat.text).filter(|_| is_host(chat, host_id))
 }
 
 /// The name of an effect that a viewer typed, as it is in the list. `effects` are those open to viewers.
 pub fn wish<'a>(chat: &Chat, host_id: Option<&str>, effects: &'a [Effect]) -> Option<&'a Effect> {
-    let cmd = typed(chat).filter(|cmd| cmd.cmd == Command::Effect && !is_host(chat, host_id))?;
-    effect(&cmd.args, effects)
+    let cmd = Cmd::typed(&chat.text).filter(|cmd| cmd.cmd == Command::Effect && !is_host(chat, host_id))?;
+    effects::named(effects, &cmd.args)
 }
 
-/// A command as anybody could type it.
-fn typed(chat: &Chat) -> Option<Cmd> {
-    let line = chat.text.strip_prefix('!')?;
-    let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-    let named = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    let cmd = Cmd { cmd: Command::named(&name.to_ascii_lowercase()), args: args.trim().into(), to: None };
-    named.then_some(cmd)
+/// `!talk Kaz, hi` is for Kaz, as it would be aloud.
+pub fn addressed(cmd: Cmd, cast: &Cast) -> Cmd {
+    match meant_for(&cmd.args, true, cast) {
+        Some(Meant { to, text }) if cmd.cmd == Command::Talk => Cmd { args: text, to, ..cmd },
+        _ => cmd,
+    }
 }
 
 pub struct HostGate {
@@ -183,15 +170,11 @@ impl Node for HostGate {
             heard.and_then(|h| asked_in(&h, h.held || !self.needs_name, &self.cast))
         } else {
             let typed = sig.read().and_then(|chat| command(&chat, self.host_id.as_deref()));
-            // `!talk Kaz, hi` is for Kaz, as it would be aloud.
-            typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
-                Some(Meant { to, text }) if cmd.cmd == Command::Talk => Cmd { args: text, to, ..cmd },
-                _ => cmd,
-            })
+            typed.map(|cmd| addressed(cmd, &self.cast))
         };
         let Some(cmd) = cmd else { return };
         if cmd.cmd == Command::Effect {
-            match effect(&cmd.args, &self.names.effects) {
+            match effects::named(&self.names.effects, &cmd.args) {
                 Some(effect) => {
                     out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by: By::Host, size: None }))
                 }
@@ -210,8 +193,8 @@ impl Node for HostGate {
 mod tests {
     use super::*;
     use pulse_settings::{
+        Language,
         cast::{Persona, Shared},
-        effects,
     };
 
     /// Each with its id and every spelling of its name. The first is the main one.
@@ -274,17 +257,6 @@ mod tests {
         let say = Some(Cmd { cmd: Command::Say, args: "hello there".into(), to: None });
         assert_eq!(command(&chat("7", "x", "", "!Say  hello there "), Some("7")), say);
         assert_eq!(command(&chat("9", "x", "broadcaster", "!say hello there"), None), say);
-    }
-
-    #[test]
-    fn an_effect_is_known_by_its_name_in_any_language() {
-        for effect in effects::all() {
-            for name in [&effect.name, effect.called(Language::English), effect.called(Language::Spanish)] {
-                assert_eq!(super::effect(&format!(" {name}."), effects::all()), Some(effect));
-            }
-        }
-        assert_eq!(super::effect("", effects::all()), None);
-        assert_eq!(super::effect("rain tomorrow", effects::all()), None);
     }
 
     #[test]

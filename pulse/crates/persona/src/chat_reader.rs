@@ -139,16 +139,21 @@ impl ChatReader {
     /// A line to read unasked, if this is the moment for one.
     pub fn due(&mut self, now: u64) -> Option<Offer> {
         let waited = |since: Option<u64>, ms: u64| since.is_none_or(|at| now.saturating_sub(at) >= ms);
-        let next = self.latest.as_ref()?;
         let free = self.busy.as_ref().is_none_or(|(_, until)| now >= *until);
         let ready = self.every > 0
             && self.unread >= self.every
             && free
             && waited(self.free_since, system::get().chat.read_pause_seconds * 1_000)
-            && waited(self.last_read, self.gap_ms)
-            && waited(self.read_at.get(&next.from.user_id).copied(), self.viewer_gap_ms)
-            && now.saturating_sub(next.at) < system::get().chat.read_within_seconds * 1_000;
-        if !ready {
+            && waited(self.last_read, self.gap_ms);
+        if ready { self.read_unasked(now) } else { None }
+    }
+
+    /// The newest line, for a rule or a program. The viewers and the personas keep their rests, as the host did not ask.
+    pub fn read_unasked(&mut self, now: u64) -> Option<Offer> {
+        let next = self.latest.as_ref()?;
+        let last = self.read_at.get(&next.from.user_id);
+        let rested = last.is_none_or(|at| now.saturating_sub(*at) >= self.viewer_gap_ms);
+        if !rested || now.saturating_sub(next.at) >= system::get().chat.read_within_seconds * 1_000 {
             return None;
         }
         let (by, ()) = self.who.turn_with(|id| self.rests.over(id, now).then_some(()))?;
@@ -204,10 +209,11 @@ impl Node for ChatReaderNode {
             if let Some(done) = sig.read::<Done>() {
                 self.reader.finished(&done, now);
             }
-        } else if sig.topic == host::DO_READ
-            && let Some(offer) = self.reader.read(now)
-        {
-            out.say(persona::OFFER_READ, json!(offer));
+        } else if sig.topic == host::DO_READ {
+            let read = if sig.from == host::GATE { self.reader.read(now) } else { self.reader.read_unasked(now) };
+            if let Some(offer) = read {
+                out.say(persona::OFFER_READ, json!(offer));
+            }
         }
     }
 
@@ -318,6 +324,17 @@ mod tests {
         assert!(reader.due(30_000).is_some());
         reader.hear(&chat("3", "old news"), 40_000);
         assert_eq!(reader.due(100_000), None, "stale");
+    }
+
+    #[test]
+    fn a_rule_that_asks_leaves_the_rests_alone() {
+        let mut reader = reads(0);
+        reader.hear(&chat("1", "one"), 0);
+        assert!(reader.read_unasked(0).is_some());
+        reader.hear(&chat("1", "again"), 1_000);
+        assert_eq!(reader.read_unasked(19_999), None, "the viewer rests");
+        assert_eq!(reader.read_unasked(1_000_000), None, "old news");
+        assert!(reader.read(1_000_000).is_some(), "the host may");
     }
 
     #[test]

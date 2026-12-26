@@ -20,8 +20,10 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
+/// A command is from the host.
 fn signal(n: u64, topic: &str, body: Value) -> Signal {
-    Signal { n, at: 0, topic: topic.into(), from: "t".into(), re: None, root: n, depth: 0, body }
+    let from = if topic.starts_with("do.") { "host-gate" } else { "t" };
+    Signal { n, at: 0, topic: topic.into(), from: from.into(), re: None, root: n, depth: 0, body }
 }
 
 fn chat(node: &mut DigestNode, user: u64, text: &str) {
@@ -922,4 +924,18 @@ async fn a_damaged_memory_is_set_aside_and_without_one_nothing_changes() {
     ask(&mut node(&api, Digest::default())).await;
     let request = api.last_request().json().to_string();
     assert!(!request.contains("notes") && !request.contains("past>"), "{request}");
+}
+
+#[tokio::test]
+async fn a_rule_that_asks_for_a_recap_gets_no_refusal_aloud() {
+    let home = home("by-a-rule");
+    let mut node = remembering(&MockHttpClient::new(), &past(&home), true);
+    let mut out = Out::new(None);
+    for (cmd, args) in [("digest", ""), ("tidy", ""), ("remember", "tea")] {
+        let by_rule = Signal { from: "rules".into(), ..signal(9, &format!("do.{cmd}"), json!({"args": args})) };
+        node.on_signal(&by_rule, &mut out);
+    }
+    let said: Vec<String> = out.drain().into_iter().map(|(topic, ..)| topic).collect();
+    assert_eq!(said, ["digest.unavailable"], "programs learn of it, viewers do not");
+    assert_eq!(file(&home, "always"), "tea\n", "it is done all the same");
 }

@@ -9,7 +9,7 @@ Pulse puts strangers' words on a live stream, holds your keys, and can start wor
 | Claude | write text, which is cleaned before it is used. It chooses no effect and starts nothing |
 | Claude in a job | work on your repository |
 | The page in OBS | listen. It can say nothing |
-| Your rules | say what you wrote in them |
+| Your rules | use the commands and say what you wrote in them. No job, and no words of a viewer in a command |
 | Other programs | only what their pass allows |
 
 A pass guards the hub and not your PC. A program that the hub starts can do there what any program of yours can, so run only what you trust.

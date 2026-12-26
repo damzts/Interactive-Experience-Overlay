@@ -298,3 +298,16 @@ fn a_value_of_the_system_out_of_range_stops_the_start() {
         "{said}"
     );
 }
+
+#[test]
+fn a_check_finds_a_command_of_a_rule_that_nobody_hears() {
+    for (cmd, works) in [("!say hi", true), ("!shush", true), ("!digest", false), ("!lamp on", false), ("!vote", false)]
+    {
+        let rule = format!(
+            "[persona.ene]\nname = 'Ene'\ncharacter = 'x'\n[[when]]\nhear = 'a.b'\ndo = '{cmd}'\nrest_seconds = 60\n"
+        );
+        let (code, said) = check("unheard", &rule, &[], 0);
+        let told = format!("BROKEN  [[when]] does {}: nothing", cmd.split(' ').next().unwrap());
+        assert_eq!((code, said.contains(&told)), (Some(i32::from(!works)), !works), "{cmd}: {said}");
+    }
+}
