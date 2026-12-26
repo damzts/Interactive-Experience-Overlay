@@ -96,7 +96,7 @@ its name and that key from you.
 - **What a program put on screen goes when it leaves.** At once if the hub started it, and otherwise after a few seconds in which it may join again. With `keeps = true` in its pass
   it stays, which a script that shows something and ends needs. To let something go by itself, add `ttl_ms` beside `props`.
 - With `peek` in place of `hear`, it learns that something was said and not what.
-- To do the job of something that comes with Pulse, such as the vote, leave its table out and give your program those topics.
+- To do the job of something that comes with Pulse, such as the vote, leave its table out and give your program its name and those topics.
 - If it keeps or shows what viewers write, let it hear `twitch.removed` too, and forget what a moderator took away.
 - `*` stands for one word of a topic, and `**` at its end for all that follow: `room.*`, `room.**`.
 - What comes with Pulse uses the same topics, so your program can hear chat too. They are all in the [list of nodes and topics](../nodes.md).

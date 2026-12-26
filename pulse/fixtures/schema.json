@@ -1777,7 +1777,7 @@
         "by": {
           "$ref": "#/$defs/By",
           "default": "program",
-          "description": "Without it, a program asks."
+          "description": "Without it, or if it is not for the sender to say, a program asks."
         },
         "effect": {
           "description": "Its name in `world/effects.toml`.",
