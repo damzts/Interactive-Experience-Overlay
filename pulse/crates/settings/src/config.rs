@@ -49,7 +49,7 @@ use pulse_core::{
     pass::{Pass, Passes},
     secret::{Secret, explain},
 };
-use pulse_wire::{vote::Subject, world::By};
+use pulse_wire::{stage, topic, vote::Subject, world::By};
 use serde::Deserialize;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
@@ -232,11 +232,20 @@ impl Config {
             let tables: Vec<_> = needs.iter().map(|need| format!("[{need}]")).collect();
             format!("[components.{name}] has nothing to show without {} in pulse.toml", tables.join(" or "))
         };
-        let mut told: Vec<_> = self.world.waiting(is_on).into_iter().map(line).collect();
+        let mut told: Vec<_> = self.world.waiting(is_on, |kind| self.may_show(kind)).into_iter().map(line).collect();
         if self.world.shown().is_empty() {
             told.push("world.toml turns on no [components.<name>], so nothing is on screen".into());
         }
         told
+    }
+
+    /// Whether a rule says a fact of this kind, or a program may. What a program says is not known before.
+    fn may_show(&self, kind: &str) -> bool {
+        let rule = |rule: &When| {
+            let said = rule.body.get("kind").and_then(|kind| kind.as_str());
+            rule.say == stage::PUT && said.is_some_and(|said| said == kind || said.contains('{'))
+        };
+        self.passes.iter().any(|pass| topic::matches_any(&pass.say, stage::PUT)) || self.when.iter().any(rule)
     }
 
     /// One line about what is off in `[events]` and still brings an effect. That is allowed, but it surprises.
@@ -554,6 +563,13 @@ mod tests {
         );
         assert_eq!(told(&format!("[chat]\n{ENE}"), "[components.chat]\n[components.persona]"), Vec::<String>::new());
         assert!(told("[chat]", "")[0].contains("nothing is on screen"));
+        // Something of the owner may fill it.
+        let rule =
+            |kind: &str| format!("[[when]]\nhear = 'a.b'\nsay = 'stage.put'\nbody = {{ id = 'x', kind = '{kind}' }}\n");
+        let pass = |say: &str| format!("[[pass]]\nwho = 'lamp'\nkey = 'k'\nsay = ['{say}']\n");
+        for (text, lines) in [(rule("notice"), 0), (rule("job"), 1), (pass("stage.*"), 0), (pass("lamp.lit"), 1)] {
+            assert_eq!(told(&text, "[components.hint-card]").len(), lines, "{text}");
+        }
     }
 
     #[test]

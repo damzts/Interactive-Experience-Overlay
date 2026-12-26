@@ -193,9 +193,15 @@ impl World {
             || self.drawn().any(|(_, _, draw)| draw.shows() == kind)
     }
 
-    /// The components that are on and have nothing to show, each with the tables of which it needs one.
-    pub(super) fn waiting(&self, is_on: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static [String])> {
+    /// The components that are on and have nothing to show, each with the tables of which it needs one. `says` is whether something of
+    /// the owner may say a fact of this kind.
+    pub(super) fn waiting(
+        &self,
+        is_on: impl Fn(&str) -> bool,
+        says: impl Fn(&str) -> bool,
+    ) -> Vec<(&'static str, &'static [String])> {
         let idle = self.on().filter(|(one, _)| !one.needs.is_empty() && !one.needs.iter().any(|need| is_on(need)));
+        let idle = idle.filter(|(one, _)| !one.shows.iter().any(|kind| says(kind)));
         idle.map(|(one, _)| (one.name.as_str(), one.needs.as_slice())).collect()
     }
 
@@ -351,7 +357,7 @@ mod tests {
     fn a_component_without_its_feature_is_named() {
         let world = World::parse("[components.job-card]\n[components.chat]\n[components.wires]").unwrap();
         let names = |on: &[&str]| {
-            world.waiting(|name| on.contains(&name)).into_iter().map(|(name, _)| name).collect::<Vec<_>>()
+            world.waiting(|name| on.contains(&name), |_| false).into_iter().map(|(name, _)| name).collect::<Vec<_>>()
         };
         assert_eq!(names(&[]), ["chat", "job-card"]);
         assert_eq!(names(&["task", "chat"]), Vec::<&str>::new(), "one of the two is enough");
