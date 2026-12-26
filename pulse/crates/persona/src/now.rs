@@ -36,7 +36,7 @@ impl Node for NowNode {
         let Some(cmd) = sig.read::<Cmd>().filter(|c| c.cmd == Command::Now) else { return };
         let told = if cmd.args.is_empty() { Some(String::new()) } else { clean(&cmd.args, &self.cast.deny, MAX_CHARS) };
         let on = told.as_ref().map(|on| on.trim_end_matches('.'));
-        let text = match (self.cast.get(cmd.to.as_deref()).language(), on) {
+        let text = match (self.cast.main().language(), on) {
             (Language::English, None) => "I can't use that one, so nothing changed.".into(),
             (Language::English, Some("")) => "Okay, nothing is on now.".into(),
             (Language::English, Some(on)) => format!("Got it, now it's {on}."),
@@ -58,7 +58,7 @@ impl Node for NowNode {
         let line_id = format!("now-{}", sig.n);
         out.say(
             persona::OFFER_ATTENTION,
-            json!(Offer { line_id, text, mood: Default::default(), about: None, persona: cmd.to }),
+            json!(Offer { line_id, text, mood: Default::default(), about: None, persona: None }),
         );
     }
 }
@@ -69,10 +69,11 @@ mod tests {
     use crate::phrasebook::tests::cast;
 
     #[test]
-    fn whoever_is_told_answers_in_their_own_language() {
-        let mut node = NowNode::new(&cast(&[("kaz", &[]), ("ene", &["Spanish"])]));
-        let mut answer = |args: &str, to: &str| {
-            let (topic, body) = (host::CMD.into(), json!({"cmd": "now", "args": args, "to": to}));
+    fn the_main_one_answers_in_its_own_language() {
+        let (kaz, ene) = (("kaz", &[][..]), ("ene", &["Spanish"][..]));
+        let answer = |args: &str, main: &str| {
+            let mut node = NowNode::new(&cast(&if main == "kaz" { [kaz, ene] } else { [ene, kaz] }));
+            let (topic, body) = (host::CMD.into(), json!({"cmd": "now", "args": args}));
             let mut out = Out::new(None);
             let sig = Signal { n: 1, at: 0, topic, from: "x".into(), re: None, root: 1, depth: 0, body };
             node.on_signal(&sig, &mut out);

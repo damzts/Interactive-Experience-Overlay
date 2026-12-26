@@ -233,9 +233,9 @@ impl VoteNode {
         out.say(persona::OFFER_REPLY, json!(Offer { line_id, text, mood: Mood::Excited, about: None, persona }));
     }
 
-    /// Tells chat of the vote that has just opened. `named` is whoever the host told to.
-    fn announce(&mut self, named: Option<String>, out: &mut Out) {
-        self.by = named.or_else(|| self.votes.config.who.turn());
+    /// Tells chat of the vote that has just opened.
+    fn announce(&mut self, out: &mut Out) {
+        self.by = self.votes.config.who.turn();
         let Some(ballot) = &self.votes.open else { return };
         let language = self.language(self.by.as_deref());
         let (subject, for_ms) = (ballot.subject, self.votes.config.seconds.saturating_mul(1_000));
@@ -305,7 +305,7 @@ impl Node for VoteNode {
             // Nothing after it means the next subject in turn.
             let subject = (!args.is_empty()).then(|| serde_json::from_value::<Subject>(json!(args))).transpose();
             match subject {
-                Ok(subject) if self.votes.open(subject, steady_ms()) => self.announce(cmd.to, out),
+                Ok(subject) if self.votes.open(subject, steady_ms()) => self.announce(out),
                 _ => {
                     tracing::warn!(target: PRIVATE, "no vote started: one is open, or {args:?} is not in `about` under [vote]")
                 }
@@ -317,7 +317,7 @@ impl Node for VoteNode {
         if let Some((ballot, outcome)) = self.votes.close(now) {
             self.finish(&ballot, outcome, now, out);
         } else if self.votes.due(now) {
-            self.announce(None, out);
+            self.announce(out);
         } else if let Some(soon) = self.votes.coming(now) {
             out.say(vote::SOON, json!(soon));
         }
