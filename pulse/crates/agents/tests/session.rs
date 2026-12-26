@@ -219,12 +219,15 @@ async fn a_session_runs_and_finishes() {
 
     // A restart follows the session that was running, and remembers what was spent.
     drop(runner);
-    let mut runner = node(&api, "ghp_secret", &home);
+    let (url, asked) = served(vec![(200, "[]".into())]);
+    let mut runner = node(&api, "ghp_secret", &home).served_by(&url);
     api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))])))
         .push_json(200, session("sesn_2", "121"));
     let mut out = Out::new(None);
-    run(&mut runner, &mut out, start + 60_000).await;
-    assert_eq!(said(&mut out), ["[failed] again / out of budget", "session.failed", "The session ran out of budget."]);
+    let all = until(&mut runner, &mut out, start + 60_000, "The session ran out of budget.").await;
+    assert_eq!(all, ["[failed] again / out of budget", "session.failed", "The session ran out of budget."]);
+    let asked = asked.join().unwrap();
+    assert!(asked[0].starts_with("GET /repos/o/r/pulls?state=open&per_page=1&head=o%3Asession%2F"), "{}", asked[0]);
     cmd(&mut runner, &mut out, "session", "coder once more");
     assert_eq!(said(&mut out), ["The session budget for today is used up."]);
 }
@@ -409,12 +412,12 @@ async fn a_session_gets_what_the_day_has_left_and_nobody_else_spends_that_meanwh
     let day = Day::open(Some(4.0), &home);
     let answers = day.budget(9.0, &home, "responder");
     assert_eq!(answers.reserve(1), full, "before the runner is there");
-    let mut runner = node(&api, "ghp_x", &home).within(day);
+    let (url, _) = served(vec![(502, "{}".into())]);
+    let mut runner = node(&api, "ghp_x", &home).within(day).served_by(&url);
     assert_eq!(answers.reserve(1), full);
     api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))])))
         .push_json(200, session("sesn_1", "290"));
-    run(&mut runner, &mut out, start + 20_000).await;
-    out.drain();
+    until(&mut runner, &mut out, start + 20_000, "The session ran out of budget.").await;
 
     // It cost 2.90, so ten cents are left, and then nine.
     assert_eq!(answers.reserve(USD / 100), Ok(()));
@@ -426,6 +429,27 @@ async fn a_session_gets_what_the_day_has_left_and_nobody_else_spends_that_meanwh
     assert_eq!(answers.reserve(USD * 899 / 10_000), Ok(()));
     cmd(&mut runner, &mut out, "session", "look for bugs");
     assert_eq!((said(&mut out), api.requests().len()), (vec![nothing.to_string()], asked));
+}
+
+#[tokio::test]
+async fn a_session_at_its_limit_is_told_with_the_pull_request_that_it_has_opened() {
+    let (api, home) = (MockHttpClient::new(), home("limit"));
+    std::fs::create_dir_all(home.join("cache")).unwrap();
+    let job = json!({"id": "1-4711", "session": "sesn_1", "agent": "coder", "goal": "fix it", "max_usd": 5.0, "began": pulse_link::unix_ms()});
+    std::fs::write(home.join("cache/session.json"), json!({"jobs": [job]}).to_string()).unwrap();
+    let pull = json!([{"number": 12, "title": "The readme is fixed.", "body": "Not tested yet."}]);
+    let (url, _) = served(vec![(200, pull.to_string())]);
+    let known = Known::new(Some(Past::open(&home, &[])));
+    let mut runner = node(&api, "ghp_x", &home).served_by(&url).knowing(known);
+    api.push_json(200, events(json!([idle(json!({"type": "budget_reached"}))])))
+        .push_json(200, session("sesn_1", "500"));
+    let mut out = Out::new(None);
+    let line = "The session ran out of budget, but it opened pull request 12. It may not be finished.";
+    let all = until(&mut runner, &mut out, steady_ms(), line).await;
+    assert!(all.contains(&"session.done".into()) && !all.contains(&"session.failed".into()), "{all:?}");
+    assert!(all.iter().any(|line| line.starts_with("[done] The readme is fixed.")), "{all:?}");
+    assert_eq!(spent(&home), 5.0);
+    assert!(Past::open(&home, &[]).block().contains("[open PR #12]"), "so its merge is told later");
 }
 
 /// Before there could be several, the file held one `job`.
@@ -849,7 +873,9 @@ async fn the_card_shows_the_kind_of_step_and_its_cost_and_nothing_of_the_call() 
 #[tokio::test]
 async fn a_session_says_when_it_is_away_and_how_much_of_its_limit_it_used() {
     let api = MockHttpClient::new();
-    let (mut runner, mut out) = running(&api, "away", true);
+    let (runner, mut out) = running(&api, "away", true);
+    let (url, _) = served(vec![(200, "[]".into())]);
+    let mut runner = runner.served_by(&url);
     let last = |all: Vec<(String, Value, Option<u64>)>| {
         let put = all.into_iter().rev().find(|(topic, ..)| topic == "stage.put").unwrap().1;
         [put["kind"].clone()]
@@ -869,7 +895,9 @@ async fn a_session_says_when_it_is_away_and_how_much_of_its_limit_it_used() {
 #[tokio::test]
 async fn a_session_nobody_may_follow_shows_no_step_and_no_cost() {
     let api = MockHttpClient::new();
-    let (mut runner, mut out) = running(&api, "unwatched", false);
+    let (runner, mut out) = running(&api, "unwatched", false);
+    let (url, _) = served(vec![(200, "[]".into())]);
+    let mut runner = runner.served_by(&url);
     let now = steady_ms();
     api.push_json(200, events(json!([does("agent.tool_use", "bash")]))).push_json(200, used(Some("42")));
     run(&mut runner, &mut out, now).await;
@@ -897,7 +925,9 @@ async fn every_ending_says_once_what_was_used() {
     ];
     for (name, list, cents, usd) in endings {
         let api = MockHttpClient::new();
-        let (mut runner, mut out) = running(&api, &format!("end-{name}"), true);
+        let (runner, mut out) = running(&api, &format!("end-{name}"), true);
+        let (url, _) = served(vec![(200, "[]".into())]);
+        let mut runner = runner.served_by(&url);
         api.push_json(200, events(list)).push_json(200, used(cents));
         run(&mut runner, &mut out, steady_ms()).await;
         let expected = json!({"work": "session", "model": "claude-opus-5-6", "input_tokens": 4321, "output_tokens": 7,

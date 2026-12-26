@@ -61,6 +61,7 @@ pub(crate) struct Kind {
     start: &'static str,
     done: &'static str,
     failed: &'static str,
+    merged: &'static str,
     /// Whether an agent has to do it.
     needs_agent: bool,
     /// What `!cancel` stops: the job, or only that Pulse follows it.
@@ -74,6 +75,7 @@ pub(crate) const SESSION: Kind = Kind {
     start: job::SESSION_START,
     done: job::SESSION_DONE,
     failed: job::SESSION_FAILED,
+    merged: job::SESSION_MERGED,
     needs_agent: true,
     stops: "it",
 };
@@ -84,6 +86,7 @@ pub(crate) const TASK: Kind = Kind {
     start: job::TASK_START,
     done: job::TASK_DONE,
     failed: job::TASK_FAILED,
+    merged: job::TASK_MERGED,
     needs_agent: false,
     stops: "following it",
 };
@@ -521,13 +524,34 @@ impl News {
             self.next_line = now + system::get().mouth.gap_seconds * 1_000 + BETWEEN_MS;
             out.say(persona::OFFER_ATTENTION, json!(offer));
         }
-        self.look_what_stands(now);
+        self.look_what_stands(now, out);
+    }
+
+    /// Tells of the pull requests that were merged since the last look: a signal for each job, and one line for all.
+    fn landed(&mut self, merged: &[Entry], out: &mut Out) {
+        let mut numbers: Vec<u64> = merged.iter().filter_map(|job| job.opened).map(|opened| opened.number).collect();
+        if numbers.is_empty() {
+            return;
+        }
+        for job in merged {
+            out.say(self.kind.merged, json!(Job { id: job.id.clone() }));
+        }
+        let more = numbers.len().saturating_sub(NAMED);
+        // The newest.
+        numbers.drain(..more);
+        let goal = match merged {
+            [only] => self.in_short(&only.asked, REPEATED_CHARS),
+            _ => None,
+        };
+        let by = self.manner.who.turn();
+        self.say_by(by, &Line::Merged { numbers, more, goal }, Mood::Excited, None, out);
     }
 
     /// Whether what earlier jobs opened is merged or closed by now, so that nobody tells an old state.
-    fn look_what_stands(&mut self, now: u64) {
+    fn look_what_stands(&mut self, now: u64, out: &mut Out) {
         if let Came::Reply(stands, _) = self.stands.came() {
-            self.known.stands(&stands);
+            let merged = self.known.stands(&stands);
+            self.landed(&merged, out);
         }
         let Some(repo) = self.repo.clone().filter(|_| self.set_up && self.stands.is_idle()) else { return };
         if self.next_stands.is_none_or(|next| now < next) {
@@ -657,6 +681,20 @@ impl News {
             opened: on_github,
             may_run: false,
         }
+    }
+
+    /// A job that reached its limit, with what it has opened by then.
+    pub fn cut_short(&self, agent: Option<String>, came: &Finished) -> End {
+        let end = self.finished(agent, came);
+        match self.private.opened(&came.report) {
+            Some(opened) => End { line: Line::OutOfBudgetWith(opened), ..end },
+            None => end,
+        }
+    }
+
+    /// Where jobs open what they made, or nothing if that is not on GitHub.
+    pub fn repo(&self) -> Option<Repo> {
+        self.repo.clone()
     }
 
     pub fn unstarted(may_run: bool) -> End {
