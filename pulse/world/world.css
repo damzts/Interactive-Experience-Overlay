@@ -106,6 +106,9 @@ p[data-scroll] span { display: block; animation: scroll linear both; }
 /* Components that are only a table in world.toml. The words are the owner's, so their letters stay as they are. */
 .drawn { display: flex; flex-direction: column; gap: calc(1.2 * var(--u)); }
 .image { position: absolute; inset: 0; background: center / contain no-repeat; }
+/* As long as LEAVE_MS in kinds/number.js. It goes with a transition, so one that comes back is light again at once and does not enter anew. */
+.drawn > .prop, .component > .card { transition: opacity 0.3s; }
+.drawn > [data-leaving], .component > .card[data-leaving] { opacity: 0; }
 .drawn b { text-transform: none; }
 .drawn b:empty, .drawn small:empty { display: none; }
 :is(.number, .trend, .timer, .list p, .bars p) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.8em; }
