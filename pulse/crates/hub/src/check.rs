@@ -42,6 +42,7 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     found.extend([system::FILE, prompts::FILE].map(|file| (shipped(setup, file), Ok(()))));
     found.push((world(setup), Ok(())));
     found.extend(own().map(|told| (told, Ok(()))));
+    found.extend(pictures(setup));
     found.extend(twitch(setup));
     // Comes after the features with nothing more to say.
     let mut more: Vec<Found> = {
@@ -192,6 +193,18 @@ fn own() -> Option<String> {
     (!all.is_empty()).then(|| format!("{}, with {}", own::FOLDER, all.join(", ")))
 }
 
+/// Those that effects are made of. The start refuses what is broken here, as it does an effect without its file.
+pub fn pictures(setup: &Setup) -> Vec<Found> {
+    let media = setup.config.cast().ok().flatten().and_then(|cast| cast.media);
+    let is = |file: &str| {
+        let media = media.as_ref().ok_or("it needs `media` under [cast], the folder the pictures are in")?;
+        picture(&setup.home.join(media), file, "`pictures`")
+    };
+    let effects = setup.config.effects();
+    let all = effects.iter().flat_map(|effect| effect.pictures.iter().map(|file| (&effect.name, file)));
+    all.map(|(name, file)| (format!("effect {name}, picture {file:?}"), is(file))).collect()
+}
+
 /// `Config` refuses a file that cannot work.
 fn world(setup: &Setup) -> String {
     let on: Vec<_> = setup.config.world.shown().into_iter().map(|one| one.name).collect();
@@ -229,7 +242,7 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
             add(format!("[{table}] has no `avatar`, so only its words are on screen"), Ok(()));
         }
         for (what, file) in persona.avatar.all() {
-            add(format!("[{table}] {what} picture {file:?}"), picture(&dir, file));
+            add(format!("[{table}] {what} picture {file:?}"), picture(&dir, file, "`avatar`"));
         }
         let Some(voice) = &persona.voice else { continue };
         let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
@@ -304,7 +317,7 @@ async fn jobs(setup: &Setup) -> Vec<Found> {
     found
 }
 
-fn picture(dir: &Path, file: &str) -> Result<(), String> {
+fn picture(dir: &Path, file: &str, setting: &str) -> Result<(), String> {
     if gate::picture(file).is_none() {
         return Err("the overlay shows only webp, png, jpg and gif, by a path inside `media` with `/`".into());
     }
@@ -312,7 +325,7 @@ fn picture(dir: &Path, file: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
     } else {
-        Err(format!("there is no file {}. Put it there or correct `avatar`", path.display()))
+        Err(format!("there is no file {}. Put it there or correct {setting}", path.display()))
     }
 }
 

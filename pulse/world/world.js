@@ -206,11 +206,12 @@ async function credentials() {
 async function connect() {
   let pass;
   try {
-    const { world, components, looks, ...rest } = await credentials();
+    const { world, components, looks, effects, ...rest } = await credentials();
     // A different hub build: this page's modules are stale, so start over.
     if (build && world !== build) return location.reload();
     if (!build) {
       dress(looks);
+      effect.know(effects);
       await fill(components);
     }
     build = world;

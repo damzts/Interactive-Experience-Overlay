@@ -88,7 +88,22 @@ my-world/
   });
   ```
 
-- **An effect** is a file, and an entry in `effects.toml` like those in `world/effects.toml`. With `export const AIR = { wet: 1 }` it says what it does to the air,
+- **An effect of your pictures** is only an entry in `effects.toml`. The pictures are in the folder `media` of `[cast]`:
+
+  ```toml
+  [[effect]]
+  name = "hearts"
+  english = "hearts"
+  spanish = "corazones"
+  seconds = 12
+  rest_seconds = 5
+  by = ["raid", "gifts", "host"]
+  pictures = ["hearts/a.webp", "hearts/b.webp"]
+  moves = "falls"           # or "rises" or "crosses"
+  ```
+
+  A bigger raid brings more of them. A short effect is a burst, and a long one a gentle stream. Pictures without a background look best.
+- **An effect that you draw yourself** is a file, and an entry in `effects.toml` like those in `world/effects.toml`. With `export const AIR = { wet: 1 }` it says what it does to the air,
   from 0 to 1. The components that come with Pulse heed `wet` and `wind`, and never ask which effect it was. So your snow can make the line drip.
 - **To heed the air**, a component of yours reads `air("wet")` from `kit.js`, or `var(--air-wet, 0)` in its CSS. It is 0 while there is no such effect.
 - **A theme** sets all properties under `:root` of `world/world.css`, those of the captions too. Then `theme = "night"` works.
