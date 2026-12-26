@@ -190,9 +190,10 @@ impl When {
         match cmd.cmd {
             Command::Effect => {
                 let open = effects::open_to(&config.effects(), By::Program);
+                let names: Vec<_> = open.iter().map(|effect| effect.name.as_str()).collect();
+                let names = if names.is_empty() { "none yet".into() } else { names.join(", ") };
                 effects::named(&open, &cmd.args).map(drop).ok_or(format!(
-                    "is no effect that a rule may bring. Those are the ones with \"program\" in `by` in world.toml: {}",
-                    open.iter().map(|effect| effect.name.as_str()).collect::<Vec<_>>().join(", ")
+                    "is no effect that a rule may bring. Those are the ones with \"program\" in `by` in world.toml: {names}"
                 ))
             }
             Command::Theme if themes::named(&cmd.args).is_none() => {
@@ -247,7 +248,7 @@ mod tests {
             ("hear = 'a.b'\ndo = '!digest'", "needs `rest_seconds`"),
             ("hear = 'a.b'\ndo = '!remember x'", "needs `rest_seconds`"),
             ("hear = 'twitch.*'\ndo = '!digest'\nrest_seconds = 9", "chat cannot"),
-            ("hear = 'a.b'\ndo = '!effect rain'", "\"program\""),
+            ("hear = 'a.b'\ndo = '!effect rain'", "\"program\" in `by` in world.toml: none yet"),
             ("hear = 'a.b'\ndo = '!theme nope'", "names no theme"),
         ] {
             let why = Config::parse(&format!("{good}[[when]]\n{rule}")).unwrap_err();

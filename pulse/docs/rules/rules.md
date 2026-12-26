@@ -6,7 +6,7 @@ Rules make things happen by themselves, as in a smart home: when this is said, o
 [[when]]
 hear = "twitch.event"
 is = { kind = "raid" }
-do = ["!say {viewers} people came with a raid!", "!effect rain"]
+do = ["!say {viewers} people came with a raid!", "!hint"]
 
 [[when]]
 hear = "do.brb"
