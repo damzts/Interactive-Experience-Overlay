@@ -95,6 +95,8 @@ least = 5
 With `"viewer"`, anybody in chat can type `!effect rain`. All viewers share one rest, and they never end an effect that is on. No effect is open to viewers until
 you do this.
 
+With `"program"`, a program of yours may bring it. It says `world.ask` with `{ effect: "rain" }`, and its pass has to allow that topic.
+
 An event that you turned off in `[events]` still brings its effect. The hub says so at the start.
 
 ## Votes

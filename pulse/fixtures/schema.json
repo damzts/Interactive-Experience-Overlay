@@ -1725,6 +1725,11 @@
               "const": "persona",
               "description": "Somebody on stream, with a line that the owner wrote.",
               "type": "string"
+            },
+            {
+              "const": "program",
+              "description": "A program or a rule of the owner. Nothing is open to them until the owner says so.",
+              "type": "string"
             }
           ]
         }
@@ -1732,7 +1737,9 @@
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
         "by": {
-          "$ref": "#/$defs/By"
+          "$ref": "#/$defs/By",
+          "default": "program",
+          "description": "Without it, a program asks."
         },
         "effect": {
           "description": "Its name in `world/effects.toml`.",
@@ -1740,8 +1747,7 @@
         }
       },
       "required": [
-        "effect",
-        "by"
+        "effect"
       ],
       "title": "Ask",
       "type": "object"

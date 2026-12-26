@@ -47,7 +47,7 @@
 
 #[effects.fireworks]
 #on = true                   # false turns it off for everybody
-#by = ["raid"]               # example. Without it, as in that file, and so for the next two
+#by = ["raid"]               # example. Without it, as in that file, and so for the next two. "program" lets yours bring it
 #seconds = 20                # example, 3 to 3600
 #rest_seconds = 60           # example
 #least = 10                  # example. A smaller one does not bring it: viewers of a raid, subs of gifts, months of a resub

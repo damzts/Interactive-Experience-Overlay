@@ -11,6 +11,7 @@
 #               "persona" is a line of phrasebook.toml that names the effect.
 #               "viewer" is anybody in chat who types !effect and the name. None here has it: only the owner
 #               opens an effect to viewers.
+#               "program" is a program or a rule of the owner. None here has it either.
 #               Chat votes on those with "vote", in this order. What happens on Twitch brings all that name it
 
 [[effect]]

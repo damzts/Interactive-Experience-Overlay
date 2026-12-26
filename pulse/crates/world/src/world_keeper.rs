@@ -206,6 +206,17 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_does_not_say_who_it_is_counts_as_one_and_needs_leave() {
+        let ask: Ask = serde_json::from_value(json!({"effect": "rain"})).unwrap();
+        assert_eq!(ask.by, By::Program);
+        let mut world = effects();
+        assert!(world.ask(&ask, 0).is_err(), "it is not open to them");
+        world.list[0].by.push(By::Program);
+        assert!(world.ask(&ask, 0).is_ok());
+        assert!(world.ask(&ask, 1_000).is_err(), "it rests as for everybody");
+    }
+
+    #[test]
     fn an_effect_rests_before_it_comes_again() {
         let mut world = effects();
         assert!(happens(&mut world, "rain", By::Host, 0));
