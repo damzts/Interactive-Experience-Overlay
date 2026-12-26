@@ -118,6 +118,15 @@ fn a_check_names_each_thing_that_is_missing() {
 }
 
 #[test]
+fn a_check_looks_for_the_pictures_without_a_persona_too() {
+    let config = "[cast]\nmedia = 'pics'\n";
+    let (code, said) = check("pictures", config, &[("pics/a.png", "")], 0);
+    assert!(code == Some(0) && said.contains("[cast] media \"pics\""), "{said}");
+    let (code, said) = check("no-pictures", config, &[], 0);
+    assert!(code == Some(1) && said.contains("there is no folder"), "{said}");
+}
+
+#[test]
 fn a_check_refuses_a_pass_that_the_start_refuses() {
     let pass = "[[pass]]\nwho = 'vote'\nkey = 'FAKE'\n[[pass]]\nwho = 'theme'\nkey = 'FAKE'\n";
     let (code, said) = check("clash", &format!("[vote]\n{pass}"), &[], 0);

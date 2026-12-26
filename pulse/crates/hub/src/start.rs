@@ -67,6 +67,9 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
     let servers = Mutex::default();
     hub.bus().vet("theme", themes::vet);
     let start = Start { hub, setup, config, seed, servers: &servers };
+    if let Some(dir) = config.media() {
+        hub.serve_media(setup.home.join(dir));
+    }
     start.world(cast).await?;
     // Everything here speaks through a persona, so `Config` refuses it without one.
     if let Some(cast) = cast {
@@ -183,11 +186,8 @@ impl Start<'_> {
         Ok(())
     }
 
-    /// Their pictures, their voices and the mouth, which says what the others ask for.
+    /// The pictures on stage, their voices and the mouth, which says what the others ask for.
     async fn on_stage(self, cast: &'static Cast) -> Result<(), Error> {
-        if let Some(dir) = &cast.media {
-            self.hub.serve_media(self.setup.home.join(dir));
-        }
         host(self.hub(), move || Ok(Presenter::new(cast.clone()))).await?;
         if cast.personas().iter().any(|persona| persona.voice.is_some()) {
             self.voices(cast).await?;
