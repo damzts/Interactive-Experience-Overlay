@@ -115,8 +115,8 @@ command = ["curl.exe", "-sSf", "-m", "14", "--retry", "8", "--retry-connrefused"
 ## Reading chat aloud
 
 `[reader]` picks the newest message that is fit to say: "Vee says: ...". Links, mentions and emote names are left out. Commands, your own messages, long ones and
-those with a word from `deny` are skipped. `!read` asks for it, and so can a rule with `if = { voice.quiet = true, reader.waiting = 1 }`.
-A rule gets none that waited too long, or whose viewer was read just now.
+those with a word from `deny` are skipped. `!read` asks for it, or a rule with `if = { reader.waiting = 1 }`.
+A rule gets none that is old, or whose viewer was read just now.
 
 ## Talking when it is quiet
 
