@@ -10,6 +10,7 @@ pub mod jobs;
 pub mod language;
 pub mod look;
 pub mod own;
+pub mod prompts;
 pub mod rest;
 pub mod system;
 pub mod text;

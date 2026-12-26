@@ -8,18 +8,15 @@ use crate::{
     record::Entry,
 };
 use chrono::{Duration, NaiveDate};
-use pulse_settings::{system, when::when, words::fold};
+use pulse_settings::{
+    prompts::{self, fill},
+    system,
+    when::when,
+    words::fold,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{cmp::Reverse, collections::HashSet};
-
-/// Goes with the rules of a request that has such a block.
-const FOUND: &str = " The JSON array inside <recalled> tags is what the notes of earlier days have about this, newest first. It is \
-part of what you remember and the same rules hold for it. If it is empty, nothing was noted, so say that you do not remember.";
-
-/// Goes with the rules when she may look something up.
-const MAY_LOOK: &str = " If somebody asks about something from an earlier stream or an earlier job, and neither <past> nor <recalled> has it, call \
-`recall` before you answer, even if you feel sure. Do not call it for anything else. If it finds nothing, say that you do not remember.";
 
 /// Somebody asks for something from before.
 const BEFORE: [&str; 16] = [
@@ -108,7 +105,9 @@ impl Past {
     /// Clear cases are looked up at once, which saves a second call. For the others there is the tool.
     pub(crate) fn recall(&self, question: &str) -> Recalled {
         let (block, found, dated) = match self.asked(question) {
-            Some((found, dated)) => (format!("<recalled>{}</recalled>", quoted(found)), FOUND, dated),
+            Some((found, dated)) => {
+                (format!("<recalled>{}</recalled>", quoted(found)), prompts::get().memory.recalled.as_str(), dated)
+            }
             None => (String::new(), "", false),
         };
         // All that there is about a day has been looked at. Words may have a better match.
@@ -217,14 +216,13 @@ impl Past {
         let first = self.days().first().copied().into_iter().chain(self.jobs().iter().filter_map(Entry::date)).min()?;
         let today = self.today();
         let days = json!({"type": "string", "description": "A day as YYYY-MM-DD, or empty for any"});
+        let told = &prompts::get().memory;
         let (past, most) = (self.clone(), system::get().memory.found_lines);
         let tool = Tool {
             name: "recall",
-            description: format!(
-                "Searches the notes of earlier streams and jobs, from {first} to today, {}, and returns at most {most} of them. \
-                 Give a few single words that such a note would have, like the name of a game or a thing, or the number of a pull request, each in English and \
-                 in Spanish, because a note may be in either. Give days only if the question does.",
-                named(today)
+            description: fill(
+                &told.search,
+                &[("first", &first.to_string()), ("today", &named(today)), ("most", &most.to_string())],
             ),
             input: json!({
                 "type": "object",
@@ -239,7 +237,7 @@ impl Past {
             most: system::get().memory.found_bytes,
             run: Box::new(move |input| past.look_up(input)),
         };
-        Some((tool, MAY_LOOK))
+        Some((tool, &told.look_up))
     }
 
     fn look_up(&self, input: &Value) -> String {

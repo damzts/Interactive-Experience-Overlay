@@ -301,7 +301,7 @@ impl System {
 }
 
 /// Puts what `own` says over `all`, which has every name there is.
-fn lay_over(all: &mut Table, own: Table, table: &str) -> Result<(), String> {
+pub(crate) fn lay_over(all: &mut Table, own: Table, table: &str) -> Result<(), String> {
     for (name, value) in own {
         let path = if table.is_empty() { name.clone() } else { format!("{table}.{name}") };
         let names = all.keys().cloned().collect::<Vec<_>>().join(", ");

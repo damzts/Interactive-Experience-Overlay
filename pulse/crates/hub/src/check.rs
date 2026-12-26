@@ -12,7 +12,7 @@ use pulse_persona::{
 use pulse_settings::{
     cast::Cast,
     config::{Config, Feature, Need, When},
-    effects, own, system,
+    effects, own, prompts, system,
 };
 use pulse_twitch::{TwitchNode, login};
 use pulse_wire::{
@@ -39,7 +39,7 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     // `Config` refuses a cast that cannot work.
     let cast = setup.config.cast().ok().flatten();
     let mut found = address_and_page(setup);
-    found.push((system(setup), Ok(())));
+    found.extend([system::FILE, prompts::FILE].map(|file| (shipped(setup, file), Ok(()))));
     found.push((world(setup), Ok(())));
     found.extend(own().map(|told| (told, Ok(()))));
     found.extend(twitch(setup));
@@ -161,10 +161,10 @@ fn address_and_page(setup: &Setup) -> Vec<Found> {
 }
 
 /// `setup` refuses a file that cannot work.
-fn system(setup: &Setup) -> String {
-    let there = setup.home.join(system::FILE).exists();
-    let which = if there { "" } else { " is not there, so the values that Pulse was built with count" };
-    format!("{}{which}", system::FILE)
+fn shipped(setup: &Setup, file: &str) -> String {
+    let there = setup.home.join(file).exists();
+    let which = if there { "" } else { " is not there, so what Pulse was built with counts" };
+    format!("{file}{which}")
 }
 
 /// What the owner's folder adds, if there is one.
@@ -335,7 +335,7 @@ mod tests {
         let mut features = setup.config.features();
         features.push(Feature { name: "doorman", needs: &[], table: Some(&Plain {}) });
         features.push(Feature { name: "butler", needs: &[], table: None });
-        let found: Vec<_> = look(&setup, &features).await.into_iter().map(|(what, _)| what).skip(4).collect();
+        let found: Vec<_> = look(&setup, &features).await.into_iter().map(|(what, _)| what).skip(5).collect();
         let waits = |name: &str| format!("[components.{name}] has nothing to show without [persona] in pulse.toml");
         let (caption, persona) = (waits("caption"), waits("persona"));
         let twitch =
