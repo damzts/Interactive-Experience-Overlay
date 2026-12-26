@@ -525,7 +525,7 @@ impl SessionRunner {
         }
         let began = unix_ms();
         let job = Running { id, agent: agent.clone(), goal, max_usd, began, ..Running::default() };
-        let (skills, brief) = (pack.skills(), pack.brief(&brief));
+        let (skills, brief) = (pack.skills().to_vec(), pack.brief(&brief));
         let language = self.news.language_of(by.as_deref());
         let order = Order { id: job.id.clone(), agent, skills, brief, max_usd, language };
         let run = Run::new(job, by.clone(), &self.news);

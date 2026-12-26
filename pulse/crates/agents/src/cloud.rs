@@ -4,7 +4,7 @@
 use crate::{
     claude::{billed, model_id},
     job::{Finished, Unstarted},
-    kit::{Kit, PREBUILT},
+    kit::{Kit, PREBUILT, Skill},
 };
 use anthropic::{
     CallError, Client, Upload,
@@ -214,31 +214,18 @@ fn title(id: &str) -> String {
     format!("session {id}")
 }
 
-fn hash_folder(folder: &Path, into: &mut DefaultHasher) -> std::io::Result<()> {
-    let mut entries: Vec<_> = std::fs::read_dir(folder)?.collect::<Result<_, _>>()?;
-    entries.sort_by_key(|e| e.file_name());
-    for entry in entries {
-        entry.file_name().hash(into);
-        match entry.path() {
-            path if path.is_dir() => hash_folder(&path, into)?,
-            path => std::fs::read(path)?.hash(into),
-        }
-    }
-    Ok(())
-}
-
-/// The skill's id, after uploading the folder if it is new or has changed.
-async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Result<String, Fault> {
-    let folder = home.join(name);
-    let unreadable = |e: std::io::Error| Fault::from(format!("reading the skill {name} failed: {e}"));
-    let mut hasher = DefaultHasher::new();
-    hash_folder(&folder, &mut hasher).map_err(unreadable)?;
-    let from = hasher.finish();
+/// The skill's id, after uploading its files if it is new or has changed. They were read, and looked at for keys, by the
+/// [`Kit`], and nothing here goes back to the disk.
+async fn skill(client: &Client, Skill { name, files }: &Skill, made: &mut Made) -> Result<String, Fault> {
+    let from = fingerprint(files);
     let have = made.skills.get(name).cloned();
     if let Some(have) = have.as_ref().filter(|s| s.from == from) {
         return Ok(have.id.clone());
     }
-    let files = Upload::from_dir(&folder).await.map_err(unreadable)?;
+    let folder = Path::new(name).file_name().ok_or_else(|| format!("the skill {name} has no name of a folder"))?;
+    let folder = folder.to_string_lossy();
+    let files: Vec<_> =
+        files.iter().map(|(file, bytes)| Upload::from_bytes(bytes.clone(), format!("{folder}/{file}"))).collect();
     let id = match have {
         // Agents follow the latest version, so they need no change.
         Some(have) => {
@@ -248,21 +235,16 @@ async fn skill(client: &Client, home: &Path, name: &str, made: &mut Made) -> Res
         }
         None => client.skills().create(files).await.map_err(fault("uploading a skill"))?.id,
     };
-    made.skills.insert(name.into(), Item { from, id: id.clone() });
+    made.skills.insert(name.clone(), Item { from, id: id.clone() });
     Ok(id)
 }
 
-async fn skills(
-    client: &Client,
-    home: &Path,
-    names: &[String],
-    made: &mut Made,
-) -> Result<Vec<BetaManagedAgentsSkillParams>, Fault> {
+async fn skills(client: &Client, these: &[Skill], made: &mut Made) -> Result<Vec<BetaManagedAgentsSkillParams>, Fault> {
     let mut skills = vec![];
-    for name in names {
-        skills.push(match PREBUILT.contains(&name.as_str()) {
-            true => BetaManagedAgentsSkillParams::anthropic(name),
-            false => BetaManagedAgentsSkillParams::custom(skill(client, home, name, made).await?),
+    for one in these {
+        skills.push(match PREBUILT.contains(&one.name.as_str()) {
+            true => BetaManagedAgentsSkillParams::anthropic(&one.name),
+            false => BetaManagedAgentsSkillParams::custom(skill(client, one, made).await?),
         });
     }
     Ok(skills)
@@ -278,7 +260,7 @@ async fn provision(
     order: &Order,
     made: &mut Made,
 ) -> Result<BetaManagedAgentsCreateSessionAgentParams, Fault> {
-    let (name, home) = (order.agent.as_str(), kit.home());
+    let name = order.agent.as_str();
     let agent = kit.agents().get(name).ok_or_else(|| format!("there is no agent {name}"))?;
     let beta = client.beta();
     if made.environment.is_empty() {
@@ -289,11 +271,12 @@ async fn provision(
     }
     vault(client, github, made).await?;
 
-    let skills = skills(client, home, &agent.skills, made).await?;
-    // The agent stays as it is, because the next job may be without them.
-    let with = match order.skills == agent.skills {
+    // The agent stays as it is, because the next job may be without the others.
+    let own: Vec<Skill> = order.skills.iter().filter(|skill| agent.skills.contains(&skill.name)).cloned().collect();
+    let skills = skills(client, &own, made).await?;
+    let with = match own.len() == order.skills.len() {
         true => None,
-        false => Some(self::skills(client, home, &order.skills, made).await?),
+        false => Some(self::skills(client, &order.skills, made).await?),
     };
     let hired = |id: &str| match with {
         None => id.into(),
@@ -404,7 +387,7 @@ pub struct Order {
     pub id: String,
     pub agent: String,
     /// All that it has for this job.
-    pub skills: Vec<String>,
+    pub skills: Vec<Skill>,
     /// What it is told, with what the owner asks.
     pub brief: String,
     pub max_usd: f64,

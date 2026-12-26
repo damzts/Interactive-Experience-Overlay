@@ -31,11 +31,12 @@ pub(crate) struct Wish {
     pub goal: Goal,
 }
 
-struct Skill {
+#[derive(Clone)]
+pub struct Skill {
     /// As it is in the settings.
-    name: String,
+    pub name: String,
     /// Each with its path in the folder. None if Anthropic hosts it.
-    files: Vec<(String, Vec<u8>)>,
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 /// What goes with one job, as it is on the disk now.
@@ -174,6 +175,10 @@ impl Kit {
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
             let name = format!("{inside}{}", entry.file_name().to_string_lossy());
+            // It may lead out of the folder, or round in it.
+            if entry.file_type().map_err(fail)?.is_symlink() {
+                return Err(format!("{} is a link, and a skill must have the file itself", entry.path().display()));
+            }
             match entry.path() {
                 path if path.is_dir() => self.read_folder(&path, &format!("{name}/"), files)?,
                 path => files.push((name, self.read(&path)?)),
@@ -203,9 +208,8 @@ impl Kit {
 }
 
 impl Pack {
-    /// As they are in the settings.
-    pub fn skills(&self) -> Vec<String> {
-        self.skills.iter().map(|skill| skill.name.clone()).collect()
+    pub fn skills(&self) -> &[Skill] {
+        &self.skills
     }
 
     /// What the owner adds and then asks. The goal is last, because the text of an issue may end it.
@@ -302,7 +306,8 @@ mod tests {
         let home = home("pack");
         let kit = kit(&home);
         let pack = kit.pack(Some("coder"), &["review".into(), "style".into()]).unwrap();
-        assert_eq!(pack.skills(), ["skills/dev", "pdf", "skills/review"]);
+        let names: Vec<_> = pack.skills().iter().map(|skill| skill.name.as_str()).collect();
+        assert_eq!(names, ["skills/dev", "pdf", "skills/review"]);
         let brief = pack.brief("fix it");
         assert_eq!(brief.matches("Short words.").count(), 1, "{brief}");
         assert!(brief.ends_with("</context>\nThe owner asks: fix it"), "{brief}");
@@ -340,6 +345,15 @@ mod tests {
                 assert!(why(path).contains("has a key") && !why(path).contains("FAKE"), "{}", why(path));
             }
         }
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_skill_with_a_link_is_refused() {
+        let home = home("link");
+        std::os::unix::fs::symlink(home.join("notes"), home.join("skills/dev/more/out")).unwrap();
+        assert!(kit(&home).pack(Some("coder"), &[]).is_err_and(|why| why.contains("is a link")));
         std::fs::remove_dir_all(home).unwrap();
     }
 

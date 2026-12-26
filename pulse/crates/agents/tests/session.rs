@@ -720,6 +720,11 @@ async fn what_the_host_adds_goes_with_that_session_only() {
     assert_eq!(cloud.begun(), 2);
     let sent: Vec<_> = api.requests().iter().filter(|r| !r.body.is_empty()).map(|r| r.uri.path().to_string()).collect();
     assert_eq!(sent.iter().filter(|path| path.ends_with("/agents")).count(), 1, "the agent stays as it is: {sent:?}");
+    let uploads = |name: &str| {
+        let sent = api.requests().into_iter().filter(|r| r.uri.path().ends_with("/skills"));
+        sent.filter(|r| String::from_utf8_lossy(&r.body).contains(name)).count()
+    };
+    assert_eq!((uploads("dev/SKILL.md"), uploads("more/SKILL.md")), (1, 1), "each once, under the name of its folder");
     let begun = api.requests().into_iter().filter(|r| r.method == "POST" && r.uri.path().ends_with("/sessions"));
     let begun: Vec<Value> = begun.map(|r| r.json()).collect();
     let skills = |n: usize| begun[n]["agent"]["skills"].as_array().map(Vec::len);
