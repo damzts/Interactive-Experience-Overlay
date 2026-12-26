@@ -11,6 +11,10 @@ import { report } from "./kit.js";
 /** What each kind of fact is drawn as. What is left out is that of the fact, and `z` is 0.
  * @typedef {Record<string, (props: any, id: string) => (Partial<Drawn> & { kind: string })[]>} Table */
 
+/** Which colour a persona has: that of its place in the cast, so no two of the first four are alike, on every page and after a reload.
+ * @param {{ id: string, cast?: string[] } | undefined} who */
+export const nth = (who) => Math.max(0, who?.cast?.indexOf(who.id) ?? 0) % 4;
+
 /** A fact that is not in the table is for others. A program outside the hub may say anything, and that must not stop the rest.
  * @param {Table} table @param {Fact} fact @returns {Drawn[]} */
 export function show(table, { id, kind, props, live }) {

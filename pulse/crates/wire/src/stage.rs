@@ -147,14 +147,27 @@ pub struct QuestionProps {
     pub about: Option<String>,
 }
 
+/// A persona, among all that there are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Who {
+    pub id: String,
+    /// What viewers call it.
+    pub name: String,
+    /// The ids of all personas, always in the same order.
+    #[serde(default)]
+    pub cast: Vec<String>,
+}
+
 /// A persona who talks, or works on an answer.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpeakerProps {
     pub mood: Mood,
     pub talking: bool,
-    /// A picture under `/media/`. Without one the page draws its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// A picture under `/media/`. Without one the page draws its own. `null` takes away that of the line before.
+    #[serde(default)]
     pub src: Option<String>,
+    #[serde(default)]
+    pub who: Option<Who>,
 }
 
 /// What somebody says.
@@ -165,6 +178,9 @@ pub enum CaptionProps {
         text: String,
         /// The kind of line, so that a thought can look apart from a reply.
         tone: Kind,
+        /// Whose line it is. `null` takes away that of the line before, because all lines share one prop.
+        #[serde(default)]
+        who: Option<Who>,
     },
     Host {
         text: String,

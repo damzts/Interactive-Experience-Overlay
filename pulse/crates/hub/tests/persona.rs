@@ -45,8 +45,10 @@ async fn start_hearing(topics: &str) -> (Arc<Hub>, Link) {
 
 /// Ene, who is the main one, and Kaz.
 fn cast() -> Cast {
-    let personas = vec![Persona::new("ene", "Ene", "a tease"), Persona::new("kaz", "Kaz", "a robot")];
-    Cast::new(Shared { main: Some("ene".into()), ..Default::default() }, personas).unwrap()
+    let mut personas = vec![Persona::new("kaz", "Kaz", "a robot"), Persona::new("ene", "Ene", "a tease")];
+    personas[1].avatar.insert(persona::Mood::Neutral, "ene.png".into());
+    let shared = Shared { main: Some("ene".into()), media: Some("pics".into()), ..Default::default() };
+    Cast::new(shared, personas).unwrap()
 }
 
 async fn start_with(topics: &str, needs_name: bool) -> (Arc<Hub>, Link) {
@@ -54,9 +56,7 @@ async fn start_with(topics: &str, needs_name: bool) -> (Arc<Hub>, Link) {
     host(hub.clone(), move || Ok(HostGate::new(Some("7".into()), cast(), needs_name))).await.unwrap();
     let bus = hub.clone();
     host(hub.clone(), move || Ok(Fragile(MouthNode::new("ene", &[]).after(bus.bus().recent())))).await.unwrap();
-    let pictures = |file: &str| HashMap::from([(persona::Mood::Neutral, file.to_string())]);
-    let pictures = HashMap::from([("ene".to_string(), pictures("ene.png"))]);
-    host(hub.clone(), move || Ok(Presenter::new(pictures.clone()))).await.unwrap();
+    host(hub.clone(), || Ok(Presenter::new(cast()))).await.unwrap();
     // A second look at the bus from inside, with the page's eyes plus the persona's.
     let hear: Vec<String> = topics.split(", ").map(|t| t.trim_matches('\'').into()).collect();
     hub.bus().admit(Pass { who: "tester".into(), hear: hear.clone(), ..Default::default() }).unwrap();
@@ -121,6 +121,20 @@ async fn shush_clears_the_screen_and_a_viewer_cannot_speak() {
     assert_eq!(of(&after, persona::DONE)[0]["why"], "shush");
     let gone: Vec<&Value> = of(&after, stage::REMOVE).iter().map(|b| &b["id"]).collect();
     assert_eq!(gone, ["caption", "speaker-ene"]);
+}
+
+#[tokio::test]
+async fn a_line_says_whose_it_is_and_never_keeps_the_name_of_the_one_before() {
+    let (hub, mut bus) = start().await;
+    for (persona, name) in [("ene", Some("Ene")), ("kaz", Some("Kaz")), ("somebody", None)] {
+        let speak =
+            json!({"persona":persona,"line_id":persona,"text":"x","kind":"reply","mood":"neutral","est_ms":60_000});
+        hub.say("mouth", persona::SPEAK, speak, None).unwrap();
+        let said = heard(&mut bus).await;
+        let told: Vec<Option<&Value>> = of(&said, stage::PUT).iter().map(|put| put["props"].get("who")).collect();
+        let who = name.map_or(Value::Null, |name| json!({"id": persona, "name": name, "cast": ["ene", "kaz"]}));
+        assert_eq!(told, [Some(&who), Some(&who)], "{persona}, in both props, and `null` takes the old one away");
+    }
 }
 
 /// What an avatar does after some signals: `talks`, `looks in`, or `gone`.
