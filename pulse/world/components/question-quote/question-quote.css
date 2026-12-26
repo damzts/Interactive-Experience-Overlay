@@ -1,0 +1,23 @@
+/* Only type. The outline and the shadow of each letter keep it readable over any game. */
+#question-quote { container-type: size; }
+#question-quote > .quote { --near: 0 0 0.08em var(--night); position: absolute; inset: 0 1cqw 0 11cqw; display: flex; flex-direction: column;
+  text-shadow: var(--near), var(--near), var(--near), var(--near), 0 0.05em 0.25em var(--night), 0 0 0.6em var(--night); animation: none; }
+#question-quote i { position: absolute; left: -10cqw; top: 0; font: 800 min(46cqh, 20cqw)/1 Georgia, serif; color: var(--asks); transition: opacity 0.35s; }
+/* As large as fits by height and by width. */
+#question-quote p { flex: none; margin: 0; padding: 1cqh 0; overflow-wrap: anywhere; font-weight: 800; line-height: 1.2;
+  font-size: min(17cqh, 9cqw, 72cqh / (1.2 * var(--lines)), 88cqw * var(--lines) / (0.72 * var(--letters))); }
+/* The room at the sides is for the shadow, which would be cut to a box. */
+#question-quote :is(b, small) { flex: none; margin: 0 -0.5em; padding: 0 0.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.35; }
+#question-quote b { color: var(--asks); font-size: min(9cqh, 6cqw); }
+#question-quote small { font-size: min(7.5cqh, 5cqw); font-weight: 400; }
+
+/* It comes only if the question did while the page was open. */
+#question-quote > [data-live] i { animation: quote-mark 0.4s ease-out backwards; }
+#question-quote > [data-live] :is(p, b, small) { animation: quote-words 0.4s 0.15s ease-out backwards; }
+#question-quote > [data-live] :is(b, small) { animation-delay: 0.4s; }
+@keyframes quote-mark { from { opacity: 0; scale: 1.6; } }
+@keyframes quote-words { from { opacity: 0; translate: 0 3cqh; } }
+
+/* A moderator may have removed the question, so no word of it is seen while the mark fades. */
+#question-quote > :is([data-leaving], [data-shut]) :is(p, b, small) { visibility: hidden; animation: none; }
+#question-quote > :is([data-leaving], [data-shut]) i { animation: none; opacity: 0; }

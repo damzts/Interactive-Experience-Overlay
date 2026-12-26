@@ -1,0 +1,4 @@
+# A vote as a ring in parts, with the time left in its middle.
+shows = ["vote"]
+needs = ["vote"]
+position = { x = 62, y = 3, width = 17, height = 36 }

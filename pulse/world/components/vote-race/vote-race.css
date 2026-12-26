@@ -1,0 +1,29 @@
+/* One plate with a lane for each answer. The end is a chequered strip at the right. */
+#vote-race > .race { --tone: var(--asks); position: absolute; inset: 0 0 auto; box-sizing: border-box; max-height: 100%; padding: 0.45em 0.7em 0.55em; overflow: hidden;
+  border-radius: var(--corner); background: var(--panel); font-size: 0.8em; line-height: 1.25; transition: opacity 0.4s; }
+#vote-race > [data-leaving] { opacity: 0; }
+#vote-race > [data-state="done"] { --tone: var(--done); }
+#vote-race > [data-state="failed"] { --tone: var(--failed); }
+#vote-race header > b { color: var(--tone); overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#vote-race header > small { display: block; min-height: 1.25em; font-size: 0.85em; opacity: 0.85; overflow-wrap: anywhere; }
+#vote-race ol { display: grid; gap: 0.35em; margin: 0.2em 0 0; padding: 0; list-style: none; }
+#vote-race ol[data-many] { gap: 0.25em; font-size: 0.76em; line-height: 1.15; }
+#vote-race ol[data-many] li > div { height: 1.15em; }
+#vote-race ol[data-many] li > div > b { height: 100%; font-size: 0.85em; }
+/* With few answers there is room for a longer question. */
+#vote-race .race:not(:has(li:nth-child(4))) header > b { -webkit-line-clamp: 3; }
+#vote-race li { --own: color-mix(in srgb, var(--text) 78%, var(--night)); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.5em; transition: opacity 0.5s; }
+#vote-race li[data-first] { --own: var(--tone); }
+#vote-race span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#vote-race span::first-letter { text-transform: capitalize; }
+#vote-race li[data-first] :is(span, strong) { color: var(--tone); }
+
+/* The track. A marker is as wide as its call, so it goes as far as the track is longer than that. */
+#vote-race li > div { --cell: 0.35em; grid-column: 1 / -1; container-type: inline-size; position: relative; height: 1.35em;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--text) 45%, transparent) 55%, #0000 0) 0 50% / 0.7em 0.12em repeat-x; }
+#vote-race li > div::after { content: ""; position: absolute; inset: 0 0 0 auto; width: calc(2 * var(--cell));
+  background: repeating-conic-gradient(var(--text) 0 25%, var(--night) 0 50%) 0 0 / calc(2 * var(--cell)) calc(2 * var(--cell)); opacity: 0.75; }
+#vote-race li > div > b { position: absolute; z-index: 1; left: 0; top: 0; box-sizing: border-box; height: 100%; padding: 0 0.75em 0 0.4em; display: grid; place-content: center;
+  color: var(--night); background: var(--own); text-shadow: none; font-size: 0.9em; height: 1.5em; clip-path: polygon(0 0, calc(100% - 0.55em) 0, 100% 50%, calc(100% - 0.55em) 100%, 0 100%);
+  translate: calc(var(--far) * (100cqw - 100%)); transition: translate 0.7s cubic-bezier(0.3, 1.2, 0.5, 1), background 0.4s; }
+#vote-race:not(:has([data-state="open"])) li:not([data-first]) { opacity: 0.55; }

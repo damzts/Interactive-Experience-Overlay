@@ -1,0 +1,4 @@
+# How lively chat is, without a word: each message lights the next tile of a small field, and it fades slowly.
+shows = ["crowd"]
+needs = ["twitch"]
+position = { x = 62, y = 62, width = 13, height = 12 }

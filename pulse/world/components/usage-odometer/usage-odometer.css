@@ -1,0 +1,19 @@
+/* Sizes are of the component's own box, so the wheels fill one of any shape. */
+#usage-odometer { container-type: size; }
+#usage-odometer > .wheels { --high: min(50cqh, 125cqw / (var(--letters) + 1)); position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: calc(0.12 * var(--high)); transition: opacity 0.4s; }
+#usage-odometer > [data-leaving] { opacity: 0; }
+#usage-odometer .wheels > div { display: flex; gap: calc(0.05 * var(--high)); padding: calc(0.09 * var(--high)); border-radius: calc(0.16 * var(--high));
+  background: var(--panel); box-shadow: inset 0 0 0 calc(0.035 * var(--high)) var(--accent); line-height: 1; }
+#usage-odometer .wheel, #usage-odometer .still { position: relative; height: var(--high); font-size: calc(0.8 * var(--high)); font-weight: 700; line-height: var(--high); text-align: center; text-shadow: none; }
+#usage-odometer .still { padding: 0 0.04em; color: var(--accent); }
+#usage-odometer .wheel { width: calc(0.62 * var(--high)); overflow: hidden; border-radius: calc(0.08 * var(--high)); background: var(--night); perspective: calc(5 * var(--high)); }
+/* It is round: darker where it turns away. */
+#usage-odometer .wheel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--night), #0000 32% 68%, var(--night)); opacity: 0.85; }
+/* The sides of a wheel are as far from its middle as makes them meet. */
+#usage-odometer .wheel > i { --far: calc(1.539 * var(--high)); position: absolute; inset: 0; transform-style: preserve-3d; font-style: normal;
+  transform: translateZ(calc(-1 * var(--far))) rotateX(var(--turned)); transition: transform 0.9s cubic-bezier(0.3, 0.1, 0.2, 1.08); }
+#usage-odometer .wheel b { position: absolute; inset: 0; backface-visibility: hidden; font-weight: inherit; transform: rotateX(var(--side)) translateZ(var(--far)); }
+#usage-odometer small { box-sizing: border-box; max-width: 100%; padding: 0.1em 0.7em; border-radius: 1em; background: var(--panel);
+  font-size: min(18cqh, 9cqw); line-height: 1.35; white-space: nowrap; }
+#usage-odometer small:empty { display: none; }

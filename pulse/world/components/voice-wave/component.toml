@@ -1,0 +1,4 @@
+# The voice of a persona, as a line that swings.
+shows = ["caption"]
+needs = ["persona"]
+position = { x = 8, y = 94, width = 66, height = 5 }
