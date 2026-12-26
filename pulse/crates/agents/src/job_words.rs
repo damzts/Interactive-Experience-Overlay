@@ -1,7 +1,7 @@
 //! What is said and shown about a job, in both languages. A line is in the language of whoever says
 //! it, and the card in that of the main persona. Nothing here decides anything.
 
-use crate::{cloud::Step, github::Missing, issue::Unfit, job::Kind};
+use crate::{cloud::Step, github::Missing, issue::Unfit, job::Kind, kit::Kit};
 use pulse_settings::Language::{self, English, Spanish};
 
 /// What a persona says about a job. Whatever others wrote in it has been through `Private`.
@@ -10,14 +10,14 @@ pub(crate) enum Line {
     NotSetUp,
     Busy,
     TooLong,
-    /// Neither who nor what is known. These can be sent.
+    /// It is not known who or what. These can be sent.
     SayWho(Vec<String>),
-    /// What is to be done is known, so a name is enough.
-    Who(Vec<String>),
     Missing(Missing),
     /// The issue that the host named is not handed over.
     Unfit(Unfit),
     SayWhat,
+    /// Nothing under `[context]` is called so. The names could be too many to say.
+    NoSuchName,
     /// No task has a pull request that more could be done on.
     NothingOpen,
     /// The pull request of the task is merged or closed.
@@ -26,19 +26,12 @@ pub(crate) enum Line {
         merged: bool,
     },
     NothingLeftToday,
-    /// It waits for its code.
-    Ready {
-        agent: Option<String>,
-        goal: Option<String>,
-    },
-    WrongCode,
-    Dropped,
     CannotStart,
     Started {
         agent: Option<String>,
         goal: Option<String>,
     },
-    /// It was confirmed, and starts once there is room.
+    /// It starts once there is room.
     Waits {
         agent: String,
         goal: Option<String>,
@@ -110,6 +103,10 @@ fn named(all: &[(String, Option<String>)]) -> String {
 }
 
 impl Line {
+    pub fn say_who(kit: &Kit) -> Self {
+        Self::SayWho(kit.agents().keys().cloned().collect())
+    }
+
     pub fn text(&self, language: Language, kind: Kind) -> String {
         let job = kind.called(language);
         // Both kinds are feminine in Spanish.
@@ -127,8 +124,6 @@ impl Line {
             (Spanish, Self::TooLong) => format!("Esa {job} es demasiado larga."),
             (English, Self::SayWho(names)) => format!("Say who should do it, and what: {}.", names.join(", ")),
             (Spanish, Self::SayWho(names)) => format!("Di quién debe hacerlo, y qué: {}.", names.join(", ")),
-            (English, Self::Who(names)) => format!("Who should do it: {}?", names.join(", ")),
-            (Spanish, Self::Who(names)) => format!("¿Quién debe hacerlo: {}?", names.join(", ")),
             (English, Self::Missing(Missing::Token)) => "GitHub does not accept the token. Check the console.".into(),
             (Spanish, Self::Missing(Missing::Token)) => "GitHub no acepta el token. Revisa la consola.".into(),
             (English, Self::Missing(Missing::Repo)) => "GitHub can't find the repository. Check the console.".into(),
@@ -163,6 +158,8 @@ impl Line {
             },
             (English, Self::SayWhat) => format!("Say what the {job} is."),
             (Spanish, Self::SayWhat) => format!("Di cuál es la {job}."),
+            (English, Self::NoSuchName) => "Nothing has that plus name, so I start nothing. Check the console.".into(),
+            (Spanish, Self::NoSuchName) => "No hay nada con ese nombre, así que no empiezo. Revisa la consola.".into(),
             (English, Self::NothingOpen) => format!("There is no open {job}. Ask for a new one."),
             (Spanish, Self::NothingOpen) => format!("No hay ninguna {job} abierta. Pide una nueva."),
             (English, Self::PullOver { number, merged }) => {
@@ -175,22 +172,6 @@ impl Line {
             }
             (English, Self::NothingLeftToday) => format!("The {job} budget for today is used up."),
             (Spanish, Self::NothingLeftToday) => format!("Se acabó el presupuesto de hoy para otra {job}."),
-            (English, Self::Ready { agent: Some(agent), goal }) => {
-                format!("{} ready for the {agent}{} The code is on your screen.", capital(job), repeated(goal))
-            }
-            (Spanish, Self::Ready { agent: Some(agent), goal }) => {
-                format!("{} lista para {agent}{} El código está en tu pantalla.", capital(job), repeated(goal))
-            }
-            (English, Self::Ready { agent: None, goal }) => {
-                format!("{} ready{} The code is on your screen.", capital(job), repeated(goal))
-            }
-            (Spanish, Self::Ready { agent: None, goal }) => {
-                format!("{} lista{} El código está en tu pantalla.", capital(job), repeated(goal))
-            }
-            (English, Self::WrongCode) => format!("That is not the code for the {job}."),
-            (Spanish, Self::WrongCode) => format!("Ese no es el código de la {job}."),
-            (English, Self::Dropped) => format!("I dropped that {job}."),
-            (Spanish, Self::Dropped) => format!("Descarté esa {job}."),
             (English, Self::CannotStart) => "I can't start that. Check the console.".into(),
             (Spanish, Self::CannotStart) => "No puedo empezar eso. Revisa la consola.".into(),
             (English, Self::Started { agent: Some(agent), goal }) => format!("The {agent} is on it{}", repeated(goal)),
@@ -311,11 +292,10 @@ mod tests {
         for goal in ["x".repeat(REPEATED_CHARS), "x".repeat(REPEATED_CHARS - 1) + "…"] {
             for (kind, agent) in [(SESSION, Some("a".repeat(20))), (TASK, None)] {
                 let (agent, goal) = (agent.clone(), Some(goal.clone()));
-                for line in [Line::Ready { agent: agent.clone(), goal: goal.clone() }, Line::Started { agent, goal }] {
-                    for language in [English, Spanish] {
-                        let text = line.text(language, kind);
-                        assert!(text.chars().count() <= 200 && !text.contains("…."), "{text}");
-                    }
+                for language in [English, Spanish] {
+                    let line = Line::Started { agent: agent.clone(), goal: goal.clone() };
+                    let text = line.text(language, kind);
+                    assert!(text.chars().count() <= 200 && !text.contains("…."), "{text}");
                 }
             }
         }

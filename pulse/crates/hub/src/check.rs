@@ -1,8 +1,8 @@
 //! `pulse --check`: whether what the config names is there, before the stream needs it. It reads
 //! and looks. It runs no program and no node, and asks nobody but GitHub, where looking is free.
 
-use super::{Setup, claude, fake_github, phrasebook, twitch_login};
-use pulse_agents::{DigestNode, ResponderNode, SessionRunner, TaskRunner, check_github, check_skills};
+use super::{Setup, claude, fake_github, kit, phrasebook, twitch_login};
+use pulse_agents::{DigestNode, ResponderNode, SessionRunner, TaskRunner, check_github};
 use pulse_hub::{Pass, gate, host::pass_of};
 use pulse_link::program;
 use pulse_persona::{
@@ -250,9 +250,8 @@ fn lines(setup: &Setup, cast: &Cast) -> Vec<Found> {
 async fn jobs(setup: &Setup) -> Vec<Found> {
     let config = &setup.config;
     let mut found = vec![];
-    if let Some(session) = &config.session {
-        found.push(("[session] skills".into(), check_skills(session, &setup.home)));
-    }
+    let kit = kit(setup).check().into_iter();
+    found.extend(kit.map(|(what, is)| (format!("{what}, what it gives to Claude"), is)));
     if config.task.is_some() {
         // The config is refused without its id and token.
         found.push(("[task] routine on your Claude subscription, not tried".into(), Ok(())));

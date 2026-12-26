@@ -7,6 +7,7 @@ mod keep_log;
 mod start;
 mod watch;
 
+use pulse_agents::Kit;
 use pulse_hub::{Hub, Passes, gate};
 use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
@@ -147,6 +148,12 @@ fn claude(setup: &Setup) -> Result<Option<anthropic::Client>, anthropic::ConfigE
     // No retries, so that one request is never billed twice.
     let client = anthropic::Client::builder().api_key(key).max_retries(0).timeout(longest).build()?;
     Ok(Some(client))
+}
+
+/// What the host can give to a job.
+fn kit(setup: &Setup) -> Kit {
+    let config = &setup.config;
+    Kit::new(config.agents.clone(), config.context.clone(), &config.secrets(), &setup.home)
 }
 
 /// The owner's login on Twitch.

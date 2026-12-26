@@ -1,8 +1,8 @@
 //! Starts every feature that is on, one function for each crate or side. Listeners come before those who speak to them.
 //! Each node is given as a way to make it, so that the hub can make another one.
 
-use super::{Setup, check::rules, claude, fake_github, phrasebook, twitch_login};
-use pulse_agents::{Codes, DemoNode, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day};
+use super::{Setup, check::rules, claude, fake_github, kit, phrasebook, twitch_login};
+use pulse_agents::{DemoNode, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day};
 use pulse_hub::{
     Hub,
     host::{host, host_with, keep_program},
@@ -248,29 +248,24 @@ impl Start<'_> {
         Ok(known)
     }
 
-    /// The names of those that a session can be given to.
-    fn session_agents(self) -> Vec<String> {
-        self.config.session.iter().flat_map(|session| session.agents.keys().cloned()).collect()
-    }
-
     async fn jobs(self, cast: &'static Cast, known: Known, day: Day) -> Result<(), Error> {
         let Self { setup, config, .. } = self;
         let Some(github) = &config.github else { return Ok(()) };
-        let codes = Codes::default();
+        let kit = kit(setup);
         if let (Some(session), Some(client)) = (&config.session, claude(setup)?) {
-            let (watched, known, codes) = (config.backstage.is_some(), known.clone(), codes.clone());
+            let (watched, known, kit) = (config.backstage.is_some(), known.clone(), kit.clone());
             host(self.hub(), move || {
-                let node = SessionRunner::new(session.clone(), github.clone(), cast, client.clone(), &setup.home)?;
+                let node = SessionRunner::new(session.clone(), github.clone(), kit.clone(), cast, client.clone());
                 let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                Ok(node.watched(watched).within(day.clone()).sharing(codes.clone()).knowing(known.clone()))
+                Ok(node.watched(watched).within(day.clone()).knowing(known.clone()))
             })
             .await?;
         }
         if let Some(task) = &config.task {
             host(self.hub(), move || {
-                let node = TaskRunner::new(task, github, cast, &setup.home)?;
+                let node = TaskRunner::new(task, github, kit.clone(), cast)?;
                 let node = fake_github().iter().fold(node, |node, url| node.served_by(url));
-                Ok(node.sharing(codes.clone()).knowing(known.clone()))
+                Ok(node.knowing(known.clone()))
             })
             .await?;
         }
@@ -282,10 +277,7 @@ impl Start<'_> {
         let Self { setup, config, .. } = self;
         host(self.hub(), || Ok(NowNode::new(cast))).await?;
         let needs_name = config.mic.as_ref().is_none_or(|mic| mic.needs_name);
-        let names = Names {
-            effects: effects::open_to(&config.effects(), By::Host),
-            agents: self.session_agents().into_iter().collect(),
-        };
+        let names = Names { effects: effects::open_to(&config.effects(), By::Host) };
         host(self.hub(), move || {
             Ok(HostGate::new(config.host.user_id.clone(), cast.clone(), needs_name).knowing(names.clone()))
         })

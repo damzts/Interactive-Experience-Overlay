@@ -59,7 +59,6 @@ pub enum Command {
     Session,
     Task,
     Round,
-    Confirm,
     Cancel,
     /// Any other word. No node does what it says, but some only ask whether the host turned to the hub.
     #[serde(untagged)]

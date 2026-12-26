@@ -40,7 +40,7 @@ use crate::{
     cast::{Cast, Persona, Shared, Who, by_id},
     effects::{self, Effect},
     engine::{self, Nemo},
-    jobs::{GitHub, SessionTable, TaskTable},
+    jobs::{self, Agent, GitHub, SessionTable, TaskTable},
 };
 use pulse_core::{
     lint::lint,
@@ -49,6 +49,7 @@ use pulse_core::{
 };
 use pulse_wire::{stage, topic, vote::Subject, world::By};
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 pub const DEFAULT_BIND: &str = "127.0.0.1:7777";
 
@@ -82,6 +83,11 @@ pub struct Config {
     pub github: Option<GitHub>,
     pub session: Option<SessionTable>,
     pub task: Option<TaskTable>,
+    #[serde(default)]
+    pub agents: BTreeMap<String, Agent>,
+    /// Skill folders and texts that the host adds to a job with `+name`.
+    #[serde(default)]
+    pub context: BTreeMap<String, String>,
     /// Viewers see what the model features think about and use.
     pub backstage: Option<Plain>,
     pub desk: Option<Desk>,
@@ -299,6 +305,8 @@ impl Config {
             host: _,
             claude: _,
             github: _,
+            agents: _,
+            context: _,
             passes: _,
         } = self;
         vec![
@@ -342,6 +350,7 @@ impl Config {
         }
         on.iter().try_for_each(|(_, table)| table.check(self))?;
         self.claude.check()?;
+        jobs::check_agents(self)?;
         for pass in &self.passes {
             match (pass.key.as_ref().and_then(Secret::reveal), pass.run.is_empty()) {
                 (None, true) => return Err(format!("the [[pass]] for {} needs a `key`, or a `run`", pass.who)),
@@ -358,6 +367,14 @@ impl Config {
             }
         }
         lint(&self.passes, &RESERVED)
+    }
+
+    /// Every key and token in the file.
+    pub fn secrets(&self) -> Vec<&Secret> {
+        let github = self.github.as_ref().map(|github| &github.github_token);
+        let routine = self.task.as_ref().map(|task| &task.routine_token);
+        let passes = self.passes.iter().filter_map(|pass| pass.key.as_ref());
+        [&self.claude.api_key].into_iter().chain(github).chain(routine).chain(passes).collect()
     }
 
     pub fn passes(&self) -> Passes {
@@ -406,11 +423,12 @@ mod tests {
 
     #[test]
     fn printing_a_config_shows_no_key() {
-        let text = "claude = { api_key = 'FAKE-1' }\ngithub = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\nsession = { agents = { coder = { description = 'x' } } }\npersona = { ene = { name = 'Ene', character = 'x' } }\n\
+        let text = "claude = { api_key = 'FAKE-1' }\ngithub = { github_token = 'FAKE-2', repo = 'r', base = 'b' }\nsession = {}\nagents = { coder = { description = 'x' } }\npersona = { ene = { name = 'Ene', character = 'x' } }\n\
                     pass = [{ who = 'x', key = 'FAKE-3' }]";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.claude.api_key.reveal(), Some("FAKE-1"));
         assert!(!format!("{config:?}").contains("FAKE"));
+        assert_eq!(config.secrets().len(), 3);
     }
 
     #[test]
@@ -507,11 +525,11 @@ mod tests {
     #[test]
     fn any_persona_can_have_any_job_and_nobody_else_can() {
         let github = "[github]\nrepo = 'https://github.com/o/r'\nbase = 'b'\n";
-        let personas = format!("[claude]\napi_key = 'k'\n{github}[cast]\nmain = 'ene'\n{ENE}{KAZ}");
-        let session = "[session]\nagents = { coder = { description = 'x' } }";
+        let agents = "[agents.coder]\ndescription = 'x'\n";
+        let personas = format!("[claude]\napi_key = 'k'\n{github}{agents}[cast]\nmain = 'ene'\n{ENE}{KAZ}");
         let task = "[task]\nroutine = 'trig_1'\nroutine_token = 't'";
         let vote = "[vote]\nabout = ['theme']";
-        for job in ["[reader]", "[idle]", "[events]", "[events.raid]", vote, "[digest]", session, task] {
+        for job in ["[reader]", "[idle]", "[events]", "[events.raid]", vote, "[digest]", "[session]", task] {
             let with = |who: &str| Config::parse(&format!("{personas}{job}\nwho = {who}"));
             with("['kaz', 'ene']").unwrap();
             with("[]").unwrap();

@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use anthropic::transport::mock::MockHttpClient;
-use pulse_agents::{Known, ResponderNode, budget::Budget};
+use pulse_agents::{Kit, Known, ResponderNode, budget::Budget};
 use pulse_link::{Node, Out};
 use pulse_settings::{
     cast::{Cast, Persona, Shared},
@@ -32,6 +32,17 @@ pub fn home(name: &str) -> PathBuf {
     std::fs::create_dir_all(home.join("skills/dev")).unwrap();
     std::fs::write(home.join("skills/dev/SKILL.md"), "---\nname: dev\ndescription: d\n---\n").unwrap();
     home
+}
+
+/// Two agents, and a text that can be added to a job.
+pub fn kit(home: &Path) -> Kit {
+    let agents = json!({
+        "coder": {"description": "Changes code.", "instructions": "Be brief.", "skills": ["skills/dev", "pdf"], "effort": "high"},
+        "reviewer": {"description": "Reports defects.", "opens": ["issue"], "model": "haiku", "max_usd": 2.0},
+    });
+    let context = [("style", "style.md"), ("more", "skills/more")].map(|(name, at)| (name.into(), at.into())).into();
+    let key = pulse_core::Secret::from("FAKE-KEY".to_string());
+    Kit::new(serde_json::from_value(agents).unwrap(), context, &[&key], home)
 }
 
 /// What the host asks for, as the gate passes it on.

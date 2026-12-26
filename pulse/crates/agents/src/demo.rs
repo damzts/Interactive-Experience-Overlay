@@ -162,7 +162,7 @@ impl DemoNode {
         let language = self.language();
         if let JobStage::Starts = stage {
             let goal = errand.goal.of(language).into();
-            self.news.told_by(None);
+            self.news.next_teller();
             let of = Subject { id: format!("demo-{}", errand.agent), agent: Some(errand.agent.into()), goal };
             self.jobs.insert(errand.agent, self.news.show(of));
         }

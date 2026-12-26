@@ -26,8 +26,6 @@ const GREETINGS: [&str; 12] = ["hey", "hi", "hello", "ok", "okay", "hola", "oye"
 pub struct Names {
     /// What the host may bring to the world.
     pub effects: Vec<Effect>,
-    /// Whom a session can be given to. Each is one word in small letters.
-    pub agents: Vec<String>,
 }
 
 /// Who a line is for, and what is left of it.
@@ -188,10 +186,6 @@ impl Node for HostGate {
             // `!talk Kaz, hi` is for Kaz, as it would be aloud.
             typed.map(|cmd| match meant_for(&cmd.args, true, &self.cast) {
                 Some(Meant { to, text }) if cmd.cmd == Command::Talk => Cmd { args: text, to, ..cmd },
-                // `!cancel coder` is about a session, and leaves a task alone.
-                _ if cmd.cmd == Command::Cancel && self.names.agents.contains(&cmd.args.to_lowercase()) => {
-                    Cmd { args: format!("session {}", cmd.args), ..cmd }
-                }
                 _ => cmd,
             })
         };
@@ -298,7 +292,7 @@ mod tests {
         let talk = |args: &str, to: Option<&str>| {
             Some(Cmd { cmd: Command::Talk, args: args.into(), to: to.map(str::to_string) })
         };
-        for text in ["shush", "Clear chat.", "!clear", "confirm 1 2 3 4", "New task, fix the readme."] {
+        for text in ["shush", "Clear chat.", "!clear", "New task, fix the readme."] {
             assert_eq!(asked(text, true, &cast), talk(text, None), "{text:?}");
             assert_eq!(asked(&format!("Oye Kaz, {text}"), false, &cast), talk(text, Some("kaz")), "{text:?}");
             assert_eq!(asked(text, false, &cast), None, "it names nobody");

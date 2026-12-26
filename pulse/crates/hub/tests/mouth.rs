@@ -4,7 +4,7 @@
 #[path = "../../agents/tests/common/mod.rs"]
 mod common;
 
-use common::{asks, cast, cmd, github, home, kept, run, served};
+use common::{asks, cast, cmd, github, home, kept, kit, run, served};
 use pulse_agents::TaskRunner;
 use pulse_link::{Node, Out, steady_ms};
 use pulse_persona::MouthNode;
@@ -30,15 +30,13 @@ async fn she_always_says_what_came_of_a_command() {
     for (name, answer) in [("refused", (401, "{}".into())), ("cancelled", (200, fired))] {
         let (url, _) = served(vec![answer]);
         let home = home(name);
-        let mut runner = TaskRunner::new(&table, &github("ghp_x"), &cast(&[]), &home)
+        let mut runner = TaskRunner::new(&table, &github("ghp_x"), kit(&home), &cast(&[]))
             .unwrap()
-            .coded(|| "4711".into())
             .served_by(&url)
             .trusting_github();
         let (mut mouth, mut out) = (MouthNode::new("main", &[]), Out::new(None));
-        mouth.on_signal(&asks("confirm", "4711"), &mut out);
+        mouth.on_signal(&asks("task", "fix it"), &mut out);
         cmd(&mut runner, &mut out, "task", "fix it");
-        cmd(&mut runner, &mut out, "confirm", "4711");
         while kept(&home, "task")["job"].is_object() && kept(&home, "task")["job"]["session"].is_null() {
             run(&mut runner, &mut out, steady_ms()).await;
         }

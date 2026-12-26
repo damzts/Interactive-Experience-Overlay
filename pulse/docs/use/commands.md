@@ -18,15 +18,14 @@ Type a command in your chat. Only you can command. What you say into the mic is 
 | `!forget <day>` | They forget that day, for good |
 | `!forget` | They forget all earlier streams, for good |
 | `!tidy` | Tidies up their notes of today |
-| `!session <agent> <goal>` | Prepares a job on your API key |
+| `!session <agent> <goal>` | Starts a job on your API key |
 | `!session <goal>` | The same, and Claude picks the agent |
-| `!session <agent>` | Answers "Who should do it?" |
-| `!task <goal>` | Prepares a job on your subscription |
-| `!round <goal>` | Prepares another round on the pull request of your newest task |
-| `!confirm <code>` | Starts the job with this code, which the hub's window shows |
+| `!task <goal>`, `!task <agent> <goal>` | Starts a job on your subscription |
+| `!task +<name> <goal>` | Adds a text or skill from `[context]`. Also after an agent, and for `!session` and `!round` |
+| `!round <goal>` | Starts another round on the pull request of your newest task |
 | `!cancel` | Stops all sessions, and stops following the task |
 | `!cancel session` | Stops it. If several run, she asks which one |
-| `!cancel <agent>` | Stops that session |
+| `!cancel <agent>` | Stops what that agent does |
 | `!cancel all sessions` | Stops every session |
 | `!cancel task` | Stops following it |
 

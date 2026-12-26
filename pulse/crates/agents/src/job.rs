@@ -1,10 +1,10 @@
-//! What a session and a task have in common, so that each has only what is its own: the code that
-//! starts one, the card, what is said about it, and what the personas know of it.
+//! What a session and a task have in common, so that each has only what is its own: the card, what is said about it, and what the personas know of it.
 
 use crate::{
     github::{Missing, Repo},
     issue::{Goal, Issue, Unfit},
     job_words::{self, Line, Note, remembered},
+    kit::{Kit, Pack, Wish},
     known::{Known, Told},
     private::Private,
 };
@@ -23,20 +23,10 @@ use pulse_wire::{
 };
 use serde_json::json;
 use std::{
-    collections::BTreeMap,
     hash::{BuildHasher, RandomState},
-    sync::{
-        Arc, Mutex, PoisonError,
-        mpsc::{Receiver, TryRecvError, channel},
-    },
+    sync::mpsc::{Receiver, TryRecvError, channel},
 };
 
-/// How long a job waits for its code, or for a name.
-pub(crate) fn confirm_ms() -> u64 {
-    system::get().jobs.code_minutes * 60_000
-}
-
-const TRIES: u8 = 3;
 pub(crate) fn poll_ms() -> u64 {
     system::get().jobs.look_seconds * 1_000
 }
@@ -60,6 +50,8 @@ pub(crate) struct Kind {
     start: &'static str,
     done: &'static str,
     failed: &'static str,
+    /// Whether an agent has to do it.
+    needs_agent: bool,
     /// What `!cancel` stops: the job, or only that Pulse follows it.
     stops: &'static str,
 }
@@ -71,6 +63,7 @@ pub(crate) const SESSION: Kind = Kind {
     start: job::SESSION_START,
     done: job::SESSION_DONE,
     failed: job::SESSION_FAILED,
+    needs_agent: true,
     stops: "it",
 };
 pub(crate) const TASK: Kind = Kind {
@@ -80,6 +73,7 @@ pub(crate) const TASK: Kind = Kind {
     start: job::TASK_START,
     done: job::TASK_DONE,
     failed: job::TASK_FAILED,
+    needs_agent: false,
     stops: "following it",
 };
 /// Every kind, which only the words of the host need.
@@ -96,9 +90,11 @@ impl Kind {
     /// Whether `!cancel <said>` is for this kind. Words that name none are for all of them, so that
     /// nothing goes on that the host wanted to stop.
     pub fn is_meant(self, said: &str) -> bool {
-        let said = said.to_lowercase();
-        let named = |kind: Kind| said.split(|c: char| !c.is_alphabetic()).any(|word| kind.is_word(word));
-        named(self) || !KINDS.into_iter().any(named)
+        self.is_named(said) || !KINDS.into_iter().any(|kind| kind.is_named(said))
+    }
+
+    pub fn is_named(self, said: &str) -> bool {
+        said.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|word| self.is_word(word))
     }
 
     /// Whether the host calls this kind so.
@@ -122,104 +118,10 @@ pub(crate) struct Finished {
     pub pull: Option<u64>,
 }
 
-/// Four digits from the system's randomness.
-pub(crate) fn code() -> String {
-    format!("{:04}", RandomState::new().hash_one(unix_ms()) % 10_000)
-}
-
-fn digits(text: &str) -> String {
-    text.chars().filter(char::is_ascii_digit).collect()
-}
-
-/// The newest code of each kind of job. Clones share them, so that a code for one kind is no
-/// wrong try for another that waits too.
-#[derive(Debug, Clone, Default)]
-pub struct Codes(Arc<Mutex<BTreeMap<&'static str, String>>>);
-
-impl Codes {
-    /// A code that no other kind has.
-    pub(crate) fn draw(&self, kind: Kind, new: fn() -> String) -> String {
-        let mut codes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        loop {
-            let code = new();
-            if !codes.iter().any(|(other, theirs)| *other != kind.name && *theirs == code) {
-                codes.insert(kind.name, code.clone());
-                return code;
-            }
-        }
-    }
-
-    fn of_another(&self, kind: Kind, code: &str) -> bool {
-        let codes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        codes.iter().any(|(other, theirs)| *other != kind.name && theirs == code)
-    }
-}
-
-/// A job that may start now, with the code that goes into its id. Only [`Waiting`] makes one: for the right
-/// code, or without it if the owner set `confirm = false`. The fields are
-/// private, so a runner cannot start anything else.
-#[derive(Debug, PartialEq)]
-pub(crate) struct Cleared<T> {
-    what: T,
-    code: String,
-}
-
-impl<T> Cleared<T> {
-    pub fn take(self) -> (T, String) {
-        (self.what, self.code)
-    }
-}
-
-/// A job that starts once the host repeats its code.
-pub(crate) struct Waiting<T> {
-    what: T,
-    code: String,
-    tries: u8,
-    until: u64,
-}
-
-#[derive(Debug, PartialEq)]
-pub(crate) enum Given<T> {
-    Right(Cleared<T>),
-    /// It goes on waiting.
-    Wrong,
-    /// It was wrong too often, or too late.
-    Dropped,
-    NotOurs,
-}
-
-impl<T: Clone> Waiting<T> {
-    /// `confirm` is what the table says. It comes back if it has to wait all the same.
-    pub fn without_code(self, confirm: bool) -> Result<Cleared<T>, Self> {
-        if confirm {
-            return Err(self);
-        }
-        Ok(Cleared { what: self.what, code: self.code })
-    }
-
-    pub fn new(what: T, code: String, now: u64) -> Self {
-        Self { what, code, tries: TRIES, until: now + confirm_ms() }
-    }
-
-    pub fn what(&self) -> &T {
-        &self.what
-    }
-
-    /// `said` is what came after `!confirm`.
-    pub fn given(&mut self, said: &str, kind: Kind, codes: &Codes, now: u64) -> Given<T> {
-        let given = digits(said);
-        if given != self.code && codes.of_another(kind, &given) {
-            return Given::NotOurs;
-        }
-        if now > self.until {
-            return Given::Dropped;
-        }
-        if given == self.code {
-            return Given::Right(Cleared { what: self.what.clone(), code: self.code.clone() });
-        }
-        self.tries = self.tries.saturating_sub(1);
-        if self.tries == 0 { Given::Dropped } else { Given::Wrong }
-    }
+/// The id of a new job. A task's result is found by it on GitHub, where strangers write too, so nobody may guess it.
+pub(crate) fn new_id() -> String {
+    let now = unix_ms();
+    format!("{}-{:016x}", now / 1_000, RandomState::new().hash_one(now))
 }
 
 /// The one call that a job, or the wish for one, has in flight, and the host's command that it is for.
@@ -345,6 +247,8 @@ pub(crate) struct News {
     base: String,
     /// Whether everything that a job needs was seen on GitHub, or the owner was told.
     looked: bool,
+    /// Whether there is a token for GitHub.
+    set_up: bool,
 }
 
 impl News {
@@ -361,6 +265,7 @@ impl News {
             repo: Repo::of(github).ok(),
             base: github.base.clone(),
             looked: false,
+            set_up: github.github_token.reveal().is_some(),
         }
     }
 
@@ -405,17 +310,17 @@ impl News {
         })
     }
 
-    /// The goal with the issue that it names, or nothing if a job must not start. Says why.
-    pub fn goes_on(&mut self, found: Looked, goal: Goal, re: u64, out: &mut Out) -> Option<Goal> {
+    /// The wish with the issue that it names, or nothing if a job must not start. Says why.
+    pub fn goes_on(&mut self, found: Looked, wish: Wish, re: u64, out: &mut Out) -> Option<Wish> {
         if !found.missing.is_none_or(|missing| self.is_ready(missing, re, out)) {
             return None;
         }
         match found.issue {
-            None => Some(goal),
+            None => Some(wish),
             Some(Ok(issue)) => {
                 let Issue { number, title, text } = &issue;
                 tracing::info!(target: PRIVATE, "issue {number}, as Claude gets it: {title}\n{text}");
-                Some(goal.with(issue))
+                Some(Wish { goal: wish.goal.with(issue), ..wish })
             }
             Some(Err(unfit)) => {
                 if let Unfit::NotOwners(number) = unfit {
@@ -457,12 +362,9 @@ impl News {
         self.manner.on_stream.then(|| self.private.line(goal, chars)).flatten()
     }
 
-    /// For the hub's window: what starts this job, and with which code.
-    pub fn next_step(&self, confirm: bool, code: &str) -> String {
-        match confirm {
-            true => format!("To start it: !confirm {code}"),
-            false => format!("It starts now. To stop {}: !cancel {}", self.kind.stops, self.kind.name),
-        }
+    /// For the hub's window: how to stop a job that was asked for.
+    pub fn how_to_stop(&self) -> String {
+        format!("To stop {}: !cancel {}", self.kind.stops, self.kind.name)
     }
 
     pub fn share(&mut self, known: Known) {
@@ -480,9 +382,9 @@ impl News {
         self.known.unset(self.kind.name);
     }
 
-    /// The next job is told by whom the host named, or by whose turn it is.
-    pub fn told_by(&mut self, named: Option<String>) {
-        self.by = named.or_else(|| self.manner.who.turn());
+    /// The next job is told by whose turn it is.
+    pub fn next_teller(&mut self) {
+        self.by = self.manner.who.turn();
     }
 
     /// The text as viewers may get it, or nothing if they may not.
@@ -526,33 +428,50 @@ impl News {
         }
     }
 
-    /// Says why a new job cannot be asked for now, if so.
-    pub fn refuses(&mut self, goal: &str, token: &Secret, busy: bool, re: u64, out: &mut Out) -> bool {
+    /// What the host wants after `!session`, `!task` or `!round`, or nothing if no job can come of it. Says why.
+    pub fn wish(&mut self, kit: &Kit, said: &str, busy: bool, re: u64, out: &mut Out) -> Option<Wish> {
+        // One that is under way stays with whoever told of it so far.
+        if !busy {
+            self.next_teller();
+        }
         let name = self.kind.name;
-        let (line, mood) = if token.reveal().is_none() {
+        let (line, mood) = if !self.set_up {
             tracing::warn!("a {name} needs `github_token` under [github]");
             (Line::NotSetUp, Mood::Sad)
         } else if busy {
             (Line::Busy, Mood::Neutral)
-        } else if goal.chars().count() > GOAL_CHARS {
+        } else if said.chars().count() > GOAL_CHARS {
             (Line::TooLong, Mood::Neutral)
         } else {
-            return false;
+            match kit.wish(said.trim()) {
+                Ok(wish) if !wish.goal.words().is_empty() => return Some(wish),
+                Ok(Wish { agent: None, .. }) if self.kind.needs_agent => (Line::say_who(kit), Mood::Neutral),
+                Ok(_) => (Line::SayWhat, Mood::Neutral),
+                Err(why) => {
+                    tracing::warn!("the {name} does not start: {why}");
+                    (Line::NoSuchName, Mood::Neutral)
+                }
+            }
         };
         self.say(&line, mood, Some(re), out);
-        true
+        None
     }
 
-    /// Says what came of a code that did not start anything.
-    pub fn unconfirmed<T>(&mut self, given: &Given<T>, re: u64, out: &mut Out) {
-        match given {
-            Given::Wrong => self.say(&Line::WrongCode, Mood::Neutral, Some(re), out),
-            Given::Dropped => {
-                tracing::warn!("the {} was dropped: the code was wrong or too late", self.kind.name);
-                self.say(&Line::Dropped, Mood::Sad, Some(re), out);
-            }
-            Given::Right(_) | Given::NotOurs => {}
+    /// What goes with a job, read now, or nothing if it must not start. Says why.
+    pub fn pack(
+        &mut self,
+        kit: &Kit,
+        wish: (Option<&str>, &[String]),
+        by: Option<String>,
+        re: Option<u64>,
+        out: &mut Out,
+    ) -> Option<Pack> {
+        let pack = kit.pack(wish.0, wish.1);
+        if let Err(why) = &pack {
+            tracing::warn!("the {} does not start: {why}", self.kind.name);
+            self.say_by(by, &Line::CannotStart, Mood::Sad, re, out);
         }
+        pack.ok()
     }
 
     pub fn cannot_start(&mut self, re: u64, out: &mut Out) {
@@ -695,33 +614,8 @@ mod tests {
     }
 
     #[test]
-    fn a_code_is_four_digits_however_it_is_typed() {
-        assert_eq!(code().len(), 4);
-        assert_eq!(digits("1 2, 3-4."), "1234");
-    }
-
-    #[test]
-    fn a_code_for_one_kind_is_no_wrong_try_for_another() {
-        let codes = Codes::default();
-        let what = Goal::said("x");
-        let mut a = Waiting::new(what.clone(), codes.draw(SESSION, || "1111".into()), 0);
-        let mut b = Waiting::new(what, codes.draw(TASK, || "2222".into()), 0);
-        for _ in 0..5 {
-            assert_eq!(b.given("1 1 1 1", TASK, &codes, 1), Given::NotOurs);
-        }
-        assert!(matches!(a.given("1111", SESSION, &codes, 1), Given::Right(_)));
-        assert_eq!(b.given("1111", TASK, &codes, 1), Given::NotOurs, "also once the other has started");
-        assert_eq!([(); 3].map(|()| b.given("3333", TASK, &codes, 1)), [Given::Wrong, Given::Wrong, Given::Dropped]);
-        assert_eq!(a.given("1111", SESSION, &codes, confirm_ms() + 1), Given::Dropped, "too late");
-    }
-
-    #[test]
-    fn only_the_code_starts_a_job_unless_the_owner_wants_none() {
-        let waiting = |confirm| Waiting::new(Goal::said("x"), "1111".into(), 0).without_code(confirm);
-        assert!(waiting(false).is_ok());
-        let mut job = waiting(true).expect_err("it waits");
-        assert_eq!(job.given("2222", SESSION, &Codes::default(), 1), Given::Wrong);
-        assert!(matches!(job.given("1111", SESSION, &Codes::default(), 1), Given::Right(_)));
+    fn two_jobs_of_the_same_second_have_other_ids() {
+        assert_ne!(new_id().split_once('-').unwrap().1, new_id().split_once('-').unwrap().1);
     }
 
     #[test]

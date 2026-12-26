@@ -1,5 +1,5 @@
 //! `[session]`, `[task]` and `[github]`: work that the host hands to Claude, on one repository. A
-//! session runs on the API key and a task on the Claude subscription. Neither knows the other.
+//! session runs on the API key and a task on the Claude subscription. `[agents]` and `[context]` are for both.
 
 use crate::{
     cast::Who,
@@ -7,7 +7,6 @@ use crate::{
 };
 use pulse_core::secret::Secret;
 use serde::Deserialize;
-use std::collections::BTreeMap;
 
 /// The repository that sessions and tasks work on.
 #[derive(Debug, Clone, Deserialize)]
@@ -39,12 +38,9 @@ impl GitHub {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionTable {
-    /// Who tells the host and viewers about one, from its code to its result.
+    /// Who tells the host and viewers about one, from its start to its result.
     #[serde(default)]
     pub who: Who,
-    /// Whether one starts only after the host repeats a code.
-    #[serde(default = "yes")]
-    pub confirm: bool,
     /// Used by every agent that does not set its own.
     #[serde(default)]
     pub model: Model,
@@ -69,9 +65,6 @@ pub struct SessionTable {
     /// The least time the result stays on screen. A long report stays until it has been read.
     #[serde(default = "default_show_seconds")]
     pub show_seconds: u64,
-    /// Who can be sent, by the name the host says.
-    #[serde(default)]
-    pub agents: BTreeMap<String, Agent>,
 }
 fn default_at_once() -> usize {
     2
@@ -89,6 +82,7 @@ fn yes() -> bool {
     true
 }
 
+/// Whom a session or a task can be given to, by the name the host types.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Agent {
@@ -99,9 +93,13 @@ pub struct Agent {
     /// Folders with a `SKILL.md`, or Anthropic's own `pdf`, `docx`, `xlsx` and `pptx`.
     #[serde(default)]
     pub skills: Vec<String>,
+    /// Names under `[context]` that go with each of its jobs.
+    #[serde(default)]
+    pub context: Vec<String>,
     /// What it may open on GitHub.
     #[serde(default = "opens_both")]
     pub opens: Vec<Opens>,
+    /// These three only for a session. Nothing here can set them for a task.
     pub model: Option<Model>,
     pub effort: Option<Effort>,
     pub max_usd: Option<f64>,
@@ -129,7 +127,7 @@ pub enum Effort {
 }
 
 /// Longer names do not fit in what is said about them.
-const AGENT_NAME: usize = 20;
+const NAME: usize = 20;
 /// More cards than these, and one of a task, have no room in the picture.
 const AT_ONCE: usize = 4;
 
@@ -138,33 +136,48 @@ impl Table for SessionTable {
         Some(&self.who)
     }
 
-    fn check(&self, _config: &Config) -> Result<(), String> {
-        if self.agents.is_empty() {
-            return Err("[session] needs an agent: add [session.agents.coder] with a `description`".into());
+    fn check(&self, config: &Config) -> Result<(), String> {
+        if config.agents.is_empty() {
+            return Err("[session] needs an agent: add [agents.coder] with a `description`".into());
         }
-        let money = |usd: f64| usd.is_finite() && usd >= 0.01;
         if !money(self.max_usd) || !money(self.max_usd_per_day) {
             return Err("[session] `max_usd` and `max_usd_per_day` must be at least 0.01".into());
         }
         if !(1..=AT_ONCE).contains(&self.at_once) {
             return Err(format!("[session] `at_once` must be from 1 to {AT_ONCE}"));
         }
-        for (name, agent) in &self.agents {
-            let at = format!("[session.agents.{name}]");
-            if name.len() > AGENT_NAME || !name.chars().all(|c| c.is_ascii_lowercase()) {
-                return Err(format!("{at}: the name must be one word in small letters, so that you can say it"));
-            }
-            if agent.description.trim().is_empty() {
-                return Err(format!("{at} needs a `description`, which decides the sessions it gets"));
-            }
-            if agent.opens.is_empty() {
-                return Err(format!("{at} `opens` needs \"pull_request\" or \"issue\""));
-            }
-            if agent.max_usd.is_some_and(|usd| !money(usd)) {
-                return Err(format!("{at} `max_usd` must be at least 0.01"));
-            }
-        }
         Ok(())
+    }
+}
+
+fn money(usd: f64) -> bool {
+    usd.is_finite() && usd >= 0.01
+}
+
+/// `[agents]` and `[context]`, which turn nothing on by themselves.
+pub(crate) fn check_agents(config: &Config) -> Result<(), String> {
+    for (name, agent) in &config.agents {
+        let at = format!("[agents.{name}]");
+        if name.is_empty() || name.len() > NAME || !name.chars().all(|c| c.is_ascii_lowercase()) {
+            return Err(format!("{at}: the name must be one word in small letters"));
+        }
+        if agent.description.trim().is_empty() {
+            return Err(format!("{at} needs a `description`, which decides the sessions it gets"));
+        }
+        if agent.opens.is_empty() {
+            return Err(format!("{at} `opens` needs \"pull_request\" or \"issue\""));
+        }
+        if agent.max_usd.is_some_and(|usd| !money(usd)) {
+            return Err(format!("{at} `max_usd` must be at least 0.01"));
+        }
+        if let Some(name) = agent.context.iter().find(|name| !config.context.contains_key(*name)) {
+            return Err(format!("{at} `context` names {name:?}, which is not under [context]"));
+        }
+    }
+    let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    match config.context.keys().find(|name| name.is_empty() || name.len() > NAME || !name.chars().all(fits)) {
+        Some(name) => Err(format!("[context] {name:?} must be small letters, digits and `-`, {NAME} at most")),
+        None => Ok(()),
     }
 }
 
@@ -181,12 +194,9 @@ pub struct TaskTable {
     /// Goes with every task, after what the routine's own prompt says.
     #[serde(default)]
     pub instructions: String,
-    /// Who tells the host and viewers about one, from its code to its result.
+    /// Who tells the host and viewers about one, from its start to its result.
     #[serde(default)]
     pub who: Who,
-    /// Whether one starts only after the host repeats a code.
-    #[serde(default = "yes")]
-    pub confirm: bool,
     /// Whether viewers see and hear the goal and the result.
     #[serde(default = "yes")]
     pub on_stream: bool,
@@ -227,7 +237,7 @@ mod tests {
     const ENE: &str = "[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
     const KEY: &str = "[claude]\napi_key = 'FAKE-KEY'\n";
     const GITHUB: &str = "[github]\nrepo = 'https://github.com/o/r.git'\nbase = 'b'\ngithub_token = 'FAKE-GH'\n";
-    const SESSION: &str = "[session]\nagents = { coder = { description = 'x' } }\n";
+    const SESSION: &str = "[session]\n[agents.coder]\ndescription = 'x'\n";
     const TASK: &str = "[task]\nroutine = 'trig_1'\nroutine_token = 'FAKE-T'\n";
 
     #[test]
@@ -255,16 +265,12 @@ mod tests {
             (format!("{GITHUB}{TASK}"), "[task] needs a persona"),
             (GITHUB.into(), "nothing is turned on"),
             (format!("{ENE}{KEY}{GITHUB}[session]"), "needs an agent"),
-            (
-                format!("{ENE}{KEY}{GITHUB}[session]\nmax_usd = 0.0\nagents = {{ a = {{ description = 'x' }} }}"),
-                "at least 0.01",
-            ),
-            (format!("{ENE}{KEY}{GITHUB}[session.agents.Coder-2]\ndescription = 'x'"), "one word in small letters"),
-            (format!("{ENE}{KEY}{GITHUB}[session.agents.coder]\ndescription = ''"), "needs a `description`"),
-            (
-                format!("{ENE}{KEY}{GITHUB}[session.agents.coder]\ndescription = 'x'\nopens = ['merge']"),
-                "expected `pull_request`",
-            ),
+            (format!("{ENE}{KEY}{GITHUB}[session]\nmax_usd = 0.0\n[agents.a]\ndescription = 'x'"), "at least 0.01"),
+            ("[chat]\n[agents.Coder-2]\ndescription = 'x'".into(), "one word in small letters"),
+            ("[chat]\n[agents.coder]\ndescription = ''".into(), "needs a `description`"),
+            ("[chat]\n[agents.coder]\ndescription = 'x'\nopens = ['merge']".into(), "expected `pull_request`"),
+            ("[chat]\n[agents.coder]\ndescription = 'x'\ncontext = ['style']".into(), "which is not under [context]"),
+            ("[chat]\n[context]\n\"My Style\" = 'x.md'".into(), "must be small letters"),
             (format!("{ENE}{GITHUB}[task]\nroutine = 'trig_1'"), "needs `routine` and `routine_token`"),
             (format!("{ENE}{GITHUB}[task]\nroutine_token = 'FAKE-T'"), "needs `routine` and `routine_token`"),
             (
