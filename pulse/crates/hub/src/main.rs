@@ -13,7 +13,7 @@ use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
     cast::Cast,
     config::{Config, RESERVED, Shown},
-    look, own, prompts, system,
+    effects, look, own, prompts, system,
 };
 use std::{
     net::SocketAddr,
@@ -198,6 +198,12 @@ async fn main() {
     if setup.check {
         exit(if check::print(&check::check(&setup).await) { 0 } else { 1 })
     }
+    // An open hub has no `media`, so there they are not drawn.
+    let lost = if setup.open { vec![] } else { check::pictures(&setup) };
+    if let Some((what, why)) = lost.into_iter().find_map(|(what, is)| Some((what, is.err()?))) {
+        eprintln!("pulse: {what}: {why}");
+        exit(2)
+    }
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");
     }
@@ -213,6 +219,7 @@ async fn main() {
     if own.is_dir() {
         hub.serve_own(own);
     }
+    hub.picture(&effects::drawn(&setup.config.effects()));
     let world = &setup.config.world;
     hub.show(&if setup.demo { world.placeable() } else { world.shown() });
     if let Ok(Some(cast)) = setup.config.cast() {

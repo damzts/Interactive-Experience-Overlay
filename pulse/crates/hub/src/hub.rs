@@ -30,6 +30,7 @@ pub struct Hub {
     origins: OnceLock<Vec<String>>,
     components: OnceLock<Value>,
     looks: OnceLock<Value>,
+    effects: OnceLock<Value>,
     own: OnceLock<Own>,
     media: OnceLock<PathBuf>,
     cues: OnceLock<PathBuf>,
@@ -67,6 +68,7 @@ impl Hub {
             origins: OnceLock::new(),
             components: OnceLock::new(),
             looks: OnceLock::new(),
+            effects: OnceLock::new(),
             own: OnceLock::new(),
             media: OnceLock::new(),
             cues: OnceLock::new(),
@@ -102,6 +104,16 @@ impl Hub {
     pub fn looks(&self) -> &Value {
         static NONE: Value = Value::Null;
         self.looks.get().unwrap_or(&NONE)
+    }
+
+    /// The effects that the page draws from pictures, by name, for the page alone to understand. Only the first call counts.
+    pub fn picture(&self, effects: &impl serde::Serialize) {
+        let _ = self.effects.set(json!(effects));
+    }
+
+    pub fn effects(&self) -> &Value {
+        static NONE: Value = Value::Null;
+        self.effects.get().unwrap_or(&NONE)
     }
 
     /// The owner's own components, effects and themes, served beside those of the page.

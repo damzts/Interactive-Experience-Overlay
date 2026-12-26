@@ -288,6 +288,36 @@ fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_sta
 }
 
 #[test]
+fn an_effect_made_of_pictures_names_one_that_is_not_there() {
+    let hearts = |picture: &str| {
+        format!(
+            "[[effect]]\nname = 'hearts'\nenglish = 'hearts'\nspanish = 'corazones'\nseconds = 9\n\
+             rest_seconds = 0\nby = ['raid']\npictures = ['{picture}']\nmoves = 'falls'\n"
+        )
+    };
+    let on = "[chat]\n[cast]\nmedia = 'pics'\n[persona.ene]\nname = 'Ene'\ncharacter = 'a tease'\n";
+    let with = |name: &str, picture: &str, config: &str| {
+        check(name, config, &[("my-world/effects.toml", &hearts(picture)), ("pics/a/b.png", "")], 0)
+    };
+    let (code, said) = with("pictures", "a/b.png", on);
+    assert!(code == Some(0) && said.contains("ok      effect hearts, picture \"a/b.png\""), "{said}");
+    for (name, picture, config, why) in [
+        ("lost", "a/c.png", on, "c.png. Put it there or correct `pictures`"),
+        ("up", "../a.png", on, "by a path inside `media`"),
+        ("far", "https://x.example/a.png", on, "by a path inside `media`"),
+        ("root", "/a.png", on, "by a path inside `media`"),
+        ("bare", "a/b.png", "[chat]", "needs `media` under [cast]"),
+    ] {
+        let (code, said) = with(&format!("pictures-{name}"), picture, config);
+        assert!(code == Some(1) && said.contains("BROKEN  effect hearts, picture") && said.contains(why), "{said}");
+    }
+    let config = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("check-pictures-lost/pulse.toml");
+    let out = pulse(&["--config", config.to_str().unwrap(), "--bind", "127.0.0.1:0"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.code() == Some(2) && said.contains("effect hearts, picture \"a/c.png\""), "{said}");
+}
+
+#[test]
 fn a_value_of_the_system_out_of_range_stops_the_start() {
     let with = |name: &str, text: &str| check(name, "[chat]", &[("system.toml", text)], 0);
     let (code, said) = with("system", "[mouth]\nqueue = 20");
