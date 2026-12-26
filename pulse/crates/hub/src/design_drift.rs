@@ -10,7 +10,7 @@ use pulse_wire::{
     world::{self, By},
 };
 use serde_json::json;
-use std::{fs, net::TcpListener, path::Path, path::PathBuf};
+use std::{fs, net::TcpListener, path::Path, path::PathBuf, sync::Arc};
 
 /// The example with every setting on, except for what the test's own folder does not have.
 fn everything() -> String {
@@ -31,8 +31,8 @@ fn everything() -> String {
     lines.collect::<Vec<String>>().join("\n")
 }
 
-/// The passes of the nodes that Pulse starts with these arguments. Twitch is an address where nobody answers.
-async fn starts(home: &Path, args: &[&str]) -> Vec<Pass> {
+/// Pulse with these arguments. Twitch is an address where nobody answers.
+async fn started(home: &Path, args: &[&str]) -> Arc<Hub> {
     let file = home.join("pulse.toml");
     let args = args.iter().chain(&["--config", file.to_str().unwrap()]).map(|arg| arg.to_string()).collect::<Vec<_>>();
     let mut setup = setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
@@ -40,7 +40,12 @@ async fn starts(home: &Path, args: &[&str]) -> Vec<Pass> {
     setup.fake_twitch = Some(nobody.local_addr().unwrap());
     let hub = Hub::new(setup.passes.clone());
     start(&hub, Box::leak(Box::new(setup))).await.unwrap();
-    hub.bus().passes().to_vec()
+    hub
+}
+
+/// The passes of the nodes that it starts.
+async fn starts(home: &Path, args: &[&str]) -> Vec<Pass> {
+    started(home, args).await.bus().passes().to_vec()
 }
 
 /// Every built-in node with what its code says it may do, from the same start as the owner's.
@@ -226,6 +231,14 @@ async fn every_node_that_is_written_starts_and_every_topic_is_used() {
     for topic in wire_topics() {
         assert!(nodes.iter().any(|node| topic::matches_any(&node.say, &topic)), "no node may say {topic}");
     }
+}
+
+#[tokio::test]
+async fn the_owners_pictures_are_there_without_a_persona() {
+    let home = std::env::current_exe().unwrap().with_file_name("drift-pictures");
+    fs::create_dir_all(&home).unwrap();
+    fs::write(home.join("pulse.toml"), "[cast]\nmedia = 'pics'").unwrap();
+    assert_eq!(started(&home, &[]).await.media(), Some(home.join("pics").as_path()));
 }
 
 #[tokio::test]

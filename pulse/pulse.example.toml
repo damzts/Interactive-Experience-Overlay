@@ -37,7 +37,7 @@
 
 [cast]
 main = "ene"                 # gets what you say without a name, and every job without a `who`
-media = "persona"            # the folder with the pictures
+media = "persona"            # the folder with the pictures. If it is all that is in [cast], it needs no persona
 # Never said, answered or remembered. A whole word, or part of one with "*word*". Yours to change.
 deny = [
   "*nigger*", "*nigga*", "*faggot*", "fag", "fags", "*tranny*", "trannies", "retard", "retards", "retarded",

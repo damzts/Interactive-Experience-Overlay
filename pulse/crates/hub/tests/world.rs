@@ -112,6 +112,23 @@ async fn a_page_is_told_how_each_persona_looks_and_reloads_when_that_changes() {
 }
 
 #[tokio::test]
+async fn a_page_is_told_of_the_effects_made_of_pictures_and_reloads_when_one_changes() {
+    let mut builds = vec![];
+    for moves in ["falls", "rises"] {
+        let hub = Hub::new(Config::parse("[chat]").unwrap().passes());
+        hub.picture(&serde_json::json!({ "hearts": { "moves": moves } }));
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(async move { axum::serve(l, gate::router(hub)).await.unwrap() });
+        let response = get(&addr, "/world/pass", &addr).await;
+        let told: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(told["effects"]["hearts"]["moves"], moves);
+        builds.push(told["world"].clone());
+    }
+    assert_ne!(builds[0], builds[1]);
+}
+
+#[tokio::test]
 async fn what_the_owner_adds_is_served_beside_the_page_and_nothing_else_of_the_folder() {
     let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("my-world");
     let _ = std::fs::remove_dir_all(&dir);

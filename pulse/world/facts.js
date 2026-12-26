@@ -8,8 +8,9 @@ import { report } from "./kit.js";
  * @typedef {{ id: string, kind: string, part?: string, props: Record<string, any>, z: number, live?: boolean }} Drawn */
 /** `until` is when that changes by itself, in milliseconds.
  * @typedef {(facts: Fact[], now: number) => { drawn: Drawn[], until: number }} Look */
-/** What each kind of fact is drawn as. What is left out is that of the fact, and `z` is 0.
- * @typedef {Record<string, (props: any, id: string) => (Partial<Drawn> & { kind: string })[]>} Table */
+/** What each kind of fact is drawn as. What is left out is that of the fact, and `z` is 0. `end` is when the fact goes, in milliseconds
+ * of 1970, if it does so by itself.
+ * @typedef {Record<string, (props: any, id: string, end?: number) => (Partial<Drawn> & { kind: string })[]>} Table */
 
 /** Which colour a persona has: that of its place in the cast, so no two of the first four are alike, on every page and after a reload.
  * @param {{ id: string, cast?: string[] } | undefined} who */
@@ -52,10 +53,10 @@ export function stands(facts, now) {
 
 /** A fact that is not in the table is for others. A program outside the hub may say anything, and that must not stop the rest.
  * @param {Table} table @param {Fact} fact @returns {Drawn[]} */
-export function show(table, { id, kind, props, live }) {
+export function show(table, { id, kind, props, live, expires_at }) {
   if (!Object.hasOwn(table, kind)) return [];
   try {
-    return table[kind](props, id).map((one) => ({ id, props, live, z: 0, ...one }));
+    return table[kind](props, id, expires_at).map((one) => ({ id, props, live, z: 0, ...one }));
   } catch (e) {
     report(`cannot show ${kind} ${id}: ${e}`);
     return [];

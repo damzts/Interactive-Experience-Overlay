@@ -120,6 +120,15 @@ fn a_check_names_each_thing_that_is_missing() {
 }
 
 #[test]
+fn a_check_looks_for_the_pictures_without_a_persona_too() {
+    let config = "[cast]\nmedia = 'pics'\n";
+    let (code, said) = check("pictures", config, &[("pics/a.png", "")], 0);
+    assert!(code == Some(0) && said.contains("[cast] media \"pics\""), "{said}");
+    let (code, said) = check("no-pictures", config, &[], 0);
+    assert!(code == Some(1) && said.contains("there is no folder"), "{said}");
+}
+
+#[test]
 fn a_check_refuses_a_pass_that_the_start_refuses() {
     let pass = "[[pass]]\nwho = 'vote'\nkey = 'FAKE'\n[[pass]]\nwho = 'theme'\nkey = 'FAKE'\n";
     let (code, said) = check("clash", &format!("[vote]\n{pass}"), &[], 0);
@@ -370,6 +379,36 @@ fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_sta
 
     let (code, said) = check("own-wrong", "[chat]", &files[..3], 0);
     assert!(code == Some(2) && said.contains("my-world/components/clock/clock.css is not there"), "{said}");
+}
+
+#[test]
+fn an_effect_made_of_pictures_names_one_that_is_not_there() {
+    let hearts = |picture: &str| {
+        format!(
+            "[[effect]]\nname = 'hearts'\nenglish = 'hearts'\nspanish = 'corazones'\nseconds = 9\n\
+             rest_seconds = 0\nby = ['raid']\npictures = ['{picture}']\nmoves = 'falls'\n"
+        )
+    };
+    let on = "[chat]\n[cast]\nmedia = 'pics'\n";
+    let with = |name: &str, picture: &str, config: &str| {
+        check(name, config, &[("my-world/effects.toml", &hearts(picture)), ("pics/a/b.png", "")], 0)
+    };
+    let (code, said) = with("pictures-there", "a/b.png", on);
+    assert!(code == Some(0) && said.contains("ok      effect hearts, picture \"a/b.png\""), "{said}");
+    for (name, picture, config, why) in [
+        ("lost", "a/c.png", on, "c.png. Put it there or correct `pictures`"),
+        ("up", "../a.png", on, "by a path inside `media`"),
+        ("far", "https://x.example/a.png", on, "by a path inside `media`"),
+        ("root", "/a.png", on, "by a path inside `media`"),
+        ("bare", "a/b.png", "[chat]", "needs `media` under [cast]"),
+    ] {
+        let (code, said) = with(&format!("pictures-{name}"), picture, config);
+        assert!(code == Some(1) && said.contains("BROKEN  effect hearts, picture") && said.contains(why), "{said}");
+    }
+    let config = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("check-pictures-lost/pulse.toml");
+    let out = pulse(&["--config", config.to_str().unwrap(), "--bind", "127.0.0.1:0"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.code() == Some(2) && said.contains("effect hearts, picture \"a/c.png\""), "{said}");
 }
 
 #[test]

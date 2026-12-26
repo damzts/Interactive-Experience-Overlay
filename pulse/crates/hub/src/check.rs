@@ -42,14 +42,21 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
     found.extend([system::FILE, prompts::FILE].map(|file| (shipped(setup, file), Ok(()))));
     found.push((world(setup), Ok(())));
     found.extend(own().map(|told| (told, Ok(()))));
+    found.extend(pictures(setup));
     found.extend(twitch(setup));
     // Comes after the features with nothing more to say.
     let mut more: Vec<Found> = {
         let told = setup.config.waiting().into_iter().chain(setup.config.unasked()).chain(setup.config.off_but_seen());
         told.map(|told| (told, Ok(()))).collect()
     };
+    let media = setup.config.media().map(|media| (media, setup.home.join(media)));
+    if let Some((media, dir)) = &media {
+        let is = dir.is_dir().then_some(());
+        let why = || format!("there is no folder {}. Make it or correct `media`", dir.display());
+        more.push((format!("[cast] media {media:?}"), is.ok_or_else(why)));
+    }
     if let Some(cast) = &cast {
-        more.extend(on_stage(cast, &setup.home));
+        more.extend(on_stage(cast, &setup.home, &media.map(|(_, dir)| dir).unwrap_or_default()));
     }
     more.extend(mic(setup));
     if let Some(cast) = &cast {
@@ -192,6 +199,18 @@ fn own() -> Option<String> {
     (!all.is_empty()).then(|| format!("{}, with {}", own::FOLDER, all.join(", ")))
 }
 
+/// Those that effects are made of. The start refuses what is broken here, as it does an effect without its file.
+pub fn pictures(setup: &Setup) -> Vec<Found> {
+    let media = setup.config.media();
+    let is = |file: &str| {
+        let media = media.ok_or("it needs `media` under [cast], the folder the pictures are in")?;
+        picture(&setup.home.join(media), file, "`pictures`")
+    };
+    let effects = setup.config.effects();
+    let all = effects.iter().flat_map(|effect| effect.pictures.iter().map(|file| (&effect.name, file)));
+    all.map(|(name, file)| (format!("effect {name}, picture {file:?}"), is(file))).collect()
+}
+
 /// `Config` refuses a file that cannot work.
 fn world(setup: &Setup) -> String {
     let on: Vec<_> = setup.config.world.shown().into_iter().map(|one| one.name).collect();
@@ -209,18 +228,9 @@ fn twitch(setup: &Setup) -> Vec<Found> {
 }
 
 /// The pictures and voices of the personas.
-fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
+fn on_stage(cast: &Cast, home: &Path, media: &Path) -> Vec<Found> {
     let mut found: Vec<Found> = vec![];
     let mut add = |what: String, is: Result<(), String>| found.push((what, is));
-    let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
-    if let Some(media) = &cast.media {
-        let is = if dir.is_dir() {
-            Ok(())
-        } else {
-            Err(format!("there is no folder {}. Make it or correct `media`", dir.display()))
-        };
-        add(format!("[cast] media {media:?}"), is);
-    }
     add(format!("[cast] main is {}", cast.main().id), Ok(()));
     for persona in cast.personas() {
         let table = format!("persona.{}", persona.id);
@@ -229,7 +239,7 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
             add(format!("[{table}] has no `avatar`, so only its words are on screen"), Ok(()));
         }
         for (what, file) in persona.avatar.all() {
-            add(format!("[{table}] {what} picture {file:?}"), picture(&dir, file));
+            add(format!("[{table}] {what} picture {file:?}"), picture(media, file, "`avatar`"));
         }
         let Some(voice) = &persona.voice else { continue };
         let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
@@ -304,7 +314,7 @@ async fn jobs(setup: &Setup) -> Vec<Found> {
     found
 }
 
-fn picture(dir: &Path, file: &str) -> Result<(), String> {
+fn picture(dir: &Path, file: &str, setting: &str) -> Result<(), String> {
     if gate::picture(file).is_none() {
         return Err("the overlay shows only webp, png, jpg and gif, by a path inside `media` with `/`".into());
     }
@@ -312,7 +322,7 @@ fn picture(dir: &Path, file: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
     } else {
-        Err(format!("there is no file {}. Put it there or correct `avatar`", path.display()))
+        Err(format!("there is no file {}. Put it there or correct {setting}", path.display()))
     }
 }
 

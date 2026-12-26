@@ -84,7 +84,15 @@ fn read(dir: &Path) -> Result<Own, String> {
     let shipped = effects::shipped();
     for effect in &own.effects {
         is_new("effect", &effect.name, shipped.iter().map(|one| one.name.as_str()))?;
-        is_there(dir, &format!("effects/{}.js", effect.name))?;
+        let file = format!("effects/{}.js", effect.name);
+        if effect.pictures.is_empty() {
+            is_there(dir, &file).map_err(|e| format!("{e}. Write it, or give the effect `pictures`"))?;
+        } else if dir.join(&file).exists() {
+            return Err(format!(
+                "{FOLDER}/effects.toml: {:?} has `pictures`, and {FOLDER}/{file} too. Keep one of them",
+                effect.name
+            ));
+        }
     }
     for file in names(dir, "effects")? {
         let is_listed = |name: &str| own.effects.iter().any(|effect| effect.name == name);
@@ -146,6 +154,14 @@ mod tests {
         assert_eq!(own.components[0].name, "clock");
         assert_eq!((own.effects[0].name.as_str(), own.themes[0].name()), ("snow", "night"));
         assert_eq!(with("empty", &[]).unwrap(), Own::default());
+    }
+
+    #[test]
+    fn an_effect_made_of_pictures_needs_no_file() {
+        let hearts = format!("{EFFECT}pictures = ['a.png']\nmoves = 'falls'\n");
+        assert_eq!(with("pictures", &[("effects.toml", &hearts)]).unwrap().effects[0].pictures, ["a.png"]);
+        let why = with("both", &[("effects.toml", &hearts), ("effects/snow.js", "")]).unwrap_err();
+        assert!(why.contains("Keep one"), "{why}");
     }
 
     #[test]
