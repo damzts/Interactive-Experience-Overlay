@@ -26,6 +26,18 @@ pub enum Draw {
         warn_above: Option<Fill>,
         warn_below: Option<Fill>,
     },
+    /// One value on a round dial, to read from far away.
+    Dial {
+        shows: String,
+        title: Option<Fill>,
+        value: Fill,
+        unit: Option<Fill>,
+        least: Option<Fill>,
+        /// Without it a dial has no end.
+        most: Fill,
+        warn_above: Option<Fill>,
+        warn_below: Option<Fill>,
+    },
     Text {
         shows: String,
         title: Option<Fill>,
@@ -41,6 +53,28 @@ pub enum Draw {
         /// Of each of them.
         text: Fill,
         value: Option<Fill>,
+        #[serde(default = "five")]
+        at_most: u32,
+    },
+    /// Several things compared, with a bar for each, in their order.
+    Bars {
+        shows: String,
+        title: Option<Fill>,
+        rows: Fill,
+        text: Fill,
+        value: Fill,
+        /// Where a bar is full. Without it, that is the longest one.
+        most: Option<Fill>,
+        #[serde(default = "five")]
+        at_most: u32,
+    },
+    /// A light for each of several things.
+    Lights {
+        shows: String,
+        title: Option<Fill>,
+        rows: Fill,
+        text: Fill,
+        lit: Fill,
         #[serde(default = "five")]
         at_most: u32,
     },
@@ -76,8 +110,11 @@ impl Draw {
     pub fn shows(&self) -> &str {
         match self {
             Self::Number { shows, .. }
+            | Self::Dial { shows, .. }
             | Self::Text { shows, .. }
             | Self::List { shows, .. }
+            | Self::Bars { shows, .. }
+            | Self::Lights { shows, .. }
             | Self::Trend { shows, .. }
             | Self::Timer { shows, .. } => shows,
         }
@@ -89,7 +126,9 @@ impl Draw {
             false => Err(format!("`{name}` must be {} to {}", range.start(), range.end())),
         };
         match self {
-            Self::List { at_most, .. } => within("at_most", at_most, Self::ROWS),
+            Self::List { at_most, .. } | Self::Bars { at_most, .. } | Self::Lights { at_most, .. } => {
+                within("at_most", at_most, Self::ROWS)
+            }
             Self::Trend { minutes, .. } => within("minutes", minutes, Self::MINUTES),
             Self::Timer { until, since, .. } if until.is_some() == since.is_some() => {
                 Err("a timer needs `until` or `since`, and not both".into())
@@ -124,6 +163,21 @@ mod tests {
     }
 
     #[test]
+    fn the_page_is_told_each_shape_by_its_name() {
+        for (draw, named, value) in [
+            ("as = 'dial'\nvalue = '{a}'\nmost = '{b}'", "most", "{b}"),
+            ("as = 'bars'\nrows = '{a}'\ntext = '{b}'\nvalue = '{c}'", "value", "{c}"),
+            ("as = 'lights'\nrows = '{a}'\ntext = '{b}'\nlit = '{c}'", "lit", "{c}"),
+        ] {
+            let world = room(draw).unwrap().world;
+            let told = serde_json::to_value(&world.shown()[0].draw).unwrap();
+            assert!(draw.contains(told["as"].as_str().unwrap()), "{told}");
+            assert_eq!(told[named], value);
+            assert!(world.shows("room"));
+        }
+    }
+
+    #[test]
     fn a_table_that_cannot_work_says_why() {
         for (draw, says) in [
             ("as = 'pie'\nvalue = 1", "`number`"),
@@ -131,6 +185,11 @@ mod tests {
             ("as = 'number'\nvalue = 1\nminutes = 3", "unknown field `minutes`"),
             ("as = 'number'\nvalue = [1]", "a number or a text"),
             ("as = 'list'\nrows = '{a}'\ntext = '{b}'\nat_most = 0", "[components.room] `at_most` must be 1 to 20"),
+            ("as = 'dial'\nvalue = 1", "missing field `most`"),
+            ("as = 'bars'\nrows = '{a}'\ntext = '{b}'", "missing field `value`"),
+            ("as = 'bars'\nrows = '{a}'\ntext = '{b}'\nvalue = 1\nat_most = 21", "`at_most` must be 1 to 20"),
+            ("as = 'lights'\nrows = '{a}'\ntext = '{b}'", "missing field `lit`"),
+            ("as = 'lights'\nrows = '{a}'\ntext = '{b}'\nlit = 1\nat_most = 0", "`at_most` must be 1 to 20"),
             ("as = 'trend'\nvalue = '{a}'\nminutes = 999", "`minutes` must be 1 to 240"),
             ("as = 'timer'", "`until` or `since`"),
         ] {
