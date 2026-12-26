@@ -1,3 +1,4 @@
 #caption { display: flex; flex-direction: column; justify-content: flex-end; }
 #caption > .text { text-align: center; font-size: calc(3.3 * var(--u)); line-height: 1.25; }
 #caption > [data-by="host"] { font-size: calc(2.7 * var(--u)); color: var(--host); margin-bottom: 0.3em; }
+#caption b { font-size: 0.85em; font-weight: inherit; margin-right: 0.2em; color: color-mix(in srgb, var(--skin) 48%, var(--text)); }

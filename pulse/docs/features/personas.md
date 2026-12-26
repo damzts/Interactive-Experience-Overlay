@@ -5,6 +5,9 @@ nothing more.
 
 The picture is on screen only while its persona works on an answer or talks. Without a picture it gets a drawn face.
 
+With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme, for the name and the drawn face. `main` has the first one. After
+the fourth the colours begin again.
+
 ## Add one
 
 The word after the dot is its id: one word in small letters, which viewers never see. `[cast]` is for all of them together.
