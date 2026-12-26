@@ -67,5 +67,6 @@ table there too, such as `[components.wires]`.
 
 - A table with `draw` shows what a program of yours says, without code.
 - `alone = true` takes a part off the page with everything. Only its own address, such as `http://127.0.0.1:7777/?area=chat`, still has it.
+- `[components.panel]` tells the same as the wires in one panel that opens when there is news. Turn on one of the two.
 - `[components.street]` is a street along the bottom edge that remembers the evening.
 - `[components.flow]` is a picture of the hub: who says something, and how much.

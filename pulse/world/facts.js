@@ -27,6 +27,20 @@ export function show(table, { id, kind, props, live }) {
   }
 }
 
+/** What a fact has to tell, in the words of a card, so that every component reads it the same way. @type {Record<string, (props: any) => Record<string, any>>} */
+export const news = {
+  job: ({ who, what, note, state, used, read_seconds }) => (
+    { title: who, text: what, note, used, tone: state === "starting" ? "working" : state, scroll_seconds: read_seconds }),
+  notice: ({ title, text, soon }) => ({ title, text, tone: soon ? "asks" : "working" }),
+  vote: ({ question, text, note, state }) => ({ title: question, text, note, tone: state }),
+  work: ({ title, text, note }) => ({ title, text, note, tone: "working" }),
+};
+
+/** The answers of a vote that are still up, each with its place from 1. The winner stays beside the result, and the others go.
+ * @param {any} vote @returns {{ call: string, text: string, count: number, won: boolean, at: number }[]} */
+export const standing = ({ state, answers }) => answers.map((/** @type {any} */ one, /** @type {number} */ i) => ({ ...one, at: i + 1 }))
+  .filter((/** @type {any} */ one) => state === "open" || one.won);
+
 /** Bottom to top. @param {Drawn[]} drawn */
 export const layered = (drawn) => drawn.sort((a, b) => a.z - b.z);
 
