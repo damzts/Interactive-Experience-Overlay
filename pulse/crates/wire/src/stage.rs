@@ -187,6 +187,8 @@ pub struct NoticeProps {
 pub struct EffectProps {
     /// Its name in `world/effects.toml`, by which the page finds its file.
     pub effect: String,
+    /// How many people, gifts or months are behind it so far, if that is known. It may grow while the effect is on.
+    pub size: Option<u32>,
 }
 
 /// The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and

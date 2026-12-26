@@ -278,7 +278,7 @@ impl VoteNode {
             self.offer("result", text, out);
             out.say(vote::RESULT, json!(outcome));
             if let Choice::Weather(effect) = outcome.won {
-                out.say(world::ASK, json!(Ask { effect, by: By::Vote }));
+                out.say(world::ASK, json!(Ask { effect, by: By::Vote, size: None }));
             }
         }
     }

@@ -85,10 +85,11 @@ You, a vote, an event, a viewer, or a line of your phrasebook can ask for one. O
 
 - Only one long effect at a time. Short ones pass over it.
 - After its end, the same one rests for a while.
-- One that does not fit is dropped and does not come later.
+- One that does not fit is dropped.
 - What chat chose in a vote always happens.
+- A new cause adds to a short one that is on, and its time begins again, up to a limit.
 
-The colours come from the theme, so rain in `amber-terminal` is amber.
+A short one is as big as its cause: a lantern for each gift, more rockets for a bigger raid. Colours come from the theme.
 
 `by` says who may bring an effect. It replaces the whole list. `least` holds back small raids and gifts, and nothing else:
 
@@ -102,12 +103,12 @@ by = ["vote", "host", "viewer"]
 least = 5
 ```
 
-With `"viewer"`, anybody in chat can type `!effect rain`. All viewers share one rest, and they never end an effect that is on. No effect is open to viewers until
+With `"viewer"`, anybody in chat can type `!effect rain`. All viewers share one rest, and they never end one that is on or add to it. No effect is open to viewers until
 you do this.
 
-With `"program"`, a program or a rule of yours may bring it. It says `world.ask` with `{ effect: "rain" }`. The pass of a program has to allow that topic. It always counts as a program, whatever it says of itself.
+With `"program"`, a program or a rule of yours may bring it. It says `world.ask` with `{ effect: "rain" }`, and `size` if it likes. Its pass has to allow that topic. It always counts as a program, whatever it says of itself.
 
-An event that you turned off in `[events]` still brings its effect. The hub says so at the start.
+An event that you turned off in `[events]` still brings its effect.
 
 ## Votes
 

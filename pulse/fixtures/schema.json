@@ -103,6 +103,15 @@
         "effect": {
           "description": "Its name in `world/effects.toml`, by which the page finds its file.",
           "type": "string"
+        },
+        "size": {
+          "description": "How many people, gifts or months are behind it so far, if that is known. It may grow while the effect is on.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1782,6 +1791,15 @@
         "effect": {
           "description": "Its name in `world/effects.toml`.",
           "type": "string"
+        },
+        "size": {
+          "description": "How many people, gifts or months are behind it. Without it the effect is as big as it always is.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

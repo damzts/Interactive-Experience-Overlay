@@ -13,6 +13,7 @@ const COMES_MS = 900, CROSSES_MS = 1700, HIGH_MS = 6000, SINKS_MS = 2500;
  * @property {number} low How far down it reaches: 1 is the top two fifths of the picture.
  * @property {number | null} front Where it crosses the picture now, from the right to the left.
  * @property {number} burst 1 when something happens on the stage, and then less and less.
+ * @property {number | null} size How many people, gifts or months are behind it, if that is known. It may grow at any time.
  * @property {number} dt Seconds since the last frame.
  * @property {number} now Milliseconds.
  * @typedef {(now: Now) => boolean} Draw True while it goes on by itself. If not, it is called at the next change. */
@@ -22,6 +23,7 @@ const ease = (/** @type {number} */ k) => Math.min(1, Math.max(0, k)) ** 2 * (3 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
 export default function effect(el, props) {
   const name = String(props.effect);
+  el.dataset.size = props.size ?? "";
   if (el.dataset.effect === name) return;
   el.dataset.effect = name;
   el.replaceChildren(document.createElement("i"));
@@ -48,7 +50,7 @@ function run(el, background, draw) {
     seen = happened();
     sky.style.opacity = String(strength);
     sky.style.transform = `scaleY(${low})`;
-    const goes = draw({ strength, low, front, burst, dt, now });
+    const goes = draw({ strength, low, front, burst, size: el.dataset.size ? Number(el.dataset.size) : null, dt, now });
     return goes || age < HIGH_MS + SINKS_MS || (ends > 0 && strength > 0);
-  }, () => draw({ strength: 0, low: 0.5, front: null, burst: 0, dt: 0, now: performance.now() }));
+  }, () => draw({ strength: 0, low: 0.5, front: null, burst: 0, size: null, dt: 0, now: performance.now() }));
 }

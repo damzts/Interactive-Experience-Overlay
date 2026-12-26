@@ -39,8 +39,10 @@ impl Node for Herald {
         }
         let (alert, size) = event.what.alert();
         let by = alert.into();
+        // `least` does not hold back followers, so a crowd of them has no size there. On screen it is as big as it is.
+        let count = if let Happening::Follows { count } = event.what { count } else { size.unwrap_or(1) };
         for effect in self.effects.iter().filter(|effect| effect.by.contains(&by) && effect.is_for(size)) {
-            out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by }));
+            out.say(world::ASK, json!(Ask { effect: effect.name.clone(), by, size: Some(count) }));
         }
     }
 }
@@ -66,22 +68,22 @@ mod tests {
     }
 
     #[test]
-    fn everything_that_happens_on_twitch_brings_something_and_no_name_goes_with_it() {
-        for (what, by) in [
-            (Happening::Follow { who: vee() }, "follow"),
-            (Happening::Follows { count: 40 }, "follow"),
-            (Happening::Sub { who: vee() }, "sub"),
-            (Happening::Resub { who: vee(), months: 1 }, "sub"),
-            (Happening::Resub { who: vee(), months: 9 }, "resub"),
-            (Happening::Gift { from: Some(vee()), to: vee() }, "gift"),
-            (Happening::GiftBomb { from: None, count: 1 }, "gift"),
-            (Happening::GiftBomb { from: None, count: 20 }, "gifts"),
-            (Happening::Raid { from: vee(), viewers: 42 }, "raid"),
+    fn everything_that_happens_on_twitch_brings_something_with_its_size_and_no_name() {
+        for (what, by, count) in [
+            (Happening::Follow { who: vee() }, "follow", 1),
+            (Happening::Follows { count: 40 }, "follow", 40),
+            (Happening::Sub { who: vee() }, "sub", 1),
+            (Happening::Resub { who: vee(), months: 1 }, "sub", 1),
+            (Happening::Resub { who: vee(), months: 9 }, "resub", 9),
+            (Happening::Gift { from: Some(vee()), to: vee() }, "gift", 1),
+            (Happening::GiftBomb { from: None, count: 1 }, "gift", 1),
+            (Happening::GiftBomb { from: None, count: 20 }, "gifts", 20),
+            (Happening::Raid { from: vee(), viewers: 42 }, "raid", 42),
         ] {
             let said = asks(effects::all(), what.clone());
             assert!(!said.is_empty(), "nothing for {by}");
             for ask in said {
-                assert_eq!(ask, json!({"effect": ask["effect"], "by": by}));
+                assert_eq!(ask, json!({"effect": ask["effect"], "by": by, "size": count}));
             }
             let (alert, size) = what.alert();
             assert_eq!(size.is_some(), world::By::from(alert).has_size(), "{by}");
@@ -104,7 +106,7 @@ mod tests {
     fn the_owner_decides_which_event_brings_which_effect() {
         let config = Config::read("[chat]", Some("[effects.rain]\nby = ['raid']\n[effects.fireworks]\nby = ['host']"));
         let raid = Happening::Raid { from: vee(), viewers: 42 };
-        assert_eq!(asks(&config.unwrap().effects(), raid), [json!({"effect": "rain", "by": "raid"})]);
+        assert_eq!(asks(&config.unwrap().effects(), raid), [json!({"effect": "rain", "by": "raid", "size": 42})]);
     }
 
     #[test]

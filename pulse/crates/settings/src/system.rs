@@ -32,6 +32,7 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("chat", "read_pause_seconds", 0.0, 60.0),
     ("votes", "notice_seconds", 60.0, 600.0),
     ("votes", "countdown_seconds", 1.0, 30.0),
+    ("world", "effect_most_seconds", 30.0, 600.0),
     ("hints", "show_seconds", 5.0, 120.0),
     ("hints", "active_viewers", 1.0, 50.0),
     ("hints", "rest_minutes", 1.0, 240.0),
@@ -88,6 +89,7 @@ pub struct System {
     pub mouth: Mouth,
     pub chat: Chat,
     pub votes: Votes,
+    pub world: World,
     pub hints: Hints,
     pub asker: Asker,
     pub huddle: Huddle,
@@ -126,6 +128,11 @@ impl Chat {
 pub struct Votes {
     pub notice_seconds: u64,
     pub countdown_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct World {
+    pub effect_most_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]

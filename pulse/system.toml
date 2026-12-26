@@ -31,6 +31,9 @@ read_pause_seconds = 3      # 0 to 60. Of silence before one is read out loud un
 notice_seconds = 120        # 60 to 600. A vote that opens by itself is announced this long before
 countdown_seconds = 5       # 1 to 30. The steps of the countdown
 
+[world]
+effect_most_seconds = 60    # 30 to 600. More gifts or followers make a short effect last longer, but never longer than this
+
 [hints]
 show_seconds = 20           # 5 to 120. A hint is on screen
 active_viewers = 2          # 1 to 50. With fewer there, no hint is shown
