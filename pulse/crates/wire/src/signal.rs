@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
+/// The hub as the sender, such as when the time of something on stage is up.
+pub const HUB: &str = "hub";
+
 /// One message. The hub stamps `n`, `at`, `from`, `root` and `depth`; senders only
 /// choose `topic`, `body` and optionally `re`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

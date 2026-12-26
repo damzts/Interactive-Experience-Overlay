@@ -18,6 +18,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | `chat-wall` | Shows the newest lines of chat for a few seconds | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `host.cmd` | `stage.put`, `stage.remove`, `stage.clear` |
 | `demo` | `pulse --demo`: stands in for all that is outside, so that the overlay can be seen without a stream | none | `twitch.chat`, `twitch.event`, `responder.thinking`, `responder.asked`, `persona.offer.reply`, `persona.offer.digest`, `persona.offer.attention`, `claude.start`, `claude.thinking`, `claude.done`, `session.*`, `stage.put` |
 | `desk` | Opens one window with the viewer's question that a persona is working on | `responder.asked`, `responder.unavailable`, `claude.thinking`, `claude.done`, `persona.speak`, `persona.done`, `twitch.removed` | `stage.put`, `stage.remove` |
+| `flow` | Tells who says something on the hub, and how much, for a picture of the hub itself | `**` (peek) | `stage.put` |
 | `herald` | Asks for the effects of what happens on Twitch | `twitch.event` | `world.ask`, `stage.put` |
 | `hints` | Tells viewers what they can do, one card at a time | `twitch.chat`, `vote.soon`, `responder.unavailable`, `digest.unavailable` | `stage.put` |
 | `host-caption` | Shows the host's words while they are being said, so viewers can follow both sides | `host.heard`, `host.hearing` | `stage.put` |

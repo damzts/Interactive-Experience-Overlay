@@ -30,7 +30,7 @@ use pulse_settings::{
 };
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
 use pulse_wire::{vote::Subject, world::By};
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{Backstage, ChatWall, DeskNode, FlowNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{
     collections::HashMap,
     path::Path,
@@ -99,6 +99,10 @@ impl Start<'_> {
 
     async fn world(self, cast: Option<&'static Cast>) -> Result<(), Error> {
         let Self { config, seed, .. } = self;
+        // First, so that it knows everybody.
+        if self.setup.demo || config.world.shows("flow") {
+            host(self.hub(), || Ok(FlowNode::default())).await?;
+        }
         if let Some(chat) = &config.chat {
             host(self.hub(), || Ok(ChatWall::new(chat))).await?;
         }

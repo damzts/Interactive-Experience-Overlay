@@ -16,7 +16,7 @@ use pulse_settings::{
 };
 use pulse_twitch::{TwitchNode, login};
 use pulse_wire::world::By;
-use pulse_world::{Backstage, ChatWall, DeskNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
+use pulse_world::{Backstage, ChatWall, DeskNode, FlowNode, Herald, HintsNode, ThemeNode, VoteNode, WorldKeeper};
 use std::{net::TcpListener, path::Path};
 
 /// What was looked at, and what to do if it is broken.
@@ -79,6 +79,7 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
         (true, pass_of::<ThemeNode>()),
         (true, pass_of::<WorldKeeper>()),
         (true, pass_of::<Herald>()),
+        (config.world.shows("flow"), pass_of::<FlowNode>()),
         (config.chat.is_some(), pass_of::<ChatWall>()),
         (viewers, pass_of::<ViewerGate>()),
         (config.hints.is_some(), pass_of::<HintsNode>()),

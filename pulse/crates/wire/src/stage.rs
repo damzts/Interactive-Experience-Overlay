@@ -32,6 +32,20 @@ pub struct CrowdProps {
     pub messages: u64,
 }
 
+/// The hub itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FlowProps {
+    /// Who said something since the hub started, by name.
+    pub nodes: Vec<FlowNode>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FlowNode {
+    pub who: String,
+    /// What it said in the last seconds. It may be nothing.
+    pub count: u32,
+}
+
 /// People who came together from another channel.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RaidProps {

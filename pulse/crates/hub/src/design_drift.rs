@@ -48,8 +48,8 @@ async fn nodes(test: &str) -> Vec<Pass> {
     fs::create_dir_all(&home).unwrap();
     fs::write(home.join("pulse.toml"), everything()).unwrap();
     fs::write(home.join("phrasebook.toml"), "").unwrap();
-    // For `viewer-gate`, which is there only if viewers may bring an effect.
-    fs::write(home.join("world.toml"), "[effects.rain]\nby = ['viewer']").unwrap();
+    // For `flow`, and for `viewer-gate`, which is there only if viewers may bring an effect.
+    fs::write(home.join("world.toml"), "[components.flow]\n[effects.rain]\nby = ['viewer']").unwrap();
     let mut nodes = starts(&home, &[]).await;
     let demo = starts(&home, &["--demo"]).await;
     nodes.extend(demo.into_iter().filter(|pass| pass.who == "demo"));
@@ -138,7 +138,11 @@ fn topic_table(nodes: &[Pass]) -> String {
     let mut topics = wire_topics();
     topics.sort();
     let who = |topic: &str, of: fn(&Pass) -> Vec<String>| {
-        let those = nodes.iter().filter(|node| topic::matches_any(&of(node), topic));
+        // Whoever knows of everything is told once, in the other table.
+        let those = nodes
+            .iter()
+            .filter(|node| !node.peek.iter().any(|all| all == "**"))
+            .filter(|node| topic::matches_any(&of(node), topic));
         let mut names: Vec<String> = those.map(|node| node.who.clone()).collect();
         names.sort();
         cell(&names, &[])
@@ -225,7 +229,7 @@ async fn a_check_knows_which_nodes_start() {
     for (toml, world) in [
         (everything(), rain),
         (everything(), ""),
-        (some, ""),
+        (some, "[components.flow]\nalone = true"),
         (persona.into(), ""),
         (format!("{persona}[claude]\napi_key = 'k'\n[digest]\nask = false\n[vote]\n"), rain),
     ] {

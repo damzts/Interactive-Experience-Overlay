@@ -5,6 +5,7 @@ mod demo_tests;
 mod design_drift;
 mod keep_log;
 mod start;
+mod watch;
 
 use pulse_hub::{Hub, Passes, gate};
 use pulse_persona::phrasebook::Phrasebook;
@@ -20,10 +21,12 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--dev-open | --check | --demo]
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--watch [TOPIC]] [--dev-open | --check | --demo]
 
   --config FILE   what to run, instead of pulse.toml
   --bind ADDR     the address of the overlay, instead of `bind` in the config
+  --watch         also prints what is said on the hub, who said it and what caused it. With a topic, such as
+                  --watch room.* it prints what is in those too
   --check         looks whether everything that the config names is there, and ends
   --demo          shows the overlay with made-up viewers, votes, a raid, a job and Claude, round after round, to place it
                   in OBS. It needs no pulse.toml. If there is one, only its personas and its address count. It
@@ -40,14 +43,17 @@ struct Setup {
     open: bool,
     /// Only look whether everything is there.
     check: bool,
+    /// Prints what is said, and for some topics what is in it.
+    watch: Option<Option<String>>,
     /// The config is that of [`Config::demo`].
     demo: bool,
     /// Connected to instead of Twitch, for tests.
     fake_twitch: Option<SocketAddr>,
 }
 
-fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
+fn setup(args: impl Iterator<Item = String>) -> Result<Setup, String> {
     let (mut path, mut bind, mut open, mut check, mut demo) = (None, None, false, false, false);
+    let (mut args, mut watch) = (args.peekable(), None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
@@ -55,10 +61,11 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
             "--dev-open" => open = true,
             "--check" => check = true,
             "--demo" => demo = true,
+            "--watch" => watch = Some(args.next_if(|next| !next.starts_with("--"))),
             _ => return Err(USAGE.into()),
         }
     }
-    if demo && (open || check) {
+    if demo && (open || check) || check && watch.is_some() {
         return Err(USAGE.into());
     }
     let named = path.is_some();
@@ -96,7 +103,7 @@ fn setup(mut args: impl Iterator<Item = String>) -> Result<Setup, String> {
     if open && !bind.ip().is_loopback() {
         return Err("--dev-open only binds a loopback address".into());
     }
-    Ok(Setup { bind, passes, config, home, open, check, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
+    Ok(Setup { bind, passes, config, home, open, check, watch, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
 }
 
 /// What the demo shows and a stream would not, so that nobody places an empty source.
@@ -205,6 +212,9 @@ async fn main() {
     // After the bind, so that a second hub that cannot start leaves the log of the first alone, and starts nothing.
     let logs = setup.home.join("cache");
     keep_log::start((!setup.open && !setup.demo).then_some(logs.as_path()));
+    if let Some(topics) = setup.watch.take() {
+        watch::watch(hub.clone(), topics);
+    }
     // Read once and kept for as long as the hub runs, so every node can be made from it again.
     let setup: &'static Setup = Box::leak(Box::new(setup));
     if let Err(e) = start::start(&hub, setup).await {

@@ -188,7 +188,7 @@ impl World {
     }
 
     /// Whether something on the canvas draws props of this kind.
-    pub(crate) fn shows(&self, kind: &str) -> bool {
+    pub fn shows(&self, kind: &str) -> bool {
         self.on().any(|(one, _)| one.shows.iter().any(|shown| shown == kind))
             || self.drawn().any(|(_, _, draw)| draw.shows() == kind)
     }

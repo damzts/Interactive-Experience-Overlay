@@ -14,6 +14,8 @@
 
 **Three places to look**
 
+- **Something does not arrive:** start Pulse with `--watch`. The window shows what is said, by whom, and what caused it: `door.hello (door) > stage.put (rules)`. Add a
+  topic, such as `--watch room.*`, to see also what is in it. None of it is kept.
 - **Before a stream:** `cargo run --release -p pulse-hub -- --check`, with the hub closed. It starts nothing and spends nothing.
 - **During a stream:** `http://127.0.0.1:7777/healthz` on the same PC. `down` says what is wrong with a part.
 - **After a stream:** `cache/pulse.log`, and `cache/pulse.old.log` for the run before. No chat, no names and nothing you said is in them.

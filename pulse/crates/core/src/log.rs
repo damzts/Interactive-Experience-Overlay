@@ -11,8 +11,7 @@ use pulse_wire::{Code, Signal, stage, topic};
 use serde_json::Value;
 use std::collections::VecDeque;
 
-/// The hub's own name, on the signals it publishes itself.
-pub const HUB: &str = "hub";
+pub use pulse_wire::signal::HUB;
 
 /// What the loop limits need to know of a signal that is answered.
 #[derive(Clone, Copy)]

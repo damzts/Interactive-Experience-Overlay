@@ -20,6 +20,7 @@ This is where each one is by itself:
 |---|---|---|---|---|---|---|
 | `caption` | `[persona]` | 8% | 76% | 66% | 18% | 1267 x 194 |
 | `chat` | `[chat]` | 4% | 8% | 56% | 66% | 1075 x 713 |
+| `flow` | nothing | 34% | 4% | 32% | 44% | 614 x 475 |
 | `hint-card` | `[hints]` | 31% | 31% | 33% | 12% | 634 x 130 |
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
 | `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
@@ -69,6 +70,11 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 - **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
 
 Nothing moves without a reason. While nothing happens the page draws nothing new, so it takes no power from your game.
+
+## The hub itself
+
+`[components.flow]` draws the hub with everybody who said something since it started. A thicker line says more. It never knows what they say. To look at it
+yourself while viewers do not see it, add `alone = true` and open `http://127.0.0.1:7777/?area=flow` in a browser.
 
 ## Effects
 
