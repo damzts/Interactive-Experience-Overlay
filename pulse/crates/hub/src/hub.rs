@@ -29,6 +29,7 @@ pub struct Hub {
     bus: Mutex<Bus>,
     origins: OnceLock<Vec<String>>,
     components: OnceLock<Value>,
+    looks: OnceLock<Value>,
     own: OnceLock<Own>,
     media: OnceLock<PathBuf>,
     cues: OnceLock<PathBuf>,
@@ -65,6 +66,7 @@ impl Hub {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),
             components: OnceLock::new(),
+            looks: OnceLock::new(),
             own: OnceLock::new(),
             media: OnceLock::new(),
             cues: OnceLock::new(),
@@ -90,6 +92,16 @@ impl Hub {
     pub fn components(&self) -> &Value {
         static NONE: Value = Value::Array(vec![]);
         self.components.get().unwrap_or(&NONE)
+    }
+
+    /// How each persona looks, by its id, for the page alone to understand. Only the first call counts.
+    pub fn dress(&self, looks: &impl serde::Serialize) {
+        let _ = self.looks.set(json!(looks));
+    }
+
+    pub fn looks(&self) -> &Value {
+        static NONE: Value = Value::Null;
+        self.looks.get().unwrap_or(&NONE)
     }
 
     /// The owner's own components, effects and themes, served beside those of the page.

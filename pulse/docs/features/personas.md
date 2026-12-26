@@ -6,7 +6,7 @@ nothing more.
 The picture is on screen only while its persona works on an answer or talks. Without one, only its
 words are.
 
-With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme, for the name. With many
+With several personas, each caption begins with the name of whoever says it. Each has a colour of its own from the theme. With many
 personas the colours begin again. A chat message read aloud has a bar beside it like a quotation, a line of a huddle has a dashed frame, and a line because it is quiet is slanted.
 
 ## Add one
@@ -30,6 +30,23 @@ character = "a bored genius who would rather be at home. You answer in few words
 
 `character` goes into all that Claude writes as this persona. For several lines, use three quotes. Claude also picks the mood, which picks the picture. The rules on links,
 insults and personal details are built in, so nothing in `character` removes them.
+
+## How one looks
+
+`[persona.<id>.look]` is for the picture and the captions of one persona.
+
+```toml
+[persona.shintaro.look]
+comes_from = ["left", "top-right"]
+color = "#ff5a5a"
+caption = "bubble"
+```
+
+- **Places take turns** each time it comes on. If it talks again right away, it stays. Of two personas on screen, the second takes a free place if it has one.
+- **`right` and `left`** are its place in `world.toml` and the same place mirrored. With `bottom-` it rises from below, and with `top-` it hangs head down.
+- **Chat and captions step aside** for it. With a source for each component in OBS they cannot, because each is a page of its own.
+- **Its voice moves it**, as loud as the clip is, and an excited one moves faster.
+- **Captions follow the theme.** Each theme brings a look of its own, and the other looks use its letters and panels. `color` stays, but is made lighter where it could not be read.
 
 ## Who speaks
 
