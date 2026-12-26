@@ -3,7 +3,7 @@
 
 use crate::phrasebook::{self, MAX_CHARS, NAME_CHARS, Phrasebook, Word};
 use pulse_link::{Grant, Node, Out, steady_ms};
-use pulse_settings::{Language, config::Events, text::clean};
+use pulse_settings::{Language, config::Events, system, text::clean};
 use pulse_wire::{
     Signal,
     persona::{self, Done, Offer},
@@ -13,12 +13,9 @@ use serde_json::json;
 use std::{cmp::Reverse, time::Duration};
 
 /// How long the first event waits for others, so that a burst is one line.
-const SETTLE_MS: u64 = 2_000;
-/// When to stop waiting for the `done` of a line. The mouth keeps one for a minute at most
-/// before it says it.
-const GIVE_UP_MS: u64 = 120_000;
-/// More names than this become a number.
-const NAMES: usize = 3;
+fn settle_ms() -> u64 {
+    system::get().thanks.together_seconds * 1_000
+}
 
 struct News {
     kind: Alert,
@@ -87,7 +84,7 @@ impl Thanks {
 
     /// One line for all that happened, once the burst has settled and the last line is over.
     pub fn due(&mut self, now: u64) -> Option<Offer> {
-        let settled = self.news.first().is_some_and(|first| now.saturating_sub(first.at) >= SETTLE_MS);
+        let settled = self.news.first().is_some_and(|first| now.saturating_sub(first.at) >= settle_ms());
         if !settled || self.open.as_ref().is_some_and(|(_, until)| now < *until) {
             return None;
         }
@@ -112,7 +109,7 @@ impl Thanks {
         }
         self.offered += 1;
         let line_id = format!("thanks-{}", self.offered);
-        self.open = Some((line_id.clone(), now.saturating_add(GIVE_UP_MS)));
+        self.open = Some((line_id.clone(), now.saturating_add(system::get().line_ms())));
         Some(Offer { line_id, text, mood: said.mood, about: None, persona })
     }
 
@@ -121,8 +118,9 @@ impl Thanks {
         if names.is_empty() {
             return None;
         }
-        if names.len() > NAMES {
-            let more = names.split_off(NAMES).len();
+        let most = system::get().thanks.names;
+        if names.len() > most {
+            let more = names.split_off(most).len();
             names.push(format!("+{more}"));
         }
         let names = [("names", Some(names.join(", ")))];
@@ -220,7 +218,7 @@ mod tests {
         for what in events {
             hear(thanks, what, 0);
         }
-        thanks.due(SETTLE_MS).map(|offer| (offer.text, offer.mood))
+        thanks.due(settle_ms()).map(|offer| (offer.text, offer.mood))
     }
 
     #[test]
@@ -265,8 +263,8 @@ mod tests {
     fn what_happens_during_a_line_waits_for_its_end() {
         let mut thanks = thanks(&[]);
         hear(&mut thanks, sub("Ana"), 0);
-        assert_eq!(thanks.due(SETTLE_MS - 1), None, "others may follow");
-        let first = thanks.due(SETTLE_MS).unwrap();
+        assert_eq!(thanks.due(settle_ms() - 1), None, "others may follow");
+        let first = thanks.due(settle_ms()).unwrap();
         hear(&mut thanks, sub("Bo"), 3_000);
         hear(&mut thanks, sub("Cy"), 9_000);
         thanks.finished("a line of somebody else");
@@ -278,7 +276,7 @@ mod tests {
 
         hear(&mut thanks, sub("Di"), 12_000);
         assert_eq!(thanks.due(60_000), None);
-        assert!(thanks.due(11_000 + GIVE_UP_MS).is_some(), "a lost `done` does not silence her");
+        assert!(thanks.due(11_000 + system::get().line_ms()).is_some(), "a lost `done` does not silence her");
     }
 
     #[test]
@@ -308,7 +306,7 @@ mod tests {
         let by = |events: Vec<Happening>| {
             let mut thanks = some();
             events.into_iter().for_each(|what| hear(&mut thanks, what, 0));
-            thanks.due(SETTLE_MS).map(|offer| (offer.persona.unwrap(), offer.text))
+            thanks.due(settle_ms()).map(|offer| (offer.persona.unwrap(), offer.text))
         };
         let said = |id: &str, text: &str| Some((id.to_string(), text.to_string()));
         assert_eq!(by(vec![sub("Ana"), raid(10)]), said("ene", "Raider with 10. Also Ana."));

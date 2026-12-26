@@ -24,14 +24,28 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("mouth", "gap_seconds", 0.0, 60.0),
     ("mouth", "repeat_seconds", 0.0, 3_600.0),
     ("mouth", "longest_clip_seconds", 5.0, 120.0),
+    ("mouth", "reply_gap_seconds", 0.0, 600.0),
+    ("mouth", "read_gap_seconds", 0.0, 600.0),
+    ("mouth", "recap_gap_seconds", 0.0, 600.0),
+    ("mouth", "idle_gap_seconds", 0.0, 600.0),
+    ("mouth", "reply_late_seconds", 5.0, 600.0),
+    ("mouth", "read_late_seconds", 5.0, 600.0),
+    ("mouth", "late_seconds", 5.0, 600.0),
+    ("thanks", "together_seconds", 0.0, 60.0),
+    ("thanks", "names", 1.0, 10.0),
+    ("mic", "caption_most_seconds", 2.0, 60.0),
+    ("mic", "before_seconds", 1.0, 60.0),
     ("chat", "letters", 20.0, 78.0),
     ("chat", "lines_at_once", 1.0, 50.0),
     ("chat", "active_minutes", 1.0, 60.0),
     ("chat", "read_letters", 20.0, 150.0),
     ("chat", "read_within_seconds", 10.0, 600.0),
+    ("chat", "recap_messages", 10.0, 100.0),
+    ("chat", "recap_each", 1.0, 100.0),
     ("votes", "notice_seconds", 0.0, 600.0),
     ("votes", "countdown_seconds", 1.0, 30.0),
     ("world", "effect_most_seconds", 30.0, 600.0),
+    ("world", "raid_seconds", 5.0, 600.0),
     ("hints", "show_seconds", 5.0, 120.0),
     ("hints", "rest_minutes", 1.0, 240.0),
     ("memory", "exchanges", 1.0, 30.0),
@@ -43,6 +57,10 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("memory", "days_letters", 500.0, 8_000.0),
     ("memory", "days", 1.0, 60.0),
     ("memory", "full_notes", 10.0, 200.0),
+    ("memory", "worth_notes", 1.0, 10.0),
+    ("memory", "retry_minutes", 1.0, 1_440.0),
+    ("memory", "raid_viewers", 1.0, 10_000.0),
+    ("memory", "asked_notes", 1.0, 100.0),
     ("memory", "jobs", 10.0, 5_000.0),
     ("memory", "jobs_letters", 0.0, 8_000.0),
     ("memory", "found_report_letters", 0.0, 3_000.0),
@@ -80,6 +98,8 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
 pub struct System {
     pub hub: Tuning,
     pub mouth: Mouth,
+    pub thanks: Thanks,
+    pub mic: Mic,
     pub chat: Chat,
     pub votes: Votes,
     pub world: World,
@@ -97,6 +117,25 @@ pub struct Mouth {
     pub gap_seconds: u64,
     pub repeat_seconds: u64,
     pub longest_clip_seconds: u64,
+    pub reply_gap_seconds: u64,
+    pub read_gap_seconds: u64,
+    pub recap_gap_seconds: u64,
+    pub idle_gap_seconds: u64,
+    pub reply_late_seconds: u64,
+    pub read_late_seconds: u64,
+    pub late_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Thanks {
+    pub together_seconds: u64,
+    pub names: usize,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Mic {
+    pub caption_most_seconds: u64,
+    pub before_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,6 +145,8 @@ pub struct Chat {
     pub active_minutes: u64,
     pub read_letters: usize,
     pub read_within_seconds: u64,
+    pub recap_messages: usize,
+    pub recap_each: usize,
 }
 
 impl Chat {
@@ -122,6 +163,7 @@ pub struct Votes {
 #[derive(Debug, Deserialize)]
 pub struct World {
     pub effect_most_seconds: u64,
+    pub raid_seconds: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -141,6 +183,10 @@ pub struct Memory {
     pub days_letters: usize,
     pub days: usize,
     pub full_notes: usize,
+    pub worth_notes: usize,
+    pub retry_minutes: u64,
+    pub raid_viewers: u32,
+    pub asked_notes: usize,
     pub jobs: usize,
     pub jobs_letters: usize,
     pub found_report_letters: usize,
@@ -226,14 +272,16 @@ impl Claude {
 }
 
 impl System {
-    /// An answer that waited this long for the mouth is not said any more.
-    pub const ANSWER_WAITS_MS: u64 = 30_000;
-
     /// The longest from a question until its answer is said: it is made, it waits for the mouth, and some more.
     pub fn question_ms(&self) -> u64 {
         let claude = &self.claude;
         let made = claude.answer_seconds.max(claude.answer_haiku_seconds).max(claude.lookup_haiku_seconds);
-        (made + 10) * 1_000 + Self::ANSWER_WAITS_MS
+        (made + 10 + self.mouth.reply_late_seconds) * 1_000
+    }
+
+    /// The longest from an offer until its line is over, and some more.
+    pub fn line_ms(&self) -> u64 {
+        (self.mouth.late_seconds + self.mouth.longest_clip_seconds + 30) * 1_000
     }
 
     pub fn longest_clip_ms(&self) -> u64 {
@@ -384,6 +432,7 @@ mod tests {
         assert_eq!(system.limits(), Limits::default(), "a hub without the file");
         let slow = System::parse("[claude]\nrequest_seconds = 120\nanswer_seconds = 45").unwrap();
         assert_eq!((slow.question_ms(), slow.causes()), (85_000, 256 * 1024));
+        assert_eq!(System::parse("[mouth]\nreply_late_seconds = 60").unwrap().question_ms(), 90_000);
         assert_eq!(slow.claude.recap_tokens, system.claude.recap_tokens, "what a file leaves out stays");
     }
 

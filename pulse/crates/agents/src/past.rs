@@ -30,8 +30,6 @@ const NOTE_CHARS: usize = 300;
 const DAY_CHARS: usize = 200;
 /// The most that the host may ask to keep at once.
 const ASKED_CHARS: usize = 200;
-/// The most notes that were asked about, for the next tidying.
-const RECALLED: usize = 10;
 
 /// Whether what follows in `always.md` is Pulse's.
 pub(crate) fn is_learned(line: &str) -> bool {
@@ -241,7 +239,7 @@ impl Past {
         let mut recalled = self.asked_about();
         recalled.retain(|other| other != note);
         recalled.push(note.into());
-        let over = recalled.len().saturating_sub(RECALLED);
+        let over = recalled.len().saturating_sub(system::get().memory.asked_notes);
         recalled.drain(..over);
     }
 
