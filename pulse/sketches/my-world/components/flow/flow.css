@@ -1,7 +1,0 @@
-#flow > * { box-sizing: border-box; height: 100%; border-radius: var(--corner); background: var(--panel); }
-#flow svg { display: block; width: 100%; height: 100%; }
-#flow line { stroke: var(--accent); opacity: 0.8; }
-#flow circle { fill: var(--lit); stroke: var(--wire); stroke-width: 0.5; }
-#flow .talks { fill: var(--accent); }
-#flow .hub { fill: var(--under); stroke: var(--accent); }
-#flow text { fill: var(--text); font-size: 4.6px; text-anchor: middle; }

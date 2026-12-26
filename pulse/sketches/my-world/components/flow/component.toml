@@ -1,3 +1,0 @@
-# The hub itself: who said something, and how much.
-shows = ["flow"]
-position = { x = 66, y = 4, width = 32, height = 44 }
