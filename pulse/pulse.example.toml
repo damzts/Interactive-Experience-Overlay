@@ -1,11 +1,11 @@
-# Copy this file to pulse.toml. Restart the hub after a change. docs/features/ says how each feature behaves.
+# Copy this file to pulse.toml. Restart the hub after a change. docs/ says how each feature behaves.
 # A [table] turns its feature on. `#key = value` is a setting at its default: delete the # to change it.
 # An "example" is not a default. What is on screen is in world.toml.
 
 #bind = "127.0.0.1:7777"
 #origins = []                # other addresses that may open the overlay, for OBS on another PC. Then `bind` is that address too
 
-# A program of your own joins with a pass, see docs/use/connect.md. Take the "# " off, and add one for each program.
+# A program of your own joins with a pass, see docs/inputs/programs.md. Take the "# " off, and add one for each program.
 # [[pass]]
 # who = "thermometer"
 # run = ["node", "thermometer.mjs"]   # the hub starts it. Without this, start it yourself and give it a `key` here
@@ -15,7 +15,7 @@
 # sole = []                            # topics that nobody else may say
 # keeps = false                        # true: what it put on screen stays when it leaves
 
-#[[when]]                    # example. A rule: when one thing is said, say another. See docs/features/rules.md
+#[[when]]                    # example. A rule: when one thing is said, say another. See docs/rules/rules.md
 #hear = "room.heat"          # or room.* for all that begin so
 #above = { celsius = 25 }    # example. Only if this value is above it. Without it, always
 #rest_seconds = 0            # from one time to the next
@@ -165,7 +165,7 @@ do = "!hint"
 # ---- 3. Claude on your API key. It costs money ----
 
 #[claude]
-#api_key = "paste-your-key-here"   # example, see docs/features/claude.md
+#api_key = "paste-your-key-here"   # example, see docs/claude/claude.md
 #max_usd_per_day = 3.0       # example. In 24 hours, for everything on this key together
 
 #[responder]                 # answers you, and viewers who name a persona
@@ -189,7 +189,7 @@ do = "!hint"
 
 # ---- 4. Jobs for Claude on your GitHub repository ----
 
-#[github]                    # example, see docs/features/jobs.md
+#[github]                    # example, see docs/claude/jobs.md
 #github_token = "paste-your-token-here" # for this repository only
 #repo = "https://github.com/you/your_repo"
 #base = "main"               # the branch that work starts from and goes into
@@ -218,7 +218,7 @@ do = "!hint"
 #full_report = true          # false keeps the report in the hub's window
 #show_seconds = 60           # the result stays at least so long. A long report stays until it was read
 
-#[task]                      # on your Claude subscription, see docs/features/jobs.md
+#[task]                      # on your Claude subscription, see docs/claude/jobs.md
 #routine = "trig_YourRoutineId"            # example
 #routine_token = "paste-your-token-here"   # example
 #instructions = ""           # how Claude should work. It goes with every task

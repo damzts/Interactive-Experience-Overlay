@@ -46,7 +46,7 @@ impl Need {
             }
             Self::Key => (config.claude.api_key.reveal().is_some(), "`api_key` under [claude]"),
             Self::GitHub => {
-                (config.github.is_some(), "a table [github] with `repo` and `base`, see docs/features/jobs.md")
+                (config.github.is_some(), "a table [github] with `repo` and `base`, see docs/claude/jobs.md")
             }
             Self::Responder => {
                 (config.responder.is_some(), "[responder], which answers the questions that its window shows")

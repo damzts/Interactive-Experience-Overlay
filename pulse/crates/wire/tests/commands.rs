@@ -1,4 +1,4 @@
-//! Fails when `host::Command` and the table of `docs/use/commands.md` do not have the same commands.
+//! Fails when `host::Command` and the table of `docs/rules/commands.md` do not have the same commands.
 
 use pulse_wire::{
     Signal,
@@ -8,7 +8,7 @@ use schemars::schema_for;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-const PAGE: &str = include_str!("../../../docs/use/commands.md");
+const PAGE: &str = include_str!("../../../docs/rules/commands.md");
 
 /// The words that the schema of the enum lists, so that a new one cannot be left out here.
 fn words(schema: &Value) -> BTreeSet<String> {

@@ -119,7 +119,7 @@ fn wire_topics() -> Vec<String> {
 }
 
 const NODES: &str = "docs/nodes.md";
-const SCREEN: &str = "docs/features/screen.md";
+const SCREEN: &str = "docs/world/screen.md";
 
 fn read(page: &str) -> String {
     let text = fs::read_to_string(root().join(page)).unwrap_or_else(|why| panic!("{page}: {why}"));
@@ -277,7 +277,7 @@ async fn whoever_reads_chat_hears_what_was_removed() {
     assert_eq!(
         never_forget(&nodes),
         Vec::<&str>::new(),
-        "hear `twitch.removed` and forget it, see docs/concepts/trust.md"
+        "hear `twitch.removed` and forget it, see docs/inside/trust.md"
     );
     for who in KEEP_NO_CHAT {
         assert!(nodes.iter().any(|node| node.who == who), "{who} is gone, so take it off the list");
@@ -347,15 +347,15 @@ fn unnamed(doc: &str, settings: &[String]) -> Vec<String> {
 fn every_feature_can_be_found() {
     let settings = settings();
     let mut pages = vec![];
-    files(&root().join("docs/features"), "md", &mut pages);
+    PARTS.iter().for_each(|part| files(&root().join("docs").join(part), "md", &mut pages));
     let depth: String = pages.iter().map(|page| fs::read_to_string(page).unwrap()).collect();
     let tables: Vec<String> = settings.into_iter().filter(|name| name != "pass").collect();
     let explained: Vec<String> = tables.iter().filter(|name| *name != "host").cloned().collect();
-    assert_eq!(unnamed(&depth, &explained), Vec::<String>::new(), "no page in docs/features is about these");
-    assert!(names(&read("docs/use/commands.md"), "host"));
-    let list = read("docs/use/turn-on.md");
+    assert_eq!(unnamed(&depth, &explained), Vec::<String>::new(), "no page of the four parts is about these");
+    assert!(names(&read("docs/rules/commands.md"), "host"));
+    let list = read("docs/start.md");
     let features: Vec<String> = tables.into_iter().filter(|name| !NO_FEATURE.contains(&name.as_str())).collect();
-    assert_eq!(unnamed(&list, &features), Vec::<String>::new(), "docs/use/turn-on.md leaves these out");
+    assert_eq!(unnamed(&list, &features), Vec::<String>::new(), "docs/start.md leaves these out");
     assert_eq!(unnamed(&list.replace("`[vote]`", ""), &features), ["vote"]);
 }
 
@@ -374,7 +374,7 @@ fn every_page_is_in_the_menu_once() {
     let pages: Vec<String> = found.iter().map(name).filter(|page| page != "SUMMARY.md").collect();
     let menu = read("docs/SUMMARY.md");
     assert_eq!(not_once(&menu, &pages), Vec::<String>::new());
-    assert_eq!(not_once(&menu.replace("(use/start.md)", "(use/commands.md)"), &pages).len(), 2);
+    assert_eq!(not_once(&menu.replace("(rules/rules.md)", "(rules/commands.md)"), &pages).len(), 2);
 }
 
 /// Links that work in the repository and not on the site, which has only the folder `docs`.
@@ -392,8 +392,8 @@ fn no_link_leaves_the_site() {
         let doc = fs::read_to_string(page).unwrap();
         assert_eq!(leaving(&doc, page, &docs), Vec::<&str>::new(), "{}", page.display());
     }
-    let doc = "[a](start.md) [b](../README.md) [c](../../README.md) [d](#here)";
-    assert_eq!(leaving(doc, &docs.join("use/commands.md"), &docs), ["../../README.md"]);
+    let doc = "[a](rules.md) [b](../README.md) [c](../../README.md) [d](#here)";
+    assert_eq!(leaving(doc, &docs.join("rules/commands.md"), &docs), ["../../README.md"]);
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn no_page_points_at_nothing() {
 /// The words that `design` says are not used.
 fn unused_words(design: &str) -> Vec<&str> {
     let line = design.lines().find_map(|line| line.strip_prefix("Words that are not used: "));
-    line.expect("the big picture lists the words that are not used").split('"').skip(1).step_by(2).collect()
+    line.expect("the page on how it works lists the words that are not used").split('"').skip(1).step_by(2).collect()
 }
 
 /// Lines of `doc` with one of these words, alone or in the plural.
@@ -449,7 +449,7 @@ fn misnamed(doc: &str, unused: &[&str]) -> Vec<String> {
 
 #[test]
 fn no_page_uses_a_word_that_is_not_used() {
-    let words = read("docs/concepts/big-picture.md");
+    let words = read("docs/inside/how-it-works.md");
     let unused = unused_words(&words);
     let mut pages = ["README.md", "task-routine.md", "pulse.example.toml"].map(|name| root().join(name)).to_vec();
     files(&root().join("docs"), "md", &mut pages);
@@ -468,8 +468,12 @@ fn a_word_that_is_not_used_is_caught() {
     assert_eq!(misnamed(doc, &unused), ["Short Scenes.", "A `world node`, here"]);
 }
 
-/// The most words on a page of each part. The first is for a quick look, and a concept is one idea.
-const LENGTH: [(&str, usize); 3] = [("use", 800), ("features", 1600), ("concepts", 700)];
+/// What Pulse is made of. Each has a folder in `docs`.
+const PARTS: [&str; 4] = ["inputs", "rules", "claude", "world"];
+
+/// The most words on a page in these folders.
+const LENGTH: [(&str, usize); 5] =
+    [("inputs", 900), ("rules", 1100), ("claude", 1600), ("world", 1100), ("inside", 900)];
 
 /// Links from a page to others, so that each can be read by itself.
 const MOST_LINKS: usize = 2;
@@ -492,7 +496,7 @@ fn a_page_is_short_and_stands_by_itself() {
 
 #[test]
 fn a_link_that_leads_nowhere_is_caught() {
-    let docs = root().join("docs/features");
+    let docs = root().join("docs/world");
     let doc =
         "# Here\n[a](#here) [b](screen.md#components) [c](https://x.y/z) [d](gone.md) [e](screen.md#gone) [f](#gone)";
     assert_eq!(broken_links(doc, &docs), ["gone.md#", "screen.md#gone", "#gone"]);

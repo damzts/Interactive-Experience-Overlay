@@ -1,40 +1,42 @@
 # Summary
 
-[Pulse](README.md)
+[What is Pulse?](README.md)
 
-# Use it
+[Start](start.md)
 
-- [Start](use/start.md)
-- [Connect a program](use/connect.md)
-- [Turn things on](use/turn-on.md)
-- [Commands](use/commands.md)
-- [When something is wrong](use/trouble.md)
+# Inputs
 
-# What comes with it
+- [Twitch](inputs/twitch.md)
+- [Your voice](inputs/mic.md)
+- [Your own programs](inputs/programs.md)
 
-- [The screen](features/screen.md)
-- [Show your own things](features/own.md)
-- [Rules](features/rules.md)
-- [Personas and what they say](features/personas.md)
-- [Hearing: chat and mic](features/hearing.md)
-- [Claude: answers, recaps, memory](features/claude.md)
-- [Jobs: sessions and tasks](features/jobs.md)
+# Rules
 
-# Concepts
+- [Rules](rules/rules.md)
+- [Commands](rules/commands.md)
 
-- [The big picture](concepts/big-picture.md)
-- [Follow one message](concepts/one-message.md)
-- [Nodes and signals](concepts/signals.md)
-- [What is true now](concepts/truth.md)
-- [When something breaks](concepts/failure.md)
-- [One mouth](concepts/one-mouth.md)
-- [Memory without a recording](concepts/memory.md)
-- [Money](concepts/money.md)
-- [Trust](concepts/trust.md)
-- [Changing Pulse](concepts/changing-pulse.md)
+# Claude
+
+- [What Claude does](claude/claude.md)
+- [Personas](claude/personas.md)
+- [What personas say](claude/speaking.md)
+- [Memory](claude/memory.md)
+- [Jobs](claude/jobs.md)
+
+# World
+
+- [The screen](world/screen.md)
+- [Effects, votes and hints](world/effects.md)
+- [Show your own things](world/own.md)
+
+# Inside
+
+- [How it works](inside/how-it-works.md)
+- [Trust](inside/trust.md)
+- [Changing Pulse](inside/changing-pulse.md)
 
 ---
 
-[All settings](use/settings.md)
+[All settings](settings.md)
 
 [List of nodes and topics](nodes.md)
