@@ -1,7 +1,7 @@
 # The screen
 
-The overlay is one transparent web page that the hub serves on your PC. OBS shows it over your game. It only shows things: nothing can be clicked in it, and it
-says nothing back to the hub.
+The overlay is one transparent web page that the hub serves on your PC. OBS shows it over your game. Nothing can be clicked in it, and it says
+nothing back to the hub.
 
 `world.toml` says what is on it. The hub reads it at the start.
 
@@ -9,10 +9,10 @@ says nothing back to the hub.
 
 A component is one part of the picture, such as chat or a card. Each is on when its table is in `world.toml`.
 
-A component reads what is true, such as "a vote is open, 9 to 5", and draws it its own way. So two of them can show the same thing, as signs on
-the wire and as a card. Turn on only one of the two, or you see it twice. If a component's feature is off, the hub's window says so at the start.
+Two of them can show the same thing, such as a vote, as signs on the wire and as a card. Turn on only one of the two. If a component's feature
+is off, the hub's window says so at the start.
 
-This is where each one is by itself:
+Where each one is by itself:
 
 <!-- made from the code: components -->
 
@@ -25,6 +25,7 @@ This is where each one is by itself:
 | `job-card` | `[session]` or `[task]` | 66% | 4% | 32% | 22% | 614 x 238 |
 | `persona` | `[persona]` | 75% | 42% | 24% | 58% | 461 x 626 |
 | `question-card` | `[desk]` | 31% | 4% | 33% | 26% | 634 x 281 |
+| `street` | `[twitch]` or `[session]` or `[task]` | 0% | 92% | 100% | 8% | 1920 x 86 |
 | `vote-card` | `[vote]` | 4% | 4% | 26% | 40% | 499 x 432 |
 | `wires` | nothing | 0% | 0% | 100% | 100% | 1920 x 1080 |
 | `work-card` | `[backstage]` | 66% | 27% | 32% | 14% | 614 x 151 |
@@ -32,7 +33,7 @@ This is where each one is by itself:
 <!-- end -->
 
 - Places and sizes are in percent of the canvas, and text follows the height. So the page fits any canvas, and its size is only in OBS.
-- Effects are behind everything, then the wires, then the rest.
+- The street is behind everything, then effects, the wires, and the rest.
 - To move one, set `x`, `y`, `width` and `height` in its table. What you leave out stays. The text keeps its size.
 
 ```toml
@@ -71,10 +72,21 @@ A long line is cut. Viewers keep the colours they chose on Twitch.
 
 Nothing moves without a reason. While nothing happens the page draws nothing new, so it takes no power from your game.
 
+## The street
+
+`[components.street]` is a row of houses along the bottom edge. It begins with a few dark roofs, and remembers the evening until
+the hub ends, in counts without names:
+
+- **A window** lights up for each sub or gift, and **a lamp** for some followers.
+- **A flag** is a raid, **smoke** a finished job, and **a weather vane** a vote.
+- More of anything brings more houses. When the street is full, one light stands for several.
+
+While a persona talks or thinks, somebody is at home behind the big window.
+
 ## The hub itself
 
-`[components.flow]` draws the hub with everybody who said something since it started. A thicker line says more. It never knows what they say. To look at it
-yourself while viewers do not see it, add `alone = true` and open `http://127.0.0.1:7777/?area=flow` in a browser.
+`[components.flow]` draws the hub with everybody who said something since it started. A thicker line says more. It never knows what they say. With
+`alone = true`, only you see it.
 
 ## Effects
 
@@ -146,6 +158,4 @@ Close Pulse before you start it. It has the same address, so the sources in OBS 
 | `cannot bind` | Another program uses the port, or a second hub runs. Close it, or change `bind`, also in OBS |
 | `unknown host` in place of the page | You opened it at an address that is not in `origins` |
 | `is now in world.toml` | Delete `theme` and `[world]` from `pulse.toml`, and set them in `world.toml` |
-| `an effect does not happen` | The reason follows on the same line |
 | `no vote started` | One is open already, or you asked for something that is not in `about` |
-| A name stops the start | `world.toml` has an effect or a component that does not exist. The hub lists those that do |

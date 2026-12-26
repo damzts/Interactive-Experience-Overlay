@@ -41,6 +41,7 @@ fn current() -> Value {
             "crowd": schema_for!(stage::CrowdProps),
             "flow": schema_for!(stage::FlowProps),
             "raid": schema_for!(stage::RaidProps),
+            "evening": schema_for!(stage::EveningProps),
             "vote": schema_for!(stage::VoteProps),
             "job": schema_for!(stage::JobProps),
             "work": schema_for!(stage::WorkProps),

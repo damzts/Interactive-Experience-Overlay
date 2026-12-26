@@ -51,8 +51,9 @@ async fn nodes(test: &str) -> Vec<Pass> {
     fs::create_dir_all(&home).unwrap();
     fs::write(home.join("pulse.toml"), everything()).unwrap();
     fs::write(home.join("phrasebook.toml"), "").unwrap();
-    // For `flow`, and for `viewer-gate`, which is there only if viewers may bring an effect.
-    fs::write(home.join("world.toml"), "[components.flow]\n[effects.rain]\nby = ['viewer']").unwrap();
+    // For `flow` and `evening`, and for `viewer-gate`, which is there only if viewers may bring an effect.
+    fs::write(home.join("world.toml"), "[components.flow]\n[components.street]\n[effects.rain]\nby = ['viewer']")
+        .unwrap();
     let mut nodes = starts(&home, &[]).await;
     let demo = starts(&home, &["--demo"]).await;
     nodes.extend(demo.into_iter().filter(|pass| pass.who == "demo"));
@@ -239,7 +240,10 @@ async fn a_check_knows_which_nodes_start() {
     for (toml, world) in [
         (everything(), rain),
         (everything(), ""),
-        (format!("{some}[[when]]\nhear = 'a.b'\nsay = 'b.c'\n"), "[components.flow]\nalone = true"),
+        (
+            format!("{some}[[when]]\nhear = 'a.b'\nsay = 'b.c'\n"),
+            "[components.flow]\nalone = true\n[components.street]",
+        ),
         (persona.into(), ""),
         (format!("{persona}[claude]\napi_key = 'k'\n[digest]\nask = false\n[vote]\n"), rain),
     ] {

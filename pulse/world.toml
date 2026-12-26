@@ -35,6 +35,7 @@
 #[components.question-card]  # needs [desk]
 #[components.hint-card]      # needs [hints]
 
+#[components.street]         # houses along the bottom edge, which light up with each sub, raid and finished job of the evening
 #[components.flow]           # the hub itself: who says something, and how much. With `alone = true`, only you see it
 
 # One of your own, without a file. `shows` is the kind of the fact that a program says, and {name} is a value in it. `as` is number,
