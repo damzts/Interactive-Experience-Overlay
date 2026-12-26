@@ -3,7 +3,7 @@
 /pulse.toml
 *.ndjson
 /recordings
-/cache
+cache/
 /whisper/
 /nemo/
 /supertonic/

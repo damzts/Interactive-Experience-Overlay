@@ -17,6 +17,7 @@ mod reader;
 mod responder;
 mod twitch;
 mod vote;
+mod when;
 mod world;
 
 pub use chat::Chat;
@@ -34,6 +35,7 @@ pub use reader::Reader;
 pub use responder::Responder;
 pub use twitch::Twitch;
 pub use vote::Vote;
+pub use when::When;
 pub use world::{Shown, World};
 
 use crate::{
@@ -90,6 +92,10 @@ pub struct Config {
     /// From a file of its own, which holds no keys.
     #[serde(skip)]
     pub world: World,
+
+    /// What is said when something is heard.
+    #[serde(default)]
+    pub when: Vec<When>,
 
     /// Programs outside the hub that may join it, each with a key.
     #[serde(default, rename = "pass")]
@@ -277,6 +283,7 @@ impl Config {
             task,
             backstage,
             desk,
+            when,
             // Alone, these turn nothing on.
             bind: _,
             origins: _,
@@ -304,6 +311,7 @@ impl Config {
             feature("task", task, &[Persona, GitHub]),
             feature("backstage", backstage, &[]),
             feature("desk", desk, &[Persona, Responder]),
+            Feature { name: "when", needs: &[], table: when.first().map(|one| one as _) },
         ]
     }
 

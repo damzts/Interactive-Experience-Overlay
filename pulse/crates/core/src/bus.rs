@@ -452,7 +452,12 @@ impl Bus {
 
     /// The signals still in the log, oldest first.
     pub fn recent(&self) -> impl Iterator<Item = &Signal> {
-        self.log.since(0)
+        self.since(0)
+    }
+
+    /// Those of them after the one with this number.
+    pub fn since(&self, n: u64) -> impl Iterator<Item = &Signal> {
+        self.log.since(n)
     }
 
     /// The verified name of a session.

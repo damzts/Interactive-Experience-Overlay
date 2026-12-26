@@ -23,6 +23,7 @@
 #y = 8
 #width = 56
 #height = 66
+#alone = false              # true takes any component off the page with all of them. It is then only at its own address, ?area=chat
 
 [components.persona]         # the picture of who talks. Needs a persona
 [components.caption]         # what a persona and you say. Needs a persona
@@ -33,6 +34,8 @@
 #[components.work-card]      # what Claude thinks about and what it used. Needs [backstage]
 #[components.question-card]  # needs [desk]
 #[components.hint-card]      # needs [hints]
+
+#[components.flow]           # the hub itself: who says something, and how much. With `alone = true`, only you see it
 
 # One of your own, without a file. `shows` is the kind of the fact that a program says, and {name} is a value in it. `as` is number,
 # text, list, trend or timer. What each of them takes is in docs/features/own.md.
@@ -47,7 +50,7 @@
 
 #[effects.fireworks]
 #on = true                   # false turns it off for everybody
-#by = ["raid"]               # example. Without it, as in that file, and so for the next two
+#by = ["raid"]               # example. Without it, as in that file, and so for the next two. "program" lets yours bring it
 #seconds = 20                # example, 3 to 3600
 #rest_seconds = 60           # example
 #least = 10                  # example. A smaller one does not bring it: viewers of a raid, subs of gifts, months of a resub

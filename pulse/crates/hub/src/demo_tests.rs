@@ -157,6 +157,10 @@ async fn nothing_that_the_stage_is_told_names_a_thing_in_the_picture() {
         if matches!(body["kind"].as_str(), Some("message" | "question" | "caption")) {
             body["props"]["text"] = Value::Null;
         }
+        // These are names of nodes.
+        if body["kind"] == "flow" {
+            body["props"] = Value::Null;
+        }
         body.to_string()
     });
     let told: Vec<String> = told.collect();
