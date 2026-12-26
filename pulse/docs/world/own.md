@@ -30,17 +30,19 @@ warn_below = 100
 | `number` | a value, and a bar if it has a `most` | `value`, and if you like `unit`, `least`, `most`, `warn_above`, `warn_below` |
 | `dial` | a value on a round dial, to read from far away | `value` and `most`, and if you like `unit`, `least`, `warn_above`, `warn_below` |
 | `text` | words | `text`, and if you like `note` |
-| `image` | a picture of yours | `file`, its path in the folder `media` of `[cast]` |
+| `image` | a picture of yours | `file`, its path in the folder `media` of `[cast]`. Or `value` and `steps`, each with a `file` and the number that it is `from` |
+| `count` | a picture of yours, several times | `file` and `value`, and if you like `most`. What is missing to that is dim |
 | `list` | a line for each of several things | `rows`, and of each row `text` and if you like `value`. `at_most` lines |
 | `bars` | several things compared, with a bar for each | `rows`, and of each row `text` and `value`. The longest bar is full, or one that reaches `most`. `at_most` bars |
 | `lights` | a small light for each of several things | `rows`, and of each row `text` and `lit`. `at_most` lights |
 | `trend` | how a value went | `value`, and if you like `unit`, `least`, `most`. The last `minutes` |
-| `timer` | the time to a moment or since one | `until` or `since`, in milliseconds of 1970 or as a date |
+| `timer` | the time to a moment or since one | `until` or `since`, in milliseconds of 1970 or as a date. `until = "end"` is when the fact itself goes |
 
-- All but the image can have a `title`. Every setting is a value, or a text with `{name}` where a value of the fact goes. What is not in the fact stays empty.
+- All but `image` and `count` can have a `title`. Every setting is a value, or a text with `{name}` where a value of the fact goes. What is not in the fact stays empty.
 - `rows` is a list, such as `"{players}"`. If its rows are plain words, each is `{it}`. If it is names with values, each is `{key}` and `{value}`.
 - A light is lit by `true`, by a number above 0, and by any text except an empty one, `false`, `off` and `0`.
 - No value is good or bad by itself. Only `warn_above` and `warn_below` change the colour.
+- Your pictures sway while there is wind.
 - Bars and lights stand in the order of the rows. A bar moves when its value changes.
 - Several facts of one kind stand below each other. The theme decides the colours.
 - A trend begins again when the page is loaded again, because only the page remembers it.
@@ -49,6 +51,31 @@ The fact can pick the picture. This one shows `sky/rain.png` while it rains and 
 
 ```toml
 draw = { shows = "effect", as = "image", file = "sky/{effect}.png" }
+```
+
+A number can pick it too:
+
+```toml
+draw = { shows = "chat", as = "image", value = "{viewers}", steps = [{ from = 0, file = "calm.png" }, { from = 20, file = "wild.png" }] }
+```
+
+This draws five hearts, and those that are lost are dim:
+
+```toml
+draw = { shows = "boss", as = "count", file = "heart.png", value = "{lives}", most = 5 }
+```
+
+A break of five minutes needs one rule in `pulse.toml`, and `!brb` starts it. The fact goes after `ttl_ms`, and the timer counts down to that. Without `ttl_ms` there is no timer:
+
+```toml
+[[when]]
+hear = "do.brb"
+say = "stage.put"
+body = { id = "brb", kind = "break", ttl_ms = 300000, props = { title = "Back in" } }
+```
+
+```toml
+draw = { shows = "break", as = "timer", title = "{title}", until = "end" }
 ```
 
 For example, a program or a rule says `"props": { "doors": { "Front": "off", "Garden": true } }`, and this draws two lights:

@@ -48,8 +48,14 @@ async fn look(setup: &Setup, features: &[Feature<'_>]) -> Vec<Found> {
         let told = setup.config.waiting().into_iter().chain(setup.config.unasked()).chain(setup.config.off_but_seen());
         told.map(|told| (told, Ok(()))).collect()
     };
+    let media = setup.config.media().map(|media| (media, setup.home.join(media)));
+    if let Some((media, dir)) = &media {
+        let is = dir.is_dir().then_some(());
+        let why = || format!("there is no folder {}. Make it or correct `media`", dir.display());
+        more.push((format!("[cast] media {media:?}"), is.ok_or_else(why)));
+    }
     if let Some(cast) = &cast {
-        more.extend(on_stage(cast, &setup.home));
+        more.extend(on_stage(cast, &setup.home, &media.map(|(_, dir)| dir).unwrap_or_default()));
     }
     more.extend(mic(setup));
     if let Some(cast) = &cast {
@@ -209,18 +215,9 @@ fn twitch(setup: &Setup) -> Vec<Found> {
 }
 
 /// The pictures and voices of the personas.
-fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
+fn on_stage(cast: &Cast, home: &Path, media: &Path) -> Vec<Found> {
     let mut found: Vec<Found> = vec![];
     let mut add = |what: String, is: Result<(), String>| found.push((what, is));
-    let dir = cast.media.as_ref().map(|media| home.join(media)).unwrap_or_default();
-    if let Some(media) = &cast.media {
-        let is = if dir.is_dir() {
-            Ok(())
-        } else {
-            Err(format!("there is no folder {}. Make it or correct `media`", dir.display()))
-        };
-        add(format!("[cast] media {media:?}"), is);
-    }
     add(format!("[cast] main is {}", cast.main().id), Ok(()));
     for persona in cast.personas() {
         let table = format!("persona.{}", persona.id);
@@ -229,7 +226,7 @@ fn on_stage(cast: &Cast, home: &Path) -> Vec<Found> {
             add(format!("[{table}] has no `avatar`, so only its words are on screen"), Ok(()));
         }
         for (what, file) in persona.avatar.all() {
-            add(format!("[{table}] {what} picture {file:?}"), picture(&dir, file));
+            add(format!("[{table}] {what} picture {file:?}"), picture(media, file));
         }
         let Some(voice) = &persona.voice else { continue };
         let writes = voice.command.iter().any(|arg| arg.contains("{out}"));
