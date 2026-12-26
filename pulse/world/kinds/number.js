@@ -4,7 +4,7 @@
 /** Not more digits than one can read. @param {any} value */
 export const short = (value) => (typeof value === "number" ? String(Math.round(100 * value) / 100) : typeof value === "object" ? "" : String(value ?? ""));
 /** @param {any} value */
-const known = (value) => value !== undefined && value !== null && value !== "" && Number.isFinite(Number(value));
+export const known = (value) => value !== undefined && value !== null && value !== "" && Number.isFinite(Number(value));
 
 /** How much of the way from the least to the most it is, from 0 to 1. Nothing if there is no such way.
  * @param {any} value @param {any} least @param {any} most */

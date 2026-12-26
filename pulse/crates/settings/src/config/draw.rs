@@ -48,7 +48,19 @@ pub enum Draw {
     Image {
         shows: String,
         /// Its path in there. With `{name}` the fact picks one of several.
+        file: Option<String>,
+        /// In place of `file`, a number picks one of the `steps`.
+        value: Option<Fill>,
+        #[serde(default)]
+        steps: Vec<Step>,
+    },
+    /// A picture of the owner as many times as a value says.
+    Count {
+        shows: String,
         file: String,
+        value: Fill,
+        /// What is missing to it is dim. Without it, nothing is.
+        most: Option<Fill>,
     },
     /// A line for each of several things, in their order.
     List {
@@ -104,6 +116,14 @@ pub enum Draw {
     },
 }
 
+/// Which picture there is from a value on, until the next step.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    from: f64,
+    file: String,
+}
+
 fn five() -> u32 {
     5
 }
@@ -111,6 +131,9 @@ fn five() -> u32 {
 impl Draw {
     const ROWS: RangeInclusive<u32> = 1..=20;
     const MINUTES: RangeInclusive<u32> = 1..=240;
+    const STEPS: usize = 20;
+    /// `world/kinds/count.js` draws no more either, whatever a fact says.
+    const PICTURES: RangeInclusive<f64> = 1.0..=20.0;
 
     /// The kind of facts that it draws.
     pub fn shows(&self) -> &str {
@@ -119,6 +142,7 @@ impl Draw {
             | Self::Dial { shows, .. }
             | Self::Text { shows, .. }
             | Self::Image { shows, .. }
+            | Self::Count { shows, .. }
             | Self::List { shows, .. }
             | Self::Bars { shows, .. }
             | Self::Lights { shows, .. }
@@ -137,6 +161,16 @@ impl Draw {
                 within("at_most", at_most, Self::ROWS)
             }
             Self::Trend { minutes, .. } => within("minutes", minutes, Self::MINUTES),
+            Self::Image { file, value, steps, .. } => match (file, value, steps.len()) {
+                (Some(_), None, 0) => Ok(()),
+                (None, Some(_), 1..=Self::STEPS) if steps.is_sorted_by(|one, next| one.from < next.from) => Ok(()),
+                (None, Some(_), 1..=Self::STEPS) => Err("each of the `steps` must begin above the one before".into()),
+                (None, Some(_), _) => Err(format!("`steps` must be 1 to {}", Self::STEPS)),
+                _ => Err("an image needs `file`, or `value` and `steps`, and not both".into()),
+            },
+            Self::Count { most: Some(Fill::Number(most)), .. } if !Self::PICTURES.contains(most) => {
+                Err(format!("`most` must be {} to {}", Self::PICTURES.start(), Self::PICTURES.end()))
+            }
             Self::Timer { until, since, .. } if until.is_some() == since.is_some() => {
                 Err("a timer needs `until` or `since`, and not both".into())
             }
@@ -176,6 +210,8 @@ mod tests {
             ("as = 'bars'\nrows = '{a}'\ntext = '{b}'\nvalue = '{c}'", "value", "{c}"),
             ("as = 'lights'\nrows = '{a}'\ntext = '{b}'\nlit = '{c}'", "lit", "{c}"),
             ("as = 'image'\nfile = '{a}.png'", "file", "{a}.png"),
+            ("as = 'image'\nvalue = '{a}'\nsteps = [{ from = 0, file = 'b.png' }]", "value", "{a}"),
+            ("as = 'count'\nfile = 'a.png'\nvalue = '{b}'\nmost = '{c}'", "most", "{c}"),
         ] {
             let world = room(draw).unwrap().world;
             let told = serde_json::to_value(&world.shown()[0].draw).unwrap();
@@ -199,7 +235,15 @@ mod tests {
             ("as = 'lights'\nrows = '{a}'\ntext = '{b}'", "missing field `lit`"),
             ("as = 'lights'\nrows = '{a}'\ntext = '{b}'\nlit = 1\nat_most = 0", "`at_most` must be 1 to 20"),
             ("as = 'trend'\nvalue = '{a}'\nminutes = 999", "`minutes` must be 1 to 240"),
-            ("as = 'image'", "missing field `file`"),
+            ("as = 'image'", "an image needs `file`, or `value` and `steps`"),
+            ("as = 'image'\nfile = 'a.png'\nvalue = 1", "and not both"),
+            ("as = 'image'\nvalue = 1", "`steps` must be 1 to 20"),
+            (
+                "as = 'image'\nvalue = 1\nsteps = [{ from = 5, file = 'a' }, { from = 5, file = 'b' }]",
+                "`steps` must begin above the one before",
+            ),
+            ("as = 'count'\nvalue = 1", "missing field `file`"),
+            ("as = 'count'\nvalue = 1\nfile = 'a.png'\nmost = 21", "`most` must be 1 to 20"),
             ("as = 'timer'", "`until` or `since`"),
         ] {
             let why = room(draw).unwrap_err();
