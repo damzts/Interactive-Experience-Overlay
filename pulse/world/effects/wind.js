@@ -2,15 +2,19 @@
 import { width } from "../kit.js";
 
 export const AIR = { wind: 1 };
-export const SKY = "linear-gradient(#1d5a5ef0, #2b7a78c0 50%, #2b7a7860)";
+/** @param {number} share How light it is. @param {number} seen Both in percent. */
+const air = (share, seen) => `color-mix(in srgb, color-mix(in srgb, color-mix(in oklch, var(--accent) 50%, var(--done)) ${share}%, var(--under)) ${seen}%, transparent)`;
+export const SKY = `linear-gradient(${air(36, 94)}, ${air(52, 75)} 50%, ${air(52, 38)})`;
 /** One in three stays for as long as it blows. The others only come with its front. */
 const LEAVES = 21, STAYS = 3;
-const COLOURS = ["#e8a13c", "#d9642e", "#f0c65a"];
+/** @param {number} yellow @param {number} share How light it is. Both in percent. */
+const dry = (yellow, share) => `color-mix(in srgb, color-mix(in oklch, var(--asks) ${yellow}%, var(--failed)) ${share}%, var(--under))`;
+const COLOURS = [dry(80, 88), dry(20, 82), dry(100, 96)];
 
 /** @param {HTMLElement} el @returns {import("../kinds/effect.js").Draw} */
 export default function wind(el) {
   const leaf = (/** @type {number} */ i) => `<path d="M-1.5 0 C-0.6 -1.1 0.7 -1 1.5 0 C0.7 0.8 -0.6 0.9 -1.5 0 Z" fill="${COLOURS[Math.floor(i / STAYS) % COLOURS.length]}"/>`;
-  el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 100 100" stroke="#4a2a10" stroke-width="0.2">${Array.from({ length: LEAVES }, (_, i) => leaf(i)).join("")}</svg>`);
+  el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 100 100" stroke="${dry(50, 22)}" stroke-width="0.2">${Array.from({ length: LEAVES }, (_, i) => leaf(i)).join("")}</svg>`);
   const leaves = [...el.querySelectorAll("path")].map((path, i) => ({
     path, stays: i % STAYS === 0, along: i / LEAVES, high: 2 + Math.random() * 22, far: Math.random() * 100, size: 0.8 + Math.random() * 0.7, turn: i * 50,
   }));

@@ -1,7 +1,9 @@
 // A bad connection: the picture tears whenever something happens. In between it is still.
 import { width } from "../kit.js";
 
-export const SKY = "repeating-linear-gradient(#000a 0 0.35vh, #0000 0.35vh 0.9vh), linear-gradient(#1a0f2ef2, #1a0f2ea0)";
+/** @param {number} share How much of the colour of small lights is in it. @param {number} seen Both in percent. */
+const dark = (share, seen) => `color-mix(in srgb, color-mix(in srgb, color-mix(in oklch, var(--spark) 50%, var(--skin)) ${share}%, var(--night)) ${seen}%, transparent)`;
+export const SKY = `repeating-linear-gradient(${dark(0, 67)} 0 0.35vh, transparent 0.35vh 0.9vh), linear-gradient(${dark(12, 95)}, ${dark(12, 63)})`;
 const BARS = 16, AFTER = 7;
 /** What is large changes less than three times a second, because faster flashes can harm viewers. */
 const SLOW_MS = 350;
@@ -11,7 +13,7 @@ const pick = (n) => Math.abs(Math.sin(n * 12.9) * 43758.5) % 1;
 
 /** @param {HTMLElement} el @returns {import("../kinds/effect.js").Draw} */
 export default function noise(el) {
-  const colours = ["var(--accent)", "var(--spark)", "#fff"];
+  const colours = ["var(--accent)", "var(--spark)", "var(--text)"];
   el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 100 100">${Array.from({ length: BARS }, (_, i) => `<rect fill="${colours[i % 3]}"/>`).join("")}</svg>`);
   const bars = [...el.querySelectorAll("rect")];
 

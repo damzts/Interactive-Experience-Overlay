@@ -77,7 +77,7 @@ impl Node for IdleNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(speak) = sig.read::<Speak>().filter(|_| sig.topic == persona::SPEAK) {
             if let Some((_, effect)) = self.brings.take_if(|(line_id, _)| *line_id == speak.line_id) {
-                out.say(world::ASK, json!(Ask { effect, by: By::Persona }));
+                out.say(world::ASK, json!(Ask { effect, by: By::Persona, size: None }));
             }
             self.idle.speaking(steady_ms(), speak.est_ms);
         } else if sig.read::<Done>().is_some_and(|d| d.why.as_deref() == Some("shush")) {

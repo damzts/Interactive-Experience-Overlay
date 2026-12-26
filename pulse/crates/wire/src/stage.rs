@@ -46,6 +46,19 @@ pub struct FlowNode {
     pub count: u32,
 }
 
+/// What stays of an evening, as counts. They only go up, and name nobody.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EveningProps {
+    /// New subs, months that were renewed, and each gift.
+    pub subs: u32,
+    pub follows: u32,
+    pub raids: u32,
+    /// Sessions and tasks that were done.
+    pub jobs: u32,
+    /// Those that somebody won.
+    pub votes: u32,
+}
+
 /// People who came together from another channel.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RaidProps {
@@ -147,14 +160,27 @@ pub struct QuestionProps {
     pub about: Option<String>,
 }
 
+/// A persona, among all that there are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Who {
+    pub id: String,
+    /// What viewers call it.
+    pub name: String,
+    /// The ids of all personas, always in the same order.
+    #[serde(default)]
+    pub cast: Vec<String>,
+}
+
 /// A persona who talks, or works on an answer.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpeakerProps {
     pub mood: Mood,
     pub talking: bool,
-    /// A picture under `/media/`. Without one the page draws its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// A picture under `/media/`. Without one the page draws its own. `null` takes away that of the line before.
+    #[serde(default)]
     pub src: Option<String>,
+    #[serde(default)]
+    pub who: Option<Who>,
 }
 
 /// What somebody says.
@@ -165,6 +191,9 @@ pub enum CaptionProps {
         text: String,
         /// The kind of line, so that a thought can look apart from a reply.
         tone: Kind,
+        /// Whose line it is. `null` takes away that of the line before, because all lines share one prop.
+        #[serde(default)]
+        who: Option<Who>,
     },
     Host {
         text: String,
@@ -182,11 +211,21 @@ pub struct NoticeProps {
     pub soon: bool,
 }
 
+/// What is on, as the host says it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NowProps {
+    pub text: String,
+    /// When the host said it, in milliseconds of 1970.
+    pub since: u64,
+}
+
 /// Something that happens in the world. The hub takes it away when it is over.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EffectProps {
     /// Its name in `world/effects.toml`, by which the page finds its file.
     pub effect: String,
+    /// How many people, gifts or months are behind it so far, if that is known. It may grow while the effect is on.
+    pub size: Option<u32>,
 }
 
 /// The name of how the whole overlay looks: a stylesheet in `themes/`, or `plain` for none. It has only small letters and

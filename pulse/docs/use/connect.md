@@ -64,7 +64,7 @@ value = "{celsius}"
 unit = "°C"
 ```
 
-`shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a text, a list, a trend and a timer. [Show your own
+`shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a dial, a text, a list, bars, lights, a trend and a timer. [Show your own
 things](../features/own.md) explains them, and how to draw something of your own.
 
 ## 4. Run it

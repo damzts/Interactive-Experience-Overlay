@@ -1,0 +1,11 @@
+/* A caption as on television: it is wiped in from the left, and then it is still. */
+#now-card > .now { animation: none; }
+#now-card .card { --tone: var(--host); display: flex; align-items: baseline; gap: 0.9em; box-sizing: border-box; width: fit-content; max-width: 100%;
+  padding: 0.18em 0.8em; animation: now-in 0.5s ease-out; }
+#now-card b { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: inherit; color: var(--text); text-transform: none; }
+#now-card small { flex: none; color: var(--tone); opacity: 1; }
+#now-card small:empty { display: none; }
+#now-card > [data-leaving] .card { animation: now-out 0.4s ease-in forwards; }
+/* Beyond its edges, because the glow is outside. */
+@keyframes now-in { from { clip-path: inset(-1em 100% -1em -1em); } to { clip-path: inset(-1em); } }
+@keyframes now-out { from { clip-path: inset(-1em); } to { clip-path: inset(-1em 100% -1em -1em); } }

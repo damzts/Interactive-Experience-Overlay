@@ -224,6 +224,28 @@ test("what hangs from the line never covers what hung there before, and rises wh
   assert.ok(run() < 5 && !second.hasAttribute("data-hung"), "without the line it is where world.css puts it");
 });
 
+test("an effect that is on hears of a new size and does not start over", async (t) => {
+  const { el, run } = browser(t);
+  const [{ default: effect }, { wake }] = await Promise.all([import("./kinds/effect.js"), import("./kit.js")]);
+  globalThis.document = { createElement: () => ({ style: {} }) };
+  t.after(() => { delete globalThis.document; });
+  const lamps = Array.from({ length: 30 }, () => ({ setAttribute(name, value) { this[name] = value; } }));
+  let made = 0;
+  const own = Object.assign(el(), { replaceChildren() {}, closest: () => null, querySelector: () => ({ style: {} }), querySelectorAll: () => lamps, insertAdjacentHTML: () => { made++; } });
+  const lit = () => lamps.filter(({ display }) => display === "").length;
+  effect(own, { effect: "lanterns", size: 4 });
+  await import("./effects/lanterns.js").then(() => new Promise(setImmediate));
+  run(1000);
+  assert.equal(lit(), 4);
+  effect(own, { effect: "lanterns", size: 6 });
+  wake();
+  run(1000);
+  assert.deepEqual([lit(), made], [6, 1]);
+  own.isConnected = false;
+  wake();
+  run();
+});
+
 test("the signs of a vote stay on the line and do not touch, on every canvas", async () => {
   const [{ spot }, { NEWS }] = await Promise.all([import("./components/wires/sign.js"), import("./components/wires/hang.js")]);
   for (const to of [30, 41, 80, 118, 163, 220]) {
@@ -278,6 +300,7 @@ test("an effect knows the width of the picture and nothing that is in it", () =>
     const files = [...code.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)/g)].map((m) => m[1]);
     assert.deepEqual(files.filter((name) => name !== "../kit.js" && name !== "../kinds/effect.js"), [], file);
     assert.deepEqual([...code.matchAll(/^import (.*) from/gm)].map((m) => m[1]), ["{ width }"], file);
+    assert.doesNotMatch(code, /#[0-9a-f]{3,8}\b/i, `${file} takes its colours from the theme`);
     assert.doesNotMatch(code, /\b(document|globalThis|window|parentElement|closest)\b/, `${file} stays in its own element`);
   }
 });
@@ -300,10 +323,59 @@ for (const file of effects) {
     const draw = effect({ isConnected: true, dataset: {}, style: {}, insertAdjacentHTML() {}, querySelector: drawn, querySelectorAll: () => own });
     if (SKY) assert.match(SKY, /gradient/);
     const full = { strength: 1, low: 1, burst: 1, dt: 0.016 };
-    for (const front of [190, 90, -20, null]) draw({ ...full, front, now: 1000 + (front ?? 0) });
-    assert.equal(draw({ strength: 0, low: 0.5, front: null, burst: 0, dt: 0.016, now: 2000 }), false, "it stands still when it is over");
+    for (const front of [190, 90, -20, null]) for (const size of [null, 0, 1, 5_000]) draw({ ...full, front, size, now: 1000 + (front ?? 0) });
+    assert.equal(draw({ strength: 0, low: 0.5, front: null, burst: 0, size: 5_000, dt: 0.016, now: 2000 }), false, "it stands still when it is over");
   });
 }
+
+/** Plays an effect for some seconds, with `size` or what it says for each second, and gives what `look` sees in each frame. */
+async function plays(name, seconds, size, look) {
+  Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080 });
+  const { default: effect } = await import(`./effects/${name}.js`);
+  const found = {};
+  const all = (selector) => (found[selector] ??= Array.from({ length: 30 }, () => ({ setAttribute(name, value) { this[name] = value; } })));
+  const draw = effect({ insertAdjacentHTML() {}, querySelector: (selector) => all(selector)[0], querySelectorAll: all });
+  return Array.from({ length: seconds * 50 }, (_, i) => {
+    const goes = draw({ strength: 1, low: 1, front: null, burst: 0, size: typeof size === "function" ? size(i / 50) : size, dt: 0.02, now: i * 20 });
+    return look(found, goes);
+  });
+}
+
+test("one lantern lights up for each gift, more of them when more come, and none goes out", async () => {
+  const lit = (found, goes) => [found.g.flatMap((one, i) => (one.display === "" ? [i] : [])), goes];
+  const at = async (size) => (await plays("lanterns", 6, size, lit)).at(-1);
+  const row = Array.from({ length: 18 }, (_, i) => i);
+  assert.deepEqual(await at(null), [row, false], "the whole row, and then it is still");
+  assert.deepEqual(await at(1), [[7, 8, 9], false], "a few at least, in the middle");
+  assert.deepEqual((await at(7))[0], [5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual((await at(500))[0], row, "no more than there is room for");
+  const more = await plays("lanterns", 6, (t) => (t < 3 ? 4 : 9), lit);
+  assert.deepEqual([more[149][0].length, more[149][1], more[150][1], more.at(-1)[0].length], [4, false, true, 9]);
+  const host = await plays("lanterns", 6, (t) => (t < 3 ? null : 2), lit);
+  assert.deepEqual(host.at(-1)[0], row, "what is lit stays lit");
+});
+
+test("a bigger raid has more rockets, and they never open three times in a second", async () => {
+  const opened = async (size) => {
+    const seen = await plays("fireworks", 14, size, (found) => found.path.slice(0, 16).filter((_, i) => i % 2).map(({ d }) => (d?.match(/M/g) ?? []).length > 1));
+    return seen.flatMap((now, i) => now.flatMap((open, rocket) => (open && !seen[i - 1]?.[rocket] ? [i / 50] : [])));
+  };
+  const [plain, one, some, many, most] = await Promise.all([null, 1, 20, 100, 90_000].map(opened));
+  assert.deepEqual(plain, one);
+  assert.ok(plain.length < some.length && some.length < many.length, `${plain.length} ${some.length} ${many.length}`);
+  assert.deepEqual(many, most);
+  assert.ok(most.every((at, i) => !i || at - most[i - 1] > 1 / 3), `${most}`);
+});
+
+test("one spark runs for each follower, a few at most, and one more for the next", async () => {
+  const runs = async (size) => {
+    const seen = await plays("spark", 6, size, (found, goes) => [found["svg > g"].map(({ opacity }) => Number(opacity ?? 0) > 0), goes]);
+    assert.equal(seen.at(-1)[1], false, "and then it is over");
+    return seen.reduce((sum, [now], i) => sum + now.filter((on, one) => on && !seen[i - 1]?.[0][one]).length, 0);
+  };
+  assert.deepEqual(await Promise.all([null, 1, 3, 40].map(runs)), [1, 1, 3, 5]);
+  assert.equal(await runs((t) => (t < 1 ? 1 : 2)), 2);
+});
 
 test("a prop is live only if it came while the page was open", () => {
   const state = play([ready, stage, put, merge]);
@@ -319,7 +391,8 @@ const names = readdirSync(new URL("./components/", import.meta.url));
 const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true },
-  caption: { by: "persona" }, notice: {}, flow: { nodes: [] },
+  caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
+  evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
 };
 
 for (const name of names) {
@@ -424,6 +497,31 @@ test("what is drawn has its order from what it is", async () => {
   const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
   const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];
   assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
+});
+
+test("how long something is on is told in minutes, and not in the first one", async () => {
+  const { lasted } = await import("./components/now-card/now.js");
+  const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));
+  assert.deepEqual(told, ["", "", "1 min", "59 min", "1 h", "1 h 1 min", "10 h 5 min"]);
+});
+
+test("a caption has a name only if there are several personas, and each has a colour of its own", async () => {
+  const [{ default: caption }, { default: persona }] = await Promise.all([import("./components/caption/caption.js"), import("./components/persona/persona.js")]);
+  const cast = ["ene", "kaz", "momo", "rin"];
+  const who = (id, all = cast) => ({ id, name: id.toUpperCase(), cast: all });
+  const says = (who) => shown(caption(), { caption: { by: "persona", text: "x", tone: "reply", who } }).get("caption").props;
+  assert.deepEqual([says(who("kaz")).name, says(who("ene", ["ene"])).name, says(undefined).name], ["KAZ", undefined, undefined]);
+  assert.deepEqual(cast.map((id) => says(who(id)).nth), [0, 1, 2, 3]);
+  const face = (who) => shown(persona(), { speaker: { talking: true, who } }).get("speaker").props.nth;
+  assert.deepEqual([...cast.map((id) => face(who(id))), face(who("nobody")), face(undefined)], [0, 1, 2, 3, 0, 0], "the face has the same");
+});
+
+test("the drawn face has a look for every mood", () => {
+  const { Mood } = JSON.parse(readFileSync(new URL("../fixtures/schema.json", import.meta.url))).props.speaker.$defs;
+  const css = readFileSync(new URL("./components/persona/persona.css", import.meta.url), "utf8");
+  const moods = Mood.enum.filter((mood) => mood !== "neutral");
+  assert.ok(moods.length);
+  for (const mood of moods) for (const part of "ib") assert.ok(css.includes(`[data-mood="${mood}"] ${part} {`), `${mood} ${part}`);
 });
 
 test("a theme sets every property of the look and nothing else", () => {

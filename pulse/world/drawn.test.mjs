@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { drawn, fill } from "./drawn.js";
 import { way } from "./kinds/trend.js";
 import { left } from "./kinds/timer.js";
-import { short } from "./kinds/number.js";
+import { lengths } from "./kinds/bars.js";
+import { lit } from "./kinds/lights.js";
+import { part, short, tone } from "./kinds/number.js";
 
 const props = (table, body, now = 0) => {
   const { look, kinds } = drawn({ shows: "it", ...table });
@@ -30,6 +32,12 @@ test("each shape fits facts that have nothing to do with each other", () => {
   assert.deepEqual(rows({ rows: "{players}", text: "{name}", value: "{points}" }, { players: [{ name: "Ana", points: 3 }, { name: "Bo", points: 1 }, { name: "Cy", points: 0 }] }), [{ text: "Ana", value: 3 }, { text: "Bo", value: 1 }]);
   assert.deepEqual(rows({ rows: "{todo}", text: "- {it}" }, { todo: ["milk"] }), [{ text: "- milk", value: undefined }]);
   assert.deepEqual(rows({ rows: "{score}", text: "{key}", value: "{value}" }, { score: { Blue: 2, Red: 0 } }), [{ text: "Blue", value: 2 }, { text: "Red", value: 0 }]);
+  const most = { as: "dial", value: "{hp.now}", most: "{hp.full}" };
+  assert.partialDeepStrictEqual(props(most, { hp: { now: 3, full: 9 } }), { value: 3, most: 9 });
+  assert.partialDeepStrictEqual(props(most, {}), { value: undefined, most: undefined });
+  const score = { score: { Red: 1, Blue: 3, Green: 2 } };
+  assert.deepEqual(rows({ as: "bars", rows: "{score}", text: "{key}", value: "{value}" }, score), [{ text: "Red", value: 1 }, { text: "Blue", value: 3 }], "in their order, and not more");
+  assert.deepEqual(rows({ as: "lights", rows: "{doors}", text: "{name}", lit: "{open}" }, { doors: [{ name: "Front", open: true }, { name: "Garden" }] }), [{ text: "Front", lit: true }, { text: "Garden", lit: undefined }]);
   for (const nothing of [{}, { players: null }, { players: 5 }]) assert.deepEqual(rows({ rows: "{players}", text: "{it}" }, nothing), []);
 });
 
@@ -67,4 +75,59 @@ test("a timer goes to a moment or on from one, however that is written", () => {
 
 test("a number is as short as one can read it", () => {
   assert.deepEqual([21.34567, 5, "5", undefined, null, {}].map(short), ["21.35", "5", "5", "", "", ""]);
+});
+
+test("a value has a part of the way to the most, and none if one of them is no number", () => {
+  assert.deepEqual([part(5, undefined, 10), part("15", 10, 20), part(-3, 0, 10), part(99, 0, 10)], [0.5, 0.5, 0, 1]);
+  for (const [value, least, most] of [[undefined, 0, 10], ["?", 0, 10], [5, 0, undefined], [5, 0, "?"], [5, 10, 10], [null, 0, 10]]) {
+    assert.equal(part(value, least, most), undefined, `${value} from ${least} to ${most}`);
+  }
+});
+
+test("only what the owner names is a warning", () => {
+  assert.equal(tone({ value: 1e9 }), "");
+  assert.deepEqual([4, 5, 9, 10, "11"].map((value) => tone({ value, warn_below: 5, warn_above: 9 })), ["failed", "", "", "failed", "failed"]);
+  for (const value of [undefined, null, "", "?"]) assert.equal(tone({ value, warn_below: 5 }), "", `${value} is no number`);
+});
+
+test("the longest bar is full, or what reaches the most", () => {
+  assert.deepEqual(lengths([1, 4, "2"]), [0.25, 1, 0.5]);
+  assert.deepEqual(lengths([1, 4, 20], 10), [0.1, 0.4, 1]);
+  assert.deepEqual(lengths([2, 4], "?"), [0.5, 1], "a most that is no number is none");
+  assert.deepEqual(lengths([undefined, "?", -2, 4, null]), [0, 0, 0, 1, 0]);
+  assert.deepEqual([lengths([0, 0]), lengths([])], [[0, 0], []]);
+});
+
+test("a light is lit by what programs write for yes", () => {
+  for (const yes of [true, 1, 0.5, "on", "true", "Ana"]) assert.equal(lit(yes), true, `${yes}`);
+  for (const no of [false, 0, -1, NaN, "", " ", "0", "off", "Off", "false", "False", undefined, null, {}, []]) assert.equal(lit(no), false, `${no}`);
+});
+
+/** As much of an element as the lines of a card need. */
+const element = (tag) => ({
+  tag, children: [], textContent: "", part: "", on: false,
+  classList: { add() {} },
+  style: { setProperty(_, value) { this.part = value; } },
+  get firstChild() { return this.children[0]; },
+  append(...all) { for (const one of all) { one.home = this; this.children.push(one); } },
+  remove() { this.home.children.splice(this.home.children.indexOf(this), 1); },
+  toggleAttribute(_, on) { this.on = on; },
+});
+
+test("bars, lights and lines keep their elements, so that a change can be seen to move", async (t) => {
+  globalThis.document = { createElement: element };
+  t.after(() => { delete globalThis.document; });
+  const { default: bars } = await import("./kinds/bars.js"), { default: lights } = await import("./kinds/lights.js");
+  const el = element("div");
+  bars(el, { title: "Score", rows: [{ text: "Red", value: 1 }, { text: "Blue", value: 2 }] });
+  const [name, red, blue] = el.children;
+  bars(el, { title: "Score", rows: [{ text: "Red", value: 4 }, { text: "Blue" }, { text: "Green", value: 1 }] });
+  assert.ok(el.children[0] === name && el.children[1] === red && el.children[2] === blue);
+  assert.deepEqual(el.children.slice(1).map((line) => [line.children[0].textContent, line.children[1].textContent, line.children[2].style.part]), [["Red", "4", "1"], ["Blue", "", "0"], ["Green", "1", "0.25"]]);
+  bars(el, { rows: [{ text: "Red", value: 4 }] });
+  assert.deepEqual(el.children, [name, red], "what is gone leaves");
+  const other = element("div");
+  lights(other, { rows: [{ text: "Front", lit: true }, { text: "Garden" }] });
+  lights(other, { rows: [{ text: "Front", lit: "off" }, { text: "Garden", lit: 1 }] });
+  assert.deepEqual(other.children.slice(1).map((line) => [line.children[1].textContent, line.children[0].on]), [["Front", false], ["Garden", true]]);
 });

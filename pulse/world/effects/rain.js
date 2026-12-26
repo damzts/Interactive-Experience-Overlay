@@ -2,14 +2,17 @@
 import { width } from "../kit.js";
 
 export const AIR = { wet: 1 };
-export const SKY = "linear-gradient(#1b2b45f2, #24395acc 50%, #24395a66)";
+/** @param {number} share How light it is. @param {number} seen Both in percent. */
+const cloud = (share, seen) => `color-mix(in srgb, color-mix(in srgb, color-mix(in oklch, var(--accent) 40%, var(--skin)) ${share}%, var(--under)) ${seen}%, transparent)`;
+export const SKY = `linear-gradient(${cloud(19, 95)}, ${cloud(28, 80)} 50%, ${cloud(28, 40)})`;
+const WATER = "color-mix(in oklch, var(--accent) 30%, var(--wire))";
 const DROPS = 150, FALLING = 110;
 
 /** @param {HTMLElement} el @returns {import("../kinds/effect.js").Draw} */
 export default function rain(el) {
   el.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 100 100" fill="none" stroke-linecap="round">
-    <defs><linearGradient id="fall" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="42"><stop offset="0.45" stop-color="#d6e6ff"/><stop offset="1" stop-color="#d6e6ff" stop-opacity="0"/></linearGradient></defs>
-    <path stroke="url(#fall)" stroke-width="0.46"/><path stroke="#dbe9ff" stroke-width="0.6" opacity="0.8"/></svg>`);
+    <defs><linearGradient id="fall" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="42"><stop offset="0.45" stop-color="${WATER}"/><stop offset="1" stop-color="${WATER}" stop-opacity="0"/></linearGradient></defs>
+    <path stroke="url(#fall)" stroke-width="0.46"/><path stroke="${WATER}" stroke-width="0.6" opacity="0.8"/></svg>`);
   const [falling, crossing] = el.querySelectorAll("path");
   const fade = /** @type {Element} */ (el.querySelector("linearGradient"));
   const wide = () => width() + 17;
