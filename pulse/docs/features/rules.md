@@ -23,11 +23,11 @@ Add one `[[when]]` for each rule.
 | `say` | The topic to say |
 | `body` | What to say. `{celsius}` is a value of what was heard, and `{now.celsius}` a value inside another one |
 
-A text that is only `{celsius}` is the value itself, so a number stays a number. A value that is not there is left out.
+A text that is only `{celsius}` is the value itself, so a number stays a number. A value that is not there is empty, and takes away the one that was on screen.
 
 ## What a rule can say
 
-- **Put something on screen:** `stage.put`, with an `id` of your choice. The same `id` again changes it, and what the rule leaves out stays as it was. After `ttl_ms` it goes, and without that it stays.
+- **Put something on screen:** `stage.put`, with an `id` of your choice. The same `id` again changes it, and what its `props` do not name stays as it was. After `ttl_ms` it goes, and without that it stays.
 - **Take it away:** `stage.remove`, with the same `id`.
 - **Bring an effect:** `world.ask`, with `body = { effect = "rain" }`. In `world.toml`, the effect must have `"program"` in its `by`.
 - **News for your own programs:** any topic that you make up. Another rule can hear it too.
