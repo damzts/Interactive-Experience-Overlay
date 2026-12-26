@@ -67,7 +67,6 @@ impl Placed {
         Shown {
             position: self.position(one.position).unwrap_or(one.position),
             on: !self.alone,
-            height: one.position.map_or(100.0, |own| own.height),
             name: one.name,
             draw: one.draw,
         }
@@ -78,12 +77,10 @@ impl Placed {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shown {
     pub name: String,
-    /// On the page that shows all of them. Without one it fills the canvas.
+    /// On the page that shows all of them. Without one it fills the canvas. Alone on a page, its height is the size of its text.
     pub position: Option<Position>,
     /// On the page that shows all of them. Without this, only a page that asks for it by name has it.
     pub on: bool,
-    /// How much of the height it has by itself. Its text has the size that goes with that.
-    pub height: f64,
     /// How the page draws it. Without this it has a file for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draw: Option<Draw>,
@@ -296,10 +293,9 @@ mod tests {
         assert_eq!(shown(""), []);
         let two = shown("[components.chat]\ny = 20\n[components.wires]");
         assert_eq!(two.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["wires", "chat"], "back to front");
-        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, height: 100.0, draw: None });
+        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, draw: None });
         let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
         assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
-        assert_eq!(shown("[components.chat]\nheight = 30")[0].height, own.height, "a smaller box has no smaller text");
         for (text, says) in [
             ("[components.char]", "[components.char] is no component. There are: caption, chat"),
             ("[components.wires]\nx = 3", "[components.wires] it fills the canvas"),

@@ -1,7 +1,7 @@
 // @ts-check
 // The page is a canvas. It hears the stage and says nothing, and each component draws what it wants of that. Load it in OBS as a
 // transparent browser source. `?area=chat` shows that component alone, so OBS can place it.
-// `?boxes` shows where each component is. `?who=&key=` uses a configured pass instead of a fetched one.
+// `?boxes` shows where each component is.
 
 import { drawn } from "./drawn.js";
 import { dress, from } from "./facts.js";
@@ -19,8 +19,6 @@ import { empty, expire, reduce } from "./reduce.js";
 const query = new URLSearchParams(location.search);
 const only = query.get("area");
 document.documentElement.toggleAttribute("data-boxes", query.has("boxes"));
-/** The unit of all sizes, of a box that has this much of the height of the canvas. @param {number} height */
-const unit = (height) => `calc(100vh / ${height})`;
 
 /** @param {string} name @param {import("./facts.js").Look} look @param {Record<string, Kind>} kinds @param {HTMLElement} el @returns {Part} */
 const part = (name, look, kinds, el) => ({ name, look, kinds, boxes: new Map([[undefined, el]]) });
@@ -42,14 +40,15 @@ sky.hidden = Boolean(only) && only !== "effects";
 parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, sky));
 
 /** Puts what the hub says is on into the canvas.
- * @param {{ name: string, height: number, position: Record<string, number> | null, on: boolean, draw?: Record<string, any> }[]} components */
+ * @param {{ name: string, position: Record<string, number> | null, on: boolean, draw?: Record<string, any> }[]} components */
 async function fill(components) {
   const names = ["effects", ...components.map(({ name }) => name)];
   if (only && !names.includes(only)) report(`no ${only} here. It is misspelled, or its table in world.toml is off. There are: ${names.join(", ")}`);
   const mine = components.filter(({ name, on }) => (only ? name === only : on));
-  const boxes = mine.map(({ name, height, position }) => {
+  const boxes = mine.map(({ name, position }) => {
     const el = box(name);
-    if (only) el.style.setProperty("--u", unit(height));
+    // It has this much of the height of the canvas there, so its text is as large in a source of that size.
+    if (only) el.style.setProperty("--u", `calc(100vh / ${position?.height ?? 100})`);
     else if (position) Object.assign(el.style, Object.fromEntries(["x", "y", "width", "height"].map((side) => [{ x: "left", y: "top" }[side] ?? side, `${position[side]}%`])));
     return el;
   });
@@ -94,7 +93,7 @@ let ending;
 let online = false;
 let retry = 500;
 /** Only one page may be heard: the one in OBS with everything or with her, or one opened with `?audio`. */
-const audible = ("obsstudio" in window && (!only || only === "persona")) || query.has("audio");
+let audible = ("obsstudio" in window && (!only || only === "persona")) || query.has("audio");
 /** @type {{ line: string, audio: HTMLAudioElement } | null} */
 let playing = null;
 /** The hub's world code when this page first asked. */
@@ -198,20 +197,17 @@ function stay(key, el) {
   el.removeAttribute("data-leaving");
 }
 
-async function credentials() {
-  const pass = await (await fetch("/world/pass", { cache: "no-store" })).json(), key = query.get("key");
-  return key ? { ...pass, who: query.get("who") ?? "world", key } : pass;
-}
-
 async function connect() {
   let pass;
   try {
-    const { world, components, looks, effects, ...rest } = await credentials();
+    const { world, components, looks, effects, ...rest } = await (await fetch("/world/pass", { cache: "no-store" })).json();
     // A different hub build: this page's modules are stale, so start over.
     if (build && world !== build) return location.reload();
     if (!build) {
       dress(looks);
       effect.know(effects);
+      // She has a source of her own, and that one is heard.
+      if (!only && !query.has("audio") && components.some((/** @type {any} */ { name, on }) => name === "persona" && !on)) audible = false;
       await fill(components);
     }
     build = world;
