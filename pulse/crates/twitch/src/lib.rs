@@ -201,7 +201,11 @@ impl Drop for TwitchNode {
 
 impl Node for TwitchNode {
     const WHO: &str = "twitch";
-    const MAY: Grant = Grant { say: &["twitch.**", part::STATUS], rate: Some(RATE), ..Grant::NONE };
+    const MAY: Grant = Grant {
+        say: &[twitch::CHAT, twitch::IGNORED, twitch::EVENT, twitch::REMOVED, part::STATUS],
+        rate: Some(RATE),
+        ..Grant::NONE
+    };
 
     async fn outside(&mut self) -> Out {
         let mut out = Out::new(None);

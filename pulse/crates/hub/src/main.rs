@@ -5,6 +5,7 @@ mod demo_tests;
 mod design_drift;
 mod keep_log;
 mod start;
+mod tries;
 mod watch;
 
 use pulse_agents::Kit;
@@ -22,13 +23,15 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--watch [TOPIC]] [--dev-open | --check | --demo]
+const USAGE: &str = "usage: pulse [--config FILE] [--bind ADDR] [--watch [TOPIC]] [--dev-open | --check | --demo | --try TOPIC [NAME=VALUE ...]]
 
   --config FILE   what to run, instead of pulse.toml
   --bind ADDR     the address of the overlay, instead of `bind` in the config
   --watch         also prints what is said on the hub, who said it and what caused it. With a topic, such as
                   --watch room.* it prints what is in those too
   --check         looks whether everything that the config names is there, and ends
+  --try           says what your rules do when this is said, and ends. Nothing is said or shown. For example:
+                  --try twitch.event kind=raid viewers=40
   --demo          shows the overlay with made-up viewers, votes, a raid, a job and Claude, round after round, to place it
                   in OBS. It needs no pulse.toml. If there is one, only its personas and its address count. It
                   connects to nothing, costs nothing and keeps nothing
@@ -44,6 +47,8 @@ struct Setup {
     open: bool,
     /// Only look whether everything is there.
     check: bool,
+    /// Only say what the rules make of this.
+    tries: Option<tries::Said>,
     /// Prints what is said, and for some topics what is in it.
     watch: Option<Option<String>>,
     /// The config is that of [`Config::demo`].
@@ -54,7 +59,7 @@ struct Setup {
 
 fn setup(args: impl Iterator<Item = String>) -> Result<Setup, String> {
     let (mut path, mut bind, mut open, mut check, mut demo) = (None, None, false, false, false);
-    let (mut args, mut watch) = (args.peekable(), None);
+    let (mut args, mut watch, mut tries) = (args.peekable(), None, None);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--config" => path = Some(args.next().ok_or(USAGE)?),
@@ -63,10 +68,16 @@ fn setup(args: impl Iterator<Item = String>) -> Result<Setup, String> {
             "--check" => check = true,
             "--demo" => demo = true,
             "--watch" => watch = Some(args.next_if(|next| !next.starts_with("--"))),
+            "--try" => {
+                let topic = args.next().ok_or(USAGE)?;
+                let values = std::iter::from_fn(|| args.next_if(|next| !next.starts_with("--")));
+                tries = Some(tries::Said::read(topic, values)?);
+            }
             _ => return Err(USAGE.into()),
         }
     }
-    if demo && (open || check) || check && watch.is_some() {
+    let only_looks = check || tries.is_some();
+    if demo && (open || only_looks) || only_looks && watch.is_some() || tries.is_some() && (open || check) {
         return Err(USAGE.into());
     }
     let named = path.is_some();
@@ -107,7 +118,7 @@ fn setup(args: impl Iterator<Item = String>) -> Result<Setup, String> {
     if open && !bind.ip().is_loopback() {
         return Err("--dev-open only binds a loopback address".into());
     }
-    Ok(Setup { bind, passes, config, home, open, check, watch, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
+    Ok(Setup { bind, passes, config, home, open, check, tries, watch, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
 }
 
 /// What the demo shows and a stream would not, so that nobody places an empty source.
@@ -197,6 +208,10 @@ async fn main() {
     });
     if setup.check {
         exit(if check::print(&check::check(&setup).await) { 0 } else { 1 })
+    }
+    if let Some(said) = &setup.tries {
+        tries::tell(&setup, said).iter().for_each(|line| println!("{line}"));
+        return;
     }
     if setup.open {
         eprintln!("\n  *** OPEN DEV MODE: any local program can read and write the bus ***\n");

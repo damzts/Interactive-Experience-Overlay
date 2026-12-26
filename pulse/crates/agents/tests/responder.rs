@@ -177,6 +177,23 @@ async fn the_host_is_answered_without_a_name_or_a_wait() {
     assert!(api.last_request().json()["system"].to_string().contains("your host"));
 }
 
+#[tokio::test]
+async fn what_a_rule_asks_for_waits_for_the_host_and_the_newest_wins() {
+    let api = MockHttpClient::new();
+    api.push_json(200, reply("One.")).push_json(200, reply("Two.")).push_json(200, reply("Three."));
+    let (mut node, mut out) = (node(&api, Responder::default()), Out::new(None));
+    let of = |from: &str, n, text| Signal { from: from.into(), ..talk(n, text) };
+    node.on_signal(&of("host-gate", 1, "how are you"), &mut out);
+    node.on_signal(&of("rules", 2, "welcome the raid of Vee"), &mut out);
+    node.on_signal(&of("rules", 3, "welcome the raid of Bob"), &mut out);
+    node.on_signal(&of("host-gate", 4, "you there"), &mut out);
+    ticks(&mut node, &mut out).await;
+    let said: Vec<_> = offered(&mut out).into_iter().map(|(topic, _, re)| (topic, re)).collect();
+    let answer = |n| ("persona.offer.reply".to_string(), Some(n));
+    assert_eq!(said, [("responder.unavailable".into(), Some(2)), answer(1), answer(4), answer(3)]);
+    assert!(api.last_request().json()["messages"].to_string().contains("Bob"));
+}
+
 /// A streamed reply that thinks first, with an empty delta between the titles as the API sends.
 fn streamed(api: &MockHttpClient, titles: &[&str], text: &str) {
     let usage = json!({"input_tokens":300,"output_tokens":50,"output_tokens_details":{"thinking_tokens":30}});

@@ -84,6 +84,14 @@ impl ChatReader {
         self.offered.take_if(|(_, c)| removed.covers(&c.from));
     }
 
+    /// Somebody answers this message, so it needs no reading.
+    pub fn answered(&mut self, about: &Origin) {
+        if self.latest.take_if(|c| c.from == *about).is_some() {
+            self.unread = self.unread.saturating_sub(1);
+        }
+        self.offered.take_if(|(_, c)| c.from == *about);
+    }
+
     pub fn finished(&mut self, done: &Done) {
         if let Some((_, read)) = self.offered.take_if(|(id, _)| *id == done.line_id)
             && matches!(done.why.as_deref(), Some("rate" | "full" | "stale"))
@@ -156,7 +164,7 @@ impl Node for ChatReaderNode {
     const WHO: &str = "chat-reader";
     const MAY: Grant = Grant {
         say: &[persona::OFFER_READ, stage::PUT],
-        hear: &[twitch::CHAT, twitch::REMOVED, host::DO_READ, persona::SPEAK, persona::DONE],
+        hear: &[twitch::CHAT, twitch::REMOVED, host::DO_READ, persona::OFFER_REPLY, persona::SPEAK, persona::DONE],
         ..Grant::NONE
     };
 
@@ -174,6 +182,10 @@ impl Node for ChatReaderNode {
         } else if sig.topic == twitch::REMOVED {
             if let Some(removed) = sig.read() {
                 self.reader.forget(&removed);
+            }
+        } else if sig.topic == persona::OFFER_REPLY {
+            if let Some(Offer { about: Some(about), .. }) = sig.read() {
+                self.reader.answered(&about);
             }
         } else if sig.topic == persona::SPEAK {
             if let Some(speak) = sig.read::<Speak>() {
@@ -241,6 +253,23 @@ mod tests {
         reader.forget(&Removed::Viewer { user_id: "3".into() });
         reader.finished(&ended(&read.line_id, Some("full")));
         assert_eq!(reader.read(9), None, "a moderator removed it");
+    }
+
+    #[test]
+    fn a_message_that_was_answered_is_not_read() {
+        let mut reader = reads();
+        let question = Chat { id: "a".into(), ..chat("1", "ene why?") };
+        reader.hear(&question, 0);
+        reader.answered(&Origin { id: "b".into(), user_id: "1".into() });
+        assert_eq!(reader.waiting(0), 1, "another message of the same viewer was");
+        reader.answered(&question.origin());
+        assert_eq!((reader.waiting(0), reader.read(0)), (0, None));
+
+        reader.hear(&question, 0);
+        let read = reader.read(0).unwrap();
+        reader.answered(&question.origin());
+        reader.finished(&ended(&read.line_id, Some("full")));
+        assert_eq!(reader.read(0), None, "it does not come back either");
     }
 
     #[test]

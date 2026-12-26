@@ -235,7 +235,8 @@ async fn a_line_the_host_asked_for_is_not_held_to_the_limits_of_chat() {
     let seen = heard(&mut bus).await;
     assert_eq!(of(&seen, persona::SPEAK)[0]["text"], "one", "it was said a moment ago, and asked for again");
     chat(&hub, "8", "three");
-    assert_eq!(why(&heard(&mut bus).await), [json!("rate")], "a viewer's line keeps the limits");
+    chat(&hub, "8", "one");
+    assert_eq!(why(&heard(&mut bus).await), [json!("duplicate")], "a viewer's line keeps the limits, or waits");
 }
 
 #[tokio::test]
