@@ -14,7 +14,12 @@
 .avatar[data-thinking][data-leaving] > div { transition: transform 0.5s ease-in; }
 
 /* Lower than its box, so that she can move without a gap below her. */
-.avatar > div > div > div { inset: 0 0 -4%; transform-origin: center; background: center bottom / contain no-repeat; filter: drop-shadow(0 0.1em 0.5em #0008); }
+.avatar > div > div > div { inset: 0 0 -4%; transform-origin: center; filter: drop-shadow(0 0.1em 0.5em #0008); }
+/* One picture becomes the next. Added up, the two are never see-through where both are. */
+.avatar img { position: absolute; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; mix-blend-mode: plus-lighter; }
+.avatar img + img { animation: change 0.25s linear; }
+.avatar img:has(+ img) { animation: change 0.25s linear reverse forwards; }
+@keyframes change { from { opacity: 0; } }
 .avatar[data-mirrored] > div > div > div { transform: scaleX(-1); }
 .avatar[data-side^="top"] > div > div > div { inset: -4% 0 0; transform: scaleY(-1); }
 .avatar[data-side^="top"][data-mirrored] > div > div > div { transform: scale(-1); }

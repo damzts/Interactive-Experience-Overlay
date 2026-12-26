@@ -1,7 +1,7 @@
 // The persona on screen: the owner's picture. While she thinks she only looks in from the edge, and she steps out to talk.
-// Outside to inside, one element is her place, one comes and goes, one moves, and one is the picture. persona.css has all that moves
+// Outside to inside, one element is her place, one comes and goes, one moves, and one holds the picture. persona.css has all that moves
 // but her voice, which stretches her.
-import { animate, voice } from "../../kit.js";
+import { animate, report, voice } from "../../kit.js";
 import { guess } from "../../kinds/voice.js";
 import { place } from "./place.js";
 
@@ -23,8 +23,26 @@ export default function avatar(el, { src, side, talking, thinking, moves, mood, 
     el.innerHTML = "<div><div><div></div></div></div>";
     speak(el, /** @type {HTMLElement} */ (el.firstChild));
   }
-  const picture = /** @type {HTMLElement} */ (el.querySelector("div:empty"));
-  picture.style.backgroundImage = `url("${src}")`;
+  if (el.dataset.src === src) return;
+  el.dataset.src = src;
+  change(el, el.getElementsByTagName("div")[2], src);
+}
+
+/** It is shown once it can be drawn, and fades in over the one before, so that she is never gone in between. One that is not there
+ * changes nothing. @param {HTMLElement} el @param {HTMLElement} home @param {string} src */
+async function change(el, home, src) {
+  const next = new Image();
+  next.src = src;
+  try {
+    await next.decode();
+  } catch {
+    return report(`cannot show the picture ${src}`);
+  }
+  // Another one was wanted meanwhile.
+  if (el.dataset.src !== src) return;
+  while (home.children.length > 1) home.firstChild?.remove();
+  next.addEventListener("animationend", () => next.previousSibling?.remove());
+  home.append(next);
 }
 
 /** @param {HTMLElement} el @param {HTMLElement} body */
