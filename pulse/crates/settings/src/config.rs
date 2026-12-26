@@ -254,7 +254,7 @@ impl Config {
     fn may_show(&self, kind: &str) -> bool {
         let rule = |rule: &When| {
             let said = rule.body.get("kind").and_then(|kind| kind.as_str());
-            rule.say == stage::PUT && said.is_some_and(|said| said == kind || said.contains('{'))
+            rule.say.as_deref() == Some(stage::PUT) && said.is_some_and(|said| said == kind || said.contains('{'))
         };
         self.passes.iter().any(|pass| topic::matches_any(&pass.say, stage::PUT)) || self.when.iter().any(rule)
     }

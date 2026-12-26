@@ -1,7 +1,11 @@
 //! Starts every feature that is on, one function for each crate or side. Listeners come before those who speak to them.
 //! Each node is given as a way to make it, so that the hub can make another one.
 
-use super::{Setup, check::rules, claude, fake_github, kit, phrasebook, twitch_login};
+use super::{
+    Setup,
+    check::{rules, unheard as lost},
+    claude, fake_github, kit, phrasebook, twitch_login,
+};
 use pulse_agents::{DemoNode, DigestNode, Known, Past, ResponderNode, SessionRunner, TaskRunner, budget::Day};
 use pulse_hub::{
     Hub,
@@ -14,21 +18,27 @@ use pulse_link::{
 };
 use pulse_persona::{
     ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate, VoiceNode,
-    host_gate::Names,
+    host_gate::{Names, addressed},
     host_mic::HostMic,
     voice::{self, Synth},
 };
 use pulse_settings::{
     Language,
     cast::{Cast, Voice},
-    config::Config,
+    config::{Config, RESERVED, When},
     effects, system, themes, viewers,
 };
 use pulse_twitch::{Ignored, Reader, TwitchNode, follows};
-use pulse_wire::{vote::Subject, world::By};
+use pulse_wire::{
+    host::Command,
+    vote::Subject,
+    world::{self, By},
+};
 use pulse_world::{
     Backstage, ChatWall, DeskNode, EveningNode, FlowNode, Herald, HintsNode, RulesNode, ThemeNode, VoteNode,
-    WorldKeeper, evening::Counts,
+    WorldKeeper,
+    evening::Counts,
+    rules::{Does, Rule},
 };
 use std::{
     collections::HashMap,
@@ -75,6 +85,20 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
     start.twitch().await
 }
 
+/// A rule with its commands as the gate would pass them on.
+fn ready(when: &When, config: &Config, cast: Option<&Cast>) -> Rule {
+    let said = when.say.iter().map(|topic| Does::Say { topic: topic.clone(), body: when.body.clone() });
+    let done = when.commands().map(|cmd| {
+        if cmd.cmd != Command::Effect {
+            return Does::Command(cast.map_or(cmd.clone(), |cast| addressed(cmd, cast)));
+        }
+        let effects = config.effects();
+        let effect = effects::named(&effects, &cmd.args).map(|effect| effect.name.clone()).unwrap_or_default();
+        Does::Say { topic: world::ASK.into(), body: [("effect".into(), effect.into())].into_iter().collect() }
+    });
+    Rule { does: said.chain(done).collect(), when: when.clone() }
+}
+
 impl Start<'_> {
     fn hub(self) -> Arc<Hub> {
         self.hub.clone()
@@ -107,7 +131,15 @@ impl Start<'_> {
             host(self.hub(), move || Ok(EveningNode::new(counts.clone()))).await?;
         }
         if !config.when.is_empty() {
-            host_with(self.hub(), rules(config), || Ok(RulesNode::new(&config.when))).await?;
+            for (what, why) in lost(self.setup).into_iter().filter_map(|(what, is)| Some((what, is.err()?))) {
+                tracing::warn!("{what}, and {why}");
+            }
+            let programs: Vec<String> = config.passes().all().iter().map(|pass| pass.who.clone()).collect();
+            let ready: Vec<Rule> = config.when.iter().map(|when| ready(when, config, cast)).collect();
+            host_with(self.hub(), rules(config), move || {
+                Ok(RulesNode::new(ready.clone(), &RESERVED, programs.clone()))
+            })
+            .await?;
         }
         if let Some(chat) = &config.chat {
             host(self.hub(), || Ok(ChatWall::new(chat))).await?;

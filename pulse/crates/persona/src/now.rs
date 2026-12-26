@@ -55,6 +55,9 @@ impl Node for NowNode {
         if let Some(text) = told {
             out.say(host::NOW, json!(Now { text }));
         }
+        if sig.from != host::GATE {
+            return;
+        }
         let line_id = format!("now-{}", sig.n);
         out.say(
             persona::OFFER_ATTENTION,
@@ -75,7 +78,7 @@ mod tests {
             let mut node = NowNode::new(&cast(&if main == "kaz" { [kaz, ene] } else { [ene, kaz] }));
             let (topic, body) = (host::DO_NOW.into(), json!({"args": args}));
             let mut out = Out::new(None);
-            let sig = Signal { n: 1, at: 0, topic, from: "x".into(), re: None, root: 1, depth: 0, body };
+            let sig = Signal { n: 1, at: 0, topic, from: host::GATE.into(), re: None, root: 1, depth: 0, body };
             node.on_signal(&sig, &mut out);
             out.drain().pop().unwrap().1["text"].clone()
         };
@@ -86,12 +89,23 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_that_says_what_is_on_gets_no_answer() {
+        let (topic, body, mut out) = (host::DO_NOW.into(), json!({"args": "Elden Ring"}), Out::new(None));
+        let sig = Signal { n: 1, at: 0, topic, from: "rules".into(), re: None, root: 1, depth: 0, body };
+        NowNode::new(&cast(&[("ene", &[])])).on_signal(&sig, &mut out);
+        assert_eq!(out.drain().iter().map(|(topic, ..)| topic.as_str()).collect::<Vec<_>>(), [stage::PUT, host::NOW]);
+    }
+
+    #[test]
     fn what_is_on_is_on_stage_until_the_host_says_that_nothing_is() {
         let mut node = NowNode::new(&cast(&[("ene", &[])]));
         let mut staged = |args: &str, at: u64| {
             let (topic, body) = (host::DO_NOW.into(), json!({"args": args}));
             let mut out = Out::new(None);
-            node.on_signal(&Signal { n: 1, at, topic, from: "x".into(), re: None, root: 1, depth: 0, body }, &mut out);
+            node.on_signal(
+                &Signal { n: 1, at, topic, from: host::GATE.into(), re: None, root: 1, depth: 0, body },
+                &mut out,
+            );
             out.drain()
                 .into_iter()
                 .find(|(topic, ..)| topic.starts_with("stage."))

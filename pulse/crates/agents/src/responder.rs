@@ -387,6 +387,10 @@ impl Node for ResponderNode {
     fn on_signal(&mut self, sig: &Signal, out: &mut Out) {
         if let Some(Cmd { cmd, args, to }) = Cmd::of(sig) {
             match cmd {
+                // One question waits, and that is the host's.
+                Command::Talk if self.host.is_busy() && sig.from != host::GATE => {
+                    Self::unavailable("the host is being answered".into(), sig.n, out);
+                }
                 Command::Talk => self.hear_host(&args, to, sig.n, out),
                 Command::Forget if self.known.remembers() && self.known.forgets_now(&args) => {
                     self.memory = Memory::default();
