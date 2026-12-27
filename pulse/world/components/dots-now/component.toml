@@ -1,0 +1,4 @@
+# What the host says is on, and since when, on a display of round lamps.
+shows = ["now"]
+needs = ["persona"]
+size = { width = 46, height = 16 }

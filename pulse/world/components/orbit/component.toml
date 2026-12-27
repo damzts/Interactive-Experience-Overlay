@@ -1,3 +1,0 @@
-# All that the wires tell, as a round instrument: messages circle it, and votes and jobs are rings in it.
-shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]
-size = { width = 46, height = 40 }

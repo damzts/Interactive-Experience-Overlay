@@ -1,0 +1,4 @@
+# The last lines of chat, as cards.
+shows = ["message"]
+needs = ["chat"]
+size = { width = 37, height = 42 }

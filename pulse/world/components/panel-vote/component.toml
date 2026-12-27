@@ -1,0 +1,4 @@
+# A vote and its answers, in a panel.
+shows = ["vote"]
+needs = ["vote"]
+size = { width = 32, height = 34 }

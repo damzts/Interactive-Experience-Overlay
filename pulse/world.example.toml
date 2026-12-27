@@ -13,18 +13,26 @@ theme = "plain"              # plain, signal-ghost, amber-terminal, frutiger-aer
 # The first is at http://127.0.0.1:7777, and one called phone at http://127.0.0.1:7777/?view=phone. Have as many as you like.
 # A component is on in the views that have a line for it. A later line is in front. x, y, width and height are in percent
 # of the canvas. What you leave out: the component is in the middle, in its own size. docs/world/screen.md lists the components.
+# A name such as deck-vote says how it looks and what it shows. panel-vote shows the same in another look.
 
 [views.wide]
 canvas = [1920, 1080]        # in pixels, for its shape
 #sound = true                # whether this one plays the voices. Without it only the first view does
-wires = {}                   # a telephone line. Each message lands on it as a bird, and news hangs from it. It fills the canvas
-chat = { x = 4, y = 8, width = 56, height = 66 } # add `text = 1.5` for larger letters
+chat = { x = 2, y = 40, width = 34, height = 34 } # add `text = 1.5` for larger letters
+deck-crowd = { x = 90, y = 3, width = 8, height = 24 } # a pile of cards, one more for each message
+deck-vote = { x = 2, y = 3, width = 33, height = 28 }
+deck-job = { x = 36, y = 3, width = 24, height = 28 }
+deck-question = { x = 61, y = 3, width = 13, height = 28 }
+deck-hint = { x = 75, y = 3, width = 13, height = 28 }
+deck-raid = { x = 38, y = 36, width = 34, height = 38 }
 persona = { x = 76, y = 42, width = 24, height = 58 }
 caption = { x = 8, y = 76, width = 66, height = 18 }
 
 [views.phone]                # upright. The right side and the lower edge have room for what phone apps draw there
 canvas = [1080, 1920]
-panel = { x = 4, y = 8, width = 82, height = 25 } # all the news in one box
+panel-vote = { x = 4, y = 8, width = 82, height = 13 }
+panel-job = { x = 4, y = 22, width = 40, height = 12 }
+panel-question = { x = 46, y = 22, width = 40, height = 12 }
 persona = { x = 30, y = 66, width = 56, height = 34 }
 chat = { x = 4, y = 35, width = 82, height = 19, text = 1.3 }
 caption = { x = 4, y = 55, width = 82, height = 10, text = 1.4 }

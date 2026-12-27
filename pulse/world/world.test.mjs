@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { drawn } from "./drawn.js";
 import { empty, expire, reduce } from "./reduce.js";
-import wires, { kinds as onWires, parts } from "./components/wires/wires.js";
+import { lasted, only, people, SHOWS } from "./kinds/news.js";
+import { kinds as onWires, parts, wires } from "./kinds/wires/look.js";
 
 const golden = JSON.parse(readFileSync(new URL("../fixtures/frames.json", import.meta.url)));
 const [ready, reset, stage, put, merge, remove, clear] = golden.down;
@@ -53,13 +54,13 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the core of the page stays within 1,000 lines, and each file of a component, set, kind, effect and the editor within 200", () => {
+test("the core of the page stays within 1,000 lines, and each file of a component, kind, effect and the editor within 200", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(root, { recursive: true })
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
   const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
-  const small = (name) => /^(components|sets|kinds|effects|edit)\/.*\.(js|css|toml|html)$/.test(name);
+  const small = (name) => /^(components|kinds|effects|edit)\/.*\.(js|css|toml|html)$/.test(name);
   const [own, core] = [files.filter(small), files.filter((name) => !small(name))];
   const all = core.reduce((sum, name) => sum + lines(name), 0);
   assert.ok(own.length && all <= 1000, `${all} lines`);
@@ -75,7 +76,7 @@ function browser(t) {
   const drawn = () => ({ setAttribute(name, value) { this[name] = value; } });
   const el = () => {
     const paths = Array.from({ length: 5 }, drawn);
-    return { isConnected: true, dataset: {}, style: {}, firstChild: null, innerHTML: "", paths, querySelectorAll: () => paths };
+    return { isConnected: true, dataset: {}, style: {}, closest: () => null, firstChild: null, innerHTML: "", paths, querySelectorAll: () => paths };
   };
   const run = (most = 2000) => { for (let i = 0; i < most; i++) { const f = frames.shift(); if (!f) return i; f((now.ms += 16)); } return Infinity; };
   return { el, run, now };
@@ -83,13 +84,13 @@ function browser(t) {
 
 test("the line swings when it is touched, comes to rest, and then draws no frame", async (t) => {
   const { el, run } = browser(t);
-  const [{ default: line }, { place, wake }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js")]);
+  const [{ default: line }, { place, wake }] = await Promise.all([import("./kinds/wires/line.js"), import("./kit.js")]);
   const [wire, sitter] = [el(), el()];
-  line(wire);
+  line(wire, { name: "line" });
   assert.ok(run() <= 2, "nothing touched it");
   const { at, seat, hold, touch } = place("line");
   // Close to an end that is held, a bird shakes the line as much as anywhere, but hardly pulls it down.
-  const first = 8.5;
+  const first = 3.5;
   assert.ok(seat(sitter) >= first);
   const before = at(first)[1];
   touch(first, 26);
@@ -169,9 +170,9 @@ test("of several effects the strongest counts, and never for more than all of it
 
 test("the line sways in the wind and drips in the wet, and is still again after it", async (t) => {
   const { el, run, setAir, wake } = await weather(t);
-  const [{ default: line }, { place }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js")]);
+  const [{ default: line }, { place }] = await Promise.all([import("./kinds/wires/line.js"), import("./kit.js")]);
   const [wire, effect] = [el(), el()], drips = () => wire.paths[4].d;
-  line(wire);
+  line(wire, { name: "line" });
   run();
   const still = place("line").at(80)[1];
   const moves = (frames) => Array.from({ length: frames }, () => (run(1), Math.abs(place("line").at(80)[1] - still))).reduce((a, b) => Math.max(a, b));
@@ -188,71 +189,6 @@ test("the line sways in the wind and drips in the wet, and is still again after 
   assert.equal(drips(), "");
   assert.ok(Math.abs(place("line").at(80)[1] - still) < 0.02);
   wire.isConnected = false;
-});
-
-test("a message, the wind and the rain move the strip, and then it draws no frame", async (t) => {
-  const { el, run, setAir, wake } = await weather(t);
-  const [{ default: surface }, { default: beat }] = await Promise.all([import("./components/panel/surface.js"), import("./components/panel/beat.js")]);
-  const path = { setAttribute(_, d) { this.d = d; } }, message = el();
-  const strip = Object.assign(el(), { querySelector: () => path }), sky = el();
-  const high = () => Math.max(...[...path.d.matchAll(/v([\d.]+)/g)].map(([, one]) => Number(one)));
-  surface(strip);
-  run();
-  assert.ok(high() < 0.1);
-  beat(message, { on: "strip", messages: 7 });
-  assert.equal(run(), 0, "what came before the page was open is no news");
-  beat(message, { on: "strip", messages: 8 });
-  wake();
-  run(6);
-  assert.ok(high() > 1, `${high()}`);
-  assert.ok(run() < 400 && high() < 0.1);
-  for (const what of ["wind", "wet"]) {
-    setAir(sky, { [what]: 1 }, 1);
-    wake();
-    assert.equal(run(200), Infinity, what);
-    assert.ok(high() > 0.5 && high() < 14, `${what} ${high()}`);
-    assert.doesNotMatch(path.d, /NaN/);
-    setAir(sky, {}, 0);
-    assert.ok(run() < 500, `${what} is over`);
-  }
-  strip.isConnected = false;
-  wake();
-  run();
-});
-
-test("what hangs from the line never covers what hung there before, and rises when that goes", async (t) => {
-  const { el, run } = browser(t);
-  // Two lines of chat, in pixels: one where the second thing hangs, and one below it.
-  const chat = [320, 700].map((top) => ({ under: false, getBoundingClientRect: () => ({ left: 700, right: 1200, top }), toggleAttribute(_, on) { this.under = on; } }));
-  Object.assign(globalThis, {
-    ResizeObserver: class { observe() {} },
-    document: { querySelectorAll: () => chat, createElementNS: () => ({ setAttribute() {}, children: [el(), el()].map((cord) => Object.assign(cord, { setAttribute() {} })) }) },
-  });
-  t.after(() => { delete globalThis.ResizeObserver; delete globalThis.document; });
-  const [{ default: line }, { wake }, { hang }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js"), import("./components/wires/hang.js")]);
-  const wire = el();
-  line(wire);
-  const box = () => {
-    const known = new Set();
-    return Object.assign(el(), { offsetHeight: 108, append() {}, toggleAttribute() {}, setAttribute: (name) => known.add(name), hasAttribute: (name) => known.has(name), removeAttribute: (name) => known.delete(name) });
-  };
-  const way = { on: "line", cord: 3, weight: () => 300, spot: () => ({ x: 100, w: 40 }) };
-  const [first, second, beside] = [box(), box(), box()];
-  const [a, b, c] = [hang(first, way, true), hang(second, way, true), hang(beside, { ...way, spot: () => ({ x: 50, w: 40 }) }, true)];
-  assert.ok(run() < Infinity, "they come to rest");
-  assert.ok(b.at(0)[1] >= a.at(0)[1] + 10 + 3 - 0.1, "the second hangs below the first");
-  assert.ok(c.at(0)[1] < a.at(0)[1] + 10, "and the third beside them");
-  await null;
-  assert.deepEqual(chat.map((one) => one.under), [true, false], "chat gives way only where something hangs");
-  first.dataset.leaving = "";
-  wake();
-  run();
-  await null;
-  assert.ok(!chat[0].under, "and comes back");
-  assert.ok(Math.abs(b.at(0)[1] - c.at(0)[1]) < 3, "it has the place to itself");
-  wire.isConnected = false;
-  wake();
-  assert.ok(run() < 5 && !second.hasAttribute("data-hung"), "without the line it is where world.css puts it");
 });
 
 test("an effect that is on hears of a new size and does not start over", async (t) => {
@@ -277,32 +213,11 @@ test("an effect that is on hears of a new size and does not start over", async (
   run();
 });
 
-test("the signs of a vote stay on the line and do not touch, on every canvas", async () => {
-  const [{ spot }, { NEWS }] = await Promise.all([import("./components/wires/sign.js"), import("./components/wires/hang.js")]);
-  for (const to of [30, 41, 80, 118, 163, 220]) {
-    for (let of = 2; of <= 9; of++) {
-      const signs = Array.from({ length: of + 1 }, (_, at) => spot(at, of, 2, to));
-      for (const [i, { x, w }] of signs.entries()) {
-        assert.ok(w >= 12 && x - w / 2 >= 1.9 && x + w / 2 <= to + 0.1, `${i} of ${of} up to ${to}: ${x} ${w}`);
-        const apart = signs.slice(i + 1).every((other) => Math.abs(other.x - x) > (other.w + w) / 2 || Math.abs(other.x - x) < 0.1 || i === 0);
-        assert.ok(apart, `${i} of ${of} up to ${to}`);
-      }
-      if (to === 163 && of <= 4) assert.ok(signs.every(({ x, w }) => x + w / 2 < to - NEWS), "clear of the news");
-    }
-  }
-});
-
-test("the needle turns with every dollar and stays on the dial", async () => {
-  const { angle } = await import("./components/wires/meter.js");
-  const turns = [0, 0.005, 0.01, 0.1, 1, 10, 500].map((usd) => Math.round(angle(usd)));
-  assert.deepEqual(turns, [-115, -115, -115, -38, 38, 115, 115]);
-});
-
 test("a flock sits closer, and is told when there is no room", async (t) => {
-  const { el } = browser(t);
-  const [{ default: line }, { place }] = await Promise.all([import("./components/wires/line.js"), import("./kit.js")]);
+  const { el, run } = browser(t);
+  const [{ default: line }, { place }] = await Promise.all([import("./kinds/wires/line.js"), import("./kit.js")]);
   const wire = el();
-  line(wire);
+  line(wire, { name: "line" });
   const { seat } = place("line");
   const seats = Array.from({ length: 99 }, () => seat(el(), true));
   const sat = seats.filter((x) => x !== null).sort((a, b) => a - b);
@@ -310,6 +225,7 @@ test("a flock sits closer, and is told when there is no room", async (t) => {
   assert.ok(sat.every((x, i) => !i || x - sat[i - 1] > 1.4), "nobody sits on another");
   assert.notEqual(seat(el()), null, "a message always finds a seat");
   wire.isConnected = false;
+  run();
 });
 
 test("a voice is as loud as its clip, or as its letters", async () => {
@@ -339,8 +255,8 @@ test("an effect knows the width of the picture and nothing that is in it", () =>
 test("what an effect does to the air is something that a component heeds, and the other way round", async () => {
   const does = await Promise.all(effects.map(async (file) => Object.entries((await import(`./effects/${file}`)).AIR ?? {})));
   for (const [what, most] of does.flat()) assert.ok(/^[a-z]+$/.test(what) && most > 0 && most <= 1, what);
-  const root = new URL("./components/", import.meta.url);
-  const code = readdirSync(root, { recursive: true }).filter((name) => /\.(js|css)$/.test(name)).map((name) => readFileSync(new URL(String(name).replaceAll("\\", "/"), root), "utf8")).join("");
+  const files = ["./components/", "./kinds/"].flatMap((from) => { const root = new URL(from, import.meta.url); return readdirSync(root, { recursive: true }).map((name) => new URL(String(name).replaceAll("\\", "/"), root)); });
+  const code = files.filter(({ pathname }) => /\.(js|css)$/.test(pathname)).map((file) => readFileSync(file, "utf8")).join("");
   const heeds = [...code.matchAll(/\bair\("([a-z]+)"\)|--air-([a-z]+)/g)].map(([, js, css]) => js ?? css);
   assert.deepEqual([...new Set(does.flat().map(([what]) => what))].sort(), [...new Set(heeds)].sort());
 });
@@ -410,7 +326,7 @@ test("one spark runs for each follower, a few at most, and one more for the next
 
 /** Plays an effect made of pictures, and gives for each frame where those are that are on their way, and whether it goes on. */
 async function flies(t, told, seconds, size = null, wind = 0) {
-  const { el } = browser(t);
+  const { el, run } = browser(t);
   const [{ default: pictures }, { setAir }] = await Promise.all([import("./kinds/pictures.js"), import("./kit.js")]);
   const on = new Set();
   const img = () => ({ style: {}, naturalWidth: 400, naturalHeight: 100, decode: async () => {}, cloneNode() { return Object.assign(img(), { src: this.src }); }, remove() { on.delete(this); } });
@@ -426,6 +342,7 @@ async function flies(t, told, seconds, size = null, wind = 0) {
   });
   assert.equal(draw({ strength: 0, low: 1, front: null, burst: 0, size: 1, dt: 0.02, now: 0 }), false, "it stands still when it is over");
   setAir(air, {}, 0);
+  run();
   return seen;
 }
 /** The first that came, as it was then. */
@@ -481,8 +398,8 @@ const names = readdirSync(new URL("./components/", import.meta.url));
 const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: { cost: "$0.10", tokens: "2k" }, question: {}, speaker: { talking: true, src: "/media/a.png" },
-  caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
-  chat: { viewers: 3 }, evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 }, cast: { personas: [{ id: "ene", name: "Ene", src: null }] },
+  caption: { by: "persona" }, notice: {}, now: { text: "x" },
+  cast: { personas: [{ id: "ene", name: "Ene", src: null }] },
 };
 
 /** The `draw` of a component that has no other file. It is on one line. */
@@ -502,9 +419,6 @@ test("a component that is only a table names values that its fact has", () => {
   }
 });
 
-/** For a component that waits until something is over. */
-const OVER = { moment: { vote: { state: "done", question: "x", answers: [{ text: "x", won: true }] }, job: { state: "done", who: "x" } } };
-
 for (const name of names) {
   test(`${name} draws the facts that its component.toml names and no other, with what it has`, async () => {
     const file = (end) => readFileSync(new URL(`./components/${name}/${end}`, import.meta.url), "utf8");
@@ -514,7 +428,7 @@ for (const name of names) {
     if (!table) file(`${name}.css`);
     // A component may always have something on screen, and then a fact changes that.
     const seen = (all) => JSON.stringify(all), without = seen(make()([], 0).drawn);
-    for (const [kind, props] of Object.entries({ ...EXAMPLES, ...OVER[name] })) {
+    for (const [kind, props] of Object.entries(EXAMPLES)) {
       const look = make(), { drawn } = look(facts({ [kind]: kind === "crowd" ? { messages: 0 } : props }), 0);
       const all = kind === "crowd" ? look(facts({ crowd: props }), 0).drawn : drawn;
       assert.equal(seen(all) !== without, named.includes(kind), kind);
@@ -523,144 +437,159 @@ for (const name of names) {
   });
 }
 
-/** What rules wait for. A table with `draw` can show them. */
-const FOR_RULES = ["voice", "reader"];
+/** What rules wait for, and numbers. A table with `draw` can show them. */
+const FOR_OTHERS = ["voice", "reader", "chat", "evening", "flow"];
 
-test("every fact of the contract is shown by a component or by the page itself, or is for rules", () => {
-  assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme", ...FOR_RULES].sort(), Object.keys(schema.props).sort());
+test("every fact of the contract is shown by a component or by the page itself, or is left to rules and tables", () => {
+  assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme", ...FOR_OTHERS].sort(), Object.keys(schema.props).sort());
 });
 
-test("no component imports another, so that each can be on alone, and only those of a set share its files", () => {
+test("no component imports another, so that each can be on alone", () => {
   for (const name of names) {
-    for (const file of readdirSync(new URL(`./components/${name}/`, import.meta.url)).filter((file) => file.endsWith(".js"))) {
+    for (const file of readdirSync(new URL(`./components/${name}/`, import.meta.url)).filter((file) => /\.(js|css)$/.test(file))) {
       const code = readFileSync(new URL(`./components/${name}/${file}`, import.meta.url), "utf8");
-      const set = readFileSync(new URL(`./components/${name}/component.toml`, import.meta.url), "utf8").match(/^set = "([a-z-]+)"/m)?.[1] ?? "none";
-      for (const [, from] of code.matchAll(/from "([^"]+)"/g)) assert.match(from.replace(`/sets/${set}/`, "/kinds/"), /^(\.\/[a-z-]+|\.\.\/\.\.\/(kit|facts|kinds\/[a-z]+))\.js$/, file);
+      for (const [, from] of code.matchAll(/(?:from|@import) "([^"]+)"/g)) assert.match(from, /^(\.\/[a-z-]+|\.\.\/\.\.\/(kit|facts|kinds\/([a-z]+\/)?[a-z]+))\.(js|css)$/, file);
     }
   }
 });
 
+test("the small components have one name for each kind of news, in every look", () => {
+  const looks = Map.groupBy(names.filter((name) => name.includes("-")), (name) => name.split("-")[0]);
+  assert.ok(looks.size >= 8);
+  for (const [look, all] of looks) {
+    assert.deepEqual(all.map((name) => name.split("-")[1]).sort(), Object.keys(SHOWS).sort(), look);
+    for (const name of all) {
+      const shows = readFileSync(new URL(`./components/${name}/component.toml`, import.meta.url), "utf8").match(/^shows = \[(.*)\]/m)[1].match(/\w+/g);
+      assert.deepEqual(shows, SHOWS[name.split("-")[1]], name);
+    }
+  }
+});
+
+test("each small component calls the place of its voice by its own name, so that no two move each other", async () => {
+  const caption = [{ id: "c", kind: "caption", props: { by: "persona", text: "hi", who: { id: "ene", name: "Ene" } }, live: true }];
+  for (const name of names.filter((name) => name.endsWith("-says"))) {
+    const { default: make } = await import(`./components/${name}/${name}.js`);
+    assert.deepEqual(make()(caption, 0).drawn.filter(({ kind }) => kind === "voice").map(({ props }) => props.on), [name]);
+  }
+});
+
+test("several people may be called at once, and one that nobody listed is there too", () => {
+  const who = (id) => ({ id, name: id });
+  const all = people([{ kind: "cast", props: { personas: [who("ene"), who("kaz")] } }, ...["kaz", "ana"].map((id) => ({ kind: "speaker", props: { who: who(id), talking: id === "ana" } }))]);
+  assert.deepEqual(all.map(({ id, does }) => [id, does]), [["ene", "waits"], ["kaz", "thinks"], ["ana", "talks"]]);
+});
+
+test("any number of jobs fit in every look, with what ended and a count of the rest", async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, kind: "job", props: { who: `n${i}`, what: "x", note: "", state: i ? "working" : "done" }, live: true }));
+  for (const name of names.filter((name) => name.endsWith("-job"))) {
+    const { default: make } = await import(`./components/${name}/${name}.js`), told = JSON.stringify(make()(many, 0).drawn).replace(/"letter":"(.)"/g, "$1");
+    assert.match(told, /\+2[5-9]/, name);
+    assert.match(told, /"n0"|"N0"/, name);
+    assert.ok(make()(many, 0).drawn.length <= 12, name);
+  }
+});
+
+test("how long something is on is told in minutes, and not in the first one", () => {
+  const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));
+  assert.deepEqual(told, ["", "", "1 min", "59 min", "1 h", "1 h 1 min", "10 h 5 min"]);
+  const { until } = only("now", () => () => ({ drawn: [], until: Infinity }))()([{ id: "now", kind: "now", props: { text: "x", since: 0 } }], 5);
+  assert.ok(until > 5 && until <= 60_005, "and it is counted on");
+});
+
 test("no kind of the wires is left over", () => {
-  const look = wires();
-  const used = [EXAMPLES, { crowd: { messages: 2 }, job: { state: "working" } }].flatMap((all) => [...shown(look, all).values()]);
+  const used = Object.keys(SHOWS).flatMap((role) => { const look = wires(role)(); look(facts({ crowd: { messages: 0 } }), 0); return look(facts(EXAMPLES), 0).drawn; });
   assert.deepEqual([...new Set(used.map(({ kind }) => kind))].sort(), Object.keys(onWires).sort());
   assert.deepEqual([...new Set(used.map(({ part }) => part))].sort(), [...parts].sort());
 });
 
 test("each message moves a bird, there are never too many, and they fly off", () => {
-  const look = wires();
-  const birds = (messages, now) => [...shown(look, { crowd: { messages } }, now).values()].filter(({ kind }) => kind === "bird");
+  const look = wires("crowd")();
+  const at = (messages, now) => look(facts({ crowd: { messages } }), now), birds = (...of) => at(...of).drawn.filter(({ kind }) => kind === "bird");
   assert.equal(birds(7, 0).length, 0, "a page that was opened later knows none of them");
-  for (let i = 1; i <= 12; i++) assert.equal(birds(7 + i, i * 1_000).length, i, "one each while there is room");
-  assert.equal(birds(19, 13_000).length, 12, "the same count is no message");
-  const hops = birds(20, 14_000);
-  assert.deepEqual([hops.length, hops.find(({ id }) => id === "bird-0").props.message], [12, 20], "then the one that sat longest");
-  assert.equal(birds(20, 47_000).length, 11);
-  assert.equal(birds(20, 59_000).length, 0);
-  assert.equal(birds(1, 60_000).length, 0, "the hub started again");
-  assert.equal(birds(2, 61_000).length, 1);
-  assert.deepEqual(look([], 61_000).drawn.map(({ id }) => id), ["line", "pole", "bird-1"], "the line is there without any news");
+  for (let i = 1; i <= 8; i++) assert.equal(birds(7 + i, i * 1_000).length, i, "one each while there is room");
+  assert.equal(birds(15, 9_000).length, 8, "the same count is no message");
+  const hops = birds(16, 10_000);
+  assert.deepEqual([hops.length, hops.find(({ id }) => id === "bird-0").props.message], [8, 16], "then the one that sat longest");
+  assert.equal(at(16, 10_000).until, 47_000, "the page is told when the next one leaves");
+  assert.equal(birds(16, 47_000).length, 7);
+  assert.equal(birds(16, 60_000).length, 0);
+  assert.equal(birds(1, 61_000).length, 0, "the hub started again");
 });
 
-test("the page is told when the next bird leaves", () => {
-  const look = wires();
-  const until = (messages, now) => look(facts({ crowd: { messages } }), now).until;
-  assert.deepEqual([until(0, 0), until(1, 1_000), until(2, 5_000), until(2, 46_000)], [Infinity, 46_000, 46_000, 50_000]);
+test("a raid is a flock that is never too big, beside how many came", () => {
+  const drawn = wires("raid")()([{ id: "raid-0", kind: "raid", props: { viewers: 5_000 }, live: true }], 0).drawn;
+  assert.equal(drawn.filter(({ kind }) => kind === "bird").length, 16);
+  assert.deepEqual([drawn.find(({ kind }) => kind === "hung").props.title, new Set(drawn.map(({ id }) => id)).size], ["+5000", drawn.length]);
 });
 
-test("a new vote sends the bird that came last to its sign, and the winner stays", () => {
-  const look = wires();
-  const vote = (messages, counts, more) => shown(look, { crowd: { messages }, vote: { state: "open", answers: counts, ...more } });
-  const on = (all) => [...all.values()].filter(({ kind }) => kind === "bird").map(({ props }) => props.on).sort();
-  vote(0, answers(0, 0));
-  for (const messages of [1, 2, 3]) vote(messages, answers(0, 0));
-  const one = vote(3, answers(0, 1));
-  assert.deepEqual([on(one), one.get("bird-2").props.on], [["line", "line", "vote-2"], "vote-2"]);
-  assert.deepEqual(on(vote(3, answers(0, 1))), ["line", "line", "vote-2"], "once");
-  assert.deepEqual(on(vote(3, answers(40, 1))), ["vote-1", "vote-1", "vote-2"], "no more than there are");
-  const over = answers(40, 1);
-  over[0].won = true;
-  const end = vote(3, over, { state: "done" });
-  assert.deepEqual([...end.keys()].filter((id) => id.startsWith("vote")), ["vote", "vote-1"]);
-  assert.equal(end.get("vote-1").props.tone, "done");
-  assert.deepEqual(on(shown(look, { crowd: { messages: 3 } })), ["line", "line", "line"], "after it they are back");
+test("what hangs goes along with the line, pulls on it, and comes to rest", async (t) => {
+  const { el, run } = browser(t);
+  globalThis.getComputedStyle = () => ({ fontSize: "26px" });
+  t.after(() => { delete globalThis.getComputedStyle; });
+  const [{ default: line }, { place, wake }, { hang }] = await Promise.all([import("./kinds/wires/line.js"), import("./kit.js"), import("./kinds/wires/hung.js")]);
+  const box = { clientWidth: 600 }, inBox = (more) => Object.assign(el(), { closest: () => box }, more), wire = inBox(), sign = inBox({ offsetLeft: 200, offsetWidth: 200 });
+  sign.dataset.live = "";
+  line(wire, { name: "sign" });
+  run();
+  const before = place("sign").at(30)[1];
+  hang(sign, "sign", 300);
+  const frames = run();
+  assert.ok(frames > 20 && frames < 900, `${frames} frames`);
+  assert.ok(place("sign").at(30)[1] > before + 0.1, "it bears the weight");
+  assert.ok(Math.abs(Number(sign.style.translate.match(/([\d.]+)px/)[1]) - 10 * place("sign").at(30)[1]) < 1, "and hangs from where that is");
+  sign.dataset.leaving = "";
+  wake();
+  run();
+  assert.ok(Math.abs(place("sign").at(30)[1] - before) < 0.1);
+  wire.isConnected = sign.isConnected = false;
 });
 
-test("a raid is a flock that is never too big, and the next one moves the same birds", () => {
-  const raid = (viewers, id) => ({ id, kind: "raid", props: { viewers }, live: true });
-  const look = wires();
-  const flock = (all) => look(all, 0).drawn.filter(({ kind }) => kind === "bird");
-  const few = flock([raid(3, "raid-7")]);
-  assert.deepEqual(few.map(({ id, props }) => [id, props.turn, props.message]), [["raid-0", 0, "raid-7"], ["raid-1", 1, "raid-7"], ["raid-2", 2, "raid-7"]]);
-  const many = flock([raid(3, "raid-7"), raid(5_000, "raid-9")]);
-  assert.deepEqual([many.length, new Set(many.map(({ id }) => id)).size, many[0].props.message], [24, 24, "raid-9"]);
+test("a message, the wind and the rain move the strip, and then it draws no frame", async (t) => {
+  const { el, run, setAir, wake } = await weather(t);
+  const [{ default: surface }, { default: beat }] = await Promise.all([import("./kinds/panel/surface.js"), import("./kinds/panel/beat.js")]);
+  const path = { setAttribute(_, d) { this.d = d; } }, message = el();
+  const strip = Object.assign(el(), { querySelector: () => path }), sky = el();
+  const high = () => Math.max(...[...path.d.matchAll(/v([\d.]+)/g)].map(([, one]) => Number(one)));
+  surface(strip, { name: "strip" });
+  run();
+  assert.ok(high() < 0.1);
+  beat(message, { on: "strip", messages: 7 });
+  assert.equal(run(), 0, "what came before the page was open is no news");
+  beat(message, { on: "strip", messages: 8 });
+  wake();
+  run(6);
+  assert.ok(high() > 1, `${high()}`);
+  assert.ok(run() < 400 && high() < 0.1);
+  for (const what of ["wind", "wet"]) {
+    setAir(sky, { [what]: 1 }, 1);
+    wake();
+    assert.equal(run(200), Infinity, what);
+    assert.ok(high() > 0.5 && high() < 14, `${what} ${high()}`);
+    setAir(sky, {}, 0);
+    assert.ok(run() < 500, `${what} is over`);
+  }
+  strip.isConnected = false;
+  wake();
+  run();
 });
 
 test("what cannot be read is told once, what is for others is left to them, and the rest is still shown", (t) => {
-  const told = t.mock.method(console, "error", () => {});
-  const look = wires();
-  const all = { nap: {}, toString: {}, vote: {}, raid: { viewers: "many" }, crowd: { messages: 1 }, notice: {} };
-  for (let i = 0; i < 2; i++) assert.deepEqual([...shown(look, all).keys()], ["line", "pole", "notice"]);
+  const told = t.mock.method(console, "error", () => {}), look = wires("vote")();
+  for (let i = 0; i < 2; i++) assert.deepEqual([...shown(look, { nap: {}, toString: {}, vote: {} }).keys()], []);
   assert.equal(told.mock.callCount(), 1, "a vote without answers");
 });
 
-test("the panel has what matters most in full, and a line for each other thing", async () => {
-  const { default: panel } = await import("./components/panel/panel.js");
-  const items = (all) => panel()(facts(all), 0).drawn.filter(({ part }) => part === "news").map(({ id, props }) => [id, props.small]);
-  const answers = [{ call: "!1", text: "a", count: 1, won: false }, { call: "!2", text: "b", count: 2, won: true }];
-  const all = { notice: {}, job: { state: "working" }, vote: { state: "open", answers }, work: { work: "reply", title: "x" } };
-  assert.deepEqual(items(all), [["vote", false], ["job-job", true], ["work", true], ["notice", true]]);
-  assert.deepEqual(items({ notice: {}, work: all.work, job: { state: "done" } }).slice(0, 2), [["job-job", false], ["work", true]]);
-  assert.deepEqual(items({ crowd: { messages: 3 }, usage: {}, work: { work: "reply", title: "" } }), [], "the strip has these");
-  const rows = (state) => shown(panel(), { vote: { state, answers } }).get("vote").props.rows.map(({ call }) => call);
-  assert.deepEqual([rows("open"), rows("done")], [["!1", "!2"], ["!2"]]);
-});
-
-test("any number of jobs fit, with what ended first and a count of the rest", async () => {
-  const job = (id, state) => ({ id, kind: "job", props: { who: id, what: "x", note: "", state }, live: true });
-  const many = [job("old", "done"), ...Array.from({ length: 30 }, (_, i) => job(`n${i}`, "working"))];
-  for (const [name, id] of [["job-card", ""], ["panel", "job-"]]) {
-    const { default: look } = await import(`./components/${name}/${name}.js`);
-    const titles = (all) => look()(all, 0).drawn.filter((one) => one.id.startsWith(id) && one.props.title).map(({ props }) => props.title);
-    assert.deepEqual(titles(many).sort(), ["+27", "n27", "n28", "n29", "old"], name);
-    assert.equal(titles(many.slice(0, 5)).length, 5, "all of them as long as there is room");
-  }
-});
-
-test("what is drawn has its order from what it is", async () => {
-  const order = (all) => [...shown(wires(), all).keys()].slice(2);
+test("the words of the host stay above the answer of a persona", async () => {
   const { default: caption } = await import("./components/caption/caption.js");
-  assert.deepEqual(order({ notice: {}, usage: {}, work: { work: "reply", title: "x" }, job: { state: "done" } }), ["job-job", "lamp-reply", "thinking-reply", "usage", "notice"]);
-  assert.deepEqual(order({ work: { work: "session", title: "" } }), ["lamp-session"], "a light, and no card");
   const host = (id, past) => ({ id, kind: "caption", props: { by: "host", text: "x", past } });
   const captions = [{ id: "hers", kind: "caption", props: { by: "persona", text: "x" } }, host("now", false), host("before", true)];
   assert.deepEqual(caption()(captions, 0).drawn.map(({ id }) => id), ["before", "now", "hers"]);
 });
 
-test("the names around the hub do not meet and stay in the picture, however many there are", async () => {
-  const { ring } = await import("./components/flow/flow.js");
-  for (let of = 1; of <= 24; of++) {
-    const boxes = ring(Array.from({ length: of }, () => "a-program-with-a-long-name")).map(({ name, at: [x, y], anchor }) => {
-      const wide = 2.4 * name.length, left = x - { start: 0, middle: wide / 2, end: wide }[anchor];
-      return { left, right: left + wide, top: y - 3.2, low: y + 1 };
-    });
-    boxes.forEach((a, i) => {
-      assert.ok(a.left > -61 && a.right < 61 && a.top > -46 && a.low < 46, `${i} of ${of}`);
-      for (const b of boxes.slice(0, i)) assert.ok(a.left >= b.right || b.left >= a.right || a.top >= b.low || b.top >= a.low, `${i} of ${of}`);
-    });
-  }
-});
-
 test("a line of chat has its name apart, for the colour of the viewer", async () => {
   const { default: chat } = await import("./components/chat/chat.js");
   const [one] = chat()(facts({ message: { name: "V", text: "hi", color: "#00f", about: "m" } }), 0).drawn;
-  assert.deepEqual(one.props, { name: "V:", text: "hi", color: "#00f", about: "m" });
-});
-
-test("how long something is on is told in minutes, and not in the first one", async () => {
-  const { lasted } = await import("./components/now-card/now.js");
-  const told = [-5, 59, 60, 3_599, 3_600, 3_660, 36_300].map((seconds) => lasted(seconds * 1_000));
-  assert.deepEqual(told, ["", "", "1 min", "59 min", "1 h", "1 h 1 min", "10 h 5 min"]);
+  assert.deepEqual(one.props, { name: "V:", text: "hi", color: "#00f" });
 });
 
 test("a caption has a name only if there are several personas, and each has a colour of its own", async () => {

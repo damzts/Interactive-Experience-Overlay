@@ -1,5 +1,0 @@
-# What the host says is on, and since when.
-shows = ["now"]
-needs = ["persona"]
-size = { width = 66, height = 4 }
-scales = false

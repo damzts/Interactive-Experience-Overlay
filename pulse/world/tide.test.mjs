@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import make, { kinds } from "./components/tide/tide.js";
-import { shrink } from "./components/tide/float.js";
-import { swells } from "./components/tide/water.js";
+import { kinds, tide } from "./kinds/tide/look.js";
+import { shrink } from "./kinds/tide/float.js";
+import { swells } from "./kinds/tide/water.js";
 
 const fact = (kind, props, id = kind) => ({ id, kind, props, live: true });
-const told = (...facts) => make()(facts, 0);
+/** What a component for the first of these facts draws. */
+const ROLES = { usage: "crowd", notice: "hint", caption: "says" };
+const told = (...facts) => tide(ROLES[facts[0]?.kind] ?? facts[0]?.kind ?? "crowd")()(facts, 0);
 const seen = (...facts) => told(...facts).drawn.filter(({ kind }) => kind !== "back" && kind !== "water");
 const water = (...facts) => told(...facts).drawn.find(({ kind }) => kind === "water").props;
 const vote = (state, counts = [3, 1], won = -1) => fact("vote", { question: "Weather?", text: "Type !1 or !2", note: "9 s", state,
@@ -47,8 +49,10 @@ test("a job rises with its limit, and lies on the water when it ended", () => {
 });
 
 test("work is a light, with words only if viewers may know them", () => {
-  assert.deepEqual(seen(fact("work", { work: "reply", title: "", text: "", note: "" })).map(({ kind }) => kind), ["glow"]);
-  assert.deepEqual(seen(fact("work", { work: "reply", title: "Thinking", text: "A bridge", note: "" })).map(({ kind }) => kind), ["glow", "said"]);
+  assert.deepEqual(seen(fact("work", { work: "reply", title: "", text: "", note: "" })), []);
+  const both = [fact("crowd", { messages: 1 }), fact("work", { work: "reply", title: "Thinking", text: "A bridge", note: "" })];
+  assert.deepEqual(seen(...both).map(({ kind }) => kind), ["glow"], "beside chat it is only the light");
+  assert.deepEqual(seen(fact("work", { work: "reply", title: "Thinking", text: "A bridge", note: "" })).map(({ kind }) => kind), ["glow", "float"]);
   assert.deepEqual(seen(fact("usage", { usd: 0, cost: "", tokens: "31k" })).map(({ props }) => props.text), ["31k"]);
   assert.deepEqual(seen(fact("usage", { usd: 0, cost: "", tokens: "" })), []);
 });
@@ -56,13 +60,14 @@ test("work is a light, with words only if viewers may know them", () => {
 test("a question and a hint float, and only the voice of a persona is felt", () => {
   assert.equal(seen(fact("question", { title: "Cloud", text: "Why?" }))[0].props.tone, "asks");
   assert.equal(seen(fact("notice", { title: "You can", text: "call", soon: false }))[0].kind, "float");
-  assert.deepEqual(seen(fact("caption", { by: "persona", text: "hi" })).map(({ kind, props }) => [kind, props.on]), [["voice", "tide"]]);
+  assert.deepEqual(seen(fact("caption", { by: "persona", text: "hi" })).map(({ kind, props }) => [kind, props.on ?? props.text]).sort(), [["float", "hi"], ["voice", "tide-says"]]);
   assert.deepEqual(seen(fact("caption", { by: "host", text: "hi" })), []);
 });
 
 test("a fact that says nonsense stops nothing", (t) => {
   t.mock.method(console, "error", () => {});
-  assert.deepEqual(seen(fact("vote", { state: "open" }), fact("raid", { viewers: 3 })).map(({ props }) => props.title), ["+3"]);
+  assert.deepEqual(seen(fact("vote", { state: "open" })), []);
+  assert.deepEqual(seen(fact("raid", {}), fact("raid", { viewers: 3 }, "b")).map(({ props }) => props.title), ["+3"]);
 });
 
 test("without room the least important becomes small first, then goes, and one always stays", () => {

@@ -122,7 +122,7 @@ mod tests {
     use serde_json::json;
 
     const FILE: &str = "# Mine.\ntheme = \"plain\"  # for now\n\n# The big one.\n[views.wide]\ncanvas = [1920, 1080]\n\
-                        # what they say\nchat = { x = 4.0, y=8 } # keep\nwires = {}\n\n[views.phone]\nchat = {}\n\n\
+                        # what they say\nchat = { x = 4.0, y=8 } # keep\ndeck-job = {}\n\n[views.phone]\nchat = {}\n\n\
                         [effects.rain]\non = false # no\n";
 
     fn edited(views: serde_json::Value) -> Result<String, String> {
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn what_did_not_change_is_left_as_it_was() {
         let chat = json!({"name": "chat", "at": {"x": 4, "y": 8}});
-        let same = json!([view("wide", json!([chat, {"name": "wires"}])), view("phone", json!([{"name": "chat"}]))]);
+        let same = json!([view("wide", json!([chat, {"name": "deck-job"}])), view("phone", json!([{"name": "chat"}]))]);
         assert_eq!(edited(same).unwrap(), FILE.replace("[views.phone]\n", "[views.phone]\ncanvas = [1920, 1080]\n"));
     }
 
@@ -144,12 +144,12 @@ mod tests {
     fn a_change_keeps_the_comments_and_the_order_is_that_of_the_editor() {
         let chat = json!({"name": "chat", "at": {"x": 4.006, "y": 10, "width": 50.0, "height": 30.5}});
         let text = edited(json!([
-            view("wide", json!([{"name": "wires"}, chat, {"name": "beat", "at": {"x": 1}}])),
+            view("wide", json!([{"name": "deck-job"}, chat, {"name": "deck-now", "at": {"x": 1}}])),
             view("square", json!([]))
         ]))
         .unwrap();
-        let wide = "# The big one.\n[views.wide]\ncanvas = [1920, 1080]\nwires = {}\n# what they say\n\
-                    chat = { x = 4.01, y = 10, width = 50, height = 30.5 } # keep\nbeat = { x = 1 }\n";
+        let wide = "# The big one.\n[views.wide]\ncanvas = [1920, 1080]\ndeck-job = {}\n# what they say\n\
+                    chat = { x = 4.01, y = 10, width = 50, height = 30.5 } # keep\ndeck-now = { x = 1 }\n";
         assert!(text.contains(wide), "{text}");
         assert!(text.starts_with("# Mine.\ntheme = \"plain\"  # for now\n") && text.contains("on = false # no"));
         assert!(text.contains("[views.square]") && !text.contains("phone"), "{text}");

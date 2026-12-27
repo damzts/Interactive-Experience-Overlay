@@ -88,16 +88,19 @@ fn body(response: &str) -> serde_json::Value {
 async fn a_page_is_told_what_is_on_each_view_and_needs_no_reload_when_that_changes() {
     let mut builds = vec![];
     for x in [4, 5] {
-        let world = format!("[views.wide]\nwires = {{}}\nchat = {{ x = {x} }}\n[views.phone]\ncanvas = [1080, 1920]");
+        let world =
+            format!("[views.wide]\ndeck-crowd = {{}}\nchat = {{ x = {x} }}\n[views.phone]\ncanvas = [1080, 1920]");
         let (addr, _) = with_layout(&format!("told-{x}"), &world).await;
         let told = body(&get(&addr, "/world/pass", &addr).await);
         let views = &told["layout"]["views"];
-        assert_eq!(views[0]["components"][0], serde_json::json!({"name": "wires", "at": null, "text": 1.0}));
+        assert_eq!(views[0]["components"][0]["name"], "deck-crowd");
         assert_eq!(views[0]["components"][1]["at"]["x"], f64::from(x));
         assert_eq!((&views[1]["name"], &views[1]["canvas"][1]), (&"phone".into(), &1920.into()));
         assert_eq!(body(&get(&addr, "/world/layout", &addr).await), told["layout"]);
-        for file in ["wires.js", "wires.css"] {
-            assert!(get(&addr, &format!("/components/wires/{file}"), &addr).await.contains("200 OK"), "{file}");
+        for file in
+            ["components/deck-crowd/deck-crowd.js", "components/deck-crowd/deck-crowd.css", "kinds/deck/look.css"]
+        {
+            assert!(get(&addr, &format!("/{file}"), &addr).await.contains("200 OK"), "{file}");
         }
         builds.push(told["world"].clone());
     }

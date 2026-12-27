@@ -1,0 +1,4 @@
+# What a persona says, on a telephone line.
+shows = ["caption"]
+needs = ["persona"]
+size = { width = 38, height = 30 }

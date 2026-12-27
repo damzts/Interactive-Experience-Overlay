@@ -1,0 +1,4 @@
+# What Claude thinks about, on a display of round lamps.
+shows = ["work"]
+needs = ["backstage"]
+size = { width = 46, height = 18 }

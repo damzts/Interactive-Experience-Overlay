@@ -1,0 +1,4 @@
+# How lively chat is, what Claude cost, and that it works, as cards.
+shows = ["crowd", "usage", "work"]
+needs = ["twitch", "backstage"]
+size = { width = 10, height = 32 }

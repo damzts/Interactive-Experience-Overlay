@@ -1,0 +1,4 @@
+# Sessions and tasks, on a board of letters that flip.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 50, height = 28 }

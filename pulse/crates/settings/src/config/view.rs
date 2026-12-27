@@ -165,28 +165,36 @@ impl View {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::World;
+    use super::*;
+    use crate::{components, config::World};
 
     #[test]
     fn a_view_keeps_the_order_of_its_lines_and_what_is_left_out_is_in_the_middle() {
-        let world = "[views.wide]\nwires = {}\nchat = { x = 4, y = 8, text = 2 }\nbeat = {}\n\
+        let world = "[views.wide]\ndeck-job = {}\nchat = { x = 4, y = 8, text = 2 }\ndeck-now = {}\n\
                      [views.a-phone]\ncanvas = [1080, 1920]\nchat = { x = -5, width = 120 }";
         let views = World::parse(world).unwrap().views();
         let names: Vec<_> = views[0].components.iter().map(|one| one.name.as_str()).collect();
-        assert_eq!(names, ["wires", "chat", "beat"], "later lines are in front");
-        assert_eq!((views[0].components[0].at, views[0].components[1].text), (None, 2.0));
-        let beat = views[0].components[2].at.unwrap();
-        assert_eq!(beat.x * 2.0 + beat.width, 100.0);
+        assert_eq!(names, ["deck-job", "chat", "deck-now"], "later lines are in front");
+        assert_eq!(views[0].components[1].text, 2.0);
+        let now = views[0].components[2].at.unwrap();
+        assert_eq!(now.x * 2.0 + now.width, 100.0);
         assert_eq!((views[1].name.as_str(), views[1].canvas), ("a-phone", [1080, 1920]));
         assert_eq!((views[0].sound, views[1].sound), (true, false), "nobody hears a voice twice");
         assert!(World::parse("[views.a]\n[views.b]\nsound = true").unwrap().views()[1].sound);
     }
 
     #[test]
+    fn one_without_a_size_fills_the_canvas_and_takes_no_place() {
+        let one = Component { size: None, ..components::all()[0].clone() };
+        let at = |text: &str| toml::from_str::<Placed>(text).unwrap().at(&one).map(|at| at.is_none());
+        assert_eq!(at(""), Ok(true));
+        assert!(at("x = 3").unwrap_err().contains("fills the canvas"));
+    }
+
+    #[test]
     fn a_view_that_cannot_work_says_why() {
         for (text, says) in [
-            ("[views.wide]\nchar = {}", "[views.wide] `char` is no component. There are: beat, caption, chat"),
-            ("[views.wide]\nwires = { x = 3 }", "[views.wide] `wires`: fills the canvas"),
+            ("[views.wide]\nchar = {}", "[views.wide] `char` is no component. There are: caption, chat, deck-cast"),
             ("[views.wide]\nchat = { x = 100 }", "`x` puts it outside"),
             ("[views.wide]\nchat = { y = -90, height = 20 }", "`y` puts it outside"),
             ("[views.wide]\nchat = { height = 0.5 }", "`height` must be 1 to 200"),

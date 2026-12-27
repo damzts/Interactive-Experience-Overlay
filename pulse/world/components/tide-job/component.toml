@@ -1,0 +1,4 @@
+# Sessions and tasks, afloat on water.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 44, height = 30 }

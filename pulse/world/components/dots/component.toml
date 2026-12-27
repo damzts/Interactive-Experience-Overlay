@@ -1,3 +1,0 @@
-# All that the wires tell, on one display of round lamps, with the long words below it.
-shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]
-size = { width = 64, height = 46 }

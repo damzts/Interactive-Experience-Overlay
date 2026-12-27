@@ -1,0 +1,4 @@
+# Sessions and tasks, in a panel.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 34, height = 26 }

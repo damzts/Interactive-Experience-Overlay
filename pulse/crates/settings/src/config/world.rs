@@ -27,6 +27,9 @@ pub struct World {
     effects: BTreeMap<String, Allowed>,
     /// From the end of an effect that a viewer brought until the next one of any viewer.
     pub viewers_rest_seconds: u64,
+    /// It is the file that comes with Pulse, as the owner has none.
+    #[serde(skip)]
+    pub(super) is_shipped: bool,
 }
 
 impl Default for World {
@@ -37,6 +40,7 @@ impl Default for World {
             views: IndexMap::new(),
             effects: BTreeMap::new(),
             viewers_rest_seconds: 120,
+            is_shipped: false,
         }
     }
 }
@@ -57,9 +61,6 @@ pub struct Listed {
     /// Without one it fills the canvas.
     pub size: Option<Size>,
     pub scales: bool,
-    /// Those of one set look alike.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub set: Option<String>,
     /// How the page draws it. Without this it has a file for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draw: Option<Draw>,
@@ -111,7 +112,8 @@ pub const SHIPPED: &str = include_str!("../../../../world.example.toml");
 
 impl World {
     pub(super) fn shipped() -> Self {
-        Self::parse(SHIPPED).unwrap_or_else(|e| panic!("world.toml: {e}"))
+        let world = Self::parse(SHIPPED).unwrap_or_else(|e| panic!("world.toml: {e}"));
+        Self { is_shipped: true, ..world }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -153,7 +155,6 @@ impl World {
             shows: one.shows,
             size: one.size,
             scales: one.scales,
-            set: one.set,
             draw: one.draw,
         };
         self.all().into_iter().map(listed).collect()
@@ -291,8 +292,8 @@ mod tests {
 
     #[test]
     fn a_component_is_on_in_the_views_that_have_it() {
-        let world = World::parse("[views.wide]\nchat = {}\n[views.phone]\nvote-card = {}\nchat = {}").unwrap();
-        assert_eq!(world.names(), ["chat", "vote-card"]);
+        let world = World::parse("[views.wide]\nchat = {}\n[views.phone]\ndeck-vote = {}\nchat = {}").unwrap();
+        assert_eq!(world.names(), ["chat", "deck-vote"]);
         assert!(world.shows("message") && world.shows("vote") && !world.shows("raid"));
         assert_eq!(World::parse("").unwrap().names(), Vec::<String>::new());
         let old = World::parse("[components.chat]\ny = 8").unwrap_err();
@@ -305,16 +306,16 @@ mod tests {
         let listed = world.listed(|table| table == "task");
         assert_eq!(listed.len(), components::all().len() + 1);
         let lacks = |name: &str| listed.iter().find(|one| one.name == name).unwrap().lacks.clone();
-        assert_eq!((lacks("job-card"), lacks("chat"), lacks("room")), (vec![], vec!["chat".to_string()], vec![]));
+        assert_eq!((lacks("deck-job"), lacks("chat"), lacks("room")), (vec![], vec!["chat".to_string()], vec![]));
     }
 
     #[test]
     fn a_component_without_its_feature_is_named() {
-        let world = World::parse("[views.wide]\njob-card = {}\nchat = {}\nwires = {}").unwrap();
+        let world = World::parse("[views.wide]\ndeck-job = {}\nchat = {}\ndeck-raid = {}").unwrap();
         let names = |on: &[&str]| {
             world.waiting(|name| on.contains(&name), |_| false).into_iter().map(|(name, _)| name).collect::<Vec<_>>()
         };
-        assert_eq!(names(&[]), ["chat", "job-card"]);
+        assert_eq!(names(&[]), ["chat", "deck-job"]);
         assert_eq!(names(&["task", "chat"]), Vec::<&str>::new(), "one of the two is enough");
     }
 
@@ -322,6 +323,10 @@ mod tests {
     fn the_shipped_file_turns_the_usual_ones_on() {
         let views = World::shipped().views();
         let names: Vec<_> = views[0].components.iter().map(|one| one.name.as_str()).collect();
-        assert_eq!((views[0].name.as_str(), names), ("wide", vec!["wires", "chat", "persona", "caption"]));
+        let cards = ["deck-crowd", "deck-vote", "deck-job", "deck-question", "deck-hint", "deck-raid"];
+        assert_eq!(
+            (views[0].name.as_str(), names),
+            ("wide", [&["chat"], &cards[..], &["persona", "caption"]].concat())
+        );
     }
 }

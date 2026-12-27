@@ -42,7 +42,7 @@ mod tests {
         assert_eq!(can(&format!("{cast}[responder]")), [Can::Call("Ene".into()), Can::Call("Kaz".into())]);
         let reads = "[[when]]\nrest_seconds = 9\ndo = '!read'\n";
         assert_eq!(
-            with(&format!("{cast}{reads}[reader]\n{voice}"), "[views.wide]\nwires = {}"),
+            with(&format!("{cast}{reads}[reader]\n{voice}"), "[views.wide]\ndeck-crowd = {}"),
             [Can::BeRead, Can::Stir]
         );
         assert_eq!(

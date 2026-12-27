@@ -1,0 +1,4 @@
+# The last lines of chat, on a round instrument.
+shows = ["message"]
+needs = ["chat"]
+size = { width = 40, height = 38 }

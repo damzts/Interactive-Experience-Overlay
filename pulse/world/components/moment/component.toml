@@ -1,3 +1,0 @@
-# Large words for a few seconds when a raid comes, a vote is won or a job is done.
-shows = ["raid", "vote", "job"]
-size = { width = 60, height = 24 }

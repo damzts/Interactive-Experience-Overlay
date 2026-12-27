@@ -1,0 +1,4 @@
+# What Claude thinks about, printed on a strip of paper.
+shows = ["work"]
+needs = ["backstage"]
+size = { width = 16, height = 24 }

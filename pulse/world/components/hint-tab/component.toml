@@ -1,4 +1,0 @@
-# One thing that viewers can do, on a flat tab that slides out from the side.
-shows = ["notice"]
-needs = ["hints"]
-size = { width = 23.5, height = 6.5 }

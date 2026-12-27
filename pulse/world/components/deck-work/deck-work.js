@@ -1,6 +1,6 @@
 // @ts-check
-// What Claude thinks about, as a card.
-import { hand, kinds } from "../../sets/deck/hand.js";
+// What Claude thinks about, as cards.
+import { deck, kinds } from "../../kinds/deck/look.js";
 
 export { kinds };
-export default hand({ name: "deck-work", shows: ["work"], across: 44 });
+export default deck("work");

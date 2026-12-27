@@ -1,0 +1,4 @@
+# What Claude thinks about, in a panel.
+shows = ["work"]
+needs = ["backstage"]
+size = { width = 30, height = 13 }

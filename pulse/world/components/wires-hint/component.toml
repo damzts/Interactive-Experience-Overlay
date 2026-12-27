@@ -1,0 +1,4 @@
+# One thing that viewers can do, on a telephone line.
+shows = ["notice"]
+needs = ["hints"]
+size = { width = 34, height = 24 }

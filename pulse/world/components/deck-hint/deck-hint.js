@@ -1,6 +1,6 @@
 // @ts-check
-// One thing that viewers can do, as a card.
-import { hand, kinds } from "../../sets/deck/hand.js";
+// One thing that viewers can do, as cards.
+import { deck, kinds } from "../../kinds/deck/look.js";
 
 export { kinds };
-export default hand({ name: "deck-hint", shows: ["notice"], across: 34 });
+export default deck("hint");

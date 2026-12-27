@@ -1,0 +1,4 @@
+# Every persona that viewers can call, and which of them thinks or talks, printed on a strip of paper.
+shows = ["cast", "speaker", "caption"]
+needs = ["persona"]
+size = { width = 16, height = 48 }

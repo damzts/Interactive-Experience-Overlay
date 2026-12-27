@@ -1,0 +1,4 @@
+# Sessions and tasks, on a telephone line.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 50, height = 34 }

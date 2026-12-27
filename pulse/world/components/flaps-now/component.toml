@@ -1,0 +1,4 @@
+# What the host says is on, and since when, on a board of letters that flip.
+shows = ["now"]
+needs = ["persona"]
+size = { width = 50, height = 12 }

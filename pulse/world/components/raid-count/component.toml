@@ -1,3 +1,0 @@
-# A raid as points that stream in from both sides, one for each viewer, while a number counts them.
-shows = ["raid"]
-size = { width = 56, height = 24 }

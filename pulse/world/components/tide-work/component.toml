@@ -1,0 +1,4 @@
+# What Claude thinks about, afloat on water.
+shows = ["work"]
+needs = ["backstage"]
+size = { width = 40, height = 22 }

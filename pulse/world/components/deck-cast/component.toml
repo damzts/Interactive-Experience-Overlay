@@ -1,5 +1,4 @@
-# A card for each persona, always there. It rises when its persona is called, and is lit while that talks.
+# Every persona that viewers can call, and which of them thinks or talks, as cards.
 shows = ["cast", "speaker", "caption"]
 needs = ["persona"]
-set = "deck"
 size = { width = 46, height = 42 }

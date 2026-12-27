@@ -1,4 +1,0 @@
-# How many write in chat, over the last ten minutes.
-needs = ["twitch"]
-size = { width = 14, height = 16 }
-draw = { shows = "chat", as = "trend", title = "In chat", value = "{viewers}", least = 0, minutes = 10 }

@@ -1,0 +1,3 @@
+# A raid, and how many came, printed on a strip of paper.
+shows = ["raid"]
+size = { width = 16, height = 20 }

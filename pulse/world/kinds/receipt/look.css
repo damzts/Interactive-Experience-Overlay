@@ -1,0 +1,126 @@
+/* Dark ink on light paper, whatever the theme. Its light letters are the paper, and the darkest of its sky is the ink. */
+[id^="receipt-"] { --paper: color-mix(in oklab, color-mix(in oklab, var(--text) 90%, var(--accent)) 84%, var(--night)); --ink: var(--night); --wet: color-mix(in oklab, var(--paper), var(--ink) calc(15% * var(--air-wet, 0)));
+  --side: calc(1.5 * var(--u)); --spots: radial-gradient(circle at 22% 30%, var(--wet) 0.42em, #0000 0.46em), radial-gradient(circle at 71% 62%, var(--wet) 0.3em, #0000 0.34em), radial-gradient(circle at 46% 85%, var(--wet) 0.18em, #0000 0.22em);
+  display: flex; flex-direction: column; box-sizing: border-box; padding: 0 var(--side) calc(0.6 * var(--u)); overflow: clip; font-size: calc(2.1 * var(--u)); line-height: 1.25; color: var(--ink); text-shadow: none; transform-origin: 50% 0; }
+/* The box has a side for this. */
+:root[style*="--air-wind"] [id^="receipt-"] { animation: receipt-sway 1.7s ease-in-out infinite alternate; }
+@keyframes receipt-sway { from { rotate: calc(-0.3deg * var(--air-wind, 0)); } to { rotate: calc(0.6deg * var(--air-wind, 0)); } }
+:root[style*="--air-wind"] [id^="receipt-"] > .end { transform-origin: 50% 0; animation: receipt-flap 0.9s ease-in-out infinite alternate; }
+@keyframes receipt-flap { to { transform: skewX(calc(-3deg * var(--air-wind, 0))); } }
+[id^="receipt-"] { filter: drop-shadow(0 0 calc(0.4 * var(--u)) color-mix(in srgb, var(--ink) 60%, transparent)); }
+[id^="receipt-"] .prop { animation: none; }
+[id^="receipt-"] svg { display: block; width: 100%; }
+
+/* The printer. */
+[id^="receipt-"] > .head { position: relative; z-index: 2; flex: none; height: calc(1.8 * var(--u)); margin: 0 calc(-0.8 * var(--u)); border-radius: 0 0 calc(0.6 * var(--u)) calc(0.6 * var(--u)); background: var(--pole);
+  box-shadow: inset 0 calc(-0.25 * var(--u)) var(--accent), 0 calc(0.4 * var(--u)) calc(0.8 * var(--u)) color-mix(in srgb, var(--ink) 55%, transparent); }
+[id^="receipt-"] .voice { display: none; }
+[id^="receipt-"] .printer i { position: absolute; top: calc(0.45 * var(--u)); right: calc(1 * var(--u)); width: calc(1.6 * var(--u)); height: calc(0.6 * var(--u)); border-radius: 1em; background: var(--lit); }
+[id^="receipt-"] .printer[data-busy] i { background: var(--spark); box-shadow: 0 0 calc(0.8 * var(--u)) var(--spark); animation: wait 0.6s infinite alternate; }
+
+/* The newest is on top. The oldest that find no room go beside the paper, where nothing is seen. */
+[id^="receipt-"] > .news { flex: 0 1 auto; display: flex; flex-flow: column wrap; align-content: flex-start; min-height: 0; overflow-x: clip; background: var(--paper); }
+[id^="receipt-"] :is(.slip, .wave) { --tone: var(--accent); flex: none; display: grid; grid-template-rows: 1fr; width: 100%; transition: grid-template-rows 0.6s steps(9); }
+[id^="receipt-"] .slip:is([data-tone="asks"], [data-tone="open"]) { --tone: var(--asks); }
+[id^="receipt-"] .slip[data-tone="done"] { --tone: var(--done); }
+[id^="receipt-"] .slip[data-tone="failed"] { --tone: var(--failed); }
+@starting-style { [id^="receipt-"] :is(.slip, .wave) { grid-template-rows: 0fr; } }
+/* It hangs from its lower edge, so it comes out from under the printer. */
+[id^="receipt-"] .room { display: flex; align-items: flex-end; min-height: 0; overflow: clip; }
+[id^="receipt-"] .paper { --pen: color-mix(in oklab, var(--tone) 38%, var(--ink)); box-sizing: border-box; width: 100%; padding: 0.55em 0.8em 0.6em; background: var(--spots) 0 0 / 4.7em 3.3em, var(--paper);
+  background-clip: padding-box; border-bottom: 0.1em dashed color-mix(in oklab, var(--paper), var(--ink) 45%); }
+[id^="receipt-"] :is(.slip, .wave)[data-leaving] { grid-template-rows: 0fr; z-index: 99 !important; pointer-events: none; }
+[id^="receipt-"] [data-leaving] .room { align-items: flex-start; overflow: visible; }
+[id^="receipt-"] [data-leaving] .paper { animation: receipt-fall 0.9s ease-in forwards; }
+@keyframes receipt-fall { 15% { translate: 0 0.3em; rotate: 1.5deg; } 70% { opacity: 1; } 100% { translate: -0.5em calc(45 * var(--u)); rotate: -7deg; opacity: 0; } }
+
+[id^="receipt-"] .slip .paper { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.4em; }
+[id^="receipt-"] :is(.rows, .used) { grid-column: 1 / -1; }
+[id^="receipt-"] .said { overflow-wrap: anywhere; }
+[id^="receipt-"] .said b { display: block; color: var(--pen); font-weight: 800; }
+[id^="receipt-"] .said b::first-letter { text-transform: capitalize; }
+[id^="receipt-"] .said p { margin: 0; white-space: pre-line; }
+[id^="receipt-"] .said p:not([data-scroll]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden; }
+[id^="receipt-"] .said small { display: block; font-size: 0.85em; opacity: 0.75; }
+[id^="receipt-"] .said :is(b, p, small):empty { display: none; }
+/* An older one is a single line. */
+[id^="receipt-"] .slip[data-small] .paper { padding-block: 0.3em 0.35em; }
+[id^="receipt-"] .slip[data-small] .said { display: flex; gap: 0.5em; }
+[id^="receipt-"] .slip[data-small] .said b { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[id^="receipt-"] .slip[data-small] .stamp { margin: -0.2em 0; scale: 0.8; }
+[id^="receipt-"] .slip[data-small] .used { margin-top: 0.2em; }
+[id^="receipt-"] .slip[data-small] .said p { display: block; flex: 1; min-width: 0; max-height: none; padding: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; mask: none; }
+[id^="receipt-"] .slip[data-small] .said p span { display: inline; animation: none; }
+[id^="receipt-"] .slip[data-small] .said small { display: none; }
+
+/* A stamp is put on by hand. */
+[id^="receipt-"] .stamp { align-self: start; box-sizing: border-box; width: 1.7em; height: 1.7em; border: 0.14em solid; border-radius: 50%; color: var(--pen); font-style: normal; font-weight: 900; line-height: 1.4em; text-align: center; rotate: -14deg;
+  animation: receipt-stamp 0.25s 0.7s ease-in backwards; }
+[id^="receipt-"] .stamp:empty { display: none; }
+@keyframes receipt-stamp { from { scale: 2.4; opacity: 0; } }
+
+/* How much of its limit a job has used. */
+[id^="receipt-"] .used { height: 0.6em; margin-top: 0.4em; background: repeating-linear-gradient(90deg, var(--paper) 0 0.12em, #0000 0.12em 0.5em), linear-gradient(var(--pen) 0 0) no-repeat 0 / calc(100% * var(--part)) 100%, color-mix(in oklab, var(--paper), var(--ink) 18%); transition: background-size 0.6s steps(6); }
+[id^="receipt-"] .used[hidden] { display: none; }
+
+/* A vote. */
+[id^="receipt-"] .rows p { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.1em 0.4em; margin: 0.2em 0 0; }
+[id^="receipt-"] .rows b, [id^="receipt-"] .rows strong { color: var(--pen); }
+[id^="receipt-"] .rows span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[id^="receipt-"] .rows span::first-letter { text-transform: capitalize; }
+[id^="receipt-"] .rows .stamp { grid-area: 2 / 3; align-self: center; margin: -0.3em 0; }
+[id^="receipt-"] .rows em { grid-area: 2 / 1 / 3 / -1; display: flex; gap: 0.5em; height: 0.8em; }
+[id^="receipt-"] em i { --step: 0.32em; position: relative; width: calc(4 * var(--step)); background: repeating-linear-gradient(90deg, var(--ink) 0 0.12em, #0000 0.12em var(--step)) no-repeat 0 / calc(var(--many, 4) * var(--step)) 100%; }
+[id^="receipt-"] em i[data-n="1"] { --many: 1; }
+[id^="receipt-"] em i[data-n="2"] { --many: 2; }
+[id^="receipt-"] em i[data-n="3"] { --many: 3; }
+[id^="receipt-"] em i[data-n="5"]::after { content: ""; position: absolute; left: -0.15em; top: calc(50% - 0.06em); width: calc(100% + 0.1em); height: 0.12em; background: var(--ink); rotate: -28deg; }
+
+/* A raid is as large as the paper is wide. */
+[id^="receipt-"] [data-of="raid"] .paper { container-type: inline-size; display: block; padding: 0.5em 0.6em; }
+[id^="receipt-"] [data-of="raid"] .said { background: var(--pen); color: var(--paper); text-align: center; }
+[id^="receipt-"] [data-of="raid"] .said b { color: inherit; font-size: min(34cqw, 120cqw / var(--letters)); font-weight: 900; line-height: 1.15; }
+
+/* What somebody said, or could say. */
+[id^="receipt-"] :is([data-of="question"], [data-of="notice"]) .said { padding-left: 0.6em; border-left: 0.2em solid var(--pen); }
+[id^="receipt-"] [data-of="question"] .said p::before { content: "“"; }
+[id^="receipt-"] [data-of="question"] .said p::after { content: "”"; }
+
+/* It prints dots for as long as it thinks. */
+[id^="receipt-"] [data-of="work"] .rows { height: 0.3em; margin: 0.45em 0 0.1em; background: radial-gradient(circle, var(--pen) 0.13em, #0000 0.16em) 0 / 0.6em 100%; animation: receipt-dots 2.4s steps(12) infinite; }
+@keyframes receipt-dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+[id^="receipt-"] .wave svg { height: 1.8em; fill: none; stroke: var(--ink); stroke-width: 1.2; }
+
+/* The end of the paper, torn off along teeth. */
+[id^="receipt-"] > .end { flex: none; }
+[id^="receipt-"] > .end { --tooth: 0.5em; display: flex; flex-direction: column; gap: 0.4em; min-height: 1.4em; padding: 0.55em 0.8em 0.9em; background: var(--spots) 0 0 / 4.7em 3.3em, var(--paper);
+  mask: conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 50% 100% / var(--tooth) calc(0.5 * var(--tooth)) repeat-x, linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 0.5 * var(--tooth) + 1px) no-repeat; }
+[id^="receipt-"] .total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5em; }
+[id^="receipt-"] .total strong { margin-left: auto; font-size: 1.25em; font-weight: 900; }
+[id^="receipt-"] .total span { font-size: 0.85em; opacity: 0.75; }
+[id^="receipt-"] .code svg { height: 1.9em; fill: var(--ink); }
+[id^="receipt-"] .code small { display: block; font-size: 0.75em; letter-spacing: 0.4em; text-align: center; margin-right: -0.4em; }
+[id^="receipt-"] .code[data-none] { display: none; }
+/* The number of an older raid is a band. */
+[id^="receipt-"] [data-of="raid"][data-small] .said { justify-content: center; }
+[id^="receipt-"] [data-of="raid"][data-small] .said p { display: none; }
+[id^="receipt-"] [data-of="raid"][data-small] .said b { font-size: 1em; line-height: 1.3; }
+
+/* Without anything to print there is no paper. */
+[id^="receipt-"]:not(:has(.printer)) > div { visibility: hidden; }
+/* A line of chat, in the colour of its viewer, as ink. */
+[id^="receipt-"] .slip[data-of="line"] { --tone: var(--who, var(--accent)); }
+[id^="receipt-"] .slip[data-of="now"] { --tone: var(--done); }
+[id^="receipt-"] .slip[data-of="says"] .said p { font-size: 1.1em; }
+/* A persona is a photo from the printer. It has a stamp while it thinks, and is dark while it talks. */
+[id^="receipt-"] .person { --tone: var(--own, var(--accent)); --pen: color-mix(in oklab, var(--tone) 38%, var(--ink)); box-sizing: border-box; flex: none; display: grid; position: relative; grid-template-columns: 3.4em minmax(0, 1fr); align-items: center; gap: 0.6em; width: 100%; padding: 0.5em 0.7em;
+  border-bottom: 0.1em dashed color-mix(in oklab, var(--paper), var(--ink) 45%); transition: background 0.3s, color 0.3s; }
+[id^="receipt-"] .face { height: 3.4em; overflow: hidden; border: 0.12em solid var(--ink); }
+[id^="receipt-"] .face:empty { background: repeating-linear-gradient(45deg, var(--ink) 0 0.08em, #0000 0 0.4em); }
+[id^="receipt-"] .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; filter: grayscale(1) contrast(1.2); }
+[id^="receipt-"] .person > b { overflow: hidden; color: var(--pen); font-weight: 900; text-overflow: ellipsis; }
+[id^="receipt-"] .person > i { position: absolute; left: 4.7em; bottom: 0.7em; width: 1.3em; height: 0.3em; background: radial-gradient(circle, var(--ink) 0.13em, #0000 0.16em) 0 / 0.43em 100%; opacity: 0; }
+[id^="receipt-"] .person[data-does="thinks"] > i { opacity: 1; animation: receipt-dots 1.2s steps(3) infinite; }
+[id^="receipt-"] .person[data-does="talks"] { background: var(--pen); }
+[id^="receipt-"] .person[data-does="talks"] > b { color: var(--paper); }

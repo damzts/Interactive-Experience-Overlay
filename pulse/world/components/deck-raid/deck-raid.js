@@ -1,6 +1,6 @@
 // @ts-check
-// A raid: cards are thrown up, and one says how many came.
-import { hand, kinds } from "../../sets/deck/hand.js";
+// A raid, and how many came, as cards.
+import { deck, kinds } from "../../kinds/deck/look.js";
 
 export { kinds };
-export default hand({ name: "deck-raid", shows: ["raid"], across: 66 });
+export default deck("raid");

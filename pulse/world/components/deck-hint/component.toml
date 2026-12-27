@@ -1,5 +1,4 @@
-# One thing that viewers can do, as a card.
+# One thing that viewers can do, as cards.
 shows = ["notice"]
 needs = ["hints"]
-set = "deck"
 size = { width = 19, height = 42 }

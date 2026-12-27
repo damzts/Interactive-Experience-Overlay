@@ -9,68 +9,35 @@ What is on it, and where, you arrange with the mouse at `http://127.0.0.1:7777/e
 
 A component is one part of the picture, such as chat or a card.
 
-Two of them can show the same thing, such as a vote, on the wires, in the panel and as a card. Put only one of them in a view. If a component's feature
-is off, the hub's window says so at the start.
+Most show one kind of news in one look, and their name says both: `deck-vote` is a vote as playing cards, and `tide-vote` is the same vote on water. Take as many as you like, from one look or from several.
+If a component's feature is off, the hub's window says so at the start.
 
-How large each one is by itself:
+| Look | What it is |
+|---|---|
+| `deck-` | playing cards |
+| `dots-` | a display of round lamps |
+| `flaps-` | a board of letters that flip, as in a station |
+| `orbit-` | a round instrument with rings |
+| `panel-` | a plain panel |
+| `receipt-` | a strip of paper from a printer |
+| `tide-` | things afloat on water |
+| `wires-` | things that hang from a telephone line |
 
-<!-- made from the code: components -->
+| News | What it shows |
+|---|---|
+| `-cast` | every persona, always there, so that viewers see whom they can call. It shows who thinks and who talks |
+| `-chat` | the newest lines of chat |
+| `-says` | what a persona says |
+| `-vote` | a vote with its counts, and then what won |
+| `-job` | sessions and tasks, how far each is, and how it ended |
+| `-work` | what Claude thinks about |
+| `-question` | a viewer's question while a persona works on it |
+| `-hint` | what viewers can do |
+| `-raid` | how many came with a raid |
+| `-now` | what is on, with `!now` |
+| `-crowd` | how lively chat is, from a count without names, and what Claude used |
 
-| Component | Needs | Width | Height | Pixels at 1920 x 1080 |
-|---|---|---|---|---|
-| `beat` | `[twitch]` | 14% | 6% | 269 x 65 |
-| `caption` | `[persona]` | 66% | 18% | 1267 x 194 |
-| `chat` | `[chat]` | 56% | 66% | 1075 x 713 |
-| `chatters` | `[twitch]` | 14% | 16% | 269 x 173 |
-| `crowd-grid` | `[twitch]` | 13% | 12% | 250 x 130 |
-| `crowd-jar` | `[twitch]` | 13% | 12% | 250 x 130 |
-| `deck-cast` | `[persona]` | 46% | 42% | 883 x 454 |
-| `deck-hint` | `[hints]` | 19% | 42% | 365 x 454 |
-| `deck-job` | `[session]` or `[task]` | 37% | 42% | 710 x 454 |
-| `deck-pile` | `[twitch]` or `[backstage]` | 10% | 32% | 192 x 346 |
-| `deck-question` | `[desk]` | 19% | 42% | 365 x 454 |
-| `deck-raid` | nothing | 37% | 42% | 710 x 454 |
-| `deck-says` | `[persona]` | 19% | 42% | 365 x 454 |
-| `deck-vote` | `[vote]` | 51% | 42% | 979 x 454 |
-| `deck-work` | `[backstage]` | 25% | 42% | 480 x 454 |
-| `deck` | nothing | 72% | 42% | 1382 x 454 |
-| `dots` | nothing | 64% | 46% | 1229 x 497 |
-| `flaps` | nothing | 50% | 31% | 960 x 335 |
-| `flow` | nothing | 32% | 44% | 614 x 475 |
-| `hint-card` | `[hints]` | 33% | 12% | 634 x 130 |
-| `hint-tab` | `[hints]` | 23.5% | 6.5% | 451 x 70 |
-| `hint-type` | `[hints]` | 23.5% | 6.5% | 451 x 70 |
-| `job-card` | `[session]` or `[task]` | 32% | 22% | 614 x 238 |
-| `job-rings` | `[session]` or `[task]` | 19% | 36% | 365 x 389 |
-| `job-steps` | `[session]` or `[task]` | 19% | 36% | 365 x 389 |
-| `moment` | nothing | 60% | 24% | 1152 x 259 |
-| `now-card` | `[persona]` | 66% | 4% | 1267 x 43 |
-| `orbit` | nothing | 46% | 40% | 883 x 432 |
-| `panel` | nothing | 40% | 46% | 768 x 497 |
-| `persona` | `[persona]` | 24% | 58% | 461 x 626 |
-| `question-card` | `[desk]` | 33% | 26% | 634 x 281 |
-| `question-letter` | `[desk]` | 33% | 22% | 634 x 238 |
-| `question-quote` | `[desk]` | 33% | 22% | 634 x 238 |
-| `raid-banner` | nothing | 61% | 14% | 1171 x 151 |
-| `raid-count` | nothing | 56% | 24% | 1075 x 259 |
-| `receipt` | nothing | 16% | 75% | 307 x 810 |
-| `street` | `[twitch]` or `[session]` or `[task]` | 100% | 8% | 1920 x 86 |
-| `ticker` | nothing | 100% | 4% | 1920 x 43 |
-| `tide` | nothing | 100% | 30% | 1920 x 324 |
-| `usage-coins` | `[backstage]` | 13% | 10% | 250 x 108 |
-| `usage-odometer` | `[backstage]` | 13% | 10% | 250 x 108 |
-| `voice-ring` | `[persona]` | 7% | 13% | 134 x 140 |
-| `voice-wave` | `[persona]` | 66% | 5% | 1267 x 54 |
-| `vote-bars` | `[vote]` | 26% | 40% | 499 x 432 |
-| `vote-card` | `[vote]` | 26% | 40% | 499 x 432 |
-| `vote-pie` | `[vote]` | 17% | 36% | 326 x 389 |
-| `vote-race` | `[vote]` | 17% | 36% | 326 x 389 |
-| `wires` | nothing | 100% | 100% | 1920 x 1080 |
-| `work-card` | `[backstage]` | 32% | 14% | 614 x 151 |
-| `work-sign` | `[backstage]` | 13% | 10% | 250 x 108 |
-| `work-thought` | `[backstage]` | 13% | 10% | 250 x 108 |
-
-<!-- end -->
+Every look has every news. `chat`, `caption` and `persona` belong to no look: the theme says how they look. Only `persona` plays the voices.
 
 ### One source for each component
 
@@ -81,51 +48,12 @@ To place them in OBS yourself, add a Browser Source for each, with `?area=` and 
 - With `boxes` in either address, such as `/?boxes`, each component has a line around it, so you see where they overlap.
 - Dragging the corners in OBS stretches the finished picture, so text gets blurry. **Custom CSS** in OBS does nothing.
 
-## What shows the flow
-
-**The wires**, `wires`, are a telephone line over the top with a pole at the right:
-
-- **Chat:** each message is a bird that lands on the line. The page only gets a count, never who wrote or what.
-- **A persona talks:** the voice runs along the line, and the birds turn to it.
-- **A vote:** a sign for each answer hangs from the line, and the one with the most votes hangs lowest.
-- **A job:** it leaves over the pole as a parcel, and a tag stays there until it is back.
-- **Claude:** with `[backstage]`, the box on the pole has a lamp and a meter.
-
-**The panel**, `panel`, tells the same without scenery. While it is quiet it is a small strip, and with news it opens. Turn on this or the wires.
-
-**The street**, `street`, is a row of houses along the bottom edge that remembers the evening until the hub ends, in counts without names. A window lights up for each sub or gift, and a lamp for some
-followers. A flag is a raid, smoke a finished job, and a weather vane a vote.
-
-**The flow**, `flow`, is a picture of the hub itself: who says something, and how much. In a view that is not in OBS, only you see it.
-
-**All of it in another look:** `deck`, `dots`, `flaps`, `orbit`, `receipt` and `tide` each tell what the wires tell. Turn on one of these, or the wires.
-
-**The deck set** is `deck` in parts, all with the same cards. Place each where you like, and leave out what you do not want: `deck-cast`, `deck-says`, `deck-vote`, `deck-job`, `deck-question`,
-`deck-hint`, `deck-raid`, `deck-work` and `deck-pile`. `deck-cast` has a card for each persona, always there, so that viewers see whom they can call. A card rises while its persona thinks, and is lit while it talks.
-In a box that is upright, they stand below each other.
-
-**In parts, each with its own look:** to choose what is told, take one component for each kind of news.
-
-| News | Components |
-|---|---|
-| How lively chat is | `crowd-grid`, `crowd-jar` |
-| A raid | `raid-count`, `raid-banner` |
-| A vote | `vote-pie`, `vote-race` |
-| A session or a task | `job-steps`, `job-rings` |
-| That Claude works | `work-thought`, `work-sign` |
-| What Claude cost | `usage-odometer`, `usage-coins` |
-| A viewer's question | `question-quote`, `question-letter` |
-| A hint | `hint-tab`, `hint-type` |
-| A persona's voice | `voice-wave`, `voice-ring` |
-
-**The rest:** `ticker` is all the news on one line, and `moment` large words for a raid, a won vote or a finished job. `vote-card`, `vote-bars`, `job-card`, `work-card`, `question-card` and `hint-card` are cards for one kind each. `now-card` shows what is on, with `!now`.
-`beat` shows how lively chat is, and `chatters` how many write.
-
 ## What the features show
 
 - **`[chat]`** shows the newest messages for a short time. Only so many new lines appear in a second as can be read, so in a raid older ones are never drawn. A name has the viewer's colour, and the theme does the rest.
-- **`[desk]`** opens a window with a viewer's question while a persona works on it. If a moderator removes the message, the window goes blank and closes.
+- **`[desk]`** shows a viewer's question while a persona works on it. If a moderator removes the message, the question goes too.
 - **`[backstage]`** shows that Claude works, what it thinks about, and what it used since the hub started. It never shows a question, an answer or a viewer's name. Tasks do not count.
+- **The number of viewers, the counts of the evening and the flow of the hub itself** have no component. [A table with `draw`](own.md) shows them.
 
 ## Themes
 
@@ -144,3 +72,105 @@ Close Pulse before you start it. It has the same address, so the sources in OBS 
 |---|---|
 | `cannot bind` | Another program uses the port, or a second hub runs. Close it, or change `bind`, also in OBS |
 | `unknown host` in place of the page | You opened it at an address that is not in `origins` |
+
+## How large each component is
+
+In a view you can make it any size. To begin with, it is this large:
+
+<!-- made from the code: components -->
+
+| Component | Needs | Width | Height | Pixels at 1920 x 1080 |
+|---|---|---|---|---|
+| `caption` | `[persona]` | 66% | 18% | 1267 x 194 |
+| `chat` | `[chat]` | 56% | 66% | 1075 x 713 |
+| `deck-cast` | `[persona]` | 46% | 42% | 883 x 454 |
+| `deck-chat` | `[chat]` | 37% | 42% | 710 x 454 |
+| `deck-crowd` | `[twitch]` or `[backstage]` | 10% | 32% | 192 x 346 |
+| `deck-hint` | `[hints]` | 19% | 42% | 365 x 454 |
+| `deck-job` | `[session]` or `[task]` | 37% | 42% | 710 x 454 |
+| `deck-now` | `[persona]` | 19% | 42% | 365 x 454 |
+| `deck-question` | `[desk]` | 19% | 42% | 365 x 454 |
+| `deck-raid` | nothing | 37% | 42% | 710 x 454 |
+| `deck-says` | `[persona]` | 19% | 42% | 365 x 454 |
+| `deck-vote` | `[vote]` | 51% | 42% | 979 x 454 |
+| `deck-work` | `[backstage]` | 25% | 42% | 480 x 454 |
+| `dots-cast` | `[persona]` | 28% | 50% | 538 x 540 |
+| `dots-chat` | `[chat]` | 36% | 28% | 691 x 302 |
+| `dots-crowd` | `[twitch]` or `[backstage]` | 30% | 11% | 576 x 119 |
+| `dots-hint` | `[hints]` | 46% | 18% | 883 x 194 |
+| `dots-job` | `[session]` or `[task]` | 46% | 30% | 883 x 324 |
+| `dots-now` | `[persona]` | 46% | 16% | 883 x 173 |
+| `dots-question` | `[desk]` | 46% | 26% | 883 x 281 |
+| `dots-raid` | nothing | 30% | 16% | 576 x 173 |
+| `dots-says` | `[persona]` | 46% | 26% | 883 x 281 |
+| `dots-vote` | `[vote]` | 46% | 30% | 883 x 324 |
+| `dots-work` | `[backstage]` | 46% | 18% | 883 x 194 |
+| `flaps-cast` | `[persona]` | 50% | 22% | 960 x 238 |
+| `flaps-chat` | `[chat]` | 50% | 28% | 960 x 302 |
+| `flaps-crowd` | `[twitch]` or `[backstage]` | 50% | 6% | 960 x 65 |
+| `flaps-hint` | `[hints]` | 50% | 15% | 960 x 162 |
+| `flaps-job` | `[session]` or `[task]` | 50% | 28% | 960 x 302 |
+| `flaps-now` | `[persona]` | 50% | 12% | 960 x 130 |
+| `flaps-question` | `[desk]` | 50% | 19% | 960 x 205 |
+| `flaps-raid` | nothing | 50% | 25% | 960 x 270 |
+| `flaps-says` | `[persona]` | 50% | 19% | 960 x 205 |
+| `flaps-vote` | `[vote]` | 50% | 28% | 960 x 302 |
+| `flaps-work` | `[backstage]` | 50% | 15% | 960 x 162 |
+| `orbit-cast` | `[persona]` | 46% | 30% | 883 x 324 |
+| `orbit-chat` | `[chat]` | 40% | 38% | 768 x 410 |
+| `orbit-crowd` | `[twitch]` or `[backstage]` | 22% | 39% | 422 x 421 |
+| `orbit-hint` | `[hints]` | 38% | 16% | 730 x 173 |
+| `orbit-job` | `[session]` or `[task]` | 46% | 40% | 883 x 432 |
+| `orbit-now` | `[persona]` | 32% | 16% | 614 x 173 |
+| `orbit-question` | `[desk]` | 42% | 26% | 806 x 281 |
+| `orbit-raid` | nothing | 22% | 39% | 422 x 421 |
+| `orbit-says` | `[persona]` | 42% | 20% | 806 x 216 |
+| `orbit-vote` | `[vote]` | 46% | 40% | 883 x 432 |
+| `orbit-work` | `[backstage]` | 36% | 16% | 691 x 173 |
+| `panel-cast` | `[persona]` | 20% | 30% | 384 x 324 |
+| `panel-chat` | `[chat]` | 34% | 28% | 653 x 302 |
+| `panel-crowd` | `[twitch]` or `[backstage]` | 24% | 6% | 461 x 65 |
+| `panel-hint` | `[hints]` | 30% | 13% | 576 x 140 |
+| `panel-job` | `[session]` or `[task]` | 34% | 26% | 653 x 281 |
+| `panel-now` | `[persona]` | 30% | 7% | 576 x 76 |
+| `panel-question` | `[desk]` | 34% | 20% | 653 x 216 |
+| `panel-raid` | nothing | 16% | 10% | 307 x 108 |
+| `panel-says` | `[persona]` | 36% | 22% | 691 x 238 |
+| `panel-vote` | `[vote]` | 32% | 34% | 614 x 367 |
+| `panel-work` | `[backstage]` | 30% | 13% | 576 x 140 |
+| `persona` | `[persona]` | 24% | 58% | 461 x 626 |
+| `receipt-cast` | `[persona]` | 16% | 48% | 307 x 518 |
+| `receipt-chat` | `[chat]` | 16% | 46% | 307 x 497 |
+| `receipt-crowd` | `[twitch]` or `[backstage]` | 16% | 20% | 307 x 216 |
+| `receipt-hint` | `[hints]` | 16% | 24% | 307 x 259 |
+| `receipt-job` | `[session]` or `[task]` | 16% | 46% | 307 x 497 |
+| `receipt-now` | `[persona]` | 16% | 18% | 307 x 194 |
+| `receipt-question` | `[desk]` | 16% | 38% | 307 x 410 |
+| `receipt-raid` | nothing | 16% | 20% | 307 x 216 |
+| `receipt-says` | `[persona]` | 16% | 36% | 307 x 389 |
+| `receipt-vote` | `[vote]` | 16% | 46% | 307 x 497 |
+| `receipt-work` | `[backstage]` | 16% | 24% | 307 x 259 |
+| `tide-cast` | `[persona]` | 46% | 40% | 883 x 432 |
+| `tide-chat` | `[chat]` | 60% | 28% | 1152 x 302 |
+| `tide-crowd` | `[twitch]` or `[backstage]` | 50% | 24% | 960 x 259 |
+| `tide-hint` | `[hints]` | 40% | 22% | 768 x 238 |
+| `tide-job` | `[session]` or `[task]` | 44% | 30% | 845 x 324 |
+| `tide-now` | `[persona]` | 34% | 22% | 653 x 238 |
+| `tide-question` | `[desk]` | 44% | 28% | 845 x 302 |
+| `tide-raid` | nothing | 30% | 26% | 576 x 281 |
+| `tide-says` | `[persona]` | 44% | 26% | 845 x 281 |
+| `tide-vote` | `[vote]` | 60% | 32% | 1152 x 346 |
+| `tide-work` | `[backstage]` | 40% | 22% | 768 x 238 |
+| `wires-cast` | `[persona]` | 46% | 44% | 883 x 475 |
+| `wires-chat` | `[chat]` | 38% | 38% | 730 x 410 |
+| `wires-crowd` | `[twitch]` or `[backstage]` | 44% | 22% | 845 x 238 |
+| `wires-hint` | `[hints]` | 34% | 24% | 653 x 259 |
+| `wires-job` | `[session]` or `[task]` | 50% | 34% | 960 x 367 |
+| `wires-now` | `[persona]` | 32% | 24% | 614 x 259 |
+| `wires-question` | `[desk]` | 38% | 32% | 730 x 346 |
+| `wires-raid` | nothing | 36% | 26% | 691 x 281 |
+| `wires-says` | `[persona]` | 38% | 30% | 730 x 324 |
+| `wires-vote` | `[vote]` | 56% | 36% | 1075 x 389 |
+| `wires-work` | `[backstage]` | 34% | 24% | 653 x 259 |
+
+<!-- end -->

@@ -1,0 +1,4 @@
+# How lively chat is, what Claude cost, and that it works, on a board of letters that flip.
+shows = ["crowd", "usage", "work"]
+needs = ["twitch", "backstage"]
+size = { width = 50, height = 6 }

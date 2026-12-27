@@ -1,0 +1,51 @@
+/* A line over the top of the box, and what hangs from it. hung.js says how it swings. */
+[id^="wires-"] { overflow: clip; }
+[id^="wires-"] > .sky { position: absolute; inset: 0; }
+[id^="wires-"] > .sky > .prop { position: absolute; left: 0; top: 0; animation: none; }
+[id^="wires-"] > .sky svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; }
+[id^="wires-"] > .sky > .voice { display: none; }
+[id^="wires-"] > .board { position: absolute; inset: 0 calc(1.5 * var(--u)); display: flex; justify-content: center; align-items: flex-start; gap: calc(1.4 * var(--u)); }
+
+/* It drops from above, and is pulled up again. Its cords are above it, as long as it hangs low. */
+[id^="wires-"] .board > .prop { --cord: calc((2.6 + 4 * var(--low, 0)) * var(--u)); --tone: var(--accent); position: relative; box-sizing: border-box; flex: 0 1 auto; min-width: 0; max-width: 100%; padding-top: var(--cord); transform-origin: 50% 0;
+  animation: wires-drop 0.7s cubic-bezier(0.3, 1.4, 0.5, 1); transition: padding-top 0.5s ease-in-out; }
+[id^="wires-"] .board > .prop[data-leaving] { animation: wires-lift 0.4s ease-in forwards; }
+@keyframes wires-drop { from { transform: translateY(calc(-45 * var(--u))); } }
+@keyframes wires-lift { to { transform: translateY(calc(-45 * var(--u))); } }
+[id^="wires-"] .board > .prop::before { content: ""; position: absolute; top: 0; left: 16.7%; right: 16.7%; height: calc(var(--cord) + 0.1 * var(--u)); border: solid var(--wire); border-width: 0 calc(0.3 * var(--u)); filter: drop-shadow(0 0 calc(0.15 * var(--u)) var(--under)); }
+
+[id^="wires-"] .hung:is([data-tone="asks"], [data-tone="open"]) { --tone: var(--asks); }
+[id^="wires-"] .hung[data-tone="done"] { --tone: var(--done); }
+[id^="wires-"] .hung[data-tone="failed"] { --tone: var(--failed); }
+[id^="wires-"] .hung > div { overflow: hidden; border: solid var(--tone); border-width: var(--frame); border-radius: var(--corner); background: var(--panel); box-shadow: var(--glow) var(--tone); }
+[id^="wires-"] .said { padding: 0.45em 0.9em 0.5em; line-height: 1.3; overflow-wrap: anywhere; }
+[id^="wires-"] .said > b { display: block; color: var(--tone); }
+[id^="wires-"] .said > b::first-letter { text-transform: capitalize; }
+[id^="wires-"] .said > p { margin: 0; white-space: pre-line; }
+[id^="wires-"] .said > p:not([data-scroll]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+[id^="wires-"] .said > small { display: block; font-size: 0.8em; opacity: 0.85; }
+[id^="wires-"] .said > :is(b, p, small):empty, [id^="wires-"] .hung i[hidden] { display: none; }
+[id^="wires-"] .hung i { display: block; height: 0.3em; background: linear-gradient(var(--tone) 0 0) no-repeat 0 / calc(100% * var(--part)) 100%; transition: background-size 0.6s; }
+[id^="wires-"] .hung[data-large] .said > b { font-size: 2.2em; line-height: 1.1; }
+[id^="wires-"] .hung[data-of="answer"] { flex: 0 0 auto; max-width: calc(16 * var(--u)); }
+[id^="wires-"] .hung[data-of="answer"] .said { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 0.7em; }
+[id^="wires-"] .hung[data-of="answer"] .said > p { grid-area: 2 / 1 / 3 / -1; }
+[id^="wires-"] .hung[data-of="answer"] .said > small { grid-area: 1 / 2; font-size: 1.4em; line-height: 1; color: var(--tone); opacity: 1; }
+[id^="wires-"] .hung[data-of="usage"] .said { padding-block: 0.2em; font-size: 0.75em; text-align: center; }
+[id^="wires-"] .hung[data-of="usage"][data-tone="working"] > div { border-color: var(--spark); box-shadow: 0 0 1em var(--spark); }
+/* All of chat is one sign. */
+[id^="wires-"] .rows > p { margin: 0 0.9em; padding: 0.15em 0; line-height: 1.3; overflow-wrap: anywhere; }
+[id^="wires-"] .rows > p:last-child { padding-bottom: 0.5em; }
+[id^="wires-"] .rows b { margin-right: 0.5em; color: oklch(from var(--who, var(--accent)) max(l, 0.76) c h / 1); }
+[id^="wires-"] .hung[data-of="chat"] .said { padding-block: 0.4em 0; }
+
+/* A persona in its frame. */
+[id^="wires-"] .board > .frame { --tone: var(--own, var(--accent)); flex: none; width: calc(20 * var(--u)); }
+[id^="wires-"] .frame .face { height: calc(23 * var(--u)); border: calc(0.5 * var(--u)) solid var(--tone); border-bottom: 0; background: var(--under); overflow: hidden; }
+[id^="wires-"] .frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; filter: brightness(0.7) saturate(0.7); transition: filter 0.4s; }
+[id^="wires-"] .frame > b { display: block; padding: 0.2em 0.4em; overflow: hidden; background: var(--under); border: calc(0.5 * var(--u)) solid var(--tone); border-top-width: calc(0.25 * var(--u)); color: var(--tone); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+[id^="wires-"] .frame > .face:empty { height: calc(6 * var(--u)); }
+[id^="wires-"] .frame:not([data-does="waits"]) img { filter: none; }
+[id^="wires-"] .frame[data-does="talks"] > :is(.face, b) { box-shadow: 0 0 calc(1.6 * var(--u)) var(--tone); }
+[id^="wires-"] .frame[data-does="thinks"] > b { animation: wait 0.8s ease-in-out infinite alternate; }
+[id^="wires-"] .hung[data-of="now"] { --tone: var(--done); }

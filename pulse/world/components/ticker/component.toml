@@ -1,4 +1,0 @@
-# What is going on, on one line that passes by if it is too long.
-shows = ["job", "vote", "notice", "raid", "now"]
-size = { width = 100, height = 4 }
-scales = false

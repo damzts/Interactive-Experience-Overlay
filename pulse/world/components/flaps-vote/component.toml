@@ -1,0 +1,4 @@
+# A vote and its answers, on a board of letters that flip.
+shows = ["vote"]
+needs = ["vote"]
+size = { width = 50, height = 28 }

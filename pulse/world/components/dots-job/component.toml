@@ -1,0 +1,4 @@
+# Sessions and tasks, on a display of round lamps.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 46, height = 30 }

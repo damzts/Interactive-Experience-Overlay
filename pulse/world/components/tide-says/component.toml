@@ -1,0 +1,4 @@
+# What a persona says, afloat on water.
+shows = ["caption"]
+needs = ["persona"]
+size = { width = 44, height = 26 }

@@ -1,0 +1,4 @@
+# One thing that viewers can do, on a board of letters that flip.
+shows = ["notice"]
+needs = ["hints"]
+size = { width = 50, height = 15 }

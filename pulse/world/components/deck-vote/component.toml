@@ -1,5 +1,4 @@
-# A vote as a card, with a card for each answer that stands the higher the more have chosen it.
+# A vote and its answers, as cards.
 shows = ["vote"]
 needs = ["vote"]
-set = "deck"
 size = { width = 51, height = 42 }

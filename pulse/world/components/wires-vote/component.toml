@@ -1,0 +1,4 @@
+# A vote and its answers, on a telephone line.
+shows = ["vote"]
+needs = ["vote"]
+size = { width = 56, height = 36 }

@@ -1,0 +1,115 @@
+/* The words at the left, the instrument at the right, both around the same middle. */
+[id^="orbit-"] { --dial: min(34 * var(--u), 46cqw); container-type: size; }
+[id^="orbit-"] > .round { position: absolute; right: 0; top: 50%; width: var(--dial); height: var(--dial); translate: 0 -50%; }
+/* What has no room goes to a second column, which is not seen, so no plate is ever cut. */
+[id^="orbit-"] > .words { position: absolute; inset: 0 calc(var(--dial) + 1.4 * var(--u)) 0 0; display: flex; flex-flow: column wrap; justify-content: center; align-content: flex-start; overflow: hidden; }
+[id^="orbit-"] .round > .prop { position: absolute; inset: 0; animation: orbit-in 0.5s ease-out; }
+[id^="orbit-"] .round > .voice { display: none; }
+[id^="orbit-"] .round svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; fill: none; overflow: visible; }
+/* The wind presses all that circles flat, and tilts it. */
+[id^="orbit-"] :is(.motes, .ring) svg { rotate: calc(-16deg * var(--air-wind, 0)); scale: 1 calc(1 - 0.18 * var(--air-wind, 0)); }
+[id^="orbit-"] .round > .ring[data-leaving] { opacity: 0; scale: 0.9; transition: opacity 0.4s, scale 0.4s ease-in; }
+
+[id^="orbit-"] .motes circle { stroke: var(--text); stroke-width: 0.9; opacity: 0.45; filter: drop-shadow(0 0 0.1em var(--under)) drop-shadow(0 0 0.05em var(--under)); }
+[id^="orbit-"] .motes path { fill: var(--accent); stroke: var(--under); stroke-width: 1.6; paint-order: stroke; }
+[id^="orbit-"] .motes .raid { fill: var(--spark); }
+[id^="orbit-"] .motes .tails { fill: none; stroke: var(--accent); stroke-width: 2.2; opacity: 0.6; }
+[id^="orbit-"] .motes .tails.raid { stroke: var(--spark); }
+
+/* One arc begins at the top. */
+[id^="orbit-"] .ring { --tone: var(--accent); }
+[id^="orbit-"] .ring circle { stroke-width: var(--wide); rotate: -90deg; }
+[id^="orbit-"] .ring .under { stroke: var(--under); stroke-width: calc(var(--wide) + 2.4); opacity: 0.85; }
+[id^="orbit-"] .ring .track { stroke: var(--tone); opacity: 0.22; }
+[id^="orbit-"] g circle, [id^="orbit-"] .rows [data-lit] { stroke: var(--tone); stroke-dasharray: calc(1px * var(--part)) 100px; stroke-dashoffset: calc(-1px * var(--from));
+  transition: stroke-dasharray 0.6s, stroke-dashoffset 0.6s, stroke 0.3s; }
+[id^="orbit-"] .ring[data-state="done"] { --tone: var(--done); }
+[id^="orbit-"] .ring[data-state="failed"] { --tone: var(--failed); }
+[id^="orbit-"] .ring[data-turns] g { animation: orbit-turn 1.6s linear infinite; }
+/* Broken: only pieces of it are left. */
+[id^="orbit-"] .ring[data-state="failed"] .under { stroke-dasharray: 10.4px 3.886px; stroke-dashoffset: 0.7px; }
+[id^="orbit-"] .ring[data-state="failed"] g circle { stroke-dasharray: 9px 5.286px; stroke-dashoffset: 0; animation: orbit-break 0.5s ease-out; }
+[id^="orbit-"] .ring[data-state="failed"] g circle + circle, [id^="orbit-"] .ring[data-state="failed"] .track { display: none; }
+[id^="orbit-"] [data-nth="0"] { --tone: var(--asks); }
+[id^="orbit-"] [data-nth="1"] { --tone: var(--accent); }
+[id^="orbit-"] [data-nth="2"] { --tone: var(--spark); }
+[id^="orbit-"] [data-nth="3"] { --tone: var(--text); }
+[id^="orbit-"] .ring[data-state="done"] [data-nth], [id^="orbit-"] .rows > [data-won], [id^="orbit-"] .rows > [data-won] [data-nth] { --tone: var(--done); }
+[id^="orbit-"] .ring[data-state="failed"] [data-nth] { --tone: var(--failed); }
+
+[id^="orbit-"] .core path { fill: color-mix(in srgb, var(--night) 86%, transparent); stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; transition: stroke 0.3s; }
+[id^="orbit-"] .core circle { fill: var(--accent); opacity: 0; transition: opacity 0.3s; }
+[id^="orbit-"] .core[data-bare] circle { opacity: 0.8; }
+[id^="orbit-"] .core[data-raid] path { stroke: var(--spark); }
+[id^="orbit-"] .core > div { container-type: size; position: absolute; inset: 37%; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; white-space: nowrap; }
+[id^="orbit-"] .core b { font-size: min(42cqh, 160cqw / var(--letters)); }
+[id^="orbit-"] .core[data-raid] b { color: var(--spark); }
+[id^="orbit-"] .core small { font-size: 30cqh; opacity: 0.85; }
+[id^="orbit-"] .core small:empty { display: none; }
+[id^="orbit-"] .core[data-works] svg { animation: orbit-pulse 0.8s ease-in-out infinite alternate; }
+
+/* A plate comes out of the core, and makes room for itself. */
+[id^="orbit-"] .plate { --gap: calc(0.9 * var(--u)); display: grid; grid-template: 1fr / 100%; flex: none; width: 100%; animation: none; transition: grid-template-rows 0.35s ease-out, opacity 0.3s, translate 0.35s ease-out; }
+@starting-style { [id^="orbit-"] .plate { grid-template-rows: 0fr; opacity: 0; translate: 20% 0; } }
+[id^="orbit-"] .plate[data-leaving] { grid-template-rows: 0fr; opacity: 0; translate: 20% 0; }
+[id^="orbit-"] .plate > div { min-height: 0; overflow: hidden; }
+[id^="orbit-"] .plate .card { position: relative; margin: calc(var(--gap) / 2) 0; padding: 0.5em 0.8em 0.5em 2.7em; }
+[id^="orbit-"] i { flex: none; width: 1.45em; height: 1.45em; }
+[id^="orbit-"] i svg { display: block; width: 100%; height: 100%; fill: none; }
+[id^="orbit-"] .card > i { position: absolute; left: 0.75em; top: 0.45em; }
+[id^="orbit-"] .card > i[hidden] { display: none; }
+[id^="orbit-"] .card > i circle { stroke: currentColor; stroke-width: 9; opacity: 0.35; }
+[id^="orbit-"] .card > i circle[data-lit] { stroke: var(--tone); stroke-width: 20; opacity: 1; }
+[id^="orbit-"] .card > i circle:first-child[data-lit] { fill: var(--tone); }
+[id^="orbit-"] .card b { text-transform: none; }
+[id^="orbit-"] .said > b::first-letter, [id^="orbit-"] .rows span::first-letter { text-transform: capitalize; }
+[id^="orbit-"] .said > small:empty { display: none; }
+[id^="orbit-"] .rows > p { display: flex; align-items: center; gap: 0.5em; margin: 0.15em 0 0 -1.95em; }
+[id^="orbit-"] .rows circle { stroke: currentColor; stroke-width: 40; opacity: 0.25; rotate: -90deg; }
+[id^="orbit-"] .rows circle[data-lit] { stroke: var(--tone); opacity: 1; }
+[id^="orbit-"] .rows :is(b, strong) { color: var(--tone); }
+[id^="orbit-"] .rows b { display: inline; }
+[id^="orbit-"] .rows span { flex: 1; }
+
+/* Whatever waits is one line, and the answers of a vote are another. */
+[id^="orbit-"] .plate[data-small] .card { padding-block: 0.4em; font-size: 0.75em; }
+[id^="orbit-"] .plate[data-small] .card > i { top: 0.33em; }
+[id^="orbit-"] .plate[data-small] .said { display: flex; gap: 0.5em; }
+[id^="orbit-"] .plate[data-small] .said > b { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[id^="orbit-"] .plate[data-small] .said > p { flex: 1; min-width: 0; margin: 0; padding: 0; max-height: none; mask: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[id^="orbit-"] .plate[data-small] .said > p span { display: inline; animation: none; }
+/* The answers say how to vote. */
+[id^="orbit-"] .plate[data-small] .said:has(+ .rows > p) > p, [id^="orbit-"] .plate[data-small] .said > small { display: none; }
+[id^="orbit-"] .plate[data-small] .rows { display: flex; flex-wrap: wrap; gap: 0 1em; margin-left: -1.95em; }
+[id^="orbit-"] .plate[data-small] .rows > p { gap: 0.35em; margin: 0; }
+
+@keyframes orbit-in { from { opacity: 0; scale: 0.85; } }
+@keyframes orbit-turn { to { rotate: 360deg; } }
+@keyframes orbit-break { from { scale: 0.92; } 40% { scale: 1.05; } }
+@keyframes orbit-pulse { from { scale: 0.96; } to { scale: 1.1; filter: drop-shadow(0 0 0.5em var(--spark)); } }
+
+/* Without words the instrument is in the middle, and as large as it can be. */
+:is(#orbit-crowd, #orbit-raid) { --dial: min(100cqw, 100cqh); }
+:is(#orbit-crowd, #orbit-raid) > .round { right: calc(50% - var(--dial) / 2); }
+[id^="orbit-"] .said > b:empty { display: none; }
+[id^="orbit-"] .plate[data-of="line"] .card { --tone: oklch(from var(--who, var(--accent)) max(l, 0.76) c h / 1); padding-block: 0.3em; font-size: 0.8em; }
+[id^="orbit-"] .plate[data-of="line"] { --gap: calc(0.5 * var(--u)); }
+[id^="orbit-"] .plate[data-of="line"] .card > i { display: none; }
+[id^="orbit-"] .plate[data-of="line"] .card { padding-left: 0.9em; }
+[id^="orbit-"] .plate[data-of="now"] .card { --tone: var(--done); }
+/* Everybody who can be called is a round picture with a ring. That turns while it thinks, and glows while it talks. */
+#orbit-cast > .round { position: absolute; inset: 0; width: auto; height: auto; translate: none; display: flex; justify-content: center; align-items: center; gap: calc(3 * var(--u)); }
+#orbit-cast .person { --tone: var(--own, var(--accent)); position: relative; inset: auto; flex: none; width: calc(20 * var(--u)); padding: calc(1 * var(--u)) 0 0; text-align: center; }
+#orbit-cast .face { width: calc(20 * var(--u)); height: calc(20 * var(--u)); overflow: hidden; border-radius: 50%; background: var(--under); }
+#orbit-cast .face:empty { background: radial-gradient(circle, var(--tone) 0 14%, var(--under) 16%); }
+#orbit-cast .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transition: filter 0.4s; }
+#orbit-cast [data-does="waits"] img { filter: brightness(0.7) saturate(0.7); }
+#orbit-cast .person > i { position: absolute; left: 0; top: calc(1 * var(--u)); box-sizing: border-box; width: calc(20 * var(--u)); height: calc(20 * var(--u)); border: calc(0.9 * var(--u)) solid color-mix(in srgb, var(--tone) 45%, var(--under)); border-radius: 50%; }
+#orbit-cast [data-does="thinks"] > i { border-color: var(--spark) color-mix(in srgb, var(--spark) 25%, var(--under)) color-mix(in srgb, var(--spark) 25%, var(--under)); animation: orbit-turn 1.2s linear infinite; }
+#orbit-cast [data-does="talks"] > i { border-color: var(--tone); box-shadow: 0 0 calc(1.6 * var(--u)) var(--tone); }
+#orbit-cast .person > b { display: inline-block; box-sizing: border-box; max-width: 100%; margin-top: 0.3em; padding: 0.05em 0.7em; overflow: hidden; border-radius: 1em; background: var(--under); color: var(--tone); white-space: nowrap; text-overflow: ellipsis; }
+/* The newest line is always seen. */
+#orbit-chat > .words { flex-wrap: nowrap; justify-content: flex-end; }
+/* Beside words alone there are no rings, so the core has that room. */
+:is(#orbit-chat, #orbit-says, #orbit-work, #orbit-question, #orbit-hint, #orbit-now) { --dial: calc(12 * var(--u)); }
+:is(#orbit-chat, #orbit-says, #orbit-work, #orbit-question, #orbit-hint, #orbit-now) .core { inset: -92%; }

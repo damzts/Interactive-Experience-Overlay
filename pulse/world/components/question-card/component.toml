@@ -1,3 +1,0 @@
-shows = ["question"]
-needs = ["desk"]
-size = { width = 33, height = 26 }

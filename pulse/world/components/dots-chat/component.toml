@@ -1,0 +1,4 @@
+# The last lines of chat, on a display of round lamps.
+shows = ["message"]
+needs = ["chat"]
+size = { width = 36, height = 28 }

@@ -1,4 +1,0 @@
-# The voice of a persona, as a circle that swells and sends out rings.
-shows = ["caption"]
-needs = ["persona"]
-size = { width = 7, height = 13 }

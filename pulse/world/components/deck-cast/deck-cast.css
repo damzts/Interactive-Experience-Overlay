@@ -1,3 +1,5 @@
+@import "../../kinds/deck/look.css";
+
 /* The cards stand side by side, or below each other in a box that is upright. Each fills as much of that as it can. */
 #deck-cast > .person { --tone: var(--own, var(--accent)); --c: min(100cqh / 42, 100cqw / (var(--of) * 27 + 1)); --x: calc(var(--nth) * 27 + 1); --y: 0; --rise: 0; bottom: 0; left: calc(50% - (var(--of) * 13.5 + 0.5) * var(--c));
   width: calc(26 * var(--c)); height: calc(37 * var(--c)); translate: calc(var(--x) * var(--c)) calc((var(--y) - var(--rise)) * var(--c)); transition: translate 0.5s var(--ease); }

@@ -1,0 +1,4 @@
+# One thing that viewers can do, printed on a strip of paper.
+shows = ["notice"]
+needs = ["hints"]
+size = { width = 16, height = 24 }
