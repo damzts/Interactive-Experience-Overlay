@@ -54,7 +54,8 @@ These are decided. Only the owner reopens them.
 - **On a stream, viewers act only through chat.** They have no page of their own, and everybody sees and hears the same.
 - **OBS does the video**: capture and transitions.
 - **No accounts, cloud sync, admin page, installer or database.**
-- **Settings are read once, at the start.** Live reload makes a second copy of them, and the two disagree.
+- **Settings are read once, at the start.** Live reload makes a second copy of them, and the two disagree. Only the views and the theme of `world.toml` are read again,
+  because one arranges them by looking at them.
 
 ## Check a change
 

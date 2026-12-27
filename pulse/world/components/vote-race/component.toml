@@ -1,4 +1,4 @@
 # A vote as a race: a marker for each answer, and whoever has the most is in front.
 shows = ["vote"]
 needs = ["vote"]
-position = { x = 62, y = 3, width = 17, height = 36 }
+size = { width = 17, height = 36 }

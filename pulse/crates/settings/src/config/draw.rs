@@ -186,18 +186,17 @@ mod tests {
     fn room(draw: &str) -> Result<Config, String> {
         Config::read(
             "[chat]",
-            Some(&format!("[components.room]\nx = 40\n[components.room.draw]\nshows = 'room'\n{draw}")),
+            Some(&format!("[views.wide]\nroom = {{ x = 40 }}\n[components.room.draw]\nshows = 'room'\n{draw}")),
         )
     }
 
     #[test]
     fn a_table_is_a_component_without_files() {
-        let world = room("as = 'number'\nvalue = '{celsius}'\nmost = 40").unwrap().world;
-        let shown = serde_json::to_value(&world.shown()[0]).unwrap();
-        assert_eq!(
-            (&shown["name"], &shown["position"]["x"], &shown["on"]),
-            (&"room".into(), &40.0.into(), &true.into())
-        );
+        let config = room("as = 'number'\nvalue = '{celsius}'\nmost = 40").unwrap();
+        let world = &config.world;
+        let shown = serde_json::to_value(&world.views()[0].components[0]).unwrap();
+        assert_eq!((&shown["name"], &shown["at"]["x"]), (&"room".into(), &40.0.into()));
+        let shown = serde_json::to_value(config.listed(world).last().unwrap()).unwrap();
         assert_eq!((&shown["draw"]["as"], &shown["draw"]["value"]), (&"number".into(), &"{celsius}".into()));
         assert_eq!(shown["draw"]["most"], 40.0);
         assert!(world.shows("room") && !world.shows("vote"));
@@ -213,8 +212,9 @@ mod tests {
             ("as = 'image'\nvalue = '{a}'\nsteps = [{ from = 0, file = 'b.png' }]", "value", "{a}"),
             ("as = 'count'\nfile = 'a.png'\nvalue = '{b}'\nmost = '{c}'", "most", "{c}"),
         ] {
-            let world = room(draw).unwrap().world;
-            let told = serde_json::to_value(&world.shown()[0].draw).unwrap();
+            let config = room(draw).unwrap();
+            let world = &config.world;
+            let told = serde_json::to_value(&config.listed(world).last().unwrap().draw).unwrap();
             assert!(draw.contains(told["as"].as_str().unwrap()), "{told}");
             assert_eq!(told[named], value);
             assert!(world.shows("room"));
@@ -254,6 +254,6 @@ mod tests {
         assert!(world(&format!("[components.chat]\n{draw}")).contains("has a look already"));
         assert!(world(&format!("[components.effects]\n{draw}")).contains("another name"));
         assert!(world(&format!("[components.Room]\n{draw}")).contains("small letters"));
-        assert!(world("[components.room]").contains("give it a `draw`"));
+        assert!(world("[components.room]").contains("a line in a view"));
     }
 }

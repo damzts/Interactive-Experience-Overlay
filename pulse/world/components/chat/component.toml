@@ -1,3 +1,4 @@
 shows = ["message"]
 needs = ["chat"]
-position = { x = 4, y = 8, width = 56, height = 66 }
+size = { width = 56, height = 66 }
+scales = false

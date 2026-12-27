@@ -1,12 +1,12 @@
 # All settings
 
-These are the files themselves. Restart the hub after a change, and run `--check` to see whether everything fits.
+These are the files themselves. Restart the hub after a change, except of a view or the theme, and run `--check` to see whether everything fits.
 On GitHub, open the files instead: they are in the `pulse` folder.
 
 | File | Says |
 |---|---|
 | `pulse.toml` | which features are on, how they behave, your programs and your rules. It holds your keys and is not committed |
-| `world.toml` | what is on screen |
+| `world.toml` | what is on screen. It is yours and is not committed |
 | `phrasebook.toml` | the lines that personas say without Claude. Its first lines explain it |
 | `prompts.toml` | what Claude is told |
 | `system.toml` | limits and prices. You rarely need it |
@@ -21,8 +21,10 @@ This is `pulse.example.toml`. A line that begins with `#` and has no space after
 
 ## world.toml
 
+This is `world.example.toml`. It counts as long as you have no `world.toml`.
+
 ```toml
-{{#include ../world.toml}}
+{{#include ../world.example.toml}}
 ```
 
 ## The effects

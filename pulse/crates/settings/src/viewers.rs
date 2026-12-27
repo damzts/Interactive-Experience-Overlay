@@ -41,7 +41,10 @@ mod tests {
                     [persona.kaz]\nname = 'Kaz'\ncharacter = 'x'\n";
         assert_eq!(can(&format!("{cast}[responder]")), [Can::Call("Ene".into()), Can::Call("Kaz".into())]);
         let reads = "[[when]]\nrest_seconds = 9\ndo = '!read'\n";
-        assert_eq!(with(&format!("{cast}{reads}[reader]\n{voice}"), "[components.wires]"), [Can::BeRead, Can::Stir]);
+        assert_eq!(
+            with(&format!("{cast}{reads}[reader]\n{voice}"), "[views.wide]\nwires = {}"),
+            [Can::BeRead, Can::Stir]
+        );
         assert_eq!(
             can(&format!("{cast}{reads}[reader]\n[vote]\n[events]\n[chat]\n[idle]")),
             [],

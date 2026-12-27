@@ -125,14 +125,10 @@ impl Start<'_> {
 
     async fn world(self, cast: Option<&'static Cast>) -> Result<(), Error> {
         let Self { config, seed, .. } = self;
-        // First, so that it knows everybody.
-        if self.setup.demo || config.world.shows("flow") {
-            host(self.hub(), || Ok(FlowNode::default())).await?;
-        }
-        if self.setup.demo || config.world.shows("evening") {
-            let counts = Counts::default();
-            host(self.hub(), move || Ok(EveningNode::new(counts.clone()))).await?;
-        }
+        // First, so that it knows everybody. It and the evening are there without a view that shows them, because one may at any time.
+        host(self.hub(), || Ok(FlowNode::default())).await?;
+        let counts = Counts::default();
+        host(self.hub(), move || Ok(EveningNode::new(counts.clone()))).await?;
         if !config.when.is_empty() {
             for (what, why) in lost(self.setup).into_iter().filter_map(|(what, is)| Some((what, is.err()?))) {
                 tracing::warn!("{what}, and {why}");

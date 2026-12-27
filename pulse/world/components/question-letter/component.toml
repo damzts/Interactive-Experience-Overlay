@@ -1,4 +1,4 @@
 # The question of a viewer, on a folded sheet that opens. It takes the place of question-quote.
 shows = ["question"]
 needs = ["desk"]
-position = { x = 28, y = 3, width = 33, height = 22 }
+size = { width = 33, height = 22 }

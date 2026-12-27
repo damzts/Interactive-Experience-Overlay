@@ -360,8 +360,8 @@ fn ctrl_c_stops_the_hub_also_where_it_is_ignored() {
 #[test]
 fn a_folder_of_the_owner_adds_to_what_there_is_and_a_mistake_in_it_stops_the_start() {
     let files = [
-        ("world.toml", "theme = 'night'\n[components.clock]\nx = 5\n[effects.snow]\nby = ['viewer']"),
-        ("my-world/components/clock/component.toml", "shows = []\nposition = { x = 1, y = 1, width = 9, height = 9 }"),
+        ("world.toml", "theme = 'night'\n[views.wide]\nclock = { x = 5 }\n[effects.snow]\nby = ['viewer']"),
+        ("my-world/components/clock/component.toml", "shows = []\nsize = { width = 9, height = 9 }"),
         ("my-world/components/clock/clock.js", ""),
         ("my-world/components/clock/clock.css", ""),
         ("my-world/effects/snow.js", ""),

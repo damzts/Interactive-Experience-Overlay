@@ -56,9 +56,8 @@ async fn nodes(test: &str) -> Vec<Pass> {
     fs::create_dir_all(&home).unwrap();
     fs::write(home.join("pulse.toml"), everything()).unwrap();
     fs::write(home.join("phrasebook.toml"), "").unwrap();
-    // For `flow` and `evening`, and for `viewer-gate`, which is there only if viewers may bring an effect.
-    fs::write(home.join("world.toml"), "[components.flow]\n[components.street]\n[effects.rain]\nby = ['viewer']")
-        .unwrap();
+    // For `viewer-gate`, which is there only if viewers may bring an effect.
+    fs::write(home.join("world.toml"), "[effects.rain]\nby = ['viewer']").unwrap();
     let mut nodes = starts(&home, &[]).await;
     let demo = starts(&home, &["--demo"]).await;
     nodes.extend(demo.into_iter().filter(|pass| pass.who == "demo"));
@@ -170,20 +169,19 @@ fn topic_table(nodes: &[Pass]) -> String {
     format!("| Topic | Said by | Heard by |\n|---|---|---|\n{}", topics.iter().map(row).collect::<Vec<_>>().join("\n"))
 }
 
-/// Where each component is, and how big that is on the usual canvas.
+/// How big each component is to begin with, on the usual canvas.
 fn component_table() -> String {
     let row = |one: &components::Component| {
-        let at = one.position.map_or([0.0, 0.0, 100.0, 100.0], |p| [p.x, p.y, p.width, p.height]);
+        let (width, height) = one.size.map_or((100.0, 100.0), |size| (size.width, size.height));
         let needs: Vec<String> = one.needs.iter().map(|table| format!("`[{table}]`")).collect();
         let needs = if needs.is_empty() { "nothing".into() } else { needs.join(" or ") };
         let pixels = |percent: f64, of: f64| (percent * of / 100.0).round();
-        let [x, y, width, height] = at;
         let (wide, high) = (pixels(width, 1920.0), pixels(height, 1080.0));
-        format!("| `{}` | {needs} | {x}% | {y}% | {width}% | {height}% | {wide} x {high} |", one.name)
+        format!("| `{}` | {needs} | {width}% | {height}% | {wide} x {high} |", one.name)
     };
     format!(
-        "| Component | Needs | From the left | From the top | Width | Height | Pixels at 1920 x 1080 |\n\
-         |---|---|---|---|---|---|---|\n{}",
+        "| Component | Needs | Width | Height | Pixels at 1920 x 1080 |\n\
+         |---|---|---|---|---|\n{}",
         components::all().iter().map(row).collect::<Vec<_>>().join("\n")
     )
 }
@@ -253,10 +251,7 @@ async fn a_check_knows_which_nodes_start() {
     for (toml, world) in [
         (everything(), rain),
         (everything(), ""),
-        (
-            format!("{some}[[when]]\nhear = 'a.b'\nsay = 'b.c'\n"),
-            "[components.flow]\nalone = true\n[components.street]",
-        ),
+        (format!("{some}[[when]]\nhear = 'a.b'\nsay = 'b.c'\n"), ""),
         (persona.into(), ""),
         (format!("{persona}[claude]\napi_key = 'k'\n[digest]\n[vote]\n"), rain),
     ] {

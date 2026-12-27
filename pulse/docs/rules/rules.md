@@ -60,7 +60,7 @@ say = "stage.put"
 body = { id = "hot", kind = "notice", ttl_ms = 8000, props = { title = "It is warm", text = "{celsius} degrees now" } }
 ```
 
-The wires show a `notice`, and so does `[components.hint-card]`. For a kind of your own, add a table with `draw` in `world.toml`.
+The wires show a `notice`, and so does the component `hint-card`. For a kind of your own, add a table with `draw` in `world.toml`.
 
 ## All settings of a rule
 

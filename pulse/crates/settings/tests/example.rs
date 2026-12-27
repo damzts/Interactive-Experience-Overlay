@@ -1,12 +1,12 @@
 //! `pulse.example.toml` has one rule: `#key = value`, without a space, is a setting at its default. These
 //! tests turn all of them on, and look for each setting that `Config` knows.
 
-use pulse_settings::{components, config::Config};
+use pulse_settings::config::Config;
 use std::collections::BTreeMap;
 
 const EXAMPLE: &str = include_str!("../../../pulse.example.toml");
 /// It has the same rule.
-const WORLD: &str = include_str!("../../../world.toml");
+const WORLD: &str = include_str!("../../../world.example.toml");
 
 /// A setting or a table that is turned off. `# text` is a comment.
 fn is_off(line: &str) -> bool {
@@ -79,11 +79,11 @@ fn a_setting_that_is_off_shows_its_default_or_is_called_an_example() {
     let world = |text: &str| {
         Config::read("[chat]", Some(text)).map(|config| {
             let world = &config.world;
-            format!("{:?}{:?}{}{:?}", world.shown(), world.theme, world.viewers_rest_seconds, config.effects())
+            format!("{:?}{:?}{}{:?}", world.views(), world.theme, world.viewers_rest_seconds, config.effects())
         })
     };
     assert_eq!(not_defaults(WORLD, world), Vec::<&str>::new());
-    assert_eq!(not_defaults(&WORLD.replace("#y = 8", "#y = 9"), world).len(), 1);
+    assert_eq!(not_defaults(&WORLD.replace("#sound = true", "#sound = false"), world).len(), 1);
     let wrong = EXAMPLE.replace("#lines = 8", "#lines = 7").replace("# example. Without it the model decides", "#");
     let found = not_defaults(&wrong, pulse);
     assert!(found.len() == 2 && found[0].starts_with("#lines = 7") && found[1].starts_with("#effort"), "{found:?}");
@@ -149,18 +149,18 @@ fn every_setting_is_in_the_example() {
 
 /// The errors name every setting of a table, so there is no list to keep.
 #[test]
-fn every_setting_and_component_is_in_the_world_file() {
+fn every_setting_is_in_the_world_file() {
     let world = toml::Value::Table(all_on(WORLD).parse().unwrap());
-    for table in ["", "components.chat.", "effects.rain."] {
+    for table in ["", "views.wide.chat.", "effects.rain."] {
         let why = Config::read("[chat]", Some(&format!("{table}nope = 1"))).unwrap_err();
         let (_, names) = why.split_once("unknown field `nope`").unwrap();
         for name in names.split('`').skip(1).step_by(2) {
-            let place = format!("{}{name}", table.replace("rain", ANY).replace("chat", ANY));
-            assert!(has(&world, &place.split('.').collect::<Vec<_>>()), "{place}");
+            let place = format!("{}{name}", table.replace("rain", ANY));
+            // Said behind a line, because without it nothing is different.
+            if place != "views.wide.chat.text" {
+                assert!(has(&world, &place.split('.').collect::<Vec<_>>()), "{place}");
+            }
         }
-    }
-    for one in components::all() {
-        assert!(has(&world, &["components", &one.name]), "{}", one.name);
     }
 }
 

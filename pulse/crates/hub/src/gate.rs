@@ -3,24 +3,27 @@
 
 use crate::{
     hub::{Hub, now, random_hex},
+    layout::Unsaved,
     session::serve,
 };
 use axum::{
     Json, Router,
-    extract::{Path, State, WebSocketUpgrade},
-    http::{HeaderMap, StatusCode, header},
+    extract::{ConnectInfo, Path, State, WebSocketUpgrade},
+    http::{Extensions, HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
 use pulse_core::Trust;
+use pulse_settings::config::Edit;
 use serde_json::Value;
-use std::{path::Path as FsPath, sync::Arc};
+use std::{net::SocketAddr, path::Path as FsPath, sync::Arc};
 
 pub fn router(hub: Arc<Hub>) -> Router {
     Router::new()
         .route("/ws", get(upgrade))
         .route("/healthz", get(healthz))
         .route("/world/pass", get(world_pass))
+        .route("/world/layout", get(world_layout).post(save_layout))
         .route("/", get(page))
         .route("/media/{*path}", get(media))
         .route("/cue/{*path}", get(cue))
@@ -47,7 +50,8 @@ fn own_origin(headers: &HeaderMap, extra: &[String]) -> bool {
 #[exclude = "*.test.mjs"]
 struct World;
 
-const POLICY: &str = "default-src 'self'; connect-src 'self' ws:";
+/// No other page may show this one inside of it, so nobody is made to click in the editor without seeing it.
+const POLICY: &str = "default-src 'self'; connect-src 'self' ws:; frame-ancestors 'self'";
 
 /// Refuses requests addressed to a name that is not this hub, which is what a rebound
 /// DNS name looks like.
@@ -146,14 +150,14 @@ struct WorldPass<'a> {
     who: String,
     key: String,
     world: String,
-    components: &'a Value,
+    layout: Value,
     looks: &'a Value,
     effects: &'a Value,
 }
 
-/// Changes whenever any world file does, or what is on the canvas, or how it looks. A page loads each module once, so without this
-/// it would keep drawing with the old code after the hub is upgraded.
-fn world_build(told: [&Value; 3], own: u64) -> String {
+/// Changes whenever any world file does, or how somebody looks. A page loads each module once, so without this it would keep drawing
+/// with the old code after the hub is upgraded. What is on a view may change at any time, and needs no new page.
+fn world_build(told: [&Value; 2], own: u64) -> String {
     let mut names: Vec<_> = <World as rust_embed::RustEmbed>::iter().collect();
     names.sort();
     let mut build = 0xcbf2_9ce4_8422_2325_u64;
@@ -176,13 +180,55 @@ async fn world_pass(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response
     if !own_host(&headers, hub.origins()) {
         return (StatusCode::FORBIDDEN, "unknown host").into_response();
     }
-    let (components, looks, effects) = (hub.components(), hub.looks(), hub.effects());
-    let world = world_build([components, looks, effects], hub.own_build());
+    let (layout, looks, effects) = (laid_out(&hub), hub.looks(), hub.effects());
+    let world = world_build([looks, effects], hub.own_build());
     let key = random_hex();
     let who = format!("world#{}", &random_hex()[..8]);
     hub.bus().issue_world_key(key.clone(), now());
-    ([(header::CACHE_CONTROL, "no-store")], Json(WorldPass { who, key, world, components, looks, effects }))
-        .into_response()
+    ([(header::CACHE_CONTROL, "no-store")], Json(WorldPass { who, key, world, layout, looks, effects })).into_response()
+}
+
+fn laid_out(hub: &Hub) -> Value {
+    hub.layout().map_or(Value::Null, |layout| layout.told())
+}
+
+async fn world_layout(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    if !own_host(&headers, hub.origins()) {
+        return (StatusCode::FORBIDDEN, "unknown host").into_response();
+    }
+    ([(header::CACHE_CONTROL, "no-store")], Json(laid_out(&hub))).into_response()
+}
+
+/// Whether it comes from a page of this hub, in a browser on this PC. The origins that the owner lets in may look, and not change
+/// anything, and neither may another PC, whatever it says that it is.
+fn is_own_editor(headers: &HeaderMap, about: &Extensions) -> bool {
+    let is_here = about.get::<ConnectInfo<SocketAddr>>().is_some_and(|ConnectInfo(from)| from.ip().is_loopback());
+    is_here && headers.contains_key(header::ORIGIN) && own_host(headers, &[]) && own_origin(headers, &[])
+}
+
+#[derive(serde::Deserialize)]
+struct Save {
+    /// Of the layout that was edited.
+    build: String,
+    edit: Edit,
+}
+
+/// The one thing that a page can change: `world.toml`, from the editor. The answer is what is true then.
+async fn save_layout(
+    headers: HeaderMap,
+    about: Extensions,
+    State(hub): State<Arc<Hub>>,
+    Json(save): Json<Save>,
+) -> Response {
+    if !is_own_editor(&headers, &about) {
+        return (StatusCode::FORBIDDEN, "only the editor on this PC may do that").into_response();
+    }
+    let Some(layout) = hub.layout() else { return StatusCode::NOT_FOUND.into_response() };
+    match layout.save(&save.build, &save.edit, &hub) {
+        Ok(()) => Json(layout.told()).into_response(),
+        Err(Unsaved::Changed) => (StatusCode::CONFLICT, "world.toml has changed").into_response(),
+        Err(Unsaved::Wrong(why)) => (StatusCode::UNPROCESSABLE_ENTITY, why).into_response(),
+    }
 }
 
 async fn healthz(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {

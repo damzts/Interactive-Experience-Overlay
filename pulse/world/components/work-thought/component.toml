@@ -1,4 +1,4 @@
 # What Claude thinks about now, in front of the one or two thoughts before it.
 shows = ["work"]
 needs = ["backstage"]
-position = { x = 62, y = 40, width = 13, height = 10 }
+size = { width = 13, height = 10 }

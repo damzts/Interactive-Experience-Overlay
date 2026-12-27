@@ -1,5 +1,6 @@
 //! The async shell around the bus: one lock and the clock.
 
+use crate::Layout;
 use parking_lot::Mutex;
 use pulse_core::{Bus, By, Limits, Now, Passes, Refusal};
 use pulse_wire::Signal;
@@ -29,7 +30,7 @@ pub fn random_hex() -> String {
 pub struct Hub {
     bus: Mutex<Bus>,
     origins: OnceLock<Vec<String>>,
-    components: OnceLock<Value>,
+    layout: OnceLock<Layout>,
     looks: OnceLock<Value>,
     effects: OnceLock<Value>,
     own: OnceLock<Own>,
@@ -74,7 +75,7 @@ impl Hub {
         let hub = Arc::new(Self {
             bus: Mutex::new(Bus::new(passes, limits, random_hex())),
             origins: OnceLock::new(),
-            components: OnceLock::new(),
+            layout: OnceLock::new(),
             looks: OnceLock::new(),
             effects: OnceLock::new(),
             own: OnceLock::new(),
@@ -95,14 +96,13 @@ impl Hub {
         self.origins.get().map_or(&[], Vec::as_slice)
     }
 
-    /// What a page has on it, for the page alone to understand. Only the first call counts.
-    pub fn show(&self, components: &impl serde::Serialize) {
-        let _ = self.components.set(json!(components));
+    /// What a page has on it. Only the first call counts.
+    pub fn lay_out(&self, layout: Layout) {
+        let _ = self.layout.set(layout);
     }
 
-    pub fn components(&self) -> &Value {
-        static NONE: Value = Value::Array(vec![]);
-        self.components.get().unwrap_or(&NONE)
+    pub fn layout(&self) -> Option<&Layout> {
+        self.layout.get()
     }
 
     /// How each persona looks, by its id, for the page alone to understand. Only the first call counts.

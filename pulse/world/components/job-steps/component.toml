@@ -1,4 +1,4 @@
 # A session or a task as a line of steps: what was asked, what it did since, and what came of it.
 shows = ["job"]
 needs = ["session", "task"]
-position = { x = 80, y = 3, width = 19, height = 36 }
+size = { width = 19, height = 36 }

@@ -1,3 +1,3 @@
 # All that the wires tell, on a board of letters that flip, like the one of a station.
 shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]
-position = { x = 25, y = 3, width = 50, height = 31 }
+size = { width = 50, height = 31 }

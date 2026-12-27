@@ -14,7 +14,7 @@ impl Table for Hints {
         if !votes && viewers::can(config).is_empty() {
             return Err(
                 "[hints] has nothing to tell viewers: turn on [responder], or [reader] with a voice or [vote], \
-                        with a [[when]] that asks for it, or [components.wires] or [components.panel] in world.toml"
+                        with a [[when]] that asks for it, or a component such as `wires` or `panel` in a view of world.toml"
                     .into(),
             );
         }

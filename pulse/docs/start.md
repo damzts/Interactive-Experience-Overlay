@@ -72,7 +72,7 @@ max_usd_per_day = 3.0
 [responder]
 ```
 
-**The look** is in `world.toml`. Put `theme = "signal-ghost"` above the first `[table]`, for example.
+**The look** is in `world.toml`. Copy `world.example.toml` to it, and try `theme = "signal-ghost"`.
 
 ## Before each stream
 
@@ -84,7 +84,7 @@ With the hub closed, run `cargo run --release -p pulse-hub -- --check`. It says 
 |---|---|
 | The hub does not start | The last line in its window says what to fix |
 | Nothing in OBS | Open `http://127.0.0.1:7777` in a browser on the same PC. An empty page is normal while nobody writes or talks |
-| One thing is missing on screen | Turn on its table in `world.toml`, and its feature in `pulse.toml` |
+| One thing is missing on screen | Put it in a view in `world.toml`, and turn on its feature in `pulse.toml` |
 | Everything is there twice, or sounds twice | Use one source with everything, or one for each component, and not both |
 | Nobody spoke, or answers stopped | Look in `cache/pulse.log`. It says why a line was dropped or a message got no answer, such as a limit that is reached |
 | Captions and no sound | Turn on the Browser Source in OBS. The hub's window says why a line has no voice |

@@ -1,4 +1,4 @@
 # What Claude cost since the hub started, on wheels of digits that roll. What cost nothing shows its tokens.
 shows = ["usage"]
 needs = ["backstage"]
-position = { x = 62, y = 51, width = 13, height = 10 }
+size = { width = 13, height = 10 }
