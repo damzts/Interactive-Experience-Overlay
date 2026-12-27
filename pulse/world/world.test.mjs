@@ -53,13 +53,13 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the core of the page stays within 1,000 lines, and each file of a component, kind and effect within 200", () => {
+test("the core of the page stays within 1,000 lines, and each file of a component, kind, effect and the editor within 200", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(root, { recursive: true })
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
   const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
-  const small = (name) => /^(components|kinds|effects)\/.*\.(js|css|toml)$/.test(name);
+  const small = (name) => /^(components|kinds|effects|edit)\/.*\.(js|css|toml|html)$/.test(name);
   const [own, core] = [files.filter(small), files.filter((name) => !small(name))];
   const all = core.reduce((sum, name) => sum + lines(name), 0);
   assert.ok(own.length && all <= 1000, `${all} lines`);

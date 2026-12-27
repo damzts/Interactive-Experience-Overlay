@@ -38,7 +38,7 @@ If two places could disagree, one of them is a bug.
 | What the personas remember | the text files in `cache/memory` | yes |
 | What was spent | the budget of each feature, in `cache` | yes |
 
-Pulse never writes to your settings. That is why `!theme` ends with the hub: the file says how a stream starts.
+Pulse writes to your settings only when you arrange a view in the editor. `!theme` ends with the hub: the file says how a stream starts.
 
 ## When something breaks
 
