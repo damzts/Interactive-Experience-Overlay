@@ -7,8 +7,8 @@ export const kinds = { steps };
 
 /** So many jobs have room. */
 const MOST = 5;
-/** So many steps of each have room, if there are one, two or more jobs. */
-const ROOM = [6, 3, 1];
+/** So many steps of each have room, if there are one, two, three or more jobs. */
+const ROOM = [6, 3, 2, 1];
 
 /** @typedef {{ key: string, text: string }} Step */
 const look = from({ job: (job, id) => [{ kind: "steps", props: { ...news.job(job), ended: job.state === "done" || job.state === "failed", more: id === "more" } }] })();

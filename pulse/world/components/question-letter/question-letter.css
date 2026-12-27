@@ -1,6 +1,6 @@
 /* The three parts of the paper lie behind the words, so only paper is folded and the words stay sharp. */
 #question-letter { container-type: size; }
-#question-letter > .sheet { --ink: var(--night); --paper: color-mix(in srgb, var(--text) 90%, var(--accent)); --high: 96cqh;
+#question-letter > .sheet { --ink: var(--night); --paper: color-mix(in srgb, color-mix(in srgb, var(--text) 90%, var(--accent)) 82%, var(--ink)); --high: 96cqh;
   position: absolute; inset: 1cqh 1cqw auto; height: var(--high); perspective: 900cqw; color: var(--ink); text-shadow: none; animation: none; }
 #question-letter > .sheet[data-short] { --high: 72cqh; }
 #question-letter i { position: absolute; left: 0; right: 0; height: 33.4%; background: linear-gradient(color-mix(in srgb, var(--paper) 93%, var(--ink)), var(--paper) 14%);

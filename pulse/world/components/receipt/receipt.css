@@ -1,5 +1,5 @@
 /* Dark ink on light paper, whatever the theme. Its light letters are the paper, and the darkest of its sky is the ink. */
-#receipt { --paper: color-mix(in oklab, var(--text) 90%, var(--accent)); --ink: var(--night); --wet: color-mix(in oklab, var(--paper), var(--ink) calc(15% * var(--air-wet, 0)));
+#receipt { --paper: color-mix(in oklab, color-mix(in oklab, var(--text) 90%, var(--accent)) 84%, var(--night)); --ink: var(--night); --wet: color-mix(in oklab, var(--paper), var(--ink) calc(15% * var(--air-wet, 0)));
   --side: calc(1.5 * var(--u)); --spots: radial-gradient(circle at 22% 30%, var(--wet) 0.42em, #0000 0.46em), radial-gradient(circle at 71% 62%, var(--wet) 0.3em, #0000 0.34em), radial-gradient(circle at 46% 85%, var(--wet) 0.18em, #0000 0.22em);
   display: flex; flex-direction: column; box-sizing: border-box; padding: 0 var(--side) calc(0.6 * var(--u)); overflow: clip; font-size: calc(2.1 * var(--u)); line-height: 1.25; color: var(--ink); text-shadow: none; transform-origin: 50% 0; }
 /* The box has a side for this. */

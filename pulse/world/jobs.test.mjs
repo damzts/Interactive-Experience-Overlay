@@ -35,6 +35,7 @@ test("only the last steps have room, what was asked stays, and with many jobs ea
   for (let i = 0; i < 20; i++) see(look, job("a", "working", { note: `n${i}` }));
   assert.deepEqual(texts(see(look, job("a", "working", { note: "n19" }))[0]), ["make it", "n15", "n16", "n17", "n18", "n19"]);
   assert.deepEqual(texts(see(look, job("a", "working"), job("b", "working"))[0]), ["make it", "n18", "n19"]);
+  assert.deepEqual(texts(see(look, ...["a", "b", "c"].map((id) => job(id, "working")))[0]), ["make it", "n19"]);
   const many = see(look, ...["a", "b", "c", "d", "e", "f", "g"].map((id) => job(id, "working")));
   assert.equal(many.length, 5);
   assert.deepEqual(many.map((one) => one.steps.length).sort(), [0, 1, 1, 1, 1]);

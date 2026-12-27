@@ -8,7 +8,8 @@
 /* The rim, which is open. */
 #crowd-jar > .jar::before { content: ""; position: absolute; inset: 0 calc(-3 * var(--glass)) auto; height: calc(2 * var(--glass)); border-radius: var(--glass); background: var(--text);
   box-shadow: 0 0 0 calc(0.12 * var(--u)) color-mix(in srgb, var(--under) 60%, transparent); }
-#crowd-jar > [data-quiet] { opacity: 0.45; transition: opacity 1.5s 0.6s; }
+/* An empty one goes, until the next message. */
+#crowd-jar > [data-quiet] { opacity: 0; transition: opacity 1.5s 0.6s; }
 #crowd-jar > [data-leaving] { opacity: 0; }
 #crowd-jar i { --tone: var(--accent); --y: calc(-1 * var(--d) * (var(--row) + 0.5 * (1 - mod(var(--column), 2)))); position: absolute; bottom: calc(0.05 * var(--d)); left: calc(var(--d) * (0.1 + 0.866 * var(--column)));
   width: var(--d); height: var(--d); border-radius: 50%; translate: 0 var(--y);
