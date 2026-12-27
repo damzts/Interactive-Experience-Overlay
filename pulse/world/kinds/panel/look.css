@@ -13,8 +13,6 @@
 [id^="panel-"] .surface path { vector-effect: non-scaling-stroke; }
 [id^="panel-"] .strip > .lamp { flex: none; width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--spark); box-shadow: 0 0 0.7em var(--spark); animation: wait 0.9s ease-in-out infinite alternate; }
 [id^="panel-"] .strip > .lamp[data-leaving] { opacity: 0; transition: opacity 0.4s; }
-[id^="panel-"] .spent { font-size: 0.7em; opacity: 0.85; }
-[id^="panel-"] .spent:empty { display: none; }
 
 /* It opens to the height that it needs, and the rest moves down. */
 [id^="panel-"] .item { --tone: var(--accent); display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.35s ease-out, opacity 0.35s; }
@@ -79,3 +77,4 @@
 [id^="panel-"] .person[data-does="talks"] > b { color: var(--tone); }
 /* The newest line is always seen. */
 #panel-chat > .news { justify-content: flex-end; }
+[id^="panel-"] .item[data-of="cost"] .said { text-align: center; }

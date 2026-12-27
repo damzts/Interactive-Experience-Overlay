@@ -34,9 +34,9 @@ test("a vote, a job, a question and a hint each have their rows", () => {
   assert.equal(told(fact("n", "notice", { title: "You can", text: "call Ene" }))[1], "CALL ENE");
 });
 
-test("beside chat there is one row, with Claude and what it used", () => {
-  const { drawn } = flaps("crowd")()([fact("w", "work", { text: "A bridge" }), fact("u", "usage", { cost: "$1" })], 0);
-  assert.match(line(drawn[0].props.foot), /^● A BRIDGE +\$1$/);
+test("beside chat there is one row, with what Claude thinks", () => {
+  const { drawn } = flaps("crowd")()([fact("w", "work", { text: "A bridge" })], 0);
+  assert.match(line(drawn[0].props.foot), /^● A BRIDGE *$/);
   assert.deepEqual(drawn[0].props.rows, []);
 });
 

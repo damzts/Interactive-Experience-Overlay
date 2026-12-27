@@ -1600,6 +1600,16 @@
         "title": {
           "type": "string"
         },
+        "calls": {
+          "description": "How many calls there were, and their tokens.",
+          "type": "string",
+          "default": ""
+        },
+        "last": {
+          "description": "What the last one cost, or nothing if that is not more than nothing or is all of it.",
+          "type": "string",
+          "default": ""
+        },
         "text": {
           "description": "All of it in one sentence.",
           "type": "string"

@@ -6,7 +6,7 @@ import { swells } from "./kinds/tide/water.js";
 
 const fact = (kind, props, id = kind) => ({ id, kind, props, live: true });
 /** What a component for the first of these facts draws. */
-const ROLES = { usage: "crowd", notice: "hint", caption: "says" };
+const ROLES = { usage: "cost", notice: "hint", caption: "says" };
 const told = (...facts) => tide(ROLES[facts[0]?.kind] ?? facts[0]?.kind ?? "crowd")()(facts, 0);
 const seen = (...facts) => told(...facts).drawn.filter(({ kind }) => kind !== "back" && kind !== "water");
 const water = (...facts) => told(...facts).drawn.find(({ kind }) => kind === "water").props;
@@ -53,7 +53,7 @@ test("work is a light, with words only if viewers may know them", () => {
   const both = [fact("crowd", { messages: 1 }), fact("work", { work: "reply", title: "Thinking", text: "A bridge", note: "" })];
   assert.deepEqual(seen(...both).map(({ kind }) => kind), ["glow"], "beside chat it is only the light");
   assert.deepEqual(seen(fact("work", { work: "reply", title: "Thinking", text: "A bridge", note: "" })).map(({ kind }) => kind), ["glow", "float"]);
-  assert.deepEqual(seen(fact("usage", { usd: 0, cost: "", tokens: "31k" })).map(({ props }) => props.text), ["31k"]);
+  assert.deepEqual(seen(fact("usage", { usd: 0, cost: "", tokens: "31k" })).map(({ props }) => props.title), ["31k"]);
   assert.deepEqual(seen(fact("usage", { usd: 0, cost: "", tokens: "" })), []);
 });
 

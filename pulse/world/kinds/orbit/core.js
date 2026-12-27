@@ -1,5 +1,5 @@
 // @ts-check
-// The middle. A voice drives waves around its edge, and it says what was used or how many came.
+// The middle. A voice drives waves around its edge, and it says what Claude cost or how many came.
 import { animate, offer } from "../../kit.js";
 
 const N = 48, R = 29, STEP = 1 / 120;
@@ -7,14 +7,12 @@ const N = 48, R = 29, STEP = 1 / 120;
 const SPEED = 900, PULL = 90, DRAG = 4, MOST = 5;
 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
-export default function core(el, { name, large, small, works, raid }) {
+export default function core(el, { name, large, works, raid }) {
   if (!el.firstChild) {
-    el.innerHTML = '<svg viewBox="-100 -100 200 200"><path/><circle r="5"/></svg><div><b></b><small></small></div>';
+    el.innerHTML = '<svg viewBox="-100 -100 200 200"><path/><circle r="5"/></svg><div><b></b></div>';
     edge(el, name, /** @type {Element} */ (el.querySelector("path")));
   }
-  const [big, little] = /** @type {HTMLElement[]} */ ([.../** @type {Element} */ (el.lastElementChild).children]);
-  big.textContent = large;
-  little.textContent = small;
+  /** @type {Element} */ (el.querySelector("b")).textContent = large;
   el.toggleAttribute("data-bare", !large);
   el.style.setProperty("--letters", String(Math.max(4, large.length)));
   el.toggleAttribute("data-works", works);

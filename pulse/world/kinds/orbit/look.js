@@ -52,7 +52,7 @@ const table = (name) => from({
   work: (work) => (work.title ? [words({ ...news.work(work), core: true })] : []),
   question: ({ title, text, note }) => [words({ title, text, note, tone: "asks", core: true })],
   notice: (notice) => [words({ ...news.notice(notice), core: true })],
-  card: (card) => [card.of === "person" ? { kind: "person", part: "round", z: card.nth, props: card } : words({ ...card, core: card.of !== "line" })],
+  card: (card) => [card.of === "person" ? { kind: "person", part: "round", z: card.nth, props: card } : words({ ...card, title: card.of === "cost" ? "" : card.title, core: card.of !== "line" })],
   caption: ({ by, text }) => (by === "persona" ? [{ kind: "voice", part: "round", id: "voice", props: { on: name, text } }] : []),
 })();
 
@@ -74,14 +74,14 @@ export const orbit = (role) => only(role, () => {
       if (one.kind === "ring" && one.id !== "ring-vote") one.props.r = RINGS[slots.get(one.id.slice(5)) ?? 0];
     }
     if (role === "cast") return { drawn, until };
-    const raid = last("raid"), used = last("usage")?.props, viewers = Number(raid?.props.viewers) || 0;
+    const raid = last("raid"), viewers = Number(raid?.props.viewers) || 0;
     if (role !== "crowd" && !viewers && !drawn.length) return { drawn: [], until };
-    const large = viewers ? `+${viewers}` : String(used?.cost || used?.tokens || "");
-    const small = !viewers && used?.cost ? String(used.tokens ?? "") : "";
+    // What Claude cost is in the core, and the words beside it say the rest.
+    const large = viewers ? `+${viewers}` : role === "cost" ? String(last("card")?.props.title ?? "") : "";
     const round = { part: "round", z: 0 }, circles = role === "crowd" || role === "raid";
     return { until, drawn: layered([
       ...(circles ? [{ ...round, id: "motes", kind: "motes", props: { messages: Number(last("crowd")?.props.messages ?? NaN), raid: viewers ? raid?.id : "", viewers } }] : []),
-      { ...round, id: "core", kind: "core", props: { name, large, small, raid: viewers > 0, works: Boolean(last("work")) } },
+      { ...round, id: "core", kind: "core", props: { name, large, raid: viewers > 0, works: Boolean(last("work")) } },
       ...drawn.filter(({ kind }) => role !== "crowd" || kind !== "plate"),
     ]) };
   };

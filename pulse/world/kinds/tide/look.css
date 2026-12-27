@@ -17,12 +17,6 @@
 [id^="tide-"] > .glow[data-leaving] { opacity: 0; animation: none; }
 @keyframes tide-glow { from { opacity: 0.45; } to { opacity: 0.95; } }
 /* Words in the water are below the lowest wave. */
-[id^="tide-"] > .said { left: calc(2 * var(--u)); bottom: calc(0.5 * var(--u)); max-width: 70%; overflow: hidden; font-size: 0.72em; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; transition: opacity 0.5s; }
-[id^="tide-"] > .said[data-right] { left: auto; right: calc(2 * var(--u)); }
-[id^="tide-"] > .said[data-leaving] { opacity: 0; }
-@starting-style { [id^="tide-"] > .said { opacity: 0; } }
-[id^="tide-"] .said b { margin-right: 0.6em; color: var(--accent); }
-[id^="tide-"] .said b:empty { display: none; }
 
 /* The words, and the body below them that is as high as the share. */
 [id^="tide-"] > .float { --tone: var(--accent); left: 0; top: 0; width: max-content; max-width: calc(34 * var(--u)); font-size: 0.8em; line-height: 1.3; transition: opacity 0.4s; }

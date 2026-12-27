@@ -184,7 +184,7 @@ do = "!hint"
 #tidy_model = "sonnet"       # who tidies up a day of the memory
 #max_usd = 0.5
 
-#[backstage]                 # shows what Claude thinks about, and what it used
+#[backstage]                 # shows what Claude thinks about, and what its calls cost
 
 #[desk]                      # shows the question a persona works on. Needs [responder]
 #cooldown_seconds = 0        # from the end of one window to the next. Questions are answered all the same

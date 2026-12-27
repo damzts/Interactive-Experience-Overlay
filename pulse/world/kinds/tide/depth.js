@@ -1,5 +1,5 @@
 // @ts-check
-// What is in and behind the water: its back, the drops, the light of Claude's work, and words.
+// What is in and behind the water: its back, the drops, and the light of Claude's work.
 
 /** As long as the transition in tide.css. */
 export const LEAVE_MS = 500;
@@ -11,10 +11,3 @@ export function back(el) {
 
 /** All of it is in the stylesheet. */
 export function glow() {}
-
-/** @param {HTMLElement} el @param {Record<string, any>} props */
-export function said(el, { title, text, right }) {
-  if (!el.firstChild) el.append(...["b", "span"].map((tag) => document.createElement(tag)));
-  [title, text].forEach((words, i) => { el.children[i].textContent = String(words ?? ""); });
-  el.toggleAttribute("data-right", Boolean(right));
-}

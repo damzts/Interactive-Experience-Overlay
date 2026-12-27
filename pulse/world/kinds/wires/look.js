@@ -29,7 +29,6 @@ const table = (on) => from({
   },
   job: (job, id) => [hangs({ on, ...news.job(job) }, `job-${id}`)],
   work: (work) => (work.title ? [hangs({ on, of: "work", ...news.work(work) })] : []),
-  usage: ({ cost, tokens }) => (cost || tokens ? [hangs({ on, of: "usage", title: cost || tokens, text: cost ? tokens : "" })] : []),
   question: ({ title, text, note }) => [hangs({ on, title, text, note, tone: "asks" })],
   notice: (notice) => [hangs({ on, ...news.notice(notice) })],
   card: (card) => (card.of === "person" ? [{ kind: "frame", part: "board", z: card.nth, props: { on, ...card } }] : card.of === "line" ? [] : [hangs({ on, ...card })]),
@@ -66,9 +65,8 @@ export const wires = (role) => only(role, () => {
     }
     birds.hear(Number(facts.findLast(({ kind }) => kind === "crowd")?.props.messages ?? NaN), now);
     const sit = birds.there(now), works = role === "crowd" && facts.some(({ kind }) => kind === "work");
-    const told = drawn.filter(({ kind, props }) => role !== "crowd" || kind !== "hung" || props.of === "usage");
+    const told = drawn.filter(({ kind }) => role !== "crowd" || kind !== "hung");
     if (role !== "crowd" && !told.length) return { drawn: [], until: Infinity };
-    for (const { kind, props } of told) if (kind === "hung" && props.of === "usage") props.tone = works ? "working" : "";
     return { until: Math.min(Infinity, ...sit.map((one) => one.until)), drawn: layered([{ id: "line", kind: "line", part: "sky", z: -1, props: { name, works } },
       ...sit.map(({ id, message }) => ({ id, kind: "bird", part: "sky", z: 1, live: true, props: { on: name, message } })), ...told]) };
   };

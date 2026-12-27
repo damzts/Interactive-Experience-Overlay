@@ -1,5 +1,5 @@
 // @ts-check
-// How lively chat is, what Claude cost, and that it works, afloat on water.
+// How lively chat is, and that Claude works, afloat on water.
 import { tide, kinds } from "../../kinds/tide/look.js";
 
 export { kinds };

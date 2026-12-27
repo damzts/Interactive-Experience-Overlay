@@ -50,10 +50,11 @@ export const rowsFor = ({ raid, vote, jobs, cast, bare }) => cast?.length ? cast
 /** @param {Field} f @param {any} props @param {Moving} moving */
 export function paint(f, props, moving) {
   f.light.fill(0);
-  const { raid, vote, jobs, work, usage, cast, title, tone, bare } = props, { from, to } = moving, top = bare ? 0 : BAND;
+  const { raid, vote, jobs, work, cast, title, tone, bare } = props, { from, to } = moving, top = bare ? 0 : BAND;
   if (cast?.length) return call(f, cast, moving);
   for (const ring of moving.rings) circle(f, ring);
-  let left = from + EDGE - 1, right = to - EDGE + 1;
+  const right = to - EDGE + 1;
+  let left = from + EDGE - 1;
   if (work) {
     // It breathes, and is never dark.
     const breath = 0.6 + 0.4 * Math.sin(moving.now / 420);
@@ -68,9 +69,6 @@ export function paint(f, props, moving) {
     write(f, letters, left, 1, tone);
     left += letters.length + 3;
   }
-  const spent = columns(usage, (right - left) / 2);
-  write(f, spent, right - spent.length, 1, TEXT);
-  if (spent.length) right -= spent.length + 2;
   hear(f, moving.heard, left, right);
   const others = vote?.answers.length || jobs.length;
   if (raid && (moving.raid < RAID_MS || !others)) return come(f, raid.viewers, moving, top);

@@ -1,5 +1,5 @@
 // @ts-check
-// How lively chat is, what Claude cost, and that it works, on a board of letters that flip.
+// How lively chat is, and that Claude works, on a board of letters that flip.
 import { flaps, kinds } from "../../kinds/flaps/look.js";
 
 export { kinds };

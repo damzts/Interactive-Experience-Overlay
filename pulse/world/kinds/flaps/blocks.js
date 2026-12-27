@@ -91,8 +91,8 @@ export const raid = ({ viewers }) => told({ title: `» +${viewers}`, text: "", t
 
 /** @param {any} work @returns {Block} */
 export const work = (work) => told(news.work(work), "●");
-/** What a persona says, or what is on. @param {any} card @returns {Block} */
-export const card = ({ title, text, of }) => told({ title, text, tone: of === "now" ? "done" : "" }, of === "now" ? "" : "“");
+/** What a persona says, what is on, or what Claude cost. @param {any} card @returns {Block} */
+export const card = ({ title, text, note, of }) => told({ title, text: [text, note].filter(Boolean).join("\n"), tone: of === "now" ? "done" : "" }, of === "says" ? "“" : "");
 
 /** @type {Record<string, { mark: string, tone: string }>} */
 const DOES = { waits: { mark: "", tone: "" }, thinks: { mark: "…", tone: "work" }, talks: { mark: "◂", tone: "done" } };
@@ -112,8 +112,8 @@ export const line = ({ title, text }) => {
 };
 
 /** The row of what is always there. `work` is what Claude thinks about, or nothing while it rests. @param {{ text?: unknown } | undefined} work
- * @param {string} spent @param {Turn} turn @returns {import("./text.js").Row} */
-export function foot(work, spent, turn) {
-  const texts = wrap(work?.text, COLS - 4 - letters(spent).length);
-  return { tone: "work", words: [...(work ? [{ at: 0, text: "●", loud: true }, { at: 2, text: texts[turn("work", texts.length, reads(1))] ?? "" }] : []), right(spent)] };
+ * @param {Turn} turn @returns {import("./text.js").Row} */
+export function foot(work, turn) {
+  const texts = wrap(work?.text, COLS - 2);
+  return { tone: "work", words: [...(work ? [{ at: 0, text: "●", loud: true }, { at: 2, text: texts[turn("work", texts.length, reads(1))] ?? "" }] : [])] };
 }

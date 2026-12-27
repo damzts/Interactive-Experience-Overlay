@@ -1,9 +1,9 @@
-// The pile: a card for each message of the last while. The top one shimmers while Claude works, and says what was used.
+// The pile: a card for each message of the last while. The top one shimmers while Claude works.
 
 /** @param {HTMLElement} el @param {Record<string, any>} props */
-export default function pile(el, { cards, text, works }) {
+export default function pile(el, { cards, works }) {
   if (!el.firstChild) {
-    el.innerHTML = '<div class="back"></div><div class="top"><i></i><small></small></div>';
+    el.innerHTML = '<div class="back"></div><div class="top"><i></i></div>';
   }
   const top = /** @type {HTMLElement} */ (el.lastElementChild);
   while (el.children.length < cards + 2) {
@@ -17,6 +17,5 @@ export default function pile(el, { cards, text, works }) {
   [...el.children].forEach((back, i) => back !== top && back.toggleAttribute("data-off", i > cards));
   top.style.setProperty("--at", String(cards));
   top.style.setProperty("--turn", String(cards ? ((cards * 7) % 5) - 2 : 0));
-  /** @type {Element} */ (top.lastElementChild).textContent = String(text ?? "");
   el.toggleAttribute("data-works", works);
 }

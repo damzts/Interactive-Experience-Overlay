@@ -39,7 +39,7 @@ export function moments(cast) {
   const rest = [
     { id: "cast", kind: "cast", props: { personas: cast.length ? cast : [first] } },
     { id: "work", kind: "work", props: { work: "reply", title: "Thinking", text: "Weighing a house against a bridge", note: "" } },
-    { id: "usage", kind: "usage", props: { usd: 0.42, cost: "$0.42", tokens: "31k", title: "Claude", text: "$0.42 and 31k tokens so far" } },
+    { id: "usage", kind: "usage", props: { usd: 0.42, cost: "~$0.42", tokens: "31k tokens", title: "Claude so far", calls: "12 calls · 31k tokens", last: "the last one <$0.01", text: "12 calls · 31k tokens · about $0.42" } },
     { id: "question", kind: "question", props: { title: "Tiny-Cloud", text: `${first.name}, what should we build first, a house up on the hill or a bridge over the river?`, note: "Weighing a house against a bridge" } },
     { id: "hint", kind: "notice", props: { title: "You can", text: `call ${first.name} by name, and get an answer`, soon: false } },
     { id: "now", kind: "now", props: { text: "Waffle Quest", since: Date.now() - 1_500_000 } },

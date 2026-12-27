@@ -51,8 +51,9 @@ test("the arcs of a vote fill the ring, and in the end the winner has all of it"
 
 test("the core says what was used, and how many came while a raid is there", () => {
   const usage = fact("u", "usage", { cost: "$0.42", tokens: "31k" }), raid = fact("r", "raid", { viewers: 42 });
-  assert.deepEqual(see("crowd", [usage]).core, { name: "orbit-crowd", large: "$0.42", small: "31k", raid: false, works: false });
-  assert.deepEqual(see("raid", [usage, raid]).core, { name: "orbit-raid", large: "+42", small: "", raid: true, works: false });
+  assert.deepEqual(see("cost", [usage]).core, { name: "orbit-cost", large: "$0.42", raid: false, works: false });
+  assert.equal(see("cost", [usage]).u.title, "", "it is not told twice");
+  assert.deepEqual(see("raid", [usage, raid]).core, { name: "orbit-raid", large: "+42", raid: true, works: false });
   assert.equal(see("crowd", [fact("w", "work", { work: "reply", title: "", text: "", note: "" })]).core.works, true);
 });
 
@@ -88,15 +89,15 @@ test("a mote for each message, never too many, and after a silence nothing moves
 
 test("a voice moves the edge of the core, which comes to rest and then draws no frame", async (t) => {
   const frames = [], path = { setAttribute(_, value) { this.d = value; } };
-  const [before, words] = [globalThis.requestAnimationFrame, [{}, {}]];
+  const [before, words] = [globalThis.requestAnimationFrame, {}];
   Object.assign(globalThis, { innerWidth: 1920, innerHeight: 1080, requestAnimationFrame: (f) => frames.push(f) });
   t.after(() => { globalThis.requestAnimationFrame = before; });
   let now = performance.now();
   const run = () => { for (let i = 0; i < 2000; i++) { const f = frames.shift(); if (!f) return i; f((now += 16)); } return Infinity; };
-  const el = { isConnected: true, dataset: {}, style: { setProperty() {} }, firstChild: null, lastElementChild: { children: words }, querySelector: () => path, toggleAttribute() {} };
+  const el = { isConnected: true, dataset: {}, style: { setProperty() {} }, firstChild: null, querySelector: (what) => (what === "b" ? words : path), toggleAttribute() {} };
   const { place, wake } = await import("./kit.js");
-  kinds.core.default(el, { name: "core", large: "<b>", small: "" });
-  assert.equal(words[0].textContent, "<b>");
+  kinds.core.default(el, { name: "core", large: "<b>" });
+  assert.equal(words.textContent, "<b>");
   assert.ok(run() <= 2);
   const still = path.d, core = place("core");
   core.touch(core.ends()[1] - 4, 60);

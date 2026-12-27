@@ -55,7 +55,7 @@ export function newest(all, high) {
 }
 
 /** How many rows the board of each has at most. */
-const HIGH = { cast: 6, chat: 8, says: 5, vote: 8, job: 8, work: 4, question: 5, hint: 4, raid: 7, now: 3, crowd: 0 };
+const HIGH = { cast: 6, chat: 8, says: 5, vote: 8, job: 8, work: 4, question: 5, hint: 4, raid: 7, now: 3, cost: 4, crowd: 0 };
 
 /** @param {import("../news.js").Role} role */
 export const flaps = (role) => only(role, () => look(`flaps-${role}`, role));
@@ -107,8 +107,8 @@ function look(name, role) {
       // The board is as high as its highest page, so that it does not open and shut with each.
       while (rows.length < size) rows.push({ words: [] });
     }
-    const work = last("work"), usage = last("usage"), thinks = work && { text: work.text || work.title };
-    const foot = role !== "crowd" ? undefined : blocks.foot(thinks, String(usage?.cost || usage?.tokens || ""), turns("foot"));
+    const work = last("work"), thinks = work && { text: work.text || work.title };
+    const foot = role !== "crowd" ? undefined : blocks.foot(thinks, turns("foot"));
     since = kept;
     if (!rows.length && !foot) return { drawn: drawn.filter(({ kind }) => kind === "voice"), until };
     return {
