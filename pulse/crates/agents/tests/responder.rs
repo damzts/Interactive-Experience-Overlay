@@ -915,3 +915,37 @@ async fn a_persona_that_rests_answers_the_host_and_no_viewer() {
     }
     assert_eq!(offered(&mut out)[0].1["text"], "Two.");
 }
+
+#[tokio::test]
+async fn personas_answer_the_host_side_by_side_and_each_has_its_own_line() {
+    let api = MockHttpClient::new();
+    // The first one hangs, and nobody waits for it but whoever is asked again.
+    api.push_stall().push_json(200, reply("I am here."));
+    let client = Client::builder().api_key("k").max_retries(0).http_client(api.clone());
+    let client = client.async_sleep(TokioSleep::new()).build().unwrap();
+    let cast = two();
+    let mut node = ResponderNode::new(Responder::default(), &cast, Some(client), budget(5.0));
+    let to = |n: u64, id: &str| Signal {
+        body: json!({"args": "are you there?", "to": id}),
+        from: "host-gate".into(),
+        ..talk(n, "")
+    };
+    let mut out = Out::new(None);
+    node.on_signal(&to(1, "ene"), &mut out);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    node.on_signal(&to(2, "kaz"), &mut out);
+    node.on_signal(&to(3, "ene"), &mut out);
+    let said = out.drain();
+    let thinks: Vec<_> = said.iter().filter(|(topic, ..)| topic == "responder.thinking").collect();
+    let who: Vec<_> = thinks.iter().map(|(_, body, re)| (body["persona"].as_str().unwrap(), *re)).collect();
+    assert_eq!(who, [("ene", Some(1)), ("kaz", Some(2))], "both think, and the third line waits for Ene");
+    ticks(&mut node, &mut out).await;
+    let said = offered(&mut out);
+    assert_eq!(said.len(), 1);
+    assert_eq!((&said[0].1["persona"], &said[0].1["text"], said[0].2), (&json!("kaz"), &json!("I am here."), Some(2)));
+}
+
+fn two() -> Cast {
+    let shared = Shared { main: Some("ene".into()), ..Default::default() };
+    Cast::new(shared, vec![ene(), Persona::new("kaz", "Kaz", "a robot")]).unwrap()
+}

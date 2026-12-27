@@ -1,7 +1,7 @@
 //! Tells viewers what Claude does for the stream: that it works and on what, and what was used so far. Speaking and drawing answers stays
 //! with others.
 
-use pulse_link::{Grant, Node, Out};
+use pulse_link::{Grant, Node, Out, steady_ms};
 use pulse_settings::Language;
 use pulse_wire::{
     Signal,
@@ -9,6 +9,7 @@ use pulse_wire::{
     stage::{self, UsageProps, WorkProps},
 };
 use serde_json::json;
+use std::collections::HashMap;
 
 /// Renewed by each title, so that work whose end was lost leaves by itself.
 const THINKING_MS: u64 = 120_000;
@@ -107,6 +108,8 @@ pub struct Backstage {
     language: Language,
     /// `desk` shows a viewer's question, so nothing more is told of it here.
     desk: bool,
+    /// When each call that runs began, because several personas may answer at once.
+    running: HashMap<Work, Vec<u64>>,
 }
 
 impl Backstage {
@@ -127,8 +130,20 @@ impl Backstage {
         out.say(stage::PUT, json!({"id": id(work), "kind": "work", "props": props, "ttl_ms": THINKING_MS}));
     }
 
+    /// Whether no other call of this kind goes on. One whose end was lost counts no longer than it is shown.
+    fn is_last(&mut self, work: Work, now: u64) -> bool {
+        let running = self.running.entry(work).or_default();
+        running.retain(|began| now.saturating_sub(*began) < THINKING_MS);
+        if !running.is_empty() {
+            running.remove(0);
+        }
+        running.is_empty()
+    }
+
     fn done(&mut self, done: &Done, out: &mut Out) {
-        out.say(stage::REMOVE, json!({"id": id(done.work)}));
+        if self.is_last(done.work, steady_ms()) {
+            out.say(stage::REMOVE, json!({"id": id(done.work)}));
+        }
         self.used.add(done);
         let title = match self.language {
             Language::English => "Claude so far",
@@ -153,6 +168,7 @@ impl Node for Backstage {
         match sig.topic.as_str() {
             claude::START => {
                 let Some(Start { work }) = sig.read() else { return };
+                self.running.entry(work).or_default().push(steady_ms());
                 let text = match self.language {
                     Language::English => "thinking",
                     Language::Spanish => "pensando",
@@ -209,7 +225,7 @@ mod tests {
     #[test]
     fn a_call_is_told_from_its_start_to_its_end() {
         let mut node = Backstage::default();
-        assert_eq!(hear(&mut node, claude::START, json!({"work": "reply"}))[0].1["id"], "work-reply");
+        assert_eq!(hear(&mut Backstage::default(), claude::START, json!({"work": "reply"}))[0].1["id"], "work-reply");
         let note = "Claude is answering";
         assert_eq!(told(&mut node, claude::START, json!({"work": "reply"})), ["reply", "thinking", note]);
         let title = json!({"work": "reply", "title": "Weighing it"});
@@ -237,6 +253,21 @@ mod tests {
         let end = hear(&mut node, claude::DONE, done("digest", [1, 1, 0], 0.0));
         let removed: Vec<_> = end.iter().filter(|(topic, _)| topic == stage::REMOVE).map(|(_, b)| &b["id"]).collect();
         assert_eq!(removed, ["work-digest"], "and the other goes on");
+    }
+
+    #[test]
+    fn of_two_answers_at_once_the_first_end_does_not_take_away_the_other() {
+        let mut node = Backstage::default();
+        for _ in 0..2 {
+            hear(&mut node, claude::START, json!({"work": "answer"}));
+        }
+        let mut ends = || {
+            let said = hear(&mut node, claude::DONE, done("answer", [1, 1, 0], 0.0));
+            said.iter().any(|(topic, _)| topic == stage::REMOVE)
+        };
+        assert_eq!([ends(), ends()], [false, true]);
+        node.running.insert(Work::Answer, vec![0, 1]);
+        assert!(node.is_last(Work::Answer, THINKING_MS + 1), "those whose end was lost");
     }
 
     #[test]
