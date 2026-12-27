@@ -108,7 +108,6 @@ my-world/
   });
   ```
 
-- **`set = "deck"`** gives it deck cards.
 - **An effect of your pictures** is only an entry in `effects.toml`. The pictures are in the folder `media` of `[cast]`:
 
   ```toml

@@ -3,7 +3,7 @@
 
 /** What the hub says of each component and of each view.
  * @typedef {{ x: number, y: number, width: number, height: number }} At In percent of the canvas.
- * @typedef {{ name: string, size: { width: number, height: number } | null, scales: boolean, set?: string, draw?: Record<string, any> }} Listed
+ * @typedef {{ name: string, size: { width: number, height: number } | null, scales: boolean, draw?: Record<string, any> }} Listed
  * @typedef {{ name: string, at: At | null, text: number }} Placed
  * @typedef {{ name: string, canvas: [number, number], sound: boolean, components: Placed[] }} View
  * @typedef {{ build: string, components: Listed[], views: View[] }} Layout */

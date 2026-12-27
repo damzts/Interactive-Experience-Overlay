@@ -1,3 +1,0 @@
-# All that the wires tell, in water along the bottom edge. News floats on it.
-shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]
-size = { width = 100, height = 30 }

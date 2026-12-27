@@ -1,2 +1,0 @@
-#vote-card { display: flex; flex-direction: column; gap: calc(0.8 * var(--u)); }
-#vote-card > .sign { flex: 0 1 auto; }

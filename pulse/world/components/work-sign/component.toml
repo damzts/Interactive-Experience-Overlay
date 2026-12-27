@@ -1,4 +1,0 @@
-# That Claude works, and never on what: three tiles that go around in a square.
-shows = ["work"]
-needs = ["backstage"]
-size = { width = 13, height = 10 }

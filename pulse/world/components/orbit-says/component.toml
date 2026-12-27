@@ -1,0 +1,4 @@
+# What a persona says, on a round instrument.
+shows = ["caption"]
+needs = ["persona"]
+size = { width = 42, height = 20 }

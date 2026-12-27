@@ -1,0 +1,4 @@
+# A vote and its answers, afloat on water.
+shows = ["vote"]
+needs = ["vote"]
+size = { width = 60, height = 32 }

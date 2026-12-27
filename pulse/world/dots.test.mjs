@@ -1,25 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import make, { kinds, parts } from "./components/dots/dots.js";
-import { columns, HIGH } from "./components/dots/letters.js";
-import { BAND, field, MAIN, paint, RAID_MS, rowsFor, TONES } from "./components/dots/paint.js";
+import { dots, kinds, parts } from "./kinds/dots/look.js";
+import { columns, HIGH } from "./kinds/dots/letters.js";
+import { BAND, field, MAIN, paint, NAME, rowsFor, TONES } from "./kinds/dots/paint.js";
 
 const put = (id, kind, props, live = true) => ({ id, kind, props, live });
 const answers = [{ call: "!1", text: "rain", count: 4, won: true }, { call: "!2", text: "wind", count: 1, won: false }];
 const vote = (state = "open") => put("v", "vote", { question: "Weather?", text: "Type !1", note: "9 s left", state, answers });
 const job = (id, state, more) => put(id, "job", { who: id, what: "Fix it.", note: "", state, used: 0.5, ...more });
-const FACTS = [
-  put("c", "crowd", { messages: 7 }), put("r", "raid", { viewers: 42 }), vote(), job("a", "working"), job("b", "done"),
-  put("w", "work", { work: "reply", title: "Thinking", text: "A bridge" }), put("u", "usage", { cost: "$0.42", tokens: "31k" }),
-  put("q", "question", { title: "Cloud", text: "What first?" }), put("n", "notice", { title: "You can", text: "call her", soon: false }),
-  put("p", "caption", { by: "persona", text: "Hello" }), put("h", "caption", { by: "host", text: "Hi" }),
-];
+const ROLES = { crowd: "crowd", usage: "crowd", raid: "raid", vote: "vote", job: "job", work: "work", question: "question", notice: "hint", caption: "says" };
+const crowd = [put("c", "crowd", { messages: 7 }), put("w", "work", { work: "reply", title: "Thinking", text: "A bridge" }), put("u", "usage", { cost: "$0.42", tokens: "31k" })];
+const raid = put("r", "raid", { viewers: 42 });
+/** What a component for the first of these facts draws. */
 const seen = (facts) => {
-  const { drawn, until } = make()(facts, 0);
+  const { drawn, until } = dots(ROLES[facts[0].kind])()(facts, 0);
   assert.equal(until, Infinity);
   assert.equal(new Set(drawn.map(({ id }) => id)).size, drawn.length, "every id once");
   assert.ok(drawn.every(({ kind, part }) => kinds[kind] && parts.includes(part)));
-  return { lamps: drawn.find(({ kind }) => kind === "grid").props, items: drawn.filter(({ kind }) => kind === "item"), voice: drawn.filter(({ kind }) => kind === "voice") };
+  return { lamps: drawn.find(({ kind }) => kind === "grid")?.props, items: drawn.filter(({ kind }) => kind === "item"), voice: drawn.filter(({ kind }) => kind === "voice") };
 };
 const still = { now: 0, from: 0, to: 150, raid: Infinity, rings: [], heard: [], bars: [], used: [] };
 /** The picture of these facts, a line for each row. */
@@ -29,13 +27,27 @@ const picture = (facts, moving = {}) => {
   return { f, lit: (from = 0, to = f.rows) => f.light.slice(from * f.cols, to * f.cols).filter((one) => one > 0.4).length };
 };
 
-test("all that the wires tell is on the lamps or in words, and what matters most is large", () => {
-  const { lamps, items, voice } = seen(FACTS);
-  assert.deepEqual([lamps.messages, lamps.raid, lamps.work, lamps.usage], [7, { id: "r", viewers: 42, live: true }, true, "$0.42"]);
-  assert.deepEqual(lamps.vote.answers, [{ call: "!1", count: 4 }, { call: "!2", count: 1 }]);
-  assert.deepEqual(lamps.jobs.map(({ who, state, used }) => [who, state, used]), [["a", "working", 0.5], ["b", "done", 0.5]]);
-  assert.deepEqual(items.map(({ props }) => [props.of, props.small]), [["question", false], ["vote", true], ["ended", true], ["job", true], ["work", true], ["notice", true]]);
-  assert.deepEqual(voice.map(({ props }) => props.text), ["Hello"], "only a persona is heard");
+test("what is short is on the lamps, and what has to be read is below them", () => {
+  const { lamps, items } = seen(crowd);
+  assert.deepEqual([lamps.messages, lamps.work, lamps.usage, items], [7, true, "$0.42", []]);
+  assert.deepEqual(seen([raid]).lamps.raid, { id: "r", viewers: 42, live: true });
+  assert.deepEqual(seen([vote()]).lamps.vote.answers, [{ call: "!1", count: 4 }, { call: "!2", count: 1 }]);
+  const jobs = seen([job("a", "working"), job("b", "done")]);
+  assert.deepEqual(jobs.lamps.jobs.map(({ who, state, used }) => [who, state, used]), [["a", "working", 0.5], ["b", "done", 0.5]]);
+  assert.deepEqual(jobs.items.map(({ props }) => [props.of, props.small]), [["ended", false], ["job", true]]);
+  const asked = seen([put("q", "question", { title: "Cloud", text: "What first?" })]);
+  assert.deepEqual([asked.lamps.title, asked.items[0].props.text], ["Cloud", "What first?"]);
+  assert.deepEqual(seen([put("p", "caption", { by: "persona", text: "Hello" }), put("h", "caption", { by: "host", text: "Hi" })]).voice.map(({ props }) => props.text), ["Hello"], "only a persona is heard");
+});
+
+test("a persona has its name in lamps, which are bright when it is called", () => {
+  const who = (id) => ({ id, name: id }), cast = put("cast", "cast", { personas: ["ene", "kaz", "ana"].map(who) });
+  const speaker = (id, talking) => put(`s-${id}`, "speaker", { talking, who: who(id) });
+  const lamps = (...facts) => dots("cast")()([cast, ...facts], 0).drawn.find(({ kind }) => kind === "grid").props;
+  const lit = (props) => { const f = field(100, 3 * NAME + 2); paint(f, props, { ...still, to: 100 }); return Array.from({ length: 3 }, (_, i) => f.light.slice(i * NAME * 100, (i + 1) * NAME * 100).reduce((a, b) => Math.max(a, b))); };
+  assert.equal(rowsFor(lamps()), 3 * NAME + 2);
+  const [talks, thinks, waits] = lit(lamps(speaker("ene", true), speaker("kaz", false)));
+  assert.ok(talks > thinks && thinks > waits && waits > 0.3, `${talks} ${thinks} ${waits}`);
 });
 
 test("a vote that is over keeps the winner, and says what came out", () => {
@@ -51,22 +63,19 @@ test("more jobs than there are rows are a number, without words", () => {
   assert.equal(items.length, 1);
 });
 
-const QUIET = [FACTS[0]];
+const QUIET = [crowd[0]];
 
 test("without a fact there is nothing, and in a silence only a dark band", () => {
-  assert.deepEqual(make()([], 0).drawn, []);
+  assert.deepEqual(dots("crowd")()([], 0).drawn, []);
   assert.equal(rowsFor(seen(QUIET).lamps), BAND);
   assert.equal(picture(QUIET).lit(), 0);
-  assert.equal(rowsFor(seen([job("a", "working")]).lamps), BAND + HIGH + 1);
-  assert.equal(rowsFor(seen([vote()]).lamps), BAND + MAIN);
+  assert.equal(rowsFor(seen([job("a", "working")]).lamps), HIGH + 1);
+  assert.equal(rowsFor(seen([vote()]).lamps), MAIN);
 });
 
-test("a raid has the display to itself, and then makes room", () => {
-  const facts = [put("r", "raid", { viewers: 42 }), vote()], asks = TONES.indexOf("asks");
-  const during = picture(facts, { raid: 3000 }), after = picture(facts, { raid: RAID_MS });
-  assert.ok(during.lit(BAND) > 50 && !during.f.tone.includes(asks));
-  assert.ok(after.f.tone.includes(asks));
-  assert.ok(picture(facts.slice(0, 1), { raid: Infinity }).lit(BAND) > 50, "alone it stays");
+test("a raid is a wave, and then how many came", () => {
+  assert.ok(picture([raid], { raid: 3000 }).lit() > 50);
+  assert.ok(picture([raid], { raid: Infinity }).lit() > 50, "it stays");
 });
 
 test("a column and a row of lamps grow with their number, a ring and a voice are seen", () => {
@@ -78,9 +87,9 @@ test("a column and a row of lamps grow with their number, a ring and a voice are
 
 test("nothing is lit outside, however narrow it is", () => {
   const many = put("v", "vote", { question: "", text: "", note: "", state: "open", answers: Array.from({ length: 9 }, (_, i) => ({ call: `!${i}`, text: "", count: 12345, won: false })) });
-  for (const cols of [1, 12, 60, 104]) {
+  for (const cols of [1, 12, 60, 104]) for (const facts of [[many], crowd, [raid], [job("a", "working"), job("b", "done")]]) {
     const f = field(cols, BAND + MAIN);
-    paint(f, seen([...FACTS.filter(({ kind }) => kind !== "vote" && kind !== "raid"), many]).lamps, { ...still, to: cols, bars: Array(9).fill(1), used: [1, 1] });
+    paint(f, seen(facts).lamps, { ...still, to: cols, bars: Array(9).fill(1), used: [1, 1] });
     assert.ok(f.light.every((one) => one >= 0 && one <= 1));
   }
 });
@@ -94,9 +103,11 @@ test("letters: accents are left out, only whole ones are cut, and any other has 
 
 test("a fact that says nonsense stops nothing", (t) => {
   t.mock.method(console, "error", () => {});
-  const { lamps, items } = seen([put("v", "vote", { state: "open" }), put("j", "job", { used: "much" }), put("r", "raid", {}), put("u", "usage", {}), put("c", "crowd", {}), FACTS[7]]);
-  assert.deepEqual([lamps.vote, lamps.raid, lamps.usage, lamps.messages, lamps.jobs[0].used], [undefined, undefined, "", 0, null]);
-  assert.deepEqual(items.map(({ props }) => props.of), ["question"]);
+  assert.equal(seen([put("v", "vote", { state: "open" })]).lamps, undefined);
+  assert.equal(seen([put("r", "raid", {})]).lamps, undefined);
+  assert.equal(seen([job("j", "working", { used: "much" })]).lamps.jobs[0].used, null);
+  const { lamps } = seen([put("c", "crowd", {}), put("u", "usage", {})]);
+  assert.deepEqual([lamps.messages, lamps.usage], [0, ""]);
 });
 
 test("the lamps move after a message, a raid and a voice, come to rest, and then draw no frame", async (t) => {
@@ -116,10 +127,10 @@ test("the lamps move after a message, a raid and a voice, come to rest, and then
   const run = () => { for (let i = 0; i < 3000; i++) { const f = frames.shift(); if (!f) return i; f((clock.ms += 16)); } return Infinity; };
   const box = Object.assign(el(), { parentElement: Object.assign(el(), { parentElement: el() }) });
   const draw = (facts) => kinds.grid.default(box, seen(facts).lamps);
-  const crowd = (messages) => put("c", "crowd", { messages });
-  draw([crowd(1)]);
+  const says = (messages) => put("c", "crowd", { messages });
+  draw([says(1)]);
   assert.ok(run() <= 3, "nothing happened yet");
-  for (const facts of [[crowd(2)], [crowd(2), put("r", "raid", { viewers: 9 })], [crowd(2), vote(), job("a", "working")], [crowd(2)]]) {
+  for (const facts of [[says(2)], [put("r", "raid", { viewers: 9 })], [vote()], [job("a", "working")], [says(3)]]) {
     painted = 0;
     draw(facts);
     const drew = run();
@@ -128,7 +139,7 @@ test("the lamps move after a message, a raid and a voice, come to rest, and then
     wake();
     assert.ok(run() <= 1, "at rest");
   }
-  const lamps = place("lamps");
+  const lamps = place("dots-crowd");
   lamps.touch(lamps.ends()[1], 40);
   wake();
   assert.ok(run() < 600);

@@ -1,3 +1,0 @@
-# All that the wires tell, on a strip of paper that a printer feeds out at the top edge.
-shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]
-size = { width = 16, height = 75 }

@@ -13,7 +13,7 @@
   --speech: none; --hem: 0; --curve: 0; /* what is behind a line of chat and a caption that leaves its look to the theme, its frame and its corners */
   --skin: #5b6cff; --second: #c8407f; --third: #1f8f5f; --fourth: #b0621a; /* the name of each persona */
   --night: #02030c; /* the darkest of the sky while something happens in it */
-  --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* the line, its outline, and the pole */
+  --wire: #eef3fa; --under: #10121c; --pole: #1a1e2a; --lit: #39415a; --edge: #ffffff8c; /* a line, the outline of what is drawn, a case with its lamp, and an edge */
   --bird: #141824; --rim: #fff;
 }
 html, body { margin: 0; background: transparent; overflow: hidden; --u: 1vh; }
@@ -54,53 +54,6 @@ p[data-scroll] span { display: block; animation: scroll linear both; }
 [data-nth="2"] { --skin: var(--third); }
 [data-nth="3"] { --skin: var(--fourth); }
 [data-tone="thought"] { font-style: italic; opacity: 0.75; }
-
-/* A question to chat and its answers. */
-.sign { --tone: var(--asks); flex: 1 1 100%; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 0.5em;
-  padding: 0.3em 0.7em; border: solid var(--tone); border-width: var(--frame); border-radius: var(--corner);
-  background: var(--panel); box-shadow: var(--glow) var(--tone); font-size: 0.9em; line-height: 1.25; }
-.sign[data-tone="done"] { --tone: var(--done); }
-.sign[data-tone="failed"] { --tone: var(--failed); }
-.sign b, .sign strong { color: var(--tone); }
-.sign span::first-letter { text-transform: capitalize; }
-.sign:not([data-answer]) > * { grid-column: 1 / -1; }
-.sign small { font-size: 0.9em; }
-.sign small:empty, .sign strong:empty { display: none; }
-.sign[data-answer] small { display: none; }
-
-/* A window at her desk. Her cursor comes from where she stands, picks the message if it is on screen, and the
-   window opens. When the prop goes, it clicks the cross. window.js measures, and the motion is only here. */
-.window { position: absolute; inset: 0 0 auto; animation: none; font-size: 0.85em; line-height: 1.35; }
-.window > div { opacity: 0; transform-origin: 0 100%; overflow: hidden; border: solid var(--accent); border-width: var(--frame);
-  border-radius: var(--corner); background: var(--panel); box-shadow: var(--glow) var(--accent); }
-.window header { display: flex; justify-content: space-between; gap: 1em; padding: 0.2em 0.7em; font-size: 0.9em; color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 20%, transparent); }
-.window header b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.window header b::after { content: "\200b"; }
-.window header i { font-style: normal; }
-.window p { margin: 0.5em 0.9em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.window small { display: block; margin: 0 1.1em 0.6em; min-height: 1.35em; font-size: 0.85em; color: var(--asks); animation: wait 1.2s ease-in-out infinite alternate; }
-.window .hand { position: absolute; width: calc(4.4 * var(--u)); opacity: 0; fill: var(--accent); stroke: #06080d; stroke-width: 1.4;
-  filter: drop-shadow(0 0 calc(0.8 * var(--u)) var(--accent)); }
-.window[data-open] > div { opacity: 1; animation: open 0.25s 0.7s ease-out backwards; }
-.window[data-open] .hand { left: 97%; top: 104%; opacity: 1; animation: pick 1.5s ease-in-out; }
-.window[data-open][data-leaving] > div { animation: shut 0.2s 0.5s ease-in forwards; }
-.window[data-open][data-leaving] .hand { animation: cross 0.7s ease-in-out forwards; }
-.text[data-picked] { width: fit-content; border-radius: var(--corner); animation: picked 0.2s 0.55s forwards; }
-@keyframes open { from { opacity: 0; transform: translate(-30%, 60%) scale(0.15); } }
-@keyframes shut { to { opacity: 0; transform: translate(-30%, 60%) scale(0.15); } }
-@keyframes pick {
-  0% { left: var(--hand-x); top: var(--hand-y); opacity: 0; } 8% { opacity: 1; }
-  35% { left: var(--pick-x); top: var(--pick-y); scale: 1; } 40% { scale: 0.8; } 47%, 60% { left: var(--pick-x); top: var(--pick-y); scale: 1; }
-}
-@keyframes cross {
-  55% { left: calc(100% - 1.3em); top: 0.7em; scale: 1; } 65% { scale: 0.8; } 75% { opacity: 1; }
-  100% { left: calc(100% - 1.3em); top: 0.7em; scale: 1; opacity: 0; }
-}
-@keyframes picked { to { outline: 0.1em solid var(--accent); box-shadow: inset 0 0 0 100em color-mix(in srgb, var(--accent) 22%, transparent); } }
-
-/* Chat gives way to what hangs over it. */
-.text[data-under] { opacity: 0; }
 
 @keyframes enter { from { opacity: 0; translate: 0 calc(0.8 * var(--u)); } }
 

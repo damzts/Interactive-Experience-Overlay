@@ -1,0 +1,4 @@
+# One thing that viewers can do, afloat on water.
+shows = ["notice"]
+needs = ["hints"]
+size = { width = 40, height = 22 }

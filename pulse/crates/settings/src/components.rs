@@ -22,8 +22,6 @@ pub struct Component {
     /// In a larger box all of it is larger. Without this it keeps the size of its text, and has room for more.
     #[serde(default = "yes")]
     pub scales: bool,
-    /// A folder in `world/sets/`, for those that look alike and share its files.
-    pub set: Option<String>,
     /// How the page draws it. Without this it has a file for that.
     pub draw: Option<Draw>,
 }
@@ -37,26 +35,14 @@ fn yes() -> bool {
 impl Component {
     /// One of the owner that is only a table in `world.toml`.
     pub(crate) fn drawn(name: &str, draw: &Draw, size: Option<Size>) -> Result<Self, String> {
-        Self {
-            name: String::new(),
-            shows: vec![],
-            needs: vec![],
-            size,
-            scales: true,
-            set: None,
-            draw: Some(draw.clone()),
-        }
-        .named(name)
+        Self { name: String::new(), shows: vec![], needs: vec![], size, scales: true, draw: Some(draw.clone()) }
+            .named(name)
     }
 
     fn named(mut self, name: &str) -> Result<Self, String> {
-        let is_name = |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '-');
-        if !is_name(name) {
-            return Err("a component has a name of small letters and `-`".into());
-        }
         // It becomes part of an address.
-        if self.set.as_deref().is_some_and(|set| !is_name(set)) {
-            return Err("`set` is a name of small letters and `-`".into());
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
+            return Err("a component has a name of small letters and `-`".into());
         }
         if TAKEN.contains(&name) {
             return Err("the page has a part of that name already, so give it another name".into());
@@ -144,7 +130,6 @@ mod tests {
             ("chat", "shows = ['a']\ndraw = { shows = 'a', as = 'text', text = 'b' }", "delete the other `shows`"),
             ("chat", "draw = { shows = 'a', as = 'trend', value = 1, minutes = 0 }", "`minutes`"),
             ("canvas", "shows = []", "another name"),
-            ("chat", "shows = []\nset = '../x'", "`set`"),
             ("chat", "shows = []\nsize = { width = 101, height = 9 }", "`width`"),
             ("chat", "shows = []\nsize = { width = 50, height = nan }", "`height`"),
         ] {
@@ -162,6 +147,6 @@ mod tests {
     #[test]
     fn every_folder_is_read() {
         let names: Vec<_> = all().iter().map(|one| one.name.as_str()).collect();
-        assert!(["chat", "job-card", "wires"].iter().all(|name| names.contains(name)), "{names:?}");
+        assert!(["chat", "deck-job", "wires-crowd"].iter().all(|name| names.contains(name)), "{names:?}");
     }
 }

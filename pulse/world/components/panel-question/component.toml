@@ -1,0 +1,4 @@
+# A viewer's question, in a panel.
+shows = ["question"]
+needs = ["desk"]
+size = { width = 34, height = 20 }

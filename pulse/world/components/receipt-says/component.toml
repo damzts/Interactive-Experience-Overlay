@@ -1,0 +1,4 @@
+# What a persona says, printed on a strip of paper.
+shows = ["caption"]
+needs = ["persona"]
+size = { width = 16, height = 36 }

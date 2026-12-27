@@ -1,4 +1,0 @@
-# What Claude cost since the hub started, on wheels of digits that roll. What cost nothing shows its tokens.
-shows = ["usage"]
-needs = ["backstage"]
-size = { width = 13, height = 10 }

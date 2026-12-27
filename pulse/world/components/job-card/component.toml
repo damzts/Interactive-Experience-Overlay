@@ -1,4 +1,0 @@
-# A session or a task.
-shows = ["job"]
-needs = ["session", "task"]
-size = { width = 32, height = 22 }

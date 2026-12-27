@@ -1,5 +1,4 @@
-# What a persona says, as a card.
+# What a persona says, as cards.
 shows = ["caption"]
 needs = ["persona"]
-set = "deck"
 size = { width = 19, height = 42 }

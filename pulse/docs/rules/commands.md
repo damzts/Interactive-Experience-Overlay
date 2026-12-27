@@ -11,7 +11,7 @@ A command asks a part of Pulse to do something. You type it in your chat, and a 
 | `!read` | Reads a recent message |
 | `!idle` | A persona says a line of the phrasebook |
 | `!hint` | Shows viewers one thing that they can do |
-| `!now <text>` | They know what is on, and the component `now-card` shows it. `!now` alone clears it |
+| `!now <text>` | They know what is on, and a component such as `deck-now` shows it. `!now` alone clears it |
 | `!theme <name>` | Changes the look until the hub restarts |
 | `!vote`, `!vote weather`, `!vote theme` | Lets chat decide |
 | `!effect <name>` | Brings an effect |

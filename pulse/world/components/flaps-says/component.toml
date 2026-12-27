@@ -1,0 +1,4 @@
+# What a persona says, on a board of letters that flip.
+shows = ["caption"]
+needs = ["persona"]
+size = { width = 50, height = 19 }

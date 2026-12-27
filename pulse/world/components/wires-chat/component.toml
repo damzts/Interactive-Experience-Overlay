@@ -1,0 +1,4 @@
+# The last lines of chat, on a telephone line.
+shows = ["message"]
+needs = ["chat"]
+size = { width = 38, height = 38 }

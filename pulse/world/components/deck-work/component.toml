@@ -1,5 +1,4 @@
-# What Claude thinks about, as a card.
+# What Claude thinks about, as cards.
 shows = ["work"]
 needs = ["backstage"]
-set = "deck"
 size = { width = 25, height = 42 }

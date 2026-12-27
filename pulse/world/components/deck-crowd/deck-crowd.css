@@ -1,0 +1,3 @@
+@import "../../kinds/deck/look.css";
+
+#deck-crowd { --across: 18; --tall: 32; }

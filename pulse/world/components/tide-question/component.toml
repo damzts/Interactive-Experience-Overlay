@@ -1,0 +1,4 @@
+# A viewer's question, afloat on water.
+shows = ["question"]
+needs = ["desk"]
+size = { width = 44, height = 28 }

@@ -350,11 +350,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_feature_that_is_only_on_the_list_has_a_line() {
-        let file = std::env::temp_dir().join(format!("pulse-check-{}.toml", std::process::id()));
+        let home = std::env::temp_dir().join(format!("pulse-check-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let file = home.join("pulse.toml");
         std::fs::write(&file, "[chat]\n[twitch]\nchannel = 'c'\n").unwrap();
+        std::fs::write(home.join("world.toml"), "[views.wide]\ncaption = {}\npersona = {}").unwrap();
         let args = ["--check", "--bind", "127.0.0.1:0", "--config", file.to_str().unwrap()].map(String::from);
         let setup = crate::setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
-        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_dir_all(&home).unwrap();
 
         let mut features = setup.config.features();
         features.push(Feature { name: "doorman", needs: &[], table: Some(&Plain {}) });

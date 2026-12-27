@@ -1,0 +1,4 @@
+# A viewer's question, on a telephone line.
+shows = ["question"]
+needs = ["desk"]
+size = { width = 38, height = 32 }

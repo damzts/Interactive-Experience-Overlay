@@ -1,0 +1,4 @@
+# What a persona says, in a panel.
+shows = ["caption"]
+needs = ["persona"]
+size = { width = 36, height = 22 }

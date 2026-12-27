@@ -1,0 +1,4 @@
+# Sessions and tasks, on a round instrument.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 46, height = 40 }

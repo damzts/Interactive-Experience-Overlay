@@ -1,0 +1,4 @@
+# Every persona that viewers can call, and which of them thinks or talks, afloat on water.
+shows = ["cast", "speaker", "caption"]
+needs = ["persona"]
+size = { width = 46, height = 40 }

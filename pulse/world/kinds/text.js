@@ -12,5 +12,4 @@ export default function text(el, props) {
   else el.style.removeProperty("--who");
   if (props.by) el.dataset.by = String(props.by);
   if (props.tone) el.dataset.tone = String(props.tone);
-  if (props.about) el.dataset.about = String(props.about);
 }

@@ -1,4 +1,3 @@
-# A raid: cards are thrown up, and one says how many came.
+# A raid, and how many came, as cards.
 shows = ["raid"]
-set = "deck"
 size = { width = 37, height = 42 }

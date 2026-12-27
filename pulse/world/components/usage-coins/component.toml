@@ -1,4 +1,0 @@
-# What Claude cost since the hub started, as stacks of coins. What cost nothing shows its tokens, and no coins.
-shows = ["usage"]
-needs = ["backstage"]
-size = { width = 13, height = 10 }

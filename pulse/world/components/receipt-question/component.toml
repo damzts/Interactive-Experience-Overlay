@@ -1,0 +1,4 @@
+# A viewer's question, printed on a strip of paper.
+shows = ["question"]
+needs = ["desk"]
+size = { width = 16, height = 38 }

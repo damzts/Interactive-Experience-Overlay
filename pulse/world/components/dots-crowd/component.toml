@@ -1,0 +1,4 @@
+# How lively chat is, what Claude cost, and that it works, on a display of round lamps.
+shows = ["crowd", "usage", "work"]
+needs = ["twitch", "backstage"]
+size = { width = 30, height = 11 }

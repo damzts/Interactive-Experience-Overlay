@@ -1,0 +1,4 @@
+# What the host says is on, and since when, on a telephone line.
+shows = ["now"]
+needs = ["persona"]
+size = { width = 32, height = 24 }

@@ -1,0 +1,4 @@
+# What Claude thinks about, on a telephone line.
+shows = ["work"]
+needs = ["backstage"]
+size = { width = 34, height = 24 }

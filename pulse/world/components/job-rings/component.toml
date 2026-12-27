@@ -1,4 +1,0 @@
-# A session or a task as a round gauge: how much of its limit is used, and then how it went.
-shows = ["job"]
-needs = ["session", "task"]
-size = { width = 19, height = 36 }

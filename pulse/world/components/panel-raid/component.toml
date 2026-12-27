@@ -1,0 +1,3 @@
+# A raid, and how many came, in a panel.
+shows = ["raid"]
+size = { width = 16, height = 10 }

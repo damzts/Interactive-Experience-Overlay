@@ -1,3 +1,0 @@
-# A raid as a band that unrolls over its place, with the number of viewers on it.
-shows = ["raid"]
-size = { width = 61, height = 14 }

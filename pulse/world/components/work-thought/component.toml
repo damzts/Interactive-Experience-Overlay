@@ -1,4 +1,0 @@
-# What Claude thinks about now, in front of the one or two thoughts before it.
-shows = ["work"]
-needs = ["backstage"]
-size = { width = 13, height = 10 }

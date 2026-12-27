@@ -1,0 +1,4 @@
+# A viewer's question, on a round instrument.
+shows = ["question"]
+needs = ["desk"]
+size = { width = 42, height = 26 }

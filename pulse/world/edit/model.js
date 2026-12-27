@@ -92,13 +92,12 @@ export function history(together = 800) {
   };
 }
 
-const KINDS = { "All the news": ["*"], Chat: ["message", "crowd", "chat"], Votes: ["vote"], Raids: ["raid"], "Sessions and tasks": ["job"], Claude: ["work", "usage"], Questions: ["question"],
+const KINDS = { Chat: ["message", "crowd", "chat"], Votes: ["vote"], Raids: ["raid"], "Sessions and tasks": ["job"], Claude: ["work", "usage"], Questions: ["question"],
   Hints: ["notice"], Personas: ["speaker", "caption", "cast"], "The stream": ["now", "evening", "flow"], "Your own": [] };
-/** The components by what they show, and those of a set together, because they look alike. @param {Listed[]} all @param {string} [search] @returns {[string, Listed[]][]} */
+/** The components by what they show first. @param {Listed[]} all @param {string} [search] @returns {[string, Listed[]][]} */
 export function grouped(all, search = "") {
-  const of = (/** @type {Listed} */ { shows, set }) => (set ? `The ${set} set` : shows.length > 2 ? "All the news" : Object.entries(KINDS).find(([, kinds]) => kinds.includes(shows[0]))?.[0] ?? "Your own");
+  const of = (/** @type {Listed} */ { shows }) => Object.entries(KINDS).find(([, kinds]) => kinds.includes(shows[0]))?.[0] ?? "Your own";
   const words = search.trim().toLowerCase().split(/\s+/);
   const fits = (/** @type {Listed} */ one) => words.every((word) => `${one.name} ${of(one)} ${one.shows.join(" ")}`.toLowerCase().includes(word));
-  const [news, ...kinds] = Object.keys(KINDS), sets = new Set(all.filter(({ set }) => set).map(of));
-  return [news, ...sets, ...kinds].map((name) => /** @type {[string, Listed[]]} */ ([name, all.filter((one) => of(one) === name && fits(one))])).filter(([, some]) => some.length);
+  return Object.keys(KINDS).map((name) => /** @type {[string, Listed[]]} */ ([name, all.filter((one) => of(one) === name && fits(one))])).filter(([, some]) => some.length);
 }

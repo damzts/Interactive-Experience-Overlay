@@ -1,6 +1,6 @@
 // @ts-check
-// A vote as a card, with a card for each answer that stands the higher the more have chosen it.
-import { hand, kinds } from "../../sets/deck/hand.js";
+// A vote and its answers, as cards.
+import { deck, kinds } from "../../kinds/deck/look.js";
 
 export { kinds };
-export default hand({ name: "deck-vote", shows: ["vote"], across: 90 });
+export default deck("vote");

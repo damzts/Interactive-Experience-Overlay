@@ -1,0 +1,4 @@
+# What Claude thinks about, on a board of letters that flip.
+shows = ["work"]
+needs = ["backstage"]
+size = { width = 50, height = 15 }

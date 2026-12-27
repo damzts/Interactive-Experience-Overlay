@@ -1,0 +1,4 @@
+# What the host says is on, and since when, afloat on water.
+shows = ["now"]
+needs = ["persona"]
+size = { width = 34, height = 22 }

@@ -1,0 +1,4 @@
+# A vote and its answers, printed on a strip of paper.
+shows = ["vote"]
+needs = ["vote"]
+size = { width = 16, height = 46 }

@@ -1,0 +1,3 @@
+# A raid, and how many came, on a board of letters that flip.
+shows = ["raid"]
+size = { width = 50, height = 25 }

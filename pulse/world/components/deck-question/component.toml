@@ -1,5 +1,4 @@
-# The question of a viewer, as a card.
+# A viewer's question, as cards.
 shows = ["question"]
 needs = ["desk"]
-set = "deck"
 size = { width = 19, height = 42 }

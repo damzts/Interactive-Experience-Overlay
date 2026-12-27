@@ -1,0 +1,4 @@
+# The last lines of chat, printed on a strip of paper.
+shows = ["message"]
+needs = ["chat"]
+size = { width = 16, height = 46 }

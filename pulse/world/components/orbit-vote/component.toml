@@ -1,0 +1,4 @@
+# A vote and its answers, on a round instrument.
+shows = ["vote"]
+needs = ["vote"]
+size = { width = 46, height = 40 }

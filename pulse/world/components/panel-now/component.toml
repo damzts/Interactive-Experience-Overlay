@@ -1,0 +1,4 @@
+# What the host says is on, and since when, in a panel.
+shows = ["now"]
+needs = ["persona"]
+size = { width = 30, height = 7 }

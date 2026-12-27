@@ -1,0 +1,4 @@
+# One thing that viewers can do, on a display of round lamps.
+shows = ["notice"]
+needs = ["hints"]
+size = { width = 46, height = 18 }

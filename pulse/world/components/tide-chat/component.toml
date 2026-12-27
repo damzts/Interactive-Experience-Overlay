@@ -1,0 +1,4 @@
+# The last lines of chat, afloat on water.
+shows = ["message"]
+needs = ["chat"]
+size = { width = 60, height = 28 }

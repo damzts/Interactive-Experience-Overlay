@@ -1,0 +1,4 @@
+# Every persona that viewers can call, and which of them thinks or talks, on a display of round lamps.
+shows = ["cast", "speaker", "caption"]
+needs = ["persona"]
+size = { width = 28, height = 50 }

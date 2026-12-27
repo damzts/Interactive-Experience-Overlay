@@ -257,8 +257,11 @@ impl Config {
         world.listed(|table| on.contains(&table))
     }
 
-    /// One line for each component that is on and has nothing to show, and one if none is on.
+    /// One line for each component that is on and has nothing to show, and one if none is on. Nobody chose those of the shipped file.
     pub fn waiting(&self) -> Vec<String> {
+        if self.world.is_shipped {
+            return vec![];
+        }
         let on = self.tables();
         let line = |(name, needs): (String, Vec<String>)| {
             let tables: Vec<_> = needs.iter().map(|need| format!("[{need}]")).collect();
@@ -651,19 +654,20 @@ mod tests {
     #[test]
     fn a_component_without_its_table_is_told_with_what_it_needs() {
         let told = |text: &str, world: &str| Config::read(text, Some(world)).unwrap().waiting();
-        let cards = "[views.wide]\njob-card = {}\nvote-card = {}";
+        let cards = "[views.wide]\ndeck-job = {}\ndeck-vote = {}";
         assert_eq!(
             told("[vote]", cards),
-            ["the component job-card has nothing to show without [session] or [task] in pulse.toml"]
+            ["the component deck-job has nothing to show without [session] or [task] in pulse.toml"]
         );
         assert_eq!(told(&format!("[chat]\n{ENE}"), "[views.wide]\nchat = {}\npersona = {}"), Vec::<String>::new());
         assert!(told("[chat]", "")[0].contains("nothing is on screen"));
+        assert_eq!(Config::parse("[chat]").unwrap().waiting(), Vec::<String>::new(), "the owner chose none of them");
         // Something of the owner may fill it.
         let rule =
             |kind: &str| format!("[[when]]\nhear = 'a.b'\nsay = 'stage.put'\nbody = {{ id = 'x', kind = '{kind}' }}\n");
         let pass = |say: &str| format!("[[pass]]\nwho = 'lamp'\nkey = 'k'\nsay = ['{say}']\n");
         for (text, lines) in [(rule("notice"), 0), (rule("job"), 1), (pass("stage.*"), 0), (pass("lamp.lit"), 1)] {
-            assert_eq!(told(&text, "[views.wide]\nhint-card = {}").len(), lines, "{text}");
+            assert_eq!(told(&text, "[views.wide]\ndeck-hint = {}").len(), lines, "{text}");
         }
     }
 
@@ -705,7 +709,7 @@ mod tests {
 
     #[test]
     fn hints_need_something_that_viewers_can_do() {
-        assert!(Config::parse("[hints]").is_ok(), "the wires move with chat");
+        assert!(Config::parse("[hints]").is_ok(), "something on screen moves with chat");
         let vote = "[vote]\nabout = ['theme']\n[hints]\n";
         for text in ["[hints]", vote] {
             assert!(

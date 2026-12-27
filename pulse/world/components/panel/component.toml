@@ -1,3 +1,0 @@
-# All that the wires tell, in one place that opens when there is news.
-shows = ["crowd", "raid", "vote", "job", "work", "usage", "question", "notice", "caption"]
-size = { width = 40, height = 46 }

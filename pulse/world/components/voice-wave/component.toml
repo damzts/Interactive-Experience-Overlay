@@ -1,4 +1,0 @@
-# The voice of a persona, as a line that swings.
-shows = ["caption"]
-needs = ["persona"]
-size = { width = 66, height = 5 }

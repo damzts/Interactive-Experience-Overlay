@@ -1,0 +1,4 @@
+# Sessions and tasks, printed on a strip of paper.
+shows = ["job"]
+needs = ["session", "task"]
+size = { width = 16, height = 46 }
