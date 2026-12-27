@@ -17,7 +17,7 @@ const MOST = 4;
 /** What is large if several jobs are there: one that has ended. */
 const FIRST = { ended: 0, job: 1 };
 /** How many --c its hand is across, as in the stylesheet of the component. */
-const ACROSS = { cast: 0, chat: 66, says: 34, vote: 90, job: 66, work: 44, question: 34, hint: 34, raid: 66, now: 34, cost: 34, crowd: 18 };
+const ACROSS = { cast: 0, chat: 66, says: 34, vote: 90, job: 66, work: 44, question: 34, hint: 34, raid: 66, now: 34, cost: 18, crowd: 18 };
 /** How long a message stays on the pile, and how many are on it at most. */
 export const LIES_MS = 45_000, HIGH = 14;
 
@@ -30,7 +30,7 @@ const PEEK = 10.5, ANSWERS = 60;
 const holds = (what, props, id) => ({ kind: "held", z: -(what === "job" ? FIRST.job : FIRST.ended), props: { of: what, ...props }, ...(id && { id }) });
 
 /** What is in the corner of some. @type {Record<string, string>} */
-const MARKS = { now: "♪", cost: "$" };
+const MARKS = { now: "♪" };
 
 /** @param {string} name Of the table that a voice shakes. */
 const lookOn = (name) => from({
@@ -81,6 +81,13 @@ function heap() {
   };
 }
 
+/** The pile of what was used, with a card for each call and the sum on top. @type {import("../../facts.js").Look} */
+const spent = (facts) => {
+  const { title, text, count } = facts.findLast(({ kind }) => kind === "card")?.props ?? {}, calls = Math.max(1, Number(count) || 0);
+  // One card is the pile without any on it.
+  return { drawn: title ? [{ id: "pile", kind: "pile", z: 0, props: { cards: Math.min(HIGH, calls - 1), works: false, title, text, calls } }] : [], until: Infinity };
+};
+
 /** A card for each persona. @param {string} name @returns {import("../../facts.js").Look} */
 const cast = (name) => (facts) => {
   const all = people(facts), talks = Math.max(0, all.findIndex(({ does }) => does === "talks"));
@@ -95,6 +102,7 @@ const cast = (name) => (facts) => {
 export const deck = (role) => only(role, () => {
   const name = `deck-${role}`, look = lookOn(name), across = ACROSS[role];
   if (role === "crowd") return heap();
+  if (role === "cost") return spent;
   if (role === "cast") return cast(name);
   return (facts, now) => {
     const { drawn } = look(fewer(facts, MOST), now), dealt = deal(drawn.filter(({ kind }) => kind === "held"), 1, across - 1);

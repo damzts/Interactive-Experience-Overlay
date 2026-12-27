@@ -164,7 +164,10 @@ pub struct UsageProps {
     pub cost: String,
     pub tokens: String,
     pub title: String,
-    /// How many calls there were, and their tokens.
+    /// How many calls there were.
+    #[serde(default)]
+    pub count: u64,
+    /// The same in words, and their tokens.
     #[serde(default)]
     pub calls: String,
     /// What the last one cost, or nothing if that is not more than nothing or is all of it.

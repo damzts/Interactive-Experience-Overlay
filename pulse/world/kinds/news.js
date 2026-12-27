@@ -52,7 +52,7 @@ const CARDS = {
     card(id, { of: "now", title: props.text, text: Number.isFinite(props.since) ? lasted(Date.now() - props.since) : "" }, live))),
   // What cost nothing is told by its tokens.
   cost: (facts) => facts.filter(({ props }) => props.cost || props.tokens).slice(-1).map(({ id, props, live }) => (
-    card(id, { of: "cost", large: true, title: props.cost || props.tokens, text: props.calls, note: props.last }, live))),
+    card(id, { of: "cost", large: true, title: props.cost || props.tokens, text: props.calls, note: props.last, count: props.count }, live))),
 };
 
 /** The look of a component that tells only this. @param {Role} role @param {() => import("../facts.js").Look} make @returns {() => import("../facts.js").Look} */

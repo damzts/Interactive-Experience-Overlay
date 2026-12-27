@@ -171,7 +171,8 @@ impl Backstage {
         let (cost, tokens) = (cost(self.used.usd), format!("{} tokens", short(self.used.tokens)));
         let (calls, last) = (self.used.calls(self.language), self.used.last(self.language, done.usd));
         let text = self.used.line(self.language);
-        let props = UsageProps { usd: self.used.usd, cost, tokens, title: title.into(), calls, last, text };
+        let (usd, count) = (self.used.usd, self.used.calls);
+        let props = UsageProps { usd, cost, tokens, title: title.into(), count, calls, last, text };
         out.say(stage::PUT, json!({"id": "usage", "kind": "usage", "props": props, "ttl_ms": null}));
     }
 }
@@ -326,6 +327,7 @@ mod tests {
         };
         assert_eq!(short(0.02).0, ["~$2.55", "1.2M tokens", "4 calls · 1.2M tokens", "the last one ~$0.02"]);
         let (told, usage) = short(0.0);
+        assert_eq!(usage["props"]["count"], 5);
         assert_eq!(told, ["~$2.55", "1.2M tokens", "5 calls · 1.2M tokens", ""], "a free one is not told");
         assert_eq!(usage["ttl_ms"], Value::Null, "it has no deadline");
     }

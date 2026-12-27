@@ -21,6 +21,9 @@ const vote = (n) => ({ id: "vote", kind: "vote", props: { question: "What should
   answers: ["rain", "wind", "static"].map((text, i) => ({ call: `!${i + 1}`, text, count: [4 + n, 2 + Math.floor(n / 2), 1][i], won: false })) } });
 /** @param {string} id @param {string} who @param {string} what @param {string} note @param {number} used @returns {Put} */
 const job = (id, who, what, note, used) => ({ id, kind: "job", props: { who, what, note, used, state: "working", read_seconds: null } });
+/** After so many more calls. @param {number} n @returns {Put} */
+const spent = (n) => ({ id: "usage", kind: "usage", props: { usd: 0.42 + n / 100, cost: `~$${(0.42 + n / 100).toFixed(2)}`, tokens: `${31 + n}k tokens`, title: "Claude so far",
+  count: 12 + n, calls: `${12 + n} calls · ${31 + n}k tokens`, last: "the last one ~$0.01", text: `${12 + n} calls · ${31 + n}k tokens · about $${(0.42 + n / 100).toFixed(2)}` } });
 /** Always with another id, because it is over after a while. @param {number} n @returns {Put} */
 const raid = (n) => ({ id: `raid-${n}`, kind: "raid", props: { viewers: 42 }, ttl_ms: 9000 });
 
@@ -39,7 +42,7 @@ export function moments(cast) {
   const rest = [
     { id: "cast", kind: "cast", props: { personas: cast.length ? cast : [first] } },
     { id: "work", kind: "work", props: { work: "reply", title: "Thinking", text: "Weighing a house against a bridge", note: "" } },
-    { id: "usage", kind: "usage", props: { usd: 0.42, cost: "~$0.42", tokens: "31k tokens", title: "Claude so far", calls: "12 calls · 31k tokens", last: "the last one <$0.01", text: "12 calls · 31k tokens · about $0.42" } },
+    spent(0),
     { id: "question", kind: "question", props: { title: "Tiny-Cloud", text: `${first.name}, what should we build first, a house up on the hill or a bridge over the river?`, note: "Weighing a house against a bridge" } },
     { id: "hint", kind: "notice", props: { title: "You can", text: `call ${first.name} by name, and get an answer`, soon: false } },
     { id: "now", kind: "now", props: { text: "Waffle Quest", since: Date.now() - 1_500_000 } },
@@ -50,7 +53,7 @@ export function moments(cast) {
   const votes = (/** @type {number} */ n) => vote(n % 12);
   return {
     everything: { facts: [...chat, crowd(begin), votes(0), ...jobs, ...rest, ...talk, raid(0)], seconds: 1,
-      each: (n) => [...more(n), votes(n), ...(n % 12 ? [] : [raid(n)])] },
+      each: (n) => [...more(n), votes(n), spent(Math.ceil(n / 4)), ...(n % 12 ? [] : [raid(n)])] },
     chat: { facts: [...chat, crowd(begin)], each: more, seconds: 1 },
     vote: { facts: [votes(0)], each: (n) => [votes(n)], seconds: 1 },
     raid: { facts: [raid(0)], each: (n) => [raid(n)], seconds: 11 },
