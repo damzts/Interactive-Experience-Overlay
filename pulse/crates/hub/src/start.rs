@@ -92,13 +92,14 @@ pub async fn start(hub: &Arc<Hub>, setup: &'static Setup) -> Result<(), Error> {
 /// A rule with its commands as the gate would pass them on.
 pub fn ready(when: &When, config: &Config, cast: Option<&Cast>) -> Rule {
     let said = when.say.iter().map(|topic| Does::Say { topic: topic.clone(), body: when.body.clone() });
-    let done = when.commands().map(|cmd| {
+    let done = when.commands().flat_map(|cmd| {
         if cmd.cmd != Command::Effect {
-            return Does::Command(cast.map_or(cmd.clone(), |cast| addressed(cmd, cast)));
+            let each = cast.map_or(vec![cmd.clone()], |cast| addressed(cmd, cast));
+            return each.into_iter().map(Does::Command).collect();
         }
         let effects = config.effects();
         let effect = effects::named(&effects, &cmd.args).map(|effect| effect.name.clone()).unwrap_or_default();
-        Does::Say { topic: world::ASK.into(), body: [("effect".into(), effect.into())].into_iter().collect() }
+        vec![Does::Say { topic: world::ASK.into(), body: [("effect".into(), effect.into())].into_iter().collect() }]
     });
     Rule { does: said.chain(done).collect(), when: when.clone() }
 }

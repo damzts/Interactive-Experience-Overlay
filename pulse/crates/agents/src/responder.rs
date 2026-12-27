@@ -30,7 +30,10 @@ use pulse_wire::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
 const MESSAGE_CHARS: usize = 150;
 const HOST_CHARS: usize = 300;
@@ -142,6 +145,15 @@ struct Calling {
 /// One answer at a time, and what viewers may follow of it.
 type Lane = Caller<Result<Answer, String>, Calling>;
 
+/// What one persona answers you, and a rule or a program.
+struct Talk {
+    lane: Lane,
+    /// What the host said while the last answer was being made.
+    waiting: Option<Said>,
+    /// The same of a rule or a program. The host goes first.
+    asked: Option<Said>,
+}
+
 pub struct ResponderNode {
     config: Responder,
     cast: Cast,
@@ -151,13 +163,9 @@ pub struct ResponderNode {
     rest: Rest,
     /// Whether whoever was named has talked enough for now.
     rests: Rests,
-    /// The host never waits for a viewer's answer, so the two are made side by side.
-    host: Lane,
+    /// By the id of the persona, as each answers the host beside the others. The host never waits for a viewer's answer.
+    talks: BTreeMap<String, Talk>,
     viewers: Lane,
-    /// What the host said while the host's last answer was being made.
-    waiting: Option<Said>,
-    /// The same of a rule or a program. The host goes first.
-    asked: Option<Said>,
     memory: Memory,
     known: Known,
     /// What the host says is on.
@@ -181,11 +189,13 @@ impl ResponderNode {
             client,
             rest,
             rests: Rests::new(cast),
-            host: lane(Work::Answer),
+            talks: cast
+                .personas()
+                .iter()
+                .map(|one| (one.id.clone(), Talk { lane: lane(Work::Answer), waiting: None, asked: None }))
+                .collect(),
             viewers: lane(Work::Reply),
             budget,
-            waiting: None,
-            asked: None,
             memory: Memory::default(),
             known: Known::default(),
             now: String::new(),
@@ -195,7 +205,7 @@ impl ResponderNode {
 
     /// Whether viewers may follow the calls: what the model is thinking about, and what it used.
     pub fn watched(mut self, on: bool) -> Self {
-        self.host.watch.on = on;
+        self.talks.values_mut().for_each(|talk| talk.lane.watch.on = on);
         self.viewers.watch.on = on;
         self
     }
@@ -261,12 +271,14 @@ impl ResponderNode {
         if self.client.is_none() {
             return Self::broken("no API key under [claude]".into(), re, out);
         }
+        let id = self.cast.get(to.as_deref()).id.clone();
         let said = Said { to, text, re, viewer: None };
-        if !self.host.is_busy() {
+        let Some(talk) = self.talks.get_mut(&id) else { return };
+        if !talk.lane.is_busy() {
             self.call(said, out);
         } else if is_host {
-            self.waiting = Some(said);
-        } else if let Some(old) = self.asked.replace(said) {
+            talk.waiting = Some(said);
+        } else if let Some(old) = talk.asked.replace(said) {
             Self::unavailable("a newer one of a rule or a program took its place".into(), old.re, out);
         }
     }
@@ -296,7 +308,8 @@ impl ResponderNode {
                 tool = None;
             }
         }
-        let lane = if to.viewer.is_some() { &mut self.viewers } else { &mut self.host };
+        let host = self.talks.get_mut(&me.id).map(|talk| &mut talk.lane).filter(|_| to.viewer.is_none());
+        let lane = host.unwrap_or(&mut self.viewers);
         let set_aside = match lane.reserve(worst) {
             Ok(set_aside) => set_aside,
             Err(why) => return Self::broken(why.into(), to.re, out),
@@ -315,10 +328,21 @@ impl ResponderNode {
         });
     }
 
-    /// Takes in an answer that is ready.
-    fn collect(&mut self, viewers: bool, out: &mut Out) {
-        let lane = if viewers { &mut self.viewers } else { &mut self.host };
-        let Some((answer, Calling { to, removed })) = lane.came(out) else { return };
+    /// Takes in the answers that are ready.
+    fn collect(&mut self, out: &mut Out) {
+        let lanes = self.talks.values_mut().map(|talk| &mut talk.lane).chain([&mut self.viewers]);
+        let ready: Vec<_> = lanes.filter_map(|lane| lane.came(out)).collect();
+        for (answer, calling) in ready {
+            self.take_in(answer, calling, out);
+        }
+    }
+
+    fn take_in(
+        &mut self,
+        answer: Result<Result<Answer, String>, &'static str>,
+        Calling { to, removed }: Calling,
+        out: &mut Out,
+    ) {
         match answer.unwrap_or_else(|why| Err(why.into())) {
             _ if removed => Self::ignored("the message was removed", to.re),
             Ok(answer) => self.offer(&answer, to, out),
@@ -415,11 +439,10 @@ impl Node for ResponderNode {
     }
 
     fn on_tick(&mut self, _now: u64, out: &mut Out) {
-        self.collect(false, out);
-        self.collect(true, out);
-        if !self.host.is_busy()
-            && let Some(said) = self.waiting.take().or_else(|| self.asked.take())
-        {
+        self.collect(out);
+        let free = self.talks.values_mut().filter(|talk| !talk.lane.is_busy());
+        let next: Vec<Said> = free.filter_map(|talk| talk.waiting.take().or_else(|| talk.asked.take())).collect();
+        for said in next {
             self.call(said, out);
         }
     }

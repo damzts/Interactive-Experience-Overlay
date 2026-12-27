@@ -36,6 +36,7 @@ rest_seconds = 300
 ## Who speaks
 
 - **You name one:** "Shintaro, what do you think?". Without a name it is `main`.
+- **Or several:** "Ene and Shintaro, what do you think?". They think at the same time, and whoever is ready first talks first. The word "and" or "y" must join the last two names. Each answer is a call of its own.
 - **A viewer names one** in chat. If a message has two names, the first answers.
 - **A feature has a job:** `who` in its table lists the ids that take turns. Without it, `main` does it.
 - **Whoever starts something ends it**, such as a vote or a job.
