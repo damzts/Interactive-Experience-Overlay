@@ -1,0 +1,4 @@
+# What the calls to Claude cost, on a board of letters that flip.
+shows = ["usage"]
+needs = ["backstage"]
+size = { width = 50, height = 15 }

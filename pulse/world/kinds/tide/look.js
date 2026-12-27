@@ -10,15 +10,14 @@ import * as water from "./water.js";
 
 const back = { default: depth.back, LEAVE_MS: depth.LEAVE_MS };
 const glow = { default: depth.glow, LEAVE_MS: depth.LEAVE_MS };
-const said = { default: depth.said, LEAVE_MS: depth.LEAVE_MS };
-export const kinds = { back, float, glow, said, voice, water };
+export const kinds = { back, float, glow, voice, water };
 
 /** So many jobs have room. */
 const MOST = 4;
 /** What stays large if there is no room for all: what ended before what goes on. */
 const FIRST = { ended: 0, job: 1 };
-/** Below the floats are the back of the water and the light in it. Before them are its front, and the words that are in it. */
-const BACK = -2, GLOW = -1, FRONT = 50, WORDS = 51;
+/** Below the floats are the back of the water and the light in it. Before them is its front. */
+const BACK = -2, GLOW = -1, FRONT = 50;
 
 /** From the left to the right by `z`, which never changes, so nothing passes another. @param {Record<string, any>} props @param {number} [z] @param {number} [first] */
 const floats = (props, z = 0, first = 0) => ({ kind: "float", z, props: { ...props, first } });
@@ -42,7 +41,6 @@ const table = (name) => from({
     { kind: "glow", z: GLOW, id: `glow-${id}`, props: {} },
     ...(work.title ? [floats({ ...news.work(work), wide: true })] : []),
   ],
-  usage: ({ cost, tokens }) => (cost || tokens ? [{ kind: "said", z: WORDS, props: { text: cost || tokens, right: true } }] : []),
   question: ({ title, text, note }) => [floats({ title, text, note, tone: "asks", wide: true })],
   notice: (notice) => [floats({ ...news.notice(notice), wide: true })],
   card: (card) => [card.of === "person" ? floats({ ...card, tone: card.does, share: RISES[card.does] }, card.nth)

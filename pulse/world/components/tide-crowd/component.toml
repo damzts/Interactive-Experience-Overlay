@@ -1,4 +1,4 @@
-# How lively chat is, what Claude cost, and that it works, afloat on water.
-shows = ["crowd", "usage", "work"]
+# How lively chat is, and that Claude works, afloat on water.
+shows = ["crowd", "work"]
 needs = ["twitch", "backstage"]
 size = { width = 50, height = 24 }

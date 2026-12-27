@@ -17,10 +17,10 @@ test("without anything to print there is no printer", () => {
   assert.deepEqual(look("vote"), { drawn: [], until: Infinity });
 });
 
-test("the paper of chat has the sum above the bars, and its light is on while Claude thinks", () => {
+test("the paper of chat has bars, and its light is on while Claude thinks", () => {
   const work = fact("w", "work", { work: "reply", title: "Thinking", text: "Hm" });
-  const { drawn } = look("crowd", fact("m", "crowd", { messages: 3 }), fact("u", "usage", { title: "Claude", cost: "$1", tokens: "9k" }), work);
-  assert.deepEqual(drawn.map(({ kind }) => kind), ["printer", "total", "code"]);
+  const { drawn } = look("crowd", fact("m", "crowd", { messages: 3 }), work);
+  assert.deepEqual(drawn.map(({ kind }) => kind), ["printer", "code"]);
   assert.ok(drawn[0].props.busy && drawn.every(({ kind, part }) => kinds[kind] && parts.includes(part)));
   assert.equal(look("crowd", fact("m", "crowd", {})).drawn[1].props.messages, 0);
 });

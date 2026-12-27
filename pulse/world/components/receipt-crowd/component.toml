@@ -1,4 +1,4 @@
-# How lively chat is, what Claude cost, and that it works, printed on a strip of paper.
-shows = ["crowd", "usage", "work"]
+# How lively chat is, and that Claude works, printed on a strip of paper.
+shows = ["crowd", "work"]
 needs = ["twitch", "backstage"]
 size = { width = 16, height = 20 }

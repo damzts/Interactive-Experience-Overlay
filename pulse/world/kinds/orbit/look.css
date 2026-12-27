@@ -44,8 +44,6 @@
 [id^="orbit-"] .core > div { container-type: size; position: absolute; inset: 37%; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; white-space: nowrap; }
 [id^="orbit-"] .core b { font-size: min(42cqh, 160cqw / var(--letters)); }
 [id^="orbit-"] .core[data-raid] b { color: var(--spark); }
-[id^="orbit-"] .core small { font-size: 30cqh; opacity: 0.85; }
-[id^="orbit-"] .core small:empty { display: none; }
 [id^="orbit-"] .core[data-works] svg { animation: orbit-pulse 0.8s ease-in-out infinite alternate; }
 
 /* A plate comes out of the core, and makes room for itself. */
@@ -112,4 +110,5 @@
 #orbit-chat > .words { flex-wrap: nowrap; justify-content: flex-end; }
 /* Beside words alone there are no rings, so the core has that room. */
 :is(#orbit-chat, #orbit-says, #orbit-work, #orbit-question, #orbit-hint, #orbit-now) { --dial: calc(12 * var(--u)); }
-:is(#orbit-chat, #orbit-says, #orbit-work, #orbit-question, #orbit-hint, #orbit-now) .core { inset: -92%; }
+:is(#orbit-chat, #orbit-says, #orbit-work, #orbit-question, #orbit-hint, #orbit-now, #orbit-cost) .core { inset: -92%; }
+#orbit-cost { --dial: calc(20 * var(--u)); }

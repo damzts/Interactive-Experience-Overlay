@@ -1,0 +1,4 @@
+# What the calls to Claude cost, in a panel.
+shows = ["usage"]
+needs = ["backstage"]
+size = { width = 22, height = 17 }

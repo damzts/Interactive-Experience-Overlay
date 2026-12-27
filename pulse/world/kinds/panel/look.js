@@ -8,10 +8,9 @@ import * as voice from "../voice.js";
 import * as beat from "./beat.js";
 import * as item from "../item.js";
 import * as lamp from "./lamp.js";
-import * as spent from "./spent.js";
 import * as surface from "./surface.js";
 
-export const kinds = { beat, item, lamp, person, spent, surface, voice };
+export const kinds = { beat, item, lamp, person, surface, voice };
 export const parts = ["strip", "news"];
 
 /** So many jobs have room. */
@@ -28,7 +27,6 @@ const table = (name) => from({
   vote: (vote) => [tells({ ...news.vote(vote), rows: standing(vote) })],
   job: (job, id) => [{ ...tells(news.job(job), `job-${id}`), z: job.state === "done" || job.state === "failed" ? FIRST.ended : FIRST.job }],
   work: (work, id) => [{ kind: "lamp", part: "strip", z: -2, id: `lamp-${id}` }, ...(work.title ? [tells(news.work(work))] : [])],
-  usage: ({ cost, tokens }) => [{ kind: "spent", part: "strip", z: 1, props: { text: cost || tokens } }],
   question: ({ title, text, note }) => [tells({ title, text, note, tone: "asks" })],
   notice: (notice) => [tells(news.notice(notice))],
   card: (card) => [card.of === "person" ? { kind: "person", part: "news", props: card } : tells(card)],

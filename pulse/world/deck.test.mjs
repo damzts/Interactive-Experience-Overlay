@@ -33,7 +33,7 @@ test("a vote has its answers beside it, as high as they have votes, and then onl
 test("however much there is, no card is beyond its box, which is as wide in the stylesheet, and each shows an edge", () => {
   const line = (id) => fact("message", { name: id, text: "hi", color: "#f00" }, id), many = (make) => Array.from({ length: 9 }, (_, i) => make(`j${i}`));
   const all = { job: many((id) => job(id, "working")), chat: many(line), vote: [vote({ answers: answers(...Array(9).fill(1)) })], says: [says()], raid: [fact("raid", { viewers: 9 })],
-    work: [fact("work", { work: "reply", title: "x" })], question: [fact("question", { title: "V" })], hint: [fact("notice", { title: "x" })], now: [fact("now", { text: "x" })] };
+    work: [fact("work", { work: "reply", title: "x" })], question: [fact("question", { title: "V" })], hint: [fact("notice", { title: "x" })], now: [fact("now", { text: "x" })], cost: [fact("usage", { cost: "~$1" })] };
   for (const [role, facts] of Object.entries(all)) {
     const css = readFileSync(new URL(`./components/deck-${role}/deck-${role}.css`, import.meta.url), "utf8"), across = Number(css.match(/--across: (\d+);/)[1]);
     const placed = see(role, ...facts).filter(({ kind }) => kind === "held" || kind === "answer");
@@ -62,8 +62,6 @@ test("each new message lies on the pile for its time, and what was there when th
 
 test("the pile says what was used, and knows that Claude works also when viewers may not know at what", () => {
   const pile = (...facts) => see("crowd", ...facts).find(({ kind }) => kind === "pile")?.props;
-  assert.equal(pile(fact("usage", { cost: "$0.42", tokens: "31k" })).text, "$0.42");
-  assert.equal(pile(fact("usage", { cost: "", tokens: "31k" })).text, "31k");
   const secret = fact("work", { work: "reply", title: "", text: "", note: "" });
   assert.deepEqual([pile(secret).works, held(see("work", secret)).length, pile(fact("crowd", { messages: 1 })).works, pile()], [true, 0, false, undefined]);
 });
@@ -71,7 +69,7 @@ test("the pile says what was used, and knows that Claude works also when viewers
 test("a fact that says nonsense stops nothing", (t) => {
   t.mock.method(console, "error", () => {});
   assert.deepEqual(held(see("vote", fact("vote", { state: "open" }))), []);
-  assert.equal(see("crowd", fact("crowd", { messages: "many" }), fact("usage", {})).length, 1);
+  assert.equal(see("crowd", fact("crowd", { messages: "many" })).length, 1);
   assert.equal(held(see("hint", fact("notice", { title: 3 }))).length + held(see("says", says({ who: null }))).length, 2);
 });
 

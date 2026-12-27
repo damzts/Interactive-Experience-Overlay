@@ -61,8 +61,8 @@
 [id^="deck-"] .held[data-long][data-large] .said { font-size: 0.86em; }
 [id^="deck-"] .held[data-long][data-large] .said > p { -webkit-line-clamp: 11; }
 [id^="deck-"] .held[data-thought] p { font-style: italic; }
-[id^="deck-"] .held[data-large][data-of="raid"] .said { top: 0; height: 100%; display: grid; align-content: center; text-align: center; }
-[id^="deck-"] .held[data-large][data-of="raid"] .said > b { font-size: 2.5em; line-height: 1.1; }
+[id^="deck-"] .held[data-large]:is([data-of="raid"], [data-of="cost"]) .said { top: 0; height: 100%; display: grid; align-content: center; text-align: center; }
+[id^="deck-"] .held[data-large]:is([data-of="raid"], [data-of="cost"]) .said > b { font-size: 2.5em; line-height: 1.1; }
 [id^="deck-"] .held[data-of="raid"]:not([data-large]) .said > b { font-size: 1.6em; }
 /* What has ended has a seal, which is stamped on. */
 [id^="deck-"] .held[data-of="ended"][data-large] .said + i { width: calc(5.4 * var(--c)); line-height: calc(5.4 * var(--c)); bottom: calc(2.4 * var(--c)); border-radius: 50%; background: var(--tone); color: var(--night); text-align: center;
@@ -102,8 +102,6 @@
 [id^="deck-"] .pile > [data-off] { opacity: 0; translate: 0 calc(-20 * var(--c)); }
 [id^="deck-"] .pile > .back { box-shadow: 0 calc(0.15 * var(--c)) calc(0.5 * var(--c)) #0009; }
 [id^="deck-"] .top { overflow: hidden; border-radius: calc(1 * var(--c)); display: grid; place-items: center; }
-[id^="deck-"] .top small { position: relative; padding: 0.1em 0.45em; border-radius: 0.3em; background: var(--under); font-size: 1em; }
-[id^="deck-"] .top small:empty { display: none; }
 [id^="deck-"] .top i { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s; background: linear-gradient(110deg, #0000 35%, var(--spark) 50%, #0000 65%) 150% 0 / 250% 100% no-repeat; }
 [id^="deck-"] .pile[data-works] .top i { opacity: 0.75; animation: deck-shine 1.6s linear infinite; }
 @keyframes deck-shine { to { background-position: -50% 0; } }
@@ -119,3 +117,5 @@
 /* A line of chat, in the colour of its viewer. */
 [id^="deck-"] > [data-of="line"] { --tone: oklch(from var(--who, var(--accent)) max(l, 0.76) c h / 1); }
 [id^="deck-"] > [data-of="now"] { --tone: var(--done); }
+[id^="deck-"] .held[data-large][data-of="cost"] .said > b { font-size: 2em; }
+[id^="deck-"] .held[data-large][data-of="cost"] .said > p { font-size: 0.8em; }

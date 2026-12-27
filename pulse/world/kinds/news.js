@@ -7,7 +7,7 @@ import { lookOf } from "../facts.js";
 /** The kinds of facts for each, as in its component.toml. */
 export const SHOWS = {
   cast: ["cast", "speaker", "caption"], chat: ["message"], says: ["caption"], vote: ["vote"], job: ["job"], work: ["work"],
-  question: ["question"], hint: ["notice"], raid: ["raid"], now: ["now"], crowd: ["crowd", "usage", "work"],
+  question: ["question"], hint: ["notice"], raid: ["raid"], now: ["now"], cost: ["usage"], crowd: ["crowd", "work"],
 };
 /** @typedef {keyof typeof SHOWS} Role */
 
@@ -50,6 +50,9 @@ const CARDS = {
     card(`says-${id}`, { of: "says", title: props.who?.name ?? "", text: props.text, thought: props.tone === "thought" }, live))),
   now: (facts) => facts.filter(({ props }) => props.text).slice(-1).map(({ id, props, live }) => (
     card(id, { of: "now", title: props.text, text: Number.isFinite(props.since) ? lasted(Date.now() - props.since) : "" }, live))),
+  // What cost nothing is told by its tokens.
+  cost: (facts) => facts.filter(({ props }) => props.cost || props.tokens).slice(-1).map(({ id, props, live }) => (
+    card(id, { of: "cost", large: true, title: props.cost || props.tokens, text: props.calls, note: props.last }, live))),
 };
 
 /** The look of a component that tells only this. @param {Role} role @param {() => import("../facts.js").Look} make @returns {() => import("../facts.js").Look} */

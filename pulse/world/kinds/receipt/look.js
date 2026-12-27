@@ -1,6 +1,6 @@
 // @ts-check
 // A strip of paper. Each thing is printed on a slip of its own at the top, and pushes the older ones down. What is over is torn off.
-// The one of chat has a bar for each message, and what was used.
+// The one of chat has a bar for each message.
 import { fewer, from, news, standing } from "../../facts.js";
 import { only } from "../news.js";
 import * as person from "../person.js";
@@ -8,10 +8,9 @@ import * as voice from "../voice.js";
 import * as code from "./code.js";
 import * as printer from "./printer.js";
 import * as slip from "./slip.js";
-import * as total from "./total.js";
 import * as wave from "./wave.js";
 
-export const kinds = { code, person, printer, slip, total, voice, wave };
+export const kinds = { code, person, printer, slip, voice, wave };
 export const parts = ["head", "news", "end"];
 
 /** So many jobs have room. Of more than three slips, two have all their words, and the others are short. */
@@ -26,7 +25,6 @@ const prints = (of, props, id, ended = false) => (
 /** @param {string} name What a voice calls the paper. */
 const table = (name) => from({
   crowd: ({ messages }) => [{ kind: "code", part: "end", props: { messages: Number(messages) || 0 } }],
-  usage: ({ title, cost, tokens }) => [{ kind: "total", part: "end", z: 1, props: { title, cost, tokens } }],
   raid: ({ viewers }, id) => (viewers ? [prints("raid", { title: `+${viewers}`, tone: "done" }, id)] : []),
   vote: (vote, id) => [prints("vote", { ...news.vote(vote), rows: standing(vote) }, id, vote.state !== "open")],
   job: (job, id) => [prints("job", news.job(job), id, job.state === "done" || job.state === "failed")],

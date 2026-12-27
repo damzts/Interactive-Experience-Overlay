@@ -17,7 +17,7 @@ const MOST = 4;
 /** What is large if several jobs are there: one that has ended. */
 const FIRST = { ended: 0, job: 1 };
 /** How many --c its hand is across, as in the stylesheet of the component. */
-const ACROSS = { cast: 0, chat: 66, says: 34, vote: 90, job: 66, work: 44, question: 34, hint: 34, raid: 66, now: 34, crowd: 18 };
+const ACROSS = { cast: 0, chat: 66, says: 34, vote: 90, job: 66, work: 44, question: 34, hint: 34, raid: 66, now: 34, cost: 34, crowd: 18 };
 /** How long a message stays on the pile, and how many are on it at most. */
 export const LIES_MS = 45_000, HIGH = 14;
 
@@ -29,6 +29,9 @@ const PEEK = 10.5, ANSWERS = 60;
 /** @param {string} what @param {Record<string, any>} props @param {string} [id] */
 const holds = (what, props, id) => ({ kind: "held", z: -(what === "job" ? FIRST.job : FIRST.ended), props: { of: what, ...props }, ...(id && { id }) });
 
+/** What is in the corner of some. @type {Record<string, string>} */
+const MARKS = { now: "♪", cost: "$" };
+
 /** @param {string} name Of the table that a voice shakes. */
 const lookOn = (name) => from({
   raid: ({ viewers }, id) => (viewers ? [holds("raid", { title: `+${viewers}`, tone: "done", mark: "»" }),
@@ -38,7 +41,7 @@ const lookOn = (name) => from({
   work: (work) => (work.title ? [holds("work", news.work(work))] : []),
   question: ({ title, text, note }) => [holds("question", { title, text, note, tone: "asks", mark: "?" })],
   notice: (notice) => [holds("notice", { ...news.notice(notice), mark: "!" })],
-  card: (card) => [holds(card.of, { ...card, tone: card.of, mark: card.of === "now" ? "♪" : "“" })],
+  card: (card) => [holds(card.of, { ...card, tone: card.of, mark: MARKS[card.of] ?? "“" })],
   caption: ({ by, text }) => (by === "persona" ? [{ kind: "voice", props: { on: name, text } }] : []),
 })();
 
@@ -72,9 +75,9 @@ function heap() {
     if (messages > heard) lies.push(...Array(Math.min(HIGH, messages - heard)).fill(now + LIES_MS));
     heard = messages;
     lies = lies.filter((until) => until > now).slice(-HIGH);
-    const usage = facts.findLast(({ kind }) => kind === "usage")?.props, works = facts.some(({ kind }) => kind === "work");
-    const there = works || facts.some(({ kind }) => kind === "crowd" || kind === "usage");
-    return { drawn: there ? [{ id: "pile", kind: "pile", z: -20, props: { cards: lies.length, text: usage?.cost || usage?.tokens, works } }] : [], until: lies[0] ?? Infinity };
+    const works = facts.some(({ kind }) => kind === "work");
+    const there = works || facts.some(({ kind }) => kind === "crowd");
+    return { drawn: there ? [{ id: "pile", kind: "pile", z: -20, props: { cards: lies.length, works } }] : [], until: lies[0] ?? Infinity };
   };
 }
 

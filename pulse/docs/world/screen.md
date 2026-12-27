@@ -35,7 +35,8 @@ If a component's feature is off, the hub's window says so at the start.
 | `-hint` | what viewers can do |
 | `-raid` | how many came with a raid |
 | `-now` | what is on, with `!now` |
-| `-crowd` | how lively chat is, from a count without names, and what Claude used |
+| `-crowd` | how lively chat is, from a count without names, and that Claude works |
+| `-cost` | what the calls to Claude cost since the hub started, how many there were, and what the last one cost |
 
 Every look has every news. `chat`, `caption` and `persona` belong to no look: the theme says how they look. Only `persona` plays the voices.
 
@@ -85,6 +86,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `chat` | `[chat]` | 56% | 66% | 1075 x 713 |
 | `deck-cast` | `[persona]` | 46% | 42% | 883 x 454 |
 | `deck-chat` | `[chat]` | 37% | 42% | 710 x 454 |
+| `deck-cost` | `[backstage]` | 19% | 42% | 365 x 454 |
 | `deck-crowd` | `[twitch]` or `[backstage]` | 10% | 32% | 192 x 346 |
 | `deck-hint` | `[hints]` | 19% | 42% | 365 x 454 |
 | `deck-job` | `[session]` or `[task]` | 37% | 42% | 710 x 454 |
@@ -96,6 +98,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `deck-work` | `[backstage]` | 25% | 42% | 480 x 454 |
 | `dots-cast` | `[persona]` | 28% | 50% | 538 x 540 |
 | `dots-chat` | `[chat]` | 36% | 28% | 691 x 302 |
+| `dots-cost` | `[backstage]` | 36% | 20% | 691 x 216 |
 | `dots-crowd` | `[twitch]` or `[backstage]` | 30% | 11% | 576 x 119 |
 | `dots-hint` | `[hints]` | 46% | 18% | 883 x 194 |
 | `dots-job` | `[session]` or `[task]` | 46% | 30% | 883 x 324 |
@@ -107,6 +110,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `dots-work` | `[backstage]` | 46% | 18% | 883 x 194 |
 | `flaps-cast` | `[persona]` | 50% | 22% | 960 x 238 |
 | `flaps-chat` | `[chat]` | 50% | 28% | 960 x 302 |
+| `flaps-cost` | `[backstage]` | 50% | 15% | 960 x 162 |
 | `flaps-crowd` | `[twitch]` or `[backstage]` | 50% | 6% | 960 x 65 |
 | `flaps-hint` | `[hints]` | 50% | 15% | 960 x 162 |
 | `flaps-job` | `[session]` or `[task]` | 50% | 28% | 960 x 302 |
@@ -118,6 +122,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `flaps-work` | `[backstage]` | 50% | 15% | 960 x 162 |
 | `orbit-cast` | `[persona]` | 46% | 30% | 883 x 324 |
 | `orbit-chat` | `[chat]` | 40% | 38% | 768 x 410 |
+| `orbit-cost` | `[backstage]` | 42% | 22% | 806 x 238 |
 | `orbit-crowd` | `[twitch]` or `[backstage]` | 22% | 39% | 422 x 421 |
 | `orbit-hint` | `[hints]` | 38% | 16% | 730 x 173 |
 | `orbit-job` | `[session]` or `[task]` | 46% | 40% | 883 x 432 |
@@ -129,6 +134,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `orbit-work` | `[backstage]` | 36% | 16% | 691 x 173 |
 | `panel-cast` | `[persona]` | 20% | 30% | 384 x 324 |
 | `panel-chat` | `[chat]` | 34% | 28% | 653 x 302 |
+| `panel-cost` | `[backstage]` | 22% | 17% | 422 x 184 |
 | `panel-crowd` | `[twitch]` or `[backstage]` | 24% | 6% | 461 x 65 |
 | `panel-hint` | `[hints]` | 30% | 13% | 576 x 140 |
 | `panel-job` | `[session]` or `[task]` | 34% | 26% | 653 x 281 |
@@ -141,6 +147,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `persona` | `[persona]` | 24% | 58% | 461 x 626 |
 | `receipt-cast` | `[persona]` | 16% | 48% | 307 x 518 |
 | `receipt-chat` | `[chat]` | 16% | 46% | 307 x 497 |
+| `receipt-cost` | `[backstage]` | 16% | 22% | 307 x 238 |
 | `receipt-crowd` | `[twitch]` or `[backstage]` | 16% | 20% | 307 x 216 |
 | `receipt-hint` | `[hints]` | 16% | 24% | 307 x 259 |
 | `receipt-job` | `[session]` or `[task]` | 16% | 46% | 307 x 497 |
@@ -152,6 +159,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `receipt-work` | `[backstage]` | 16% | 24% | 307 x 259 |
 | `tide-cast` | `[persona]` | 46% | 40% | 883 x 432 |
 | `tide-chat` | `[chat]` | 60% | 28% | 1152 x 302 |
+| `tide-cost` | `[backstage]` | 30% | 24% | 576 x 259 |
 | `tide-crowd` | `[twitch]` or `[backstage]` | 50% | 24% | 960 x 259 |
 | `tide-hint` | `[hints]` | 40% | 22% | 768 x 238 |
 | `tide-job` | `[session]` or `[task]` | 44% | 30% | 845 x 324 |
@@ -163,6 +171,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `tide-work` | `[backstage]` | 40% | 22% | 768 x 238 |
 | `wires-cast` | `[persona]` | 46% | 44% | 883 x 475 |
 | `wires-chat` | `[chat]` | 38% | 38% | 730 x 410 |
+| `wires-cost` | `[backstage]` | 32% | 30% | 614 x 324 |
 | `wires-crowd` | `[twitch]` or `[backstage]` | 44% | 22% | 845 x 238 |
 | `wires-hint` | `[hints]` | 34% | 24% | 653 x 259 |
 | `wires-job` | `[session]` or `[task]` | 50% | 34% | 960 x 367 |

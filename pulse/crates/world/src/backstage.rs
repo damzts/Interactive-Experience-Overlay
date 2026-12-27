@@ -31,13 +31,32 @@ impl Usage {
         self.usd += done.usd.max(0.0);
     }
 
-    fn line(&self, language: Language) -> String {
-        let (one, more, thinking) = match language {
-            Language::English => ("call", "calls", "thinking"),
-            Language::Spanish => ("llamada", "llamadas", "pensando"),
+    fn calls(&self, language: Language) -> String {
+        let (one, more) = match language {
+            Language::English => ("call", "calls"),
+            Language::Spanish => ("llamada", "llamadas"),
         };
-        let mut line = format!("{} {}", self.calls, if self.calls == 1 { one } else { more });
-        line += &format!(" · {} tokens", short(self.tokens));
+        format!("{} {} · {} tokens", self.calls, if self.calls == 1 { one } else { more }, short(self.tokens))
+    }
+
+    /// What the call that ended last cost. The first one is all there is, so nothing more is told of it.
+    fn last(&self, language: Language, usd: f64) -> String {
+        let last = match language {
+            Language::English => "the last one",
+            Language::Spanish => "la última",
+        };
+        match cost(usd) {
+            money if self.calls > 1 && !money.is_empty() => format!("{last} {money}"),
+            _ => String::new(),
+        }
+    }
+
+    fn line(&self, language: Language) -> String {
+        let thinking = match language {
+            Language::English => "thinking",
+            Language::Spanish => "pensando",
+        };
+        let mut line = self.calls(language);
         if self.thinking > 0 {
             line += &format!(" ({} {thinking})", short(self.thinking));
         }
@@ -150,8 +169,9 @@ impl Backstage {
             Language::Spanish => "Claude hasta ahora",
         };
         let (cost, tokens) = (cost(self.used.usd), format!("{} tokens", short(self.used.tokens)));
+        let (calls, last) = (self.used.calls(self.language), self.used.last(self.language, done.usd));
         let text = self.used.line(self.language);
-        let props = UsageProps { usd: self.used.usd, cost, tokens, title: title.into(), text };
+        let props = UsageProps { usd: self.used.usd, cost, tokens, title: title.into(), calls, last, text };
         out.say(stage::PUT, json!({"id": "usage", "kind": "usage", "props": props, "ttl_ms": null}));
     }
 }
@@ -300,9 +320,13 @@ mod tests {
             line(&mut node, done("session", [1_200_000, 0, 2_000], 2.5)),
             "3 calls · 1.2M tokens (2.6k thinking) · about $2.53"
         );
-        let (_, usage) = hear(&mut node, claude::DONE, done("session", [0; 3], 0.0)).remove(1);
-        let short = ["cost", "tokens"].map(|key| usage["props"][key].clone());
-        assert_eq!(short, ["~$2.53", "1.2M tokens"]);
+        let mut short = |usd: f64| {
+            let (_, usage) = hear(&mut node, claude::DONE, done("session", [0; 3], usd)).remove(1);
+            (["cost", "tokens", "calls", "last"].map(|key| usage["props"][key].clone()), usage)
+        };
+        assert_eq!(short(0.02).0, ["~$2.55", "1.2M tokens", "4 calls · 1.2M tokens", "the last one ~$0.02"]);
+        let (told, usage) = short(0.0);
+        assert_eq!(told, ["~$2.55", "1.2M tokens", "5 calls · 1.2M tokens", ""], "a free one is not told");
         assert_eq!(usage["ttl_ms"], Value::Null, "it has no deadline");
     }
 

@@ -31,8 +31,6 @@
 [id^="wires-"] .hung[data-of="answer"] .said { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 0.7em; }
 [id^="wires-"] .hung[data-of="answer"] .said > p { grid-area: 2 / 1 / 3 / -1; }
 [id^="wires-"] .hung[data-of="answer"] .said > small { grid-area: 1 / 2; font-size: 1.4em; line-height: 1; color: var(--tone); opacity: 1; }
-[id^="wires-"] .hung[data-of="usage"] .said { padding-block: 0.2em; font-size: 0.75em; text-align: center; }
-[id^="wires-"] .hung[data-of="usage"][data-tone="working"] > div { border-color: var(--spark); box-shadow: 0 0 1em var(--spark); }
 /* All of chat is one sign. */
 [id^="wires-"] .rows > p { margin: 0 0.9em; padding: 0.15em 0; line-height: 1.3; overflow-wrap: anywhere; }
 [id^="wires-"] .rows > p:last-child { padding-bottom: 0.5em; }
@@ -49,3 +47,4 @@
 [id^="wires-"] .frame[data-does="talks"] > :is(.face, b) { box-shadow: 0 0 calc(1.6 * var(--u)) var(--tone); }
 [id^="wires-"] .frame[data-does="thinks"] > b { animation: wait 0.8s ease-in-out infinite alternate; }
 [id^="wires-"] .hung[data-of="now"] { --tone: var(--done); }
+[id^="wires-"] .hung[data-of="cost"] .said { text-align: center; }

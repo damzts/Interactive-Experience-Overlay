@@ -8,8 +8,8 @@ const put = (id, kind, props, live = true) => ({ id, kind, props, live });
 const answers = [{ call: "!1", text: "rain", count: 4, won: true }, { call: "!2", text: "wind", count: 1, won: false }];
 const vote = (state = "open") => put("v", "vote", { question: "Weather?", text: "Type !1", note: "9 s left", state, answers });
 const job = (id, state, more) => put(id, "job", { who: id, what: "Fix it.", note: "", state, used: 0.5, ...more });
-const ROLES = { crowd: "crowd", usage: "crowd", raid: "raid", vote: "vote", job: "job", work: "work", question: "question", notice: "hint", caption: "says" };
-const crowd = [put("c", "crowd", { messages: 7 }), put("w", "work", { work: "reply", title: "Thinking", text: "A bridge" }), put("u", "usage", { cost: "$0.42", tokens: "31k" })];
+const ROLES = { crowd: "crowd", usage: "cost", raid: "raid", vote: "vote", job: "job", work: "work", question: "question", notice: "hint", caption: "says" };
+const crowd = [put("c", "crowd", { messages: 7 }), put("w", "work", { work: "reply", title: "Thinking", text: "A bridge" })];
 const raid = put("r", "raid", { viewers: 42 });
 /** What a component for the first of these facts draws. */
 const seen = (facts) => {
@@ -29,7 +29,9 @@ const picture = (facts, moving = {}) => {
 
 test("what is short is on the lamps, and what has to be read is below them", () => {
   const { lamps, items } = seen(crowd);
-  assert.deepEqual([lamps.messages, lamps.work, lamps.usage, items], [7, true, "$0.42", []]);
+  assert.deepEqual([lamps.messages, lamps.work, items], [7, true, []]);
+  const cost = seen([put("u", "usage", { cost: "~$0.42", tokens: "31k tokens", calls: "3 calls" })]);
+  assert.deepEqual([cost.lamps.title, cost.items[0].props.text], ["~$0.42", "3 calls"]);
   assert.deepEqual(seen([raid]).lamps.raid, { id: "r", viewers: 42, live: true });
   assert.deepEqual(seen([vote()]).lamps.vote.answers, [{ call: "!1", count: 4 }, { call: "!2", count: 1 }]);
   const jobs = seen([job("a", "working"), job("b", "done")]);
@@ -106,8 +108,9 @@ test("a fact that says nonsense stops nothing", (t) => {
   assert.equal(seen([put("v", "vote", { state: "open" })]).lamps, undefined);
   assert.equal(seen([put("r", "raid", {})]).lamps, undefined);
   assert.equal(seen([job("j", "working", { used: "much" })]).lamps.jobs[0].used, null);
-  const { lamps } = seen([put("c", "crowd", {}), put("u", "usage", {})]);
-  assert.deepEqual([lamps.messages, lamps.usage], [0, ""]);
+  const { lamps } = seen([put("c", "crowd", {})]);
+  assert.equal(lamps.messages, 0);
+  assert.equal(seen([put("u", "usage", {})]).lamps, undefined);
 });
 
 test("the lamps move after a message, a raid and a voice, come to rest, and then draw no frame", async (t) => {

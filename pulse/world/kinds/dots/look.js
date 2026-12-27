@@ -41,7 +41,6 @@ const table = (name) => ({
     ...(job.what ? [tells(ends(job.state) ? "ended" : "job", news.job(job))] : []),
   ],
   work: (work) => [lit("work", {}), ...(work.title ? titled("work", news.work(work), SPARK) : [])],
-  usage: ({ cost, tokens }) => [lit("usage", { text: String(cost || tokens || "") })],
   question: ({ title, text, note }) => titled("question", { title, text, note, tone: "asks" }, ASKS),
   notice: (notice) => titled("notice", news.notice(notice), notice.soon ? ASKS : ACCENT),
   card: (card) => (card.of === "person" ? [lit("person", { name: String(card.name ?? ""), does: card.does })]
@@ -68,7 +67,6 @@ const look = (name, role) => (facts) => {
     vote: last("vote")?.props,
     jobs: lamps.filter(({ part }) => part === "job").map((one) => one.props),
     work: Boolean(last("work")),
-    usage: last("usage")?.props.text ?? "",
     title: last("title")?.props.title ?? "", tone: last("title")?.props.tone ?? 0,
     ...(role === "cast" && { cast: lamps.filter(({ part }) => part === "person").map((one) => one.props).slice(0, NAMES) }),
   };
