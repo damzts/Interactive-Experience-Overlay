@@ -23,10 +23,7 @@ fn speaker_id(persona: &str) -> String {
 /// Who that is, or nobody if it is not in the cast.
 fn who(persona: &str, cast: &Cast) -> Option<Who> {
     let known = cast.personas().iter().find(|known| known.id == persona)?;
-    let main = &cast.main().id;
-    let others = cast.personas().iter().map(|other| &other.id).filter(|id| *id != main);
-    // The main one is first, so that it stays the same when others join.
-    let cast = std::iter::once(main).chain(others).cloned().collect();
+    let cast = cast.in_order().map(|one| one.id.clone()).collect();
     Some(Who { id: known.id.clone(), name: known.name.clone(), cast })
 }
 

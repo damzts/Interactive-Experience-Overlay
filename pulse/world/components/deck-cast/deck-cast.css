@@ -1,0 +1,23 @@
+/* The cards stand side by side, or below each other in a box that is upright. Each fills as much of that as it can. */
+#deck-cast > .person { --tone: var(--own, var(--accent)); --c: min(100cqh / 42, 100cqw / (var(--of) * 27 + 1)); --x: calc(var(--nth) * 27 + 1); --y: 0; --rise: 0; bottom: 0; left: calc(50% - (var(--of) * 13.5 + 0.5) * var(--c));
+  width: calc(26 * var(--c)); height: calc(37 * var(--c)); translate: calc(var(--x) * var(--c)) calc((var(--y) - var(--rise)) * var(--c)); transition: translate 0.5s var(--ease); }
+@container (aspect-ratio < 3 / 4) {
+  #deck-cast > .person { --c: min(100cqh / (var(--of) * 40 + 2), 100cqw / 29); --x: 1.5; --y: calc((var(--nth) + 1 - var(--of)) * 40); left: calc(50% - 14.5 * var(--c)); }
+}
+@starting-style { #deck-cast > .person { translate: calc(var(--x) * var(--c)) calc((var(--y) + 45) * var(--c)); } }
+#deck-cast > [data-does="thinks"] { --rise: 2; }
+#deck-cast > [data-does="talks"] { --rise: 3.5; }
+
+#deck-cast .face { transition: border-color 0.4s, box-shadow 0.4s; }
+/* Only the picture is dim, because viewers read here whom they can call. */
+#deck-cast .art { transition: filter 0.4s; }
+#deck-cast [data-does="waits"] .art { filter: brightness(0.75) saturate(0.7); }
+#deck-cast [data-does="talks"] .face { border-color: var(--tone); box-shadow: 0 0 calc(1.6 * var(--c)) var(--tone); }
+/* Without a picture its back is seen. */
+#deck-cast .back { inset: calc(1 * var(--c)); }
+#deck-cast :is(.back:has(+ .art:not(:empty)), .art:empty) { display: none; }
+#deck-cast b { position: absolute; inset: auto 0 0; padding: calc(0.7 * var(--c)) calc(1 * var(--c)); background: color-mix(in srgb, var(--under) 88%, transparent); border-top: calc(0.3 * var(--c)) solid var(--tone);
+  color: var(--tone); font-size: 1.35em; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* While it thinks, a light passes over it, as over the pile while Claude works. */
+#deck-cast .face > i { inset: 0; opacity: 0; transition: opacity 0.3s; background: linear-gradient(110deg, #0000 35%, var(--spark) 50%, #0000 65%) 150% 0 / 250% 100% no-repeat; }
+#deck-cast [data-does="thinks"] .face > i { display: block; opacity: 0.45; animation: deck-shine 1.6s linear infinite; }

@@ -80,7 +80,7 @@ impl Layout {
         let looks = cast.as_ref().map(looks);
         // Each with a picture, for the editor.
         let cast = cast.iter().flat_map(Cast::personas).map(|one| {
-            let src = one.avatar.all().next().map(|(_, file)| format!("/media/{file}"));
+            let src = one.avatar.first().map(|file| format!("/media/{file}"));
             json!({"id": one.id, "name": one.name, "src": src})
         });
         json!({

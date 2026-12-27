@@ -1,0 +1,5 @@
+# A card for each persona, always there. It rises when its persona is called, and is lit while that talks.
+shows = ["cast", "speaker", "caption"]
+needs = ["persona"]
+set = "deck"
+size = { width = 46, height = 42 }

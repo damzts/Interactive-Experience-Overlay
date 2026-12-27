@@ -1,0 +1,5 @@
+# What a persona says, as a card.
+shows = ["caption"]
+needs = ["persona"]
+set = "deck"
+size = { width = 19, height = 42 }

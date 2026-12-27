@@ -1,0 +1,5 @@
+# Sessions and tasks, a card for each. What ended last is in front.
+shows = ["job"]
+needs = ["session", "task"]
+set = "deck"
+size = { width = 37, height = 42 }

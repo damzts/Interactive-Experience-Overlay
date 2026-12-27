@@ -1,0 +1,5 @@
+# The question of a viewer, as a card.
+shows = ["question"]
+needs = ["desk"]
+set = "deck"
+size = { width = 19, height = 42 }

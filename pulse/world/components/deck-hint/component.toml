@@ -1,0 +1,5 @@
+# One thing that viewers can do, as a card.
+shows = ["notice"]
+needs = ["hints"]
+set = "deck"
+size = { width = 19, height = 42 }

@@ -25,11 +25,11 @@ document.documentElement.toggleAttribute("data-boxes", query.has("boxes"));
 /** @param {string} name @param {import("./facts.js").Look} look @param {Record<string, Kind>} kinds @param {HTMLElement} el @returns {Part} */
 const part = (name, look, kinds, el) => ({ name, look, kinds, boxes: new Map([[undefined, el]]) });
 
-/** @param {string} name */
-function box(name) {
+/** @param {string} name @param {string} [set] */
+function box(name, set = "") {
   const el = document.createElement("div");
   el.id = name;
-  el.className = "component";
+  el.className = `component ${set}`;
   document.body.append(el);
   return el;
 }
@@ -77,15 +77,15 @@ export async function arrange(layout) {
 }
 
 /** @param {import("./layout.js").Listed} one @param {string} [draw] @returns {Promise<Part | undefined>} */
-async function load({ name, draw: table }, draw) {
-  const el = box(name);
+async function load({ name, set, draw: table }, draw) {
+  const el = box(name, set);
   try {
     if (table) {
       el.classList.add("drawn");
       const { look, kinds } = drawn(table);
       return { ...part(name, look, kinds, el), draw };
     }
-    const [made] = await Promise.all([import(`./components/${name}/${name}.js`), sheet(`/components/${name}/${name}.css`)]);
+    const [made] = await Promise.all([import(`./components/${name}/${name}.js`), set && sheet(`/sets/${set}/${set}.css`), sheet(`/components/${name}/${name}.css`)]);
     const one = part(name, made.default(), made.kinds, el);
     for (const inner of made.parts ?? []) {
       const home = document.createElement("div");

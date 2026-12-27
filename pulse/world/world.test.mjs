@@ -53,13 +53,13 @@ test("frames the page has no use for change nothing", () => {
   for (const frame of golden.down.slice(7, 9)) assert.equal(reduce(before, frame, 0), before);
 });
 
-test("the core of the page stays within 1,000 lines, and each file of a component, kind, effect and the editor within 200", () => {
+test("the core of the page stays within 1,000 lines, and each file of a component, set, kind, effect and the editor within 200", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const files = readdirSync(root, { recursive: true })
     .map((name) => String(name).replaceAll("\\", "/"))
     .filter((name) => !name.endsWith(".test.mjs") && statSync(root + name).isFile());
   const lines = (name) => readFileSync(root + name, "utf8").split("\n").length;
-  const small = (name) => /^(components|kinds|effects|edit)\/.*\.(js|css|toml|html)$/.test(name);
+  const small = (name) => /^(components|sets|kinds|effects|edit)\/.*\.(js|css|toml|html)$/.test(name);
   const [own, core] = [files.filter(small), files.filter((name) => !small(name))];
   const all = core.reduce((sum, name) => sum + lines(name), 0);
   assert.ok(own.length && all <= 1000, `${all} lines`);
@@ -482,7 +482,7 @@ const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
   job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: { cost: "$0.10", tokens: "2k" }, question: {}, speaker: { talking: true, src: "/media/a.png" },
   caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
-  chat: { viewers: 3 }, evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
+  chat: { viewers: 3 }, evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 }, cast: { personas: [{ id: "ene", name: "Ene", src: null }] },
 };
 
 /** The `draw` of a component that has no other file. It is on one line. */
@@ -530,11 +530,12 @@ test("every fact of the contract is shown by a component or by the page itself, 
   assert.deepEqual([...Object.keys(EXAMPLES), "effect", "theme", ...FOR_RULES].sort(), Object.keys(schema.props).sort());
 });
 
-test("no component imports another, so that each can be on alone", () => {
+test("no component imports another, so that each can be on alone, and only those of a set share its files", () => {
   for (const name of names) {
     for (const file of readdirSync(new URL(`./components/${name}/`, import.meta.url)).filter((file) => file.endsWith(".js"))) {
       const code = readFileSync(new URL(`./components/${name}/${file}`, import.meta.url), "utf8");
-      for (const [, from] of code.matchAll(/from "([^"]+)"/g)) assert.match(from, /^(\.\/[a-z-]+|\.\.\/\.\.\/(kit|facts|kinds\/[a-z]+))\.js$/, file);
+      const set = readFileSync(new URL(`./components/${name}/component.toml`, import.meta.url), "utf8").match(/^set = "([a-z-]+)"/m)?.[1] ?? "none";
+      for (const [, from] of code.matchAll(/from "([^"]+)"/g)) assert.match(from.replace(`/sets/${set}/`, "/kinds/"), /^(\.\/[a-z-]+|\.\.\/\.\.\/(kit|facts|kinds\/[a-z]+))\.js$/, file);
     }
   }
 });

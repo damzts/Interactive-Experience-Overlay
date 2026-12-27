@@ -24,6 +24,15 @@ How large each one is by itself:
 | `chatters` | `[twitch]` | 14% | 16% | 269 x 173 |
 | `crowd-grid` | `[twitch]` | 13% | 12% | 250 x 130 |
 | `crowd-jar` | `[twitch]` | 13% | 12% | 250 x 130 |
+| `deck-cast` | `[persona]` | 46% | 42% | 883 x 454 |
+| `deck-hint` | `[hints]` | 19% | 42% | 365 x 454 |
+| `deck-job` | `[session]` or `[task]` | 37% | 42% | 710 x 454 |
+| `deck-pile` | `[twitch]` or `[backstage]` | 10% | 32% | 192 x 346 |
+| `deck-question` | `[desk]` | 19% | 42% | 365 x 454 |
+| `deck-raid` | nothing | 37% | 42% | 710 x 454 |
+| `deck-says` | `[persona]` | 19% | 42% | 365 x 454 |
+| `deck-vote` | `[vote]` | 51% | 42% | 979 x 454 |
+| `deck-work` | `[backstage]` | 25% | 42% | 480 x 454 |
 | `deck` | nothing | 72% | 42% | 1382 x 454 |
 | `dots` | nothing | 64% | 46% | 1229 x 497 |
 | `flaps` | nothing | 50% | 31% | 960 x 335 |
@@ -91,7 +100,11 @@ followers. A flag is a raid, smoke a finished job, and a weather vane a vote.
 
 **All of it in another look:** `deck`, `dots`, `flaps`, `orbit`, `receipt` and `tide` each tell what the wires tell. Turn on one of these, or the wires.
 
-**In parts:** to choose what is told, take one component for each kind of news.
+**The deck set** is `deck` in parts, all with the same cards. Place each where you like, and leave out what you do not want: `deck-cast`, `deck-says`, `deck-vote`, `deck-job`, `deck-question`,
+`deck-hint`, `deck-raid`, `deck-work` and `deck-pile`. `deck-cast` has a card for each persona, always there, so that viewers see whom they can call. A card rises while its persona thinks, and is lit while it talks.
+In a box that is upright, they stand below each other.
+
+**In parts, each with its own look:** to choose what is told, take one component for each kind of news.
 
 | News | Components |
 |---|---|

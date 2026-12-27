@@ -57,6 +57,9 @@ pub struct Listed {
     /// Without one it fills the canvas.
     pub size: Option<Size>,
     pub scales: bool,
+    /// Those of one set look alike.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set: Option<String>,
     /// How the page draws it. Without this it has a file for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draw: Option<Draw>,
@@ -150,6 +153,7 @@ impl World {
             shows: one.shows,
             size: one.size,
             scales: one.scales,
+            set: one.set,
             draw: one.draw,
         };
         self.all().into_iter().map(listed).collect()

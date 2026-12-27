@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import make, { HIGH, LIES_MS, kinds } from "./components/deck/deck.js";
+import make, { kinds } from "./components/deck/deck.js";
+import makeCast from "./components/deck-cast/deck-cast.js";
+import { HIGH, LIES_MS } from "./sets/deck/hand.js";
 
 const fact = (kind, props, id = kind, more = {}) => ({ id, kind, props, live: true, ...more });
 const answers = (...counts) => counts.map((count, i) => ({ call: `!${i + 1}`, text: `Answer ${i}`, count, won: false }));
@@ -94,7 +97,7 @@ test("a touch goes through the hand, comes to rest, and then draws no frame", as
   const cards = waves.map((_, i) => ({ dataset: { place: String(i) }, style: { setProperty: (_, value) => { waves[i] = Number(value); most[i] = Math.max(most[i], Math.abs(waves[i])); } } }));
   let ms = performance.now();
   const run = () => { for (let i = 0; i < 3000; i++) { const f = frames.shift(); if (!f) return i; f((ms += 16)); } return Infinity; };
-  kinds.table.default({ isConnected: true, dataset: {}, parentElement: { querySelectorAll: () => cards } });
+  kinds.table.default({ isConnected: true, dataset: {}, parentElement: { querySelectorAll: () => cards } }, { name: "hand" });
   assert.ok(run() <= 2, "nothing touched it");
   const hand = place("hand");
   for (let i = 0; i < 20; i++) hand.touch(hand.ends()[1] - 4, 40);
@@ -103,4 +106,37 @@ test("a touch goes through the hand, comes to rest, and then draws no frame", as
   assert.ok(took > 10 && took < 1000, `${took} frames`);
   assert.ok(most.every((far) => far > 0.05 && far <= 1), String(most));
   assert.ok(waves.every((far) => far === 0));
+});
+
+/** The parts of the set that show news, each with what its hand is wide. */
+const PARTS = { vote: 90, job: 66, question: 34, hint: 34, raid: 66, says: 34, work: 44 };
+
+test("each part of the set shows its own news alone, on the same card as the deck, and in its box", async () => {
+  const jobs = Array.from({ length: 9 }, (_, i) => job(`j${i}`, "working"));
+  for (const [name, across] of Object.entries(PARTS)) {
+    const { default: part } = await import(`./components/deck-${name}/deck-${name}.js`), css = readFileSync(new URL(`./components/deck-${name}/deck-${name}.css`, import.meta.url), "utf8");
+    assert.ok(css.includes(`--across: ${across};`), `${name} is as wide in its stylesheet`);
+    const drawn = part()([...all, ...jobs, fact("crowd", { messages: 3 })], 0).drawn, cards = held(drawn);
+    assert.ok(cards.length && cards.at(-1).props.large, name);
+    assert.ok(cards.every(({ id }) => held(see(...all, ...jobs)).some((one) => one.id === id)), name);
+    assert.equal(drawn.some(({ kind }) => kind === "pile"), false);
+    for (const { props: { x, wide } } of drawn.filter(({ kind }) => kind === "held" || kind === "answer")) assert.ok(x >= 0 && x + wide <= across, `${name}: ${x} ${wide}`);
+  }
+});
+
+const cast = fact("cast", { personas: ["ene", "kaz", "ana"].map((id) => ({ id, name: id, src: `/media/${id}.webp` })) });
+const speaker = (id, talking, src = `/media/${id}-2.webp`) => fact("speaker", { talking, src, who: { id, name: id } }, `speaker-${id}`);
+const people = (...facts) => makeCast()(facts, 0).drawn.filter(({ kind }) => kind === "person").map(({ props }) => props);
+
+test("every persona has a card also while nobody is called, and several may think while one talks", () => {
+  assert.deepEqual(people(cast).map(({ name, does, nth, of }) => [name, does, nth, of]), [["ene", "waits", 0, 3], ["kaz", "waits", 1, 3], ["ana", "waits", 2, 3]]);
+  const called = people(cast, speaker("kaz", false), speaker("ana", true), speaker("ene", false, null));
+  assert.deepEqual(called.map(({ does, src }) => [does, src]), [["thinks", "/media/ene.webp"], ["thinks", "/media/kaz-2.webp"], ["talks", "/media/ana-2.webp"]]);
+  assert.deepEqual(called.map(({ place }) => place), [3, 2, 1], "a voice moves the card of whoever talks the most");
+});
+
+test("a picture that the hub does not serve is not on a card, and whoever talks has a card in any case", () => {
+  assert.equal(people(fact("cast", { personas: [{ id: "ene", name: "Ene", src: "https://x.y/a.png" }] }))[0].src, "");
+  assert.deepEqual(people(speaker("ene", true)).map(({ name, does }) => [name, does]), [["ene", "talks"]]);
+  assert.deepEqual(people(fact("cast", { personas: "many" })), []);
 });

@@ -91,9 +91,11 @@ test("a view has a name for an address, and its own", () => {
 
 test("components are found by their name and by what they show", () => {
   const goal = { ...pie, name: "goal", shows: ["my-goal"] };
-  const names = (search) => grouped([pie, wires, goal], search).map(([group, some]) => [group, ...some.map(({ name }) => name)]);
-  assert.deepEqual(names(""), [["All the news", "wires"], ["Votes", "vote-pie"], ["Your own", "goal"]]);
+  const some = ["deck", "deck-vote"].map((name) => ({ ...pie, name, set: "deck" }));
+  const names = (search) => grouped([pie, wires, goal, ...some], search).map(([group, some]) => [group, ...some.map(({ name }) => name)]);
+  assert.deepEqual(names(""), [["All the news", "wires"], ["The deck set", "deck", "deck-vote"], ["Votes", "vote-pie"], ["Your own", "goal"]]);
   assert.deepEqual(names("VOTE pie"), [["Votes", "vote-pie"]]);
+  assert.deepEqual(names("deck vote"), [["The deck set", "deck", "deck-vote"]]);
   assert.deepEqual(names("nothing"), []);
 });
 

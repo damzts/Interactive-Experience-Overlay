@@ -51,6 +51,7 @@ fn current() -> Value {
             "usage": schema_for!(stage::UsageProps),
             "question": schema_for!(stage::QuestionProps),
             "speaker": schema_for!(stage::SpeakerProps),
+            "cast": schema_for!(stage::CastProps),
             "caption": schema_for!(stage::CaptionProps),
             "notice": schema_for!(stage::NoticeProps),
             "now": schema_for!(stage::NowProps),

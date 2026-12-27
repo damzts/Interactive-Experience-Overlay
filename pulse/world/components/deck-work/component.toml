@@ -1,0 +1,5 @@
+# What Claude thinks about, as a card.
+shows = ["work"]
+needs = ["backstage"]
+set = "deck"
+size = { width = 25, height = 42 }

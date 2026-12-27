@@ -12,6 +12,7 @@ The page in OBS is not in the table. It hears all of `stage` and `cue`, and says
 | Node | What it is | Hears | Says |
 |---|---|---|---|
 | `backstage` | Tells viewers what Claude does for the stream: that it works and on what, and what was used so far | `claude.start`, `claude.thinking`, `claude.done` | `stage.put`, `stage.remove` |
+| `cast` | Says who can be called, so that viewers see it also while nobody talks | none | `stage.put` |
 | `chat-digest` | Sums up what chat wrote when the host asks, and keeps the memory of the streams | `twitch.chat`, `twitch.event`, `twitch.removed`, `vote.result`, `do.talk`, `do.forget`, `do.remember`, `do.tidy`, `do.digest`, `host.now`, `persona.offer.reply`, `persona.speak` | `digest.ready`, `digest.unavailable`, `persona.offer.digest`, `claude.start`, `claude.thinking`, `claude.done` |
 | `chat-reader` | Picks the chat line that a persona may read aloud | `twitch.chat`, `twitch.removed`, `do.read`, `persona.offer.reply`, `persona.speak`, `persona.done` | `persona.offer.read`, `stage.put` |
 | `chat-wall` | Shows the newest lines of chat for a few seconds | `twitch.chat`, `twitch.ignored`, `twitch.removed`, `do.clear` | `stage.put`, `stage.remove`, `stage.clear` |
@@ -95,7 +96,7 @@ A topic is `<origin>.<noun>[.<verb>]`. The table leaves out `flow`, which knows 
 | `session.merged` | `session-runner` | none |
 | `session.start` | `demo`, `session-runner` | none |
 | `stage.clear` | `chat-wall` | none |
-| `stage.put` | `backstage`, `chat-reader`, `chat-wall`, `crowd`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `mouth`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
+| `stage.put` | `backstage`, `cast`, `chat-reader`, `chat-wall`, `crowd`, `demo`, `desk`, `evening`, `herald`, `hints`, `host-caption`, `mouth`, `now`, `presenter`, `session-runner`, `task-runner`, `theme`, `vote`, `world-keeper` | none |
 | `stage.remove` | `backstage`, `chat-wall`, `desk`, `now`, `presenter`, `world-keeper` | none |
 | `task.done` | `task-runner` | `evening` |
 | `task.failed` | `task-runner` | none |

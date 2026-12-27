@@ -1718,6 +1718,49 @@
         }
       }
     },
+    "cast": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "CastProps",
+      "description": "All personas, whether they do something or not.",
+      "type": "object",
+      "properties": {
+        "personas": {
+          "description": "Always in the same order, the main one first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          }
+        }
+      },
+      "required": [
+        "personas"
+      ],
+      "$defs": {
+        "Member": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "description": "What viewers call it.",
+              "type": "string"
+            },
+            "src": {
+              "description": "A picture under `/media/`, for the time in which it does nothing.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ]
+        }
+      }
+    },
     "caption": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "title": "CaptionProps",
