@@ -25,6 +25,7 @@ pub fn router(hub: Arc<Hub>) -> Router {
         .route("/world/pass", get(world_pass))
         .route("/world/layout", get(world_layout).post(save_layout))
         .route("/", get(page))
+        .route("/edit", get(editor))
         .route("/media/{*path}", get(media))
         .route("/cue/{*path}", get(cue))
         .route("/{*path}", get(asset))
@@ -84,6 +85,11 @@ fn file(path: &str, headers: &HeaderMap, hub: &Hub) -> Response {
 
 async fn page(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
     file("index.html", &headers, &hub)
+}
+
+/// The editor of the views.
+async fn editor(headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    file("edit/index.html", &headers, &hub)
 }
 
 async fn asset(Path(path): Path<String>, headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {

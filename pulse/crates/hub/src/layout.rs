@@ -4,7 +4,9 @@
 use crate::Hub;
 use parking_lot::Mutex;
 use pulse_settings::{
+    cast::Cast,
     config::{Config, Edit, SHIPPED_WORLD, World},
+    look::looks,
     themes,
 };
 use pulse_wire::stage;
@@ -74,12 +76,21 @@ impl Layout {
     }
 
     fn tell(config: &Config, text: &str, world: &World) -> Value {
+        let cast = config.cast().ok().flatten();
+        let looks = cast.as_ref().map(looks);
+        // Each with a picture, for the editor.
+        let cast = cast.iter().flat_map(Cast::personas).map(|one| {
+            let src = one.avatar.all().next().map(|(_, file)| format!("/media/{file}"));
+            json!({"id": one.id, "name": one.name, "src": src})
+        });
         json!({
             "build": build(text),
             "theme": world.theme,
             "themes": themes::all(),
             "components": config.listed(world),
             "views": world.views(),
+            "cast": cast.collect::<Vec<_>>(),
+            "looks": looks,
         })
     }
 
@@ -127,7 +138,10 @@ impl Layout {
         let mut now = self.now.lock();
         let text = read(&self.file).map_err(Unsaved::Wrong)?;
         if build(&text) != seen {
-            return Err(Unsaved::Changed);
+            // The editor asks for it next, and that may be before the next look.
+            let taken = if text == now.text { World::parse(&text).map(drop) } else { self.take(&mut now, text, hub) };
+            let mistake = |why| Unsaved::Wrong(format!("world.toml has a mistake. Correct it first. {why}"));
+            return Err(taken.err().map_or(Unsaved::Changed, mistake));
         }
         let new = edit.apply(&text).map_err(Unsaved::Wrong)?;
         if new == text {
@@ -220,7 +234,6 @@ mod tests {
         let by_hand = "theme = 'signal-ghost'\n[views.wide]\nchat = { x = 7 }\n";
         fs::write(&file, by_hand).unwrap();
         assert_eq!(layout.save(&before, &edit(2), &hub), Err(Unsaved::Changed));
-        layout.look(&hub);
         assert_eq!(layout.told()["views"][0]["components"][0]["at"]["x"], 7.0);
         assert!(hub.bus().recent().any(|said| said.body["props"]["name"] == "signal-ghost"));
 
@@ -228,6 +241,10 @@ mod tests {
         fs::write(&file, "[views.wide]\nchat = { x = ").unwrap();
         layout.look(&hub);
         assert_eq!(seen(&hub), good, "a mistake changes nothing on screen");
+        let Err(Unsaved::Wrong(why)) = layout.save(&good, &edit(2), &hub) else {
+            panic!("it says that it was changed")
+        };
+        assert!(why.contains("has a mistake"), "{why}");
         let broken = build("[views.wide]\nchat = { x = ");
         assert!(matches!(layout.save(&broken, &edit(2), &hub), Err(Unsaved::Wrong(_))), "nor is it lost");
         assert_eq!(fs::read_to_string(&file).unwrap(), "[views.wide]\nchat = { x = ");

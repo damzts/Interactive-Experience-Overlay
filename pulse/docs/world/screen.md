@@ -3,7 +3,7 @@
 The world is one transparent web page that the hub serves on your PC. It shows what is true now: who talks, what chat voted, what Claude works on. OBS shows it over your game, and any browser shows it without one.
 Nothing can be clicked in it, and it says nothing back to the hub.
 
-What is on it, and where, is in the [views](views.md).
+What is on it, and where, you arrange with the mouse at `http://127.0.0.1:7777/edit`. [Views](views.md) explains it.
 
 ## Components
 

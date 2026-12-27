@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pulse: views</title>
+<link rel="stylesheet" href="/edit/edit.css">
+<script type="module" src="/edit/edit.js"></script>
+<header>
+  <label>View <select id="view"></select></label>
+  <button id="new">New view</button>
+  <label>Theme <select id="theme"></select></label>
+  <span class="gap"></span>
+  <button id="undo" title="Ctrl+Z">Undo</button>
+  <button id="redo" title="Ctrl+Y">Redo</button>
+  <output id="status" aria-live="polite"></output>
+</header>
+<main>
+  <nav aria-label="Components">
+    <input id="search" type="search" placeholder="Search components" aria-label="Search components">
+    <div id="list"></div>
+    <figure id="look"><div></div><figcaption>Point at a component to see it here. Click to add it.</figcaption></figure>
+  </nav>
+  <section id="room" aria-label="Canvas"><div id="board"><canvas id="back"></canvas><div id="stage"></div><div id="boxes"></div><i id="along"></i><i id="down"></i></div></section>
+  <aside id="side" aria-label="Settings"></aside>
+</main>
+<footer>
+  <span>Show me</span><span id="moments"></span>
+  <span class="gap"></span>
+  <label class="file">Picture behind it <input id="picture" type="file" accept="image/*"></label>
+  <button id="clear" hidden>Remove picture</button>
+</footer>
+<dialog id="make">
+  <form method="dialog">
+    <h2>New view</h2>
+    <label>Name <input name="name" required maxlength="30" pattern="[a-z0-9\-]+" placeholder="phone" autocomplete="off"></label>
+    <small>Small letters, digits and -. It becomes part of the address for OBS.</small>
+    <label>Canvas <select name="shape"><option value="1920x1080">Wide, 1920 x 1080</option><option value="1080x1920">Upright, 1080 x 1920</option><option value="1080x1080">Square, 1080 x 1080</option></select></label>
+    <label>Begin with <select name="from"></select></label>
+    <p id="why" role="alert"></p>
+    <div><button value="no" formnovalidate>Cancel</button><button value="yes" class="main">Create</button></div>
+  </form>
+</dialog>
+</html>
