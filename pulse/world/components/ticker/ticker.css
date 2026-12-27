@@ -1,5 +1,5 @@
-/* One band from edge to edge. */
-#ticker > .line { box-sizing: border-box; height: 100%; border-bottom: calc(0.25 * var(--u)) solid var(--accent); background: var(--panel);
+/* One band from edge to edge, as high as its letters need. */
+#ticker > .line { box-sizing: border-box; height: calc(4 * var(--u)); border-bottom: calc(0.25 * var(--u)) solid var(--accent); background: var(--panel);
   font-size: 0.85em; line-height: calc(3.75 * var(--u)); transition: opacity 0.3s; }
 #ticker > [data-leaving] { opacity: 0; }
 /* The soft ends are no wider than the space before an item, so a line that stands still has none. */

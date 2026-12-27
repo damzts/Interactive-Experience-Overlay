@@ -2,7 +2,8 @@
    house, and comes up from there. */
 #street { z-index: -1; overflow: hidden; }
 #street > .prop { position: absolute; inset: 0; animation: none; }
-#street svg { position: absolute; left: 0; top: 0; width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; stroke-linejoin: round; stroke-linecap: round; }
+/* It stands on the lower edge, however high the box is. */
+#street svg { position: absolute; left: 0; top: calc(100% - 8 * var(--u)); width: calc(100 * var(--u)); height: calc(100 * var(--u)); overflow: visible; stroke-linejoin: round; stroke-linecap: round; }
 
 .skyline :is(.wall, .roof, .brick, .pavement, .big) { stroke: var(--edge); stroke-width: 0.11; }
 .skyline :is(.wall, .pavement) { fill: var(--pole); }

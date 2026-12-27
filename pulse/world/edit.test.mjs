@@ -21,6 +21,12 @@ test("a new component is in the middle in its own size, and never larger than th
   }
 });
 
+test("letters that keep their size have the same height on an upright canvas", () => {
+  const ticker = { ...pie, size: { width: 100, height: 4 }, scales: false }, { width, height } = startOf(ticker, [1080, 1920]);
+  assert.equal(width, 100);
+  assert.ok(Math.abs(height * 19.2 - 4 * 10.8) < 1);
+});
+
 test("it comes in front, once, and what fills the canvas goes behind", () => {
   const both = add(add(view(), pie), wires);
   assert.deepEqual(both.components.map(({ name }) => name), ["wires", "vote-pie"]);

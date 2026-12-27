@@ -21,11 +21,13 @@ export const inOne = (view, name, set) => ({ ...view, components: view.component
 
 /** In the middle, as large as on a wide canvas, or less if it has no room. On an upright canvas the same number of pixels.
  * @param {Listed} one @param {[number, number]} canvas @returns {At | null} */
-export function startOf({ size }, [wide, high]) {
+export function startOf({ size, scales }, [wide, high]) {
   if (!size) return null;
   const px = [19.2 * size.width, 10.8 * size.height], most = size.width === 100 ? 1 : 0.92;
   const k = Math.min(Math.min(wide, high) / 1080, (most * wide) / px[0], (most * high) / px[1]);
-  const width = Math.max(1, (100 * k * px[0]) / wide), height = Math.max(1, (100 * k * px[1]) / high);
+  // Letters that keep their size need the same height in a narrower box.
+  const tall = scales ? k * px[1] : Math.min(most * high, (Math.min(wide, high) / 1080) * px[1]);
+  const width = Math.max(1, (100 * k * px[0]) / wide), height = Math.max(1, (100 * tall) / high);
   return { x: round((100 - width) / 2), y: round((100 - height) / 2), width: round(width), height: round(height) };
 }
 

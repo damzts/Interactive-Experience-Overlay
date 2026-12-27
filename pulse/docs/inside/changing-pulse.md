@@ -66,6 +66,8 @@ cargo test --workspace --locked
 node --test world/*.test.mjs
 ```
 
+The last one also shows every component in boxes of several shapes, in Edge or Chrome. It must draw something and stay in its box. `ONLY=chat` looks at one, and `SHOTS=<folder>` keeps the pictures.
+
 What only OBS or a live stream can show has to be looked at by hand.
 
 ## Change these docs
