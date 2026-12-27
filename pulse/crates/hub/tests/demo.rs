@@ -136,6 +136,7 @@ fn a_demo_starts_nothing_that_reaches_outside_whatever_is_in_the_file() {
     // Before you add a part here, make sure that it reaches nothing outside.
     let made_up = [
         "backstage",
+        "cast",
         "chat-wall",
         "crowd",
         "demo",

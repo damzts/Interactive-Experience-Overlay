@@ -1,0 +1,5 @@
+# How lively chat is and what Claude cost: a pile that grows with each message, and shimmers while Claude works.
+shows = ["crowd", "usage", "work"]
+needs = ["twitch", "backstage"]
+set = "deck"
+size = { width = 10, height = 32 }

@@ -99,6 +99,11 @@ impl Avatar {
             .flat_map(|(what, files)| files.0.iter().map(move |file| (what, file.as_str())))
     }
 
+    /// The one for whoever does nothing now.
+    pub fn first(&self) -> Option<&str> {
+        self.all().next().map(|(_, file)| file)
+    }
+
     /// Those for a line in this mood, or without one those for thinking. What has none uses those of `neutral`.
     pub fn of(&self, mood: Option<Mood>) -> &[String] {
         let own = match mood {
@@ -342,6 +347,12 @@ impl Cast {
 
     pub fn main(&self) -> &Persona {
         &self.personas[self.main]
+    }
+
+    /// The main one first, so that it stays the same when others join.
+    pub fn in_order(&self) -> impl Iterator<Item = &Persona> {
+        let others = self.personas.iter().enumerate().filter(|(at, _)| *at != self.main).map(|(_, other)| other);
+        std::iter::once(self.main()).chain(others)
     }
 
     /// The one with this id. The main one stands in for nobody, and for an id that is not known.

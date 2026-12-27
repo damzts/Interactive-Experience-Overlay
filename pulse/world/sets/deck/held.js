@@ -39,7 +39,7 @@ export function put(el, { x, wide, turn = 0, down = 0, nth }) {
 }
 
 /** The owner's picture, once it can be drawn. Without one the card has only words. @param {HTMLElement} el @param {HTMLElement} art @param {string} src */
-async function picture(el, art, src) {
+export async function picture(el, art, src) {
   if ((el.dataset.src ?? "") === src) return;
   el.dataset.src = src;
   if (!src) return art.replaceChildren();

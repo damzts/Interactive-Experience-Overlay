@@ -17,6 +17,8 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const NEAR = 8, SOLID = 160;
 /** The picture of a persona moves while it talks. */
 const MOVES = { persona: 40 };
+/** An empty jar is not seen, and the first message comes after a second. In milliseconds. */
+const LATER = { "crowd-jar": 2300 };
 /** So many pages at once, because most of the time they wait. */
 const PAGES = 3;
 
@@ -37,7 +39,8 @@ const table = (text) => JSON.parse(`{${text.replace(/([a-z_]+) = /g, '"$1": ')}}
 const components = readdirSync(join(ROOT, "components")).map((name) => {
   const text = readFileSync(join(ROOT, "components", name, "component.toml"), "utf8");
   const [size, draw] = ["size", "draw"].map((key) => new RegExp(`^${key} = \\{(.*)\\}`, "m").exec(text)?.[1]);
-  return { name, size: size ? table(size) : null, scales: !/^scales = false/m.test(text), ...(draw && { draw: table(draw) }) };
+  const set = /^set = "(.*)"/m.exec(text)?.[1];
+  return { name, size: size ? table(size) : null, scales: !/^scales = false/m.test(text), ...(set && { set }), ...(draw && { draw: table(draw) }) };
 }).filter(({ name }) => !process.env.ONLY || process.env.ONLY.split(",").includes(name));
 
 const BROWSERS = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -51,7 +54,7 @@ const server = createServer((req, res) => {
   const path = normalize(new URL(req.url, "http://pulse").pathname).replaceAll("\\", "/");
   const send = (type, body) => res.writeHead(200, { "content-type": type }).end(body);
   if (path === "/") return send(TYPES[".html"], `<!doctype html><body style="margin:0">${FRAMES}`);
-  if (path === "/persona.svg") return send("image/svg+xml", PICTURE);
+  if (path === "/media/persona.svg") return send("image/svg+xml", PICTURE);
   if (existsSync(join(ROOT, path))) return send(TYPES[extname(path)] ?? "application/octet-stream", readFileSync(join(ROOT, path)));
   res.writeHead(404).end();
 });
@@ -151,14 +154,14 @@ test("every component stays in its box, whatever its shape", { skip: !browser &&
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const run = await open(`http://127.0.0.1:${server.address().port}/`), wrong = [], left = [...components];
-  const cast = [{ id: "ene", name: "Ene", src: "/persona.svg" }];
+  const cast = ["Ene", "Shintaro", "Konoha"].map((name) => ({ id: name.toLowerCase(), name, src: "/media/persona.svg" }));
   const look = async () => {
     const page = await run.page();
     for (let one = left.shift(); one; one = left.shift()) {
       const layouts = SHAPES.map((shape) => ({ components, views: [{ name: "wide", canvas: shape.canvas, sound: false, components: [{ name: one.name, at: atOf(one, shape), text: 1 }] }] }));
       await page.say(`${JSON.stringify(layouts)}.forEach((layout, i) => { frames[i].stage.show(layout); frames[i].stage.play("everything", ${JSON.stringify(cast)}); })`);
       // Until what enters is in its place.
-      await wait(1500);
+      await wait(LATER[one.name] ?? 1500);
       const png = await page.shot(), picture = pixels(png);
       if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `${one.name}.png`), png);
       for (const shape of SHAPES) {

@@ -9,8 +9,8 @@ const BLOWS = 34, DROPS = 5, DROP = 14;
 /** How much of a touch gets through, and how far a card goes at most. */
 const SOFT = 0.2, FAR = 1;
 
-/** @param {HTMLElement} el */
-export default function table(el) {
+/** `name` is what a voice calls it, because each component of the set has its own. @param {HTMLElement} el @param {Record<string, any>} props */
+export default function table(el, { name }) {
   if ("wave" in el.dataset) return;
   el.dataset.wave = "";
   const y = new Float64Array(N), v = new Float64Array(N);
@@ -19,7 +19,7 @@ export default function table(el) {
     for (let i = -1; i <= 1; i++) if (c + i >= 0 && c + i < N) v[c + i] += (SOFT * force) / (1 + Math.abs(i));
   };
   // A voice touches a place a little before its end, and that is the second card.
-  offer(el, "hand", { at: (x) => [x, 0], ends: () => [0, 5], touch });
+  offer(el, name, { at: (x) => [x, 0], ends: () => [0, 5], touch });
 
   animate(el, (dt, now) => {
     const wind = air("wind"), wet = air("wet");

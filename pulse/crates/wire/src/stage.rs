@@ -192,6 +192,22 @@ pub struct Who {
     pub cast: Vec<String>,
 }
 
+/// All personas, whether they do something or not.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CastProps {
+    /// Always in the same order, the main one first.
+    pub personas: Vec<Member>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Member {
+    pub id: String,
+    /// What viewers call it.
+    pub name: String,
+    /// A picture under `/media/`, for the time in which it does nothing.
+    pub src: Option<String>,
+}
+
 /// A persona who talks, or works on an answer.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct SpeakerProps {

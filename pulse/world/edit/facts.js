@@ -37,6 +37,7 @@ export function moments(cast) {
   ];
   /** @type {Put[]} */
   const rest = [
+    { id: "cast", kind: "cast", props: { personas: cast.length ? cast : [first] } },
     { id: "work", kind: "work", props: { work: "reply", title: "Thinking", text: "Weighing a house against a bridge", note: "" } },
     { id: "usage", kind: "usage", props: { usd: 0.42, cost: "$0.42", tokens: "31k", title: "Claude", text: "$0.42 and 31k tokens so far" } },
     { id: "question", kind: "question", props: { title: "Tiny-Cloud", text: `${first.name}, what should we build first, a house up on the hill or a bridge over the river?`, note: "Weighing a house against a bridge" } },
@@ -54,7 +55,7 @@ export function moments(cast) {
     vote: { facts: [votes(0)], each: (n) => [votes(n)], seconds: 1 },
     raid: { facts: [raid(0)], each: (n) => [raid(n)], seconds: 11 },
     jobs: { facts: jobs, seconds: 1 },
-    talk: { facts: talk, seconds: 1 },
+    talk: { facts: [...talk, rest[0]], seconds: 1 },
     nothing: { facts: [], seconds: 1 },
   };
 }

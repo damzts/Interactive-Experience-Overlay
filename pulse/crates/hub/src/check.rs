@@ -6,8 +6,8 @@ use pulse_agents::{DigestNode, ResponderNode, SessionRunner, TaskRunner, check_g
 use pulse_hub::{Pass, gate, host::pass_of};
 use pulse_link::{Node, program};
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate, VoiceNode,
-    host_mic::HostMic,
+    CastNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate,
+    VoiceNode, host_mic::HostMic,
 };
 use pulse_settings::{
     cast::Cast,
@@ -144,6 +144,7 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
         (config.vote.is_some(), pass_of::<VoteNode>()),
         (config.backstage.is_some(), pass_of::<Backstage>()),
         (config.desk.is_some(), pass_of::<DeskNode>()),
+        (on_stage, pass_of::<CastNode>()),
         (on_stage, pass_of::<Presenter>()),
         (on_stage, pass_of::<MouthNode>()),
         (on_stage, pass_of::<NowNode>()),

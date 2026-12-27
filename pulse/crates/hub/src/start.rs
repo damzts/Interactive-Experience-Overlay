@@ -17,7 +17,8 @@ use pulse_link::{
     program::{Answers, keep},
 };
 use pulse_persona::{
-    ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate, VoiceNode,
+    CastNode, ChatReaderNode, HostCaption, HostGate, IdleNode, MouthNode, NowNode, Presenter, ThanksNode, ViewerGate,
+    VoiceNode,
     host_gate::{Names, addressed},
     host_mic::HostMic,
     voice::{self, Synth},
@@ -184,6 +185,7 @@ impl Start<'_> {
 
     /// The pictures on stage, their voices and the mouth, which says what the others ask for.
     async fn on_stage(self, cast: &'static Cast) -> Result<(), Error> {
+        host(self.hub(), move || Ok(CastNode::new(cast))).await?;
         host(self.hub(), move || Ok(Presenter::new(cast.clone()))).await?;
         if cast.personas().iter().any(|persona| persona.voice.is_some()) {
             self.voices(cast).await?;
