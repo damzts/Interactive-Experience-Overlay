@@ -48,8 +48,8 @@ export function moments(cast) {
   ];
   const votes = (/** @type {number} */ n) => vote(n % 12);
   return {
-    everything: { facts: [...chat, crowd(begin), votes(0), ...jobs, ...rest, ...talk, raid(0)], seconds: 2,
-      each: (n) => [...more(n), votes(n), ...(n % 6 ? [] : [raid(n)])] },
+    everything: { facts: [...chat, crowd(begin), votes(0), ...jobs, ...rest, ...talk, raid(0)], seconds: 1,
+      each: (n) => [...more(n), votes(n), ...(n % 12 ? [] : [raid(n)])] },
     chat: { facts: [...chat, crowd(begin)], each: more, seconds: 1 },
     vote: { facts: [votes(0)], each: (n) => [votes(n)], seconds: 1 },
     raid: { facts: [raid(0)], each: (n) => [raid(n)], seconds: 11 },

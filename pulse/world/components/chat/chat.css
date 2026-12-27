@@ -1,4 +1,4 @@
-#chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); }
+#chat { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(1.2 * var(--u)); overflow: visible clip; }
 /* In the wind each line leans into it on its foot, so that it stays in its place and can be read. */
 #chat > .text { transform: skewX(calc(-5deg * var(--air-wind, 0))); transform-origin: 0 100%; }
 /* The name is in the colour of the viewer, as light as it has to be over any game. One that is no colour is that of the words. */
