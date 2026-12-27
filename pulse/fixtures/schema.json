@@ -1600,8 +1600,15 @@
         "title": {
           "type": "string"
         },
+        "count": {
+          "description": "How many calls there were.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
         "calls": {
-          "description": "How many calls there were, and their tokens.",
+          "description": "The same in words, and their tokens.",
           "type": "string",
           "default": ""
         },

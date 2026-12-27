@@ -86,7 +86,7 @@ In a view you can make it any size. To begin with, it is this large:
 | `chat` | `[chat]` | 56% | 66% | 1075 x 713 |
 | `deck-cast` | `[persona]` | 46% | 42% | 883 x 454 |
 | `deck-chat` | `[chat]` | 37% | 42% | 710 x 454 |
-| `deck-cost` | `[backstage]` | 19% | 42% | 365 x 454 |
+| `deck-cost` | `[backstage]` | 14% | 44% | 269 x 475 |
 | `deck-crowd` | `[twitch]` or `[backstage]` | 10% | 32% | 192 x 346 |
 | `deck-hint` | `[hints]` | 19% | 42% | 365 x 454 |
 | `deck-job` | `[session]` or `[task]` | 37% | 42% | 710 x 454 |
