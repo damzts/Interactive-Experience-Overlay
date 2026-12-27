@@ -1,0 +1,21 @@
+/* --k is a tenth of the box, or less in a narrow one. */
+#usage-coins { container-type: size; }
+#usage-coins > .coins { --k: min(10cqh, 4.3cqw); position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; transition: opacity 0.4s; }
+#usage-coins > [data-leaving] { opacity: 0; }
+#usage-coins .coins > div { display: flex; justify-content: center; }
+#usage-coins span { --metal: var(--accent); position: relative; width: calc(4 * var(--k)); height: calc(6.6 * var(--k)); transition: width 0.5s; }
+#usage-coins span[data-none] { width: 0; }
+#usage-coins span:nth-last-child(2) { --metal: var(--done); }
+#usage-coins span:nth-last-child(3) { --metal: var(--asks); }
+#usage-coins span:nth-last-child(4) { --metal: var(--spark); }
+#usage-coins span:nth-last-child(5) { --metal: var(--text); }
+/* Seen from a little above: the face, and under it the edge. */
+#usage-coins i { position: absolute; box-sizing: border-box; left: 50%; bottom: calc((0.35 + 0.52 * var(--nth)) * var(--k)); width: calc(3.5 * var(--k)); height: calc(1.45 * var(--k)); translate: -50% calc(-2.5 * var(--k)); opacity: 0;
+  border: calc(0.14 * var(--k)) solid color-mix(in oklab, var(--metal) 55%, var(--under)); border-radius: 50%; background: var(--metal);
+  box-shadow: 0 calc(0.32 * var(--k)) 0 color-mix(in oklab, var(--metal) 60%, var(--under)), 0 calc(0.42 * var(--k)) 0 calc(0.08 * var(--k)) var(--under), 0 0 0 calc(0.08 * var(--k)) var(--under);
+  transition: translate 0.45s cubic-bezier(0.5, 0, 0.8, 0.6), opacity 0.2s; transition-delay: calc(0.04s * var(--nth)); }
+#usage-coins i[data-on] { translate: -50% 0; opacity: 1; }
+#usage-coins p { --size: min(2.6 * var(--k), 150cqw / (var(--letters) + 3)); box-sizing: border-box; display: flex; align-items: baseline; gap: 0.5em; max-width: 100%; margin: 0; padding: 0 0.6em; border: solid var(--accent); border-width: var(--frame);
+  border-radius: var(--corner); background: var(--panel); font-size: calc(var(--size)); line-height: calc(3.1 * var(--k)); white-space: nowrap; }
+#usage-coins small { font-size: 0.7em; opacity: 0.85; }
+#usage-coins small:empty { display: none; }

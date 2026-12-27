@@ -1,0 +1,32 @@
+/* The three parts of the paper lie behind the words, so only paper is folded and the words stay sharp. */
+#question-letter { container-type: size; }
+#question-letter > .sheet { --ink: var(--night); --paper: color-mix(in srgb, color-mix(in srgb, var(--text) 90%, var(--accent)) 82%, var(--ink)); --high: 96cqh;
+  position: absolute; inset: 1cqh 1cqw auto; height: var(--high); perspective: 900cqw; color: var(--ink); text-shadow: none; animation: none; }
+#question-letter > .sheet[data-short] { --high: 72cqh; }
+#question-letter i { position: absolute; left: 0; right: 0; height: 33.4%; background: linear-gradient(color-mix(in srgb, var(--paper) 93%, var(--ink)), var(--paper) 14%);
+  box-shadow: 0 0.15em 0.5em -0.1em var(--night); backface-visibility: visible; transition: transform 0.4s ease-in-out, opacity 0.2s 0.35s; }
+#question-letter i:nth-child(1) { top: 0; transform-origin: 50% 100%; background: linear-gradient(var(--paper) 86%, color-mix(in srgb, var(--paper) 95%, var(--ink))); border-radius: var(--corner) var(--corner) 0 0; }
+#question-letter i:nth-child(2) { top: 33.3%; }
+#question-letter i:nth-child(3) { top: 66.6%; transform-origin: 50% 0; border-radius: 0 0 var(--corner) var(--corner); }
+#question-letter :is(b, p, small) { position: absolute; left: 4cqw; right: 4cqw; margin: 0; overflow: hidden; transition: opacity 0.2s; }
+#question-letter b { top: 5%; font-size: min(9cqh, 6cqw); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; color: color-mix(in srgb, var(--accent) 35%, var(--ink)); }
+/* As large as fits by height and by width. */
+#question-letter p { top: calc(5% + 13cqh); height: calc(var(--high) - 34cqh); overflow-wrap: anywhere; line-height: 1.25;
+  font-size: min(13cqh, 7cqw, (var(--high) - 34cqh) / (1.25 * var(--lines)), 92cqw * var(--lines) / (0.73 * var(--letters))); }
+#question-letter small { bottom: 4%; font-size: min(7.5cqh, 5cqw); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; opacity: 0.75; }
+
+/* It opens only if it came while the page was open. */
+#question-letter > [data-live] i { animation: letter-in 0.25s backwards; }
+#question-letter > [data-live] i:nth-child(1) { animation: letter-top 0.7s ease-out backwards; }
+#question-letter > [data-live] i:nth-child(3) { animation: letter-low 0.7s ease-out backwards; }
+#question-letter > [data-live] :is(b, p, small) { animation: letter-words 0.3s 0.55s backwards; }
+@keyframes letter-in { from { opacity: 0; } }
+@keyframes letter-top { 0%, 30% { transform: rotateX(-179deg); opacity: 0; } 31% { opacity: 1; } }
+@keyframes letter-low { 0%, 45% { transform: rotateX(179deg); opacity: 0; } 46% { opacity: 1; } }
+@keyframes letter-words { from { opacity: 0; } }
+
+/* A moderator may have removed the question, so no word of it is seen while the paper folds. */
+#question-letter > :is([data-leaving], [data-shut]) :is(b, p, small) { visibility: hidden; animation: none; transition: none; }
+#question-letter > :is([data-leaving], [data-shut]) i { animation: none; opacity: 0; }
+#question-letter > :is([data-leaving], [data-shut]) i:nth-child(1) { transform: rotateX(-179deg); }
+#question-letter > :is([data-leaving], [data-shut]) i:nth-child(3) { transform: rotateX(179deg); }

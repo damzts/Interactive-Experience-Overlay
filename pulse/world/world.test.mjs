@@ -480,7 +480,7 @@ const answers = (...counts) => counts.map((count, i) => ({ call: `!${i + 1}`, te
 const names = readdirSync(new URL("./components/", import.meta.url));
 const EXAMPLES = {
   message: { name: "V", text: "hi" }, crowd: { messages: 1 }, raid: { viewers: 2 }, vote: { state: "open", answers: answers(1, 0) },
-  job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: {}, question: {}, speaker: { talking: true, src: "/media/a.png" },
+  job: { state: "starting" }, work: { work: "reply", title: "x" }, usage: { cost: "$0.10", tokens: "2k" }, question: {}, speaker: { talking: true, src: "/media/a.png" },
   caption: { by: "persona" }, notice: {}, flow: { nodes: [] }, now: { text: "x" },
   chat: { viewers: 3 }, evening: { subs: 1, follows: 0, raids: 0, jobs: 0, votes: 0 },
 };
@@ -512,11 +512,12 @@ for (const name of names) {
     const named = table ? [table.shows] : file("component.toml").match(/^shows = \[(.*)\]/m)[1].match(/\w+/g);
     const { default: make, kinds, parts = [undefined] } = table ? drawnBy(table) : await import(`./components/${name}/${name}.js`);
     if (!table) file(`${name}.css`);
-    const without = make()([], 0).drawn.length;
+    // A component may always have something on screen, and then a fact changes that.
+    const seen = (all) => JSON.stringify(all), without = seen(make()([], 0).drawn);
     for (const [kind, props] of Object.entries({ ...EXAMPLES, ...OVER[name] })) {
       const look = make(), { drawn } = look(facts({ [kind]: kind === "crowd" ? { messages: 0 } : props }), 0);
       const all = kind === "crowd" ? look(facts({ crowd: props }), 0).drawn : drawn;
-      assert.equal(all.length > without, named.includes(kind), kind);
+      assert.equal(seen(all) !== without, named.includes(kind), kind);
       for (const one of all) assert.ok(kinds[one.kind]?.default && parts.includes(one.part), `${one.kind} in ${one.part}`);
     }
   });

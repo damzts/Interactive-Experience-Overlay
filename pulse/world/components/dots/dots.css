@@ -1,0 +1,54 @@
+/* The display, and under it the words, which are one plate together. */
+#dots { display: flex; flex-direction: column; align-items: center; }
+#dots > div { box-sizing: border-box; border: solid var(--accent); border-width: var(--frame); background: var(--panel); box-shadow: var(--glow) var(--accent); }
+#dots .prop { animation: none; }
+#dots > .screen { flex: none; display: flex; justify-content: center; padding: 0.3em 0; border-radius: var(--corner); }
+#dots:has(> .plate > .item:not([data-leaving])) > .screen { border-radius: var(--corner) var(--corner) 0 0; }
+#dots:has(> .plate > .item) > .screen { width: 100%; }
+#dots > .screen:not(:has(> .grid)) { visibility: hidden; }
+#dots .grid { position: relative; overflow: hidden; }
+#dots .grid canvas { position: absolute; top: 0; display: block; }
+#dots .voice { display: none; }
+
+#dots > .plate { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17em), 1fr)); width: 100%; border-top: 0; border-radius: 0 0 var(--corner) var(--corner); overflow: hidden; }
+#dots > .plate:not(:has(> .item)) { visibility: hidden; border: 0; }
+
+/* It opens to the height that it needs, and the rest moves down. */
+#dots .item { --tone: var(--accent); grid-column: 1 / -1; min-width: 0; display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.35s ease-out, opacity 0.35s; }
+#dots .item:is([data-tone="asks"], [data-tone="open"]) { --tone: var(--asks); }
+#dots .item[data-tone="done"] { --tone: var(--done); }
+#dots .item[data-tone="failed"] { --tone: var(--failed); }
+@starting-style { #dots .item { grid-template-rows: 0fr; opacity: 0; } }
+#dots .item[data-leaving] { grid-template-rows: 0fr; opacity: 0; }
+#dots .item > div { min-width: 0; min-height: 0; overflow: hidden; }
+#dots .said { padding: 0.4em 1em 0.5em; line-height: 1.3; overflow-wrap: anywhere; }
+#dots .said > b { display: block; color: var(--tone); font-size: 0.85em; }
+#dots .said > b::first-letter, #dots .rows span::first-letter { text-transform: capitalize; }
+#dots .said > p { margin: 0.1em 0 0; white-space: pre-line; }
+#dots .said > p[data-scroll] { margin: 0 0 -0.3em; }
+#dots .said > small { display: block; font-size: 0.75em; opacity: 0.85; }
+#dots .said > :is(p, small):empty { display: none; }
+#dots .rows { display: flex; flex-wrap: wrap; gap: 0 1.6em; padding: 0 1em 0.5em; }
+#dots .rows:empty { display: none; }
+#dots .rows p { display: flex; gap: 0.4em; margin: 0; }
+#dots .rows span { display: block; }
+#dots .rows b { color: var(--tone); }
+
+/* A vote is one line, because its numbers are above. */
+#dots .item[data-of="vote"]:not([data-small]) .said { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1em; }
+#dots .item[data-of="vote"]:not([data-small]) .said > b { font-size: 1em; }
+#dots .item[data-of="vote"] .said > small { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* Whatever waits is one line. */
+#dots .plate:has(> .item[data-small]) > .item:not([data-small]) { border-bottom: 0.08em solid color-mix(in srgb, currentColor 18%, transparent); }
+#dots .item[data-small] { font-size: 0.75em; }
+#dots .plate:has(> .item[data-small]) { padding-bottom: 0.25em; }
+#dots .item[data-small]:not([data-of="vote"]) { grid-column: auto; }
+#dots .item[data-small] > div { display: flex; align-items: baseline; }
+#dots .item[data-small] .said { flex: 1 1 auto; min-width: 0; display: flex; gap: 0.6em; padding: 0.3em 1.33em; }
+#dots .item[data-small] .said > b { flex: none; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1em; }
+#dots .item[data-small] .said > p { flex: 1; min-width: 0; max-height: none; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#dots .item[data-small] .said > p[data-scroll] { padding: 0; mask: none; }
+#dots .item[data-small] .said > p[data-scroll] span { display: inline; animation: none; }
+#dots .item[data-small] .said > small { display: none; }
+#dots .item[data-small] .rows { flex: none; flex-wrap: nowrap; max-width: 65%; padding: 0 1.33em; overflow: hidden; white-space: nowrap; }

@@ -1,0 +1,9 @@
+/* All of its colours come from the persona's. --bright can be seen over any game. */
+#voice-wave > .wave { --bright: oklch(from var(--skin) max(l, 0.76) c h); position: absolute; inset: 0; animation: none; opacity: 0; transition: opacity 0.4s;
+  mask: linear-gradient(90deg, #0000, #000 18% 82%, #0000); }
+#voice-wave > .wave[data-heard]:not([data-leaving]) { opacity: 1; transition-duration: 0.12s; }
+#voice-wave > .voice { display: none; }
+#voice-wave svg { display: block; width: 100%; height: 100%; fill: none; stroke-linejoin: round; }
+#voice-wave path { vector-effect: non-scaling-stroke; stroke: var(--bright); stroke-width: calc(0.45 * var(--u)); }
+#voice-wave path:first-child { stroke: var(--night); stroke-width: calc(0.95 * var(--u)); opacity: 0.75; }
+#voice-wave path:last-child { stroke-width: calc(0.2 * var(--u)); opacity: 0.6; }

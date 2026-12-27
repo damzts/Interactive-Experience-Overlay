@@ -1,0 +1,16 @@
+/* A plain plate with a line in the tone below it. typed.js types, and this fades the plate once all is deleted. */
+#hint-type > .typed { --tone: var(--accent); position: absolute; inset: 0; box-sizing: border-box; padding: 0 0.7em; overflow: hidden;
+  border-bottom: calc(0.35 * var(--u)) solid var(--tone); background: var(--panel); line-height: 1.2; transition: opacity 0.2s; animation: none; }
+#hint-type > .typed[data-live] { animation: hint-type-in 0.2s; }
+#hint-type > .typed[data-tone="asks"] { --tone: var(--asks); }
+#hint-type > .typed[data-leaving] { opacity: 0; transition-delay: 0.55s; }
+#hint-type p { position: relative; margin: 0; overflow-wrap: anywhere; }
+#hint-type b { color: var(--tone); }
+#hint-type :is(b, span):nth-child(even) { visibility: hidden; }
+#hint-type b:nth-child(2) { margin-right: 0.5em; }
+/* The cursor takes no room. It blinks a few times when all is typed, and then it is gone. */
+#hint-type [data-cursor]::after { content: ""; display: inline-block; width: 0.12em; height: 1em; margin: 0 -0.2em 0 0.08em; vertical-align: -0.15em; background: var(--tone); }
+#hint-type [data-stands] [data-cursor]::after { animation: hint-type-blink 0.9s 4 steps(1) forwards; }
+#hint-type > [data-stands]:not([data-live]) [data-cursor]::after { content: none; }
+@keyframes hint-type-in { from { opacity: 0; } }
+@keyframes hint-type-blink { 50%, 100% { opacity: 0; } }

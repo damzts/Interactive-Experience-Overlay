@@ -1,0 +1,4 @@
+# How lively chat is, without a word: a bead falls into a jar for each message, and the jar drains slowly.
+shows = ["crowd"]
+needs = ["twitch"]
+position = { x = 62, y = 62, width = 13, height = 12 }

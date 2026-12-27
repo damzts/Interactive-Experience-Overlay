@@ -1,0 +1,33 @@
+/* The words are on a plate, and the ring sits on its right end. One job alone has its ring above. */
+#job-rings { display: flex; flex-direction: column; align-items: stretch; gap: calc(0.7 * var(--u)); overflow: hidden; }
+#job-rings > .gauge { --tone: var(--accent); --ring: calc(8 * var(--u)); position: relative; flex: none; display: flex; align-items: center; justify-content: flex-end; min-height: var(--ring); transition: opacity 0.4s; }
+#job-rings > [data-tone="done"] { --tone: var(--done); }
+#job-rings > [data-tone="failed"] { --tone: var(--failed); }
+#job-rings > [data-leaving] { opacity: 0; }
+#job-rings > :is([data-jobs="3"], [data-jobs="4"]) { --ring: calc(5.6 * var(--u)); }
+#job-rings > [data-jobs="1"] { --ring: calc(13 * var(--u)); flex-direction: column; }
+
+#job-rings .ring { position: relative; flex: none; width: var(--ring); height: var(--ring); border-radius: 50%; }
+#job-rings svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 11; }
+/* The dark of the ring is also its edge, so it is seen on any game. */
+#job-rings circle:first-child { fill: color-mix(in srgb, var(--under) 88%, transparent); stroke: var(--under); stroke-width: 17; }
+#job-rings circle:last-child { stroke: var(--tone); stroke-dasharray: var(--part) 200; transform: rotate(-90deg); transition: stroke-dasharray 0.6s, stroke 0.4s; }
+#job-rings [data-turns] svg { animation: job-rings-turn 1.6s linear infinite; }
+@keyframes job-rings-turn { to { rotate: 360deg; } }
+#job-rings strong { position: absolute; inset: 0; display: grid; place-items: center; color: var(--tone); font-size: calc(0.25 * var(--ring)); font-variant-numeric: lining-nums tabular-nums; }
+#job-rings :is([data-tone="done"], [data-tone="failed"]) strong { font-size: calc(0.45 * var(--ring)); }
+
+#job-rings .words { --lines: 3; --room: 3.9em; box-sizing: border-box; flex: 1; min-width: 0; margin-right: calc(var(--ring) / -2); padding: 0.4em calc(var(--ring) / 2 + 0.5em) 0.4em 0.7em;
+  border-radius: var(--corner); background: var(--panel); font-size: 0.74em; line-height: 1.3; overflow-wrap: anywhere; }
+#job-rings .words[hidden] { display: none; }
+#job-rings .words b { display: block; overflow: hidden; color: var(--tone); text-transform: capitalize; text-overflow: ellipsis; white-space: nowrap; }
+#job-rings .words p { margin: 0; white-space: pre-line; }
+#job-rings .words p:not([data-scroll]) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); }
+#job-rings .words p[data-scroll] { margin: var(--lap); }
+#job-rings .words small { display: block; overflow: hidden; font-size: 0.9em; opacity: 0.8; text-overflow: ellipsis; white-space: nowrap; }
+#job-rings .words small:empty { display: none; }
+#job-rings [data-jobs="1"] .words { --lines: 6; --room: 7.8em; flex: none; order: 1; width: 100%; margin: calc(var(--ring) / -5) 0 0; padding: calc(var(--ring) / 5 + 0.3em) 0.8em 0.5em; text-align: center; text-wrap: balance; }
+#job-rings [data-jobs="1"] .ring { z-index: 1; }
+#job-rings [data-jobs="3"] .words { --lines: 2; --room: 2.6em; }
+#job-rings [data-jobs="4"] .words { --lines: 1; --room: 1.3em; padding-block: 0.1em; }
+#job-rings :is([data-jobs="3"], [data-jobs="4"]) small { display: none; }

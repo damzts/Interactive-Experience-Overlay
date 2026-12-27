@@ -1,0 +1,20 @@
+/* The one in front is at the bottom, and as high as its words. Of the others only the upper edge looks out from behind it. */
+#work-thought { display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+#work-thought > .thought { --size: 0.74em; --lines: 2; --side: 0%; line-height: 1.2; flex: none; box-sizing: border-box; margin: 0 var(--side); max-height: calc(6.4 * var(--u)); overflow: hidden;
+  border: calc(0.12 * var(--u)) solid color-mix(in srgb, var(--accent) 55%, transparent); border-bottom-width: calc(0.4 * var(--u)); border-radius: max(var(--corner), 0.1em); background: var(--panel);
+  transition: max-height 0.4s ease-out, margin 0.4s ease-out, opacity 0.4s; animation: none; }
+#work-thought > [data-long] { --size: 0.56em; --lines: 3; line-height: 1.12; }
+/* The clamp does not cut in a padding, so the space above and below is a border. */
+#work-thought p { margin: 0; padding: 0 0.6em; border: solid transparent; border-width: 0.3em 0 0.35em; font-size: var(--size); overflow: hidden; overflow-wrap: anywhere; text-align: center; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); transition: font-size 0.4s ease-out; }
+#work-thought > :is([data-back="1"], [data-back="2"]) { border-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
+#work-thought > :is([data-back="1"], [data-back="2"]) p { display: block; white-space: nowrap; text-overflow: ellipsis; }
+#work-thought > [data-back="1"] { --size: 0.54em; --side: 5%; max-height: calc(2.1 * var(--u)); opacity: 0.8; }
+#work-thought > [data-back="2"] { --size: 0.42em; --side: 11%; max-height: calc(1.4 * var(--u)); opacity: 0.55; }
+@starting-style { #work-thought > [data-live] { max-height: 0; opacity: 0; } }
+#work-thought > [data-leaving] { opacity: 0; }
+/* The one that is too far back makes room for the others. */
+#work-thought > [data-leaving][data-back="2"] { max-height: 0; }
+#work-thought i { display: inline-block; width: 0.4em; height: 0.4em; margin: 0.4em 0.3em; border-radius: 50%; background: var(--accent); animation: wait 0.9s ease-in-out infinite alternate; }
+#work-thought i:nth-child(2) { animation-delay: 0.3s; }
+#work-thought i:nth-child(3) { animation-delay: 0.6s; }

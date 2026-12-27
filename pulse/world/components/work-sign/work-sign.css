@@ -1,0 +1,17 @@
+/* Two works at once are one below the other, and fill the box. */
+#work-sign { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: calc(0.6 * var(--u)); }
+#work-sign > .sign { display: flex; flex: none; align-items: center; gap: 0.6em; width: auto; max-width: 100%; height: calc(4.6 * var(--u)); padding: 0 calc(0.8 * var(--u)); border: 0;
+  border-radius: max(var(--corner), 0.1em); background: var(--panel); box-shadow: none; font-size: 0.85em; transition: opacity 0.4s; }
+#work-sign > [data-leaving] { opacity: 0; }
+#work-sign b { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
+#work-sign b::first-letter { text-transform: capitalize; }
+#work-sign b:empty { display: none; }
+/* A square of four places, and three tiles. One after the other goes to the free place, so each has the same way at another time. */
+#work-sign .sign > div { --tile: calc(1.35 * var(--u)); --step: calc(1.6 * var(--u)); position: relative; flex: none; width: calc(var(--tile) + var(--step)); height: calc(var(--tile) + var(--step)); }
+#work-sign i { position: absolute; left: 0; top: 0; width: var(--tile); height: var(--tile); border-radius: calc(0.25 * var(--u)); background: var(--accent); animation: work-sign 4.8s ease-in-out infinite; }
+#work-sign i:nth-child(2) { animation-delay: -3.2s; }
+#work-sign i:nth-child(3) { animation-delay: -1.6s; background: var(--spark); }
+@keyframes work-sign {
+  0% { translate: var(--step) var(--step); } 8.33%, 25% { translate: 0 var(--step); } 33.33%, 50% { translate: 0 0; }
+  58.33%, 75% { translate: var(--step) 0; } 83.33%, 100% { translate: var(--step) var(--step); }
+}

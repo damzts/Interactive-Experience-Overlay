@@ -36,6 +36,34 @@
 #[components.question-card]  # needs [desk]
 #[components.hint-card]      # needs [hints]
 
+# All that the wires tell, each in one other look. Turn on one of these, or the wires.
+#[components.deck]           # a hand of cards at the bottom edge, with the picture of a persona on what it says
+#[components.dots]           # a display of round lamps
+#[components.flaps]          # a board of letters that flip
+#[components.orbit]          # a round instrument that messages circle
+#[components.receipt]        # a strip of paper out of a printer
+#[components.tide]           # water along the bottom edge. It has the place of the caption and of the street
+
+# The same news in parts, so you choose what is told and how. The two on a pair of lines share a place, so turn on one.
+#[components.crowd-grid]     # how lively chat is, as tiles that light up. Needs [twitch]
+#[components.crowd-jar]      # the same, as beads in a jar
+#[components.raid-count]     # a raid, as points that stream in while a number counts them
+#[components.raid-banner]    # the same, as a band that unrolls
+#[components.vote-pie]       # a vote, as a ring in parts. Needs [vote]
+#[components.vote-race]      # the same, as a race
+#[components.job-steps]      # a session or a task, as a line of steps. Needs [session] or [task]
+#[components.job-rings]      # the same, as round gauges
+#[components.work-thought]   # what Claude thinks about. Needs [backstage]
+#[components.work-sign]      # only that Claude works, and never on what
+#[components.usage-odometer] # what Claude cost, on wheels of digits. Needs [backstage]
+#[components.usage-coins]    # the same, as stacks of coins
+#[components.question-quote] # a viewer's question in large letters. Needs [desk]
+#[components.question-letter] # the same, on a sheet that opens
+#[components.hint-tab]       # what viewers can do, on a tab from the side. Needs [hints]
+#[components.hint-type]      # the same, typed letter by letter
+#[components.voice-wave]     # the voice of a persona, as a line that swings. Needs a persona
+#[components.voice-ring]     # the same, as a circle that swells
+
 # What the wires do not tell.
 #[components.now-card]       # what you say is on, with !now, and for how long. Needs a persona
 #[components.beat]           # how lively chat is, as a row of bars without a word. Needs [twitch]
