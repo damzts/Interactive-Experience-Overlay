@@ -90,7 +90,7 @@ test("the line swings when it is touched, comes to rest, and then draws no frame
   assert.ok(run() <= 2, "nothing touched it");
   const { at, seat, hold, touch } = place("line");
   // Close to an end that is held, a bird shakes the line as much as anywhere, but hardly pulls it down.
-  const first = 8.5;
+  const first = 3.5;
   assert.ok(seat(sitter) >= first);
   const before = at(first)[1];
   touch(first, 26);
