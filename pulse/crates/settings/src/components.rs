@@ -17,18 +17,26 @@ pub struct Component {
     /// Tables of `pulse.toml`. Without all of them it has nothing to show.
     #[serde(default)]
     pub needs: Vec<String>,
-    /// Without one it fills the canvas, and one with a `draw` is where [`DRAWN`] says.
-    pub position: Option<Position>,
+    /// To begin with, and what its look is made for. Without one it fills the canvas, and one with a `draw` has [`DRAWN`].
+    pub size: Option<Size>,
+    /// In a larger box all of it is larger. Without this it keeps the size of its text, and has room for more.
+    #[serde(default = "yes")]
+    pub scales: bool,
     /// How the page draws it. Without this it has a file for that.
     pub draw: Option<Draw>,
 }
 
-const DRAWN: Position = Position { x: 4.0, y: 4.0, width: 26.0, height: 24.0 };
+const DRAWN: Size = Size { width: 26.0, height: 24.0 };
+
+fn yes() -> bool {
+    true
+}
 
 impl Component {
     /// One of the owner that is only a table in `world.toml`.
-    pub(crate) fn drawn(name: &str, draw: &Draw) -> Result<Self, String> {
-        Self { name: String::new(), shows: vec![], needs: vec![], position: None, draw: Some(draw.clone()) }.named(name)
+    pub(crate) fn drawn(name: &str, draw: &Draw, size: Option<Size>) -> Result<Self, String> {
+        Self { name: String::new(), shows: vec![], needs: vec![], size, scales: true, draw: Some(draw.clone()) }
+            .named(name)
     }
 
     fn named(mut self, name: &str) -> Result<Self, String> {
@@ -45,9 +53,9 @@ impl Component {
                 return Err("`draw` says what it shows, so delete the other `shows`".into());
             }
             self.shows = vec![draw.shows().into()];
-            self.position = self.position.or(Some(DRAWN));
+            self.size = self.size.or(Some(DRAWN));
         }
-        self.position.iter().try_for_each(Position::check)?;
+        self.size.iter().try_for_each(Size::check)?;
         Ok(self)
     }
 
@@ -56,26 +64,19 @@ impl Component {
     }
 }
 
-/// In percent of the canvas, from the top left corner.
+/// In percent of a canvas of 1920 x 1080.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Position {
-    pub x: f64,
-    pub y: f64,
+pub struct Size {
     pub width: f64,
     pub height: f64,
 }
 
-impl Position {
-    pub(crate) fn check(&self) -> Result<(), String> {
-        let edges = [("x", self.x, self.width, "width"), ("y", self.y, self.height, "height")];
-        for (from, at, size, long) in edges {
-            // Written so that a NaN is refused too.
-            if !(at >= 0.0 && size >= 1.0 && at + size <= 100.0) {
-                return Err(format!(
-                    "`{from}` must be 0 or more, `{long}` at least 1, and both together at most 100, which is the \
-                     whole canvas"
-                ));
+impl Size {
+    fn check(&self) -> Result<(), String> {
+        for (name, size) in [("width", self.width), ("height", self.height)] {
+            if !(1.0..=100.0).contains(&size) {
+                return Err(format!("`{name}` must be 1 to 100, which is the whole canvas"));
             }
         }
         Ok(())
@@ -87,8 +88,8 @@ impl Position {
 #[include = "*/component.toml"]
 struct Folders;
 
-/// The page itself has parts with these names.
-const TAKEN: [&str; 2] = ["effects", "theme"];
+/// The page itself has parts with these names, and a view has settings with them.
+const TAKEN: [&str; 4] = ["effects", "theme", "canvas", "sound"];
 
 pub(crate) fn parse(name: &str, text: &str) -> Result<Component, String> {
     toml::from_str::<Component>(text).map_err(|e| e.to_string())?.named(name)
@@ -121,14 +122,15 @@ mod tests {
 
     #[test]
     fn a_file_that_cannot_work_says_why() {
-        assert!(parse("chat", "shows = ['message']").unwrap().position.is_none());
+        assert!(parse("chat", "shows = ['message']").unwrap().size.is_none());
         for (name, text, says) in [
             ("Chat", "shows = []", "small letters"),
             ("chat", "show = []", "show"),
             ("chat", "shows = ['a']\ndraw = { shows = 'a', as = 'text', text = 'b' }", "delete the other `shows`"),
             ("chat", "draw = { shows = 'a', as = 'trend', value = 1, minutes = 0 }", "`minutes`"),
-            ("chat", "shows = []\nposition = { x = 60, y = 0, width = 50, height = 9 }", "`x`"),
-            ("chat", "shows = []\nposition = { x = 0, y = 0, width = 50, height = nan }", "`y`"),
+            ("canvas", "shows = []", "another name"),
+            ("chat", "shows = []\nsize = { width = 101, height = 9 }", "`width`"),
+            ("chat", "shows = []\nsize = { width = 50, height = nan }", "`height`"),
         ] {
             let why = parse(name, text).unwrap_err();
             assert!(why.contains(says), "{why}");
@@ -136,9 +138,9 @@ mod tests {
     }
 
     #[test]
-    fn one_with_a_draw_shows_what_that_says_and_has_a_place() {
+    fn one_with_a_draw_shows_what_that_says_and_has_a_size() {
         let one = parse("raid", "draw = { shows = 'raid', as = 'text', text = '{viewers}' }").unwrap();
-        assert_eq!((one.shows("raid"), one.position), (true, Some(DRAWN)));
+        assert_eq!((one.shows("raid"), one.size), (true, Some(DRAWN)));
     }
 
     #[test]

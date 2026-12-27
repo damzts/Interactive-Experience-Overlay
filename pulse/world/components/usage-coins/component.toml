@@ -1,4 +1,4 @@
 # What Claude cost since the hub started, as stacks of coins. What cost nothing shows its tokens, and no coins.
 shows = ["usage"]
 needs = ["backstage"]
-position = { x = 62, y = 51, width = 13, height = 10 }
+size = { width = 13, height = 10 }

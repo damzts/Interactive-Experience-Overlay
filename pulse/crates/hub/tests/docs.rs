@@ -79,7 +79,7 @@ fn parsed(text: &str) -> Table {
 fn accepted(text: &str) -> Result<(), String> {
     let table: Table = text.parse().map_err(|e| format!("{e}"))?;
     let has = |names: &[&str]| names.iter().any(|name| table.contains_key(*name));
-    if has(&["components", "effects", "theme", "viewers_rest_seconds"]) {
+    if has(&["views", "components", "effects", "theme", "viewers_rest_seconds"]) {
         return Config::read("[chat]", Some(text)).map(drop);
     }
     if has(&["draw"]) {
@@ -97,7 +97,7 @@ fn is_own(example: &Example) -> bool {
     example
         .text
         .parse::<Table>()
-        .is_ok_and(|table| ["shows", "position", "effect"].iter().any(|key| table.contains_key(*key)))
+        .is_ok_and(|table| ["shows", "scales", "effect"].iter().any(|key| table.contains_key(*key)))
 }
 
 /// Opens a `my-world` with these. A process can do so once.
@@ -158,6 +158,7 @@ fn one_that_cannot_work_is_caught() {
         ("[[when]]\nhear = 'a.b'\ndo = '!effect rain'", "none yet"),
         ("[persona.ene]\nmood = 'x'", "unknown field `mood`"),
         ("[components.nope]", "nope"),
+        ("[views.wide]\nnope = {}", "no component"),
         ("draw = { shows = 'a', as = 'pie' }", "expected one of `number`"),
         ("[[line]]\nevent = 'raid'\ntext = '{x}'", "may only use"),
         ("[nothing]", "unknown field `nothing`"),

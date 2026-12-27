@@ -1,3 +1,4 @@
 shows = ["caption"]
 needs = ["persona"]
-position = { x = 8, y = 76, width = 66, height = 18 }
+size = { width = 66, height = 18 }
+scales = false

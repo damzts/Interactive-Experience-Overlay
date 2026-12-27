@@ -9,11 +9,11 @@ mod tries;
 mod watch;
 
 use pulse_agents::Kit;
-use pulse_hub::{Hub, Passes, gate};
+use pulse_hub::{Hub, Layout, Passes, gate, layout};
 use pulse_persona::phrasebook::Phrasebook;
 use pulse_settings::{
     cast::Cast,
-    config::{Config, RESERVED, Shown},
+    config::{Config, RESERVED},
     effects, look, own, prompts, system,
 };
 use std::{
@@ -121,20 +121,6 @@ fn setup(args: impl Iterator<Item = String>) -> Result<Setup, String> {
     Ok(Setup { bind, passes, config, home, open, check, tries, watch, demo, fake_twitch: fake("PULSE_FAKE_TWITCH") })
 }
 
-/// What the demo shows and a stream would not, so that nobody places an empty source.
-fn only_here(all: &[Shown], stream: &[Shown]) -> Option<String> {
-    let missing = |one: &&Shown| !stream.iter().any(|other| other.name == one.name);
-    let off: Vec<_> = all.iter().filter(missing).map(|one| one.name.as_str()).collect();
-    (!off.is_empty()).then(|| {
-        format!(
-            "Off in world.toml: {}.\n  Here you can still place each with ?area= and its name. On a stream it is empty until \
-             you turn on its table, such as [components.{}].",
-            off.join(", "),
-            off[0]
-        )
-    })
-}
-
 /// A file of the owner beside the config, if there is one.
 fn beside(home: &Path, file: &str) -> Result<Option<String>, String> {
     let path = home.join(file);
@@ -224,9 +210,6 @@ async fn main() {
     }
     if setup.demo {
         eprintln!("\n  DEMO: the viewers, the job and Claude are made up. It connects to nothing and costs nothing.\n");
-        if let Some(off) = only_here(&setup.config.world.placeable(), &setup.config.world.shown()) {
-            eprintln!("  {off}\n");
-        }
     }
     let hub = Hub::with_limits(std::mem::take(&mut setup.passes), system::get().limits());
     hub.allow_origins(setup.config.origins.clone());
@@ -235,8 +218,6 @@ async fn main() {
         hub.serve_own(own);
     }
     hub.picture(&effects::drawn(&setup.config.effects()));
-    let world = &setup.config.world;
-    hub.show(&if setup.demo { world.placeable() } else { world.shown() });
     if let Ok(Some(cast)) = setup.config.cast() {
         hub.dress(&look::looks(&cast));
     }
@@ -252,6 +233,8 @@ async fn main() {
     }
     // Read once and kept for as long as the hub runs, so every node can be made from it again.
     let setup: &'static Setup = Box::leak(Box::new(setup));
+    hub.lay_out(Layout::new(setup.home.join("world.toml"), &setup.config));
+    layout::watch(&hub);
     if let Err(e) = start::start(&hub, setup).await {
         eprintln!("pulse: {e}");
         exit(2)
@@ -263,5 +246,7 @@ async fn main() {
         exit(2)
     }
     tracing::info!("hub up on http://{}", setup.bind);
-    axum::serve(listener, gate::router(hub)).await.expect("serve");
+    // The editor may only be on this PC.
+    let service = gate::router(hub).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service).await.expect("serve");
 }

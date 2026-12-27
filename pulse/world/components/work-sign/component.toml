@@ -1,4 +1,4 @@
 # That Claude works, and never on what: three tiles that go around in a square.
 shows = ["work"]
 needs = ["backstage"]
-position = { x = 62, y = 40, width = 13, height = 10 }
+size = { width = 13, height = 10 }

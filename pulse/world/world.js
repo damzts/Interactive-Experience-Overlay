@@ -1,11 +1,12 @@
 // @ts-check
 // The page is a canvas. It hears the stage and says nothing, and each component draws what it wants of that. Load it in OBS as a
-// transparent browser source. `?area=chat` shows that component alone, so OBS can place it.
-// `?boxes` shows where each component is.
+// transparent browser source. `?view=phone` is another view than the first. `?area=chat` shows that component alone, so OBS can place it.
+// `?boxes` shows where each component is. The editor shows this page too, with `?try`, and then it hears no hub.
 
 import { drawn } from "./drawn.js";
 import { dress, from } from "./facts.js";
 import { report, stir, voice, wake } from "./kit.js";
+import { alone, styleOf, viewOf } from "./layout.js";
 import * as effect from "./kinds/effect.js";
 import * as theme from "./kinds/theme.js";
 import { loudness } from "./loudness.js";
@@ -14,10 +15,11 @@ import { empty, expire, reduce } from "./reduce.js";
 /** A file that draws. With `LEAVE_MS` an element stays that long after its prop, to fade or fly off.
  * @typedef {{ default: (el: HTMLElement, props: any) => void, LEAVE_MS?: number }} Kind */
 /** On the canvas. `boxes` is where its props go, by the name of the part.
- * @typedef {{ name: string, look: import("./facts.js").Look, kinds: Record<string, Kind>, boxes: Map<string | undefined, HTMLElement> }} Part */
+ * `draw` is what its look was made from, if that is a table.
+ * @typedef {{ name: string, look: import("./facts.js").Look, kinds: Record<string, Kind>, boxes: Map<string | undefined, HTMLElement>, draw?: string }} Part */
 
 const query = new URLSearchParams(location.search);
-const only = query.get("area");
+const only = query.get("area"), view = query.get("view");
 document.documentElement.toggleAttribute("data-boxes", query.has("boxes"));
 
 /** @param {string} name @param {import("./facts.js").Look} look @param {Record<string, Kind>} kinds @param {HTMLElement} el @returns {Part} */
@@ -32,52 +34,81 @@ function box(name) {
   return el;
 }
 
-/** What is on this page, back to front. The theme belongs to every page. @type {Part[]} */
-const parts = [part("theme", from({ theme: () => [{ kind: "theme" }] })(), { theme }, document.body)];
+/** What belongs to every page: the theme and the effects. @type {Part[]} */
+const fixed = [part("theme", from({ theme: () => [{ kind: "theme" }] })(), { theme }, document.body)];
 const sky = box("effects");
 // Where no effect is seen, what it does to the air is felt all the same.
 sky.hidden = Boolean(only) && only !== "effects";
-parts.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, sky));
+fixed.push(part("effects", from({ effect: () => [{ kind: "effect" }] })(), { effect }, sky));
+/** What is on this page, back to front. @type {Part[]} */
+let parts = fixed;
 
-/** Puts what the hub says is on into the canvas.
- * @param {{ name: string, position: Record<string, number> | null, on: boolean, draw?: Record<string, any> }[]} components */
-async function fill(components) {
-  const names = ["effects", ...components.map(({ name }) => name)];
-  if (only && !names.includes(only)) report(`no ${only} here. It is misspelled, or its table in world.toml is off. There are: ${names.join(", ")}`);
-  const mine = components.filter(({ name, on }) => (only ? name === only : on));
-  const boxes = mine.map(({ name, position }) => {
-    const el = box(name);
-    // It has this much of the height of the canvas there, so its text is as large in a source of that size.
-    if (only) el.style.setProperty("--u", `calc(100vh / ${position?.height ?? 100})`);
-    else if (position) Object.assign(el.style, Object.fromEntries(["x", "y", "width", "height"].map((side) => [{ x: "left", y: "top" }[side] ?? side, `${position[side]}%`])));
-    return el;
-  });
-  const loaded = await Promise.all(mine.map(async ({ name, draw }, i) => {
-    try {
-      if (draw) {
-        boxes[i].classList.add("drawn");
-        const { look, kinds } = drawn(draw);
-        return [part(name, look, kinds, boxes[i])];
-      }
-      const [made] = await Promise.all([import(`./components/${name}/${name}.js`), sheet(`/components/${name}/${name}.css`)]);
-      const one = part(name, made.default(), made.kinds, boxes[i]);
-      for (const inner of made.parts ?? []) {
-        const el = document.createElement("div");
-        el.className = inner;
-        boxes[i].append(el);
-        one.boxes.set(inner, el);
-      }
-      return [one];
-    } catch (e) {
-      report(`cannot load the component ${name}: ${e}`);
-      return [];
-    }
-  }));
-  parts.push(...loaded.flat());
+/** The view of this page. @param {import("./layout.js").Layout} layout @returns {import("./layout.js").View | undefined} */
+function wanted(layout) {
+  if (only) {
+    const one = layout.components.find(({ name }) => name === only);
+    if (!one && only !== "effects") report(`no ${only} here. There are: effects, ${layout.components.map(({ name }) => name).join(", ")}`);
+    return one && alone(one);
+  }
+  const found = viewOf(layout, view);
+  if (!found) report(`no view ${view ?? ""} in world.toml. There are: ${layout.views.map(({ name }) => name).join(", ")}`);
+  return found;
 }
 
-/** Before anything is drawn, so that nothing jumps. @param {string} href @returns {Promise<void>} */
+/** Puts what the hub says is on into the canvas. What was there already goes on, wherever it is now.
+ * @param {import("./layout.js").Layout} layout */
+export async function arrange(layout) {
+  const placed = wanted(layout)?.components ?? [];
+  const loaded = await Promise.all(placed.map(async (here) => {
+    const one = layout.components.find(({ name }) => name === here.name);
+    if (!one) return [];
+    const there = parts.find(({ name }) => name === here.name), draw = one.draw && JSON.stringify(one.draw);
+    if (there && there.draw !== draw) discard(there);
+    const mine = there && there.draw === draw ? there : await load(one, draw);
+    return mine ? [{ mine, style: styleOf(one, here, Boolean(only)) }] : [];
+  }));
+  const next = loaded.flat();
+  for (const one of parts) if (!fixed.includes(one) && !next.some(({ mine }) => mine === one)) discard(one);
+  next.forEach(({ mine, style }, i) => {
+    const el = /** @type {HTMLElement} */ (mine.boxes.get(undefined));
+    for (const [name, value] of Object.entries({ ...style, "z-index": String(i + 1) })) el.style.setProperty(name, value);
+  });
+  parts = [...fixed, ...next.map(({ mine }) => mine)];
+}
+
+/** @param {import("./layout.js").Listed} one @param {string} [draw] @returns {Promise<Part | undefined>} */
+async function load({ name, draw: table }, draw) {
+  const el = box(name);
+  try {
+    if (table) {
+      el.classList.add("drawn");
+      const { look, kinds } = drawn(table);
+      return { ...part(name, look, kinds, el), draw };
+    }
+    const [made] = await Promise.all([import(`./components/${name}/${name}.js`), sheet(`/components/${name}/${name}.css`)]);
+    const one = part(name, made.default(), made.kinds, el);
+    for (const inner of made.parts ?? []) {
+      const home = document.createElement("div");
+      home.className = inner;
+      el.append(home);
+      one.boxes.set(inner, home);
+    }
+    return one;
+  } catch (e) {
+    el.remove();
+    report(`cannot load the component ${name}: ${e}`);
+  }
+}
+
+/** It is on this view no more. @param {Part} one */
+function discard(one) {
+  for (const [key, { el }] of shown) if (key.startsWith(`${one.name}/`)) drop(key, el);
+  one.boxes.get(undefined)?.remove();
+}
+
+/** Before anything is drawn, so that nothing jumps. It stays, for when the component comes back. @param {string} href @returns {Promise<void>} */
 const sheet = (href) => new Promise((done, failed) => {
+  if (document.querySelector(`link[href="${href}"]`)) return done();
   const link = document.createElement("link");
   Object.assign(link, { rel: "stylesheet", href, onload: () => done(), onerror: () => failed(new Error(`no ${href}`)) });
   document.head.append(link);
@@ -92,12 +123,13 @@ let state = empty();
 let ending;
 let online = false;
 let retry = 500;
-/** Only one page may be heard: the one in OBS with everything or with her, or one opened with `?audio`. */
-let audible = ("obsstudio" in window && (!only || only === "persona")) || query.has("audio");
+/** Only one page may be heard: that of the view with sound, or of her alone, in OBS. Or one opened with `?audio`. */
+let audible = false;
 /** @type {{ line: string, audio: HTMLAudioElement } | null} */
 let playing = null;
-/** The hub's world code when this page first asked. */
-let build = "";
+/** The hub's world code when this page first asked, the layout that it shows, and the last that it looked for. One is laid out after the
+ * other, so that nothing is loaded twice. */
+let build = "", laid = "", asked = "", laying = Promise.resolve();
 
 /** Plays or stops a line. Cues are live only, so there is nothing to restore.
  * @param {string} topic @param {any} body */
@@ -170,6 +202,7 @@ function draw({ name, kinds, boxes }, prop, order) {
 
 /** @param {string} key @param {HTMLElement} el */
 function drop(key, el) {
+  clearTimeout(fading.get(key));
   fading.delete(key);
   el.remove();
   shown.delete(key);
@@ -197,19 +230,30 @@ function stay(key, el) {
   el.removeAttribute("data-leaving");
 }
 
+/** Shows another layout, if it is one. @param {import("./layout.js").Layout} layout */
+function lay(layout) {
+  if (layout.build === laid) return laying;
+  laid = layout.build;
+  return (laying = laying.then(() => arrange(layout)).then(render));
+}
+
+/** What the hub says is on stage, or what the editor made up. @param {any} frame */
+export function hear(frame) {
+  state = reduce(state, frame, Date.now());
+  render();
+  stir();
+}
+
 async function connect() {
   let pass;
   try {
-    const { world, components, looks, effects, ...rest } = await (await fetch("/world/pass", { cache: "no-store" })).json();
+    const { world, layout, looks, effects, ...rest } = await (await fetch("/world/pass", { cache: "no-store" })).json();
     // A different hub build: this page's modules are stale, so start over.
     if (build && world !== build) return location.reload();
-    if (!build) {
-      dress(looks);
-      effect.know(effects);
-      // She has a source of her own, and that one is heard.
-      if (!only && !query.has("audio") && components.some((/** @type {any} */ { name, on }) => name === "persona" && !on)) audible = false;
-      await fill(components);
-    }
+    dress(looks);
+    effect.know(effects);
+    await lay(layout);
+    audible = query.has("audio") || ("obsstudio" in window && Boolean(wanted(layout)?.sound));
     build = world;
     pass = rest;
   } catch {
@@ -222,14 +266,27 @@ async function connect() {
     if (frame.t === "ready") [online, retry] = [true, 500];
     if (frame.t === "nope") report(`${frame.code}: ${frame.why}`);
     if (frame.t === "signal" && frame.topic.startsWith("cue.")) return cue(frame.topic, frame.body);
-    state = reduce(state, frame, Date.now());
-    render();
-    stir();
+    hear(frame);
+    const told = String(state.props.get("layout")?.props.build ?? "");
+    if (told && told !== laid && told !== asked) again(ws, told);
   };
   ws.onclose = () => {
     online = false;
     later();
   };
+}
+
+/** The owner changed the views. @param {WebSocket} ws @param {string} told */
+async function again(ws, told) {
+  asked = told;
+  try {
+    const layout = await (await fetch("/world/layout", { cache: "no-store" })).json(), sounds = Boolean(wanted(layout)?.sound);
+    await lay(layout);
+    // What a page hears it says when it joins.
+    if ("obsstudio" in window && !query.has("audio") && sounds !== audible) ws.close();
+  } catch (e) {
+    report(`cannot read the views: ${e}`);
+  }
 }
 
 function later() {
@@ -245,4 +302,4 @@ setInterval(() => {
   render();
 }, 500);
 addEventListener("resize", wake);
-connect();
+if (!query.has("try")) connect();

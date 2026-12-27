@@ -1,0 +1,39 @@
+# What is on screen. This is an example, and Pulse uses it as long as you have no world.toml. It holds no keys.
+#
+# `#key = value`, without a space, is a setting at its default. Delete the # to change it. Where the line
+# or its table says "example", the value is not a default.
+
+theme = "plain"              # plain, signal-ghost, amber-terminal, frutiger-aero, or one of yours
+#viewers_rest_seconds = 120  # all viewers wait so long after an effect that one of them brought
+
+# ---- Views. Each is one canvas, with its own browser source in OBS ----
+#
+# The first is at http://127.0.0.1:7777, and one called phone at http://127.0.0.1:7777/?view=phone. Have as many as you like.
+# A component is on in the views that have a line for it. A later line is in front. x, y, width and height are in percent
+# of the canvas. What you leave out: the component is in the middle, in its own size. docs/world/screen.md lists the components.
+
+[views.wide]
+canvas = [1920, 1080]        # in pixels, for its shape
+#sound = true                # whether this one plays the voices. Without it only the first view does
+wires = {}                   # a telephone line. Each message lands on it as a bird, and news hangs from it. It fills the canvas
+chat = { x = 4, y = 8, width = 56, height = 66 } # add `text = 1.5` for larger letters
+persona = { x = 76, y = 42, width = 24, height = 58 }
+caption = { x = 8, y = 76, width = 66, height = 18 }
+
+# ---- Your own components ----
+#
+# `shows` is the kind of a fact, from Pulse or a program of yours, and {name} is a value in it. `as` is number, dial, text, image,
+# count, list, bars, lights, trend or timer. What each takes is in docs/world/own.md. Then put its name in a view.
+
+#[components.goal]           # example
+#size = { width = 26, height = 24 } # to begin with, in percent of a wide canvas
+#draw = { shows = "evening", as = "number", title = "Subs", value = "{subs}", most = 10 }
+
+# ---- Effects. All are on. A table changes one, by its name in world/effects.toml ----
+
+#[effects.fireworks]
+#on = true                   # false turns it off for everybody
+#by = ["raid"]               # example. Who may bring it, in place of what that file says. The words are explained there
+#seconds = 20                # example, 3 to 3600
+#rest_seconds = 60           # example. So long after its end it cannot come again
+#least = 10                  # example. A smaller one does not bring it: viewers of a raid, subs of gifts, months of a resub

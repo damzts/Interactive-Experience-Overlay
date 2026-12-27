@@ -26,6 +26,7 @@
 # World
 
 - [The screen](world/screen.md)
+- [Views](world/views.md)
 - [Effects, votes and hints](world/effects.md)
 - [Show your own things](world/own.md)
 

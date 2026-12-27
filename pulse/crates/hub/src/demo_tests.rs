@@ -61,7 +61,7 @@ async fn watch(name: &str, file: &str, rounds: u32) -> (Arc<Hub>, Vec<(Duration,
     std::fs::create_dir_all(&home).unwrap();
     let path = home.join("pulse.toml");
     std::fs::write(&path, file).unwrap();
-    std::fs::write(home.join("world.toml"), "theme = 'amber-terminal'\n[components.wires]").unwrap();
+    std::fs::write(home.join("world.toml"), "theme = 'amber-terminal'\n[views.wide]\nwires = {}").unwrap();
     let args = ["--demo", "--config", path.to_str().unwrap()].map(String::from);
     let setup = setup(args.into_iter()).unwrap_or_else(|why| panic!("{why}"));
     std::fs::remove_dir_all(&home).unwrap();

@@ -13,9 +13,6 @@ A program says a fact with `stage.put`. A rule can do that too:
 A table in `world.toml` says how it looks. It names the shape of what you have, and never what it means:
 
 ```toml
-[components.boss]
-x = 30
-y = 4
 [components.boss.draw]
 shows = "boss"            # the kind of the fact
 as = "number"
@@ -24,6 +21,8 @@ value = "{health.now}"    # a value inside another one
 most = "{health.full}"
 warn_below = 100
 ```
+
+Put `boss = {}` in a view to see it.
 
 | `as` | Draws | Takes |
 |---|---|---|
@@ -80,7 +79,7 @@ draw = { shows = "house", as = "lights", title = "Open doors", rows = "{doors}",
 
 ## Your own components, effects and themes
 
-For a look of your own, write a component. Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`.
+Put them in a folder `my-world` beside `pulse.toml`. It is laid out like `world/`.
 
 ```
 my-world/
@@ -90,12 +89,12 @@ my-world/
     themes/night.css
 ```
 
-- **A component** is a folder. Turn it on with `[components.clock]`. If its `component.toml` has a `draw` like those above, in place of `shows`, it needs no other file. This one has none, and its `clock.css` may be empty:
+- **A component** is a folder. Turn it on with `clock = {}` in a view. If its `component.toml` has a `draw` like those above, in place of `shows`, it needs no other file. This one has none, and its `clock.css` may be empty:
 
   ```toml
   # component.toml
   shows = ["crowd"]
-  position = { x = 80, y = 85, width = 16, height = 10 }
+  size = { width = 16, height = 10 }
   ```
 
   ```js

@@ -1,4 +1,4 @@
 # One thing that viewers can do, typed out letter by letter.
 shows = ["notice"]
 needs = ["hints"]
-position = { x = 4, y = 1, width = 23.5, height = 6.5 }
+size = { width = 23.5, height = 6.5 }

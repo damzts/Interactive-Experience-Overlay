@@ -8,7 +8,10 @@ pulse-wire.workspace = true
 pulse-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-toml = "0.9"
+# In the order of the file, because what comes later in a view is in front.
+toml = { version = "0.9", features = ["preserve_order"] }
+toml_edit = "0.25"
+indexmap = { version = "2", features = ["serde"] }
 rust-embed = { version = "8", features = ["include-exclude"] }
 # Without its clock: whoever asks says which day it is.
 chrono = { version = "0.4", default-features = false }

@@ -6,6 +6,7 @@ mod claude;
 mod desk;
 mod digest;
 mod draw;
+mod edit;
 mod events;
 mod feature;
 mod hints;
@@ -16,6 +17,7 @@ mod reader;
 mod responder;
 mod timers;
 mod twitch;
+mod view;
 mod vote;
 mod when;
 mod world;
@@ -25,6 +27,7 @@ pub use claude::{Claude, Model};
 pub use desk::Desk;
 pub use digest::Digest;
 pub use draw::Draw;
+pub use edit::Edit;
 pub use events::Events;
 pub use feature::{Feature, Need, Table};
 pub use hints::Hints;
@@ -34,9 +37,10 @@ pub use mic::Mic;
 pub use reader::Reader;
 pub use responder::Responder;
 pub use twitch::Twitch;
+pub use view::{Position, ShownOne, ShownView};
 pub use vote::Vote;
 pub use when::When;
-pub use world::{Shown, World};
+pub use world::{Listed, SHIPPED as SHIPPED_WORLD, World};
 
 use crate::{
     cast::{Cast, Persona, Shared, Who, by_id},
@@ -243,17 +247,27 @@ impl Config {
         self.world.effects()
     }
 
+    fn tables(&self) -> Vec<&'static str> {
+        self.features().iter().filter(|one| one.table.is_some()).map(|one| one.name).collect()
+    }
+
+    /// Every component there is in this world, with what is off for it.
+    pub fn listed(&self, world: &World) -> Vec<Listed> {
+        let on = self.tables();
+        world.listed(|table| on.contains(&table))
+    }
+
     /// One line for each component that is on and has nothing to show, and one if none is on.
     pub fn waiting(&self) -> Vec<String> {
-        let features = self.features();
-        let is_on = |name: &str| features.iter().any(|one| one.name == name && one.table.is_some());
+        let on = self.tables();
         let line = |(name, needs): (String, Vec<String>)| {
             let tables: Vec<_> = needs.iter().map(|need| format!("[{need}]")).collect();
-            format!("[components.{name}] has nothing to show without {} in pulse.toml", tables.join(" or "))
+            format!("the component {name} has nothing to show without {} in pulse.toml", tables.join(" or "))
         };
-        let mut told: Vec<_> = self.world.waiting(is_on, |kind| self.may_show(kind)).into_iter().map(line).collect();
-        if self.world.shown().is_empty() {
-            told.push("world.toml turns on no [components.<name>], so nothing is on screen".into());
+        let mut told: Vec<_> =
+            self.world.waiting(|name| on.contains(&name), |kind| self.may_show(kind)).into_iter().map(line).collect();
+        if self.world.names().is_empty() {
+            told.push("no view in world.toml has a component, so nothing is on screen. Add some at /edit".into());
         }
         told
     }
@@ -637,19 +651,19 @@ mod tests {
     #[test]
     fn a_component_without_its_table_is_told_with_what_it_needs() {
         let told = |text: &str, world: &str| Config::read(text, Some(world)).unwrap().waiting();
-        let cards = "[components.job-card]\n[components.vote-card]";
+        let cards = "[views.wide]\njob-card = {}\nvote-card = {}";
         assert_eq!(
             told("[vote]", cards),
-            ["[components.job-card] has nothing to show without [session] or [task] in pulse.toml"]
+            ["the component job-card has nothing to show without [session] or [task] in pulse.toml"]
         );
-        assert_eq!(told(&format!("[chat]\n{ENE}"), "[components.chat]\n[components.persona]"), Vec::<String>::new());
+        assert_eq!(told(&format!("[chat]\n{ENE}"), "[views.wide]\nchat = {}\npersona = {}"), Vec::<String>::new());
         assert!(told("[chat]", "")[0].contains("nothing is on screen"));
         // Something of the owner may fill it.
         let rule =
             |kind: &str| format!("[[when]]\nhear = 'a.b'\nsay = 'stage.put'\nbody = {{ id = 'x', kind = '{kind}' }}\n");
         let pass = |say: &str| format!("[[pass]]\nwho = 'lamp'\nkey = 'k'\nsay = ['{say}']\n");
         for (text, lines) in [(rule("notice"), 0), (rule("job"), 1), (pass("stage.*"), 0), (pass("lamp.lit"), 1)] {
-            assert_eq!(told(&text, "[components.hint-card]").len(), lines, "{text}");
+            assert_eq!(told(&text, "[views.wide]\nhint-card = {}").len(), lines, "{text}");
         }
     }
 
@@ -694,10 +708,13 @@ mod tests {
         assert!(Config::parse("[hints]").is_ok(), "the wires move with chat");
         let vote = "[vote]\nabout = ['theme']\n[hints]\n";
         for text in ["[hints]", vote] {
-            assert!(Config::read(text, Some("[components.chat]")).unwrap_err().contains("nothing to tell"), "{text}");
+            assert!(
+                Config::read(text, Some("[views.wide]\nchat = {}")).unwrap_err().contains("nothing to tell"),
+                "{text}"
+            );
         }
         let asked = format!("{vote}[[when]]\nrest_seconds = 9\ndo = '!vote'");
-        assert!(Config::read(&asked, Some("[components.chat]")).is_ok());
+        assert!(Config::read(&asked, Some("[views.wide]\nchat = {}")).is_ok());
     }
 
     #[test]

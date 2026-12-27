@@ -1,4 +1,4 @@
 # A session or a task as a round gauge: how much of its limit is used, and then how it went.
 shows = ["job"]
 needs = ["session", "task"]
-position = { x = 80, y = 3, width = 19, height = 36 }
+size = { width = 19, height = 36 }

@@ -53,12 +53,9 @@ The same `id` again changes it, and what you leave out stays as it was.
 
 ## 3. Show it
 
-A **component** draws it. In `world.toml`, a table is enough:
+A **component** draws it. A table in `world.toml` is enough:
 
 ```toml
-[components.room]
-x = 4
-y = 4
 [components.room.draw]
 shows = "room"
 as = "number"
@@ -67,8 +64,10 @@ value = "{celsius}"
 unit = "°C"
 ```
 
+`room = {}` under `[views.wide]` puts it on screen.
+
 `shows` is the `kind` that the program said, and `{celsius}` is a value in its `props`. Besides a number there are a dial, a text, a picture, a list, bars, lights, a trend and a timer. [Show your own
-things](../world/own.md) explains them, and how to draw something of your own.
+things](../world/own.md) explains them.
 
 ## 4. Run it
 

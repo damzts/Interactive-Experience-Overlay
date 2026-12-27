@@ -1,9 +1,13 @@
-use super::draw::Draw;
+use super::{
+    draw::Draw,
+    view::{ShownView, View},
+};
 use crate::{
-    components::{self, Component, Position},
+    components::{self, Component, Size},
     effects::{self, Effect},
     themes,
 };
+use indexmap::IndexMap;
 use pulse_core::secret::explain;
 use pulse_wire::{stage::Theme, world::By};
 use serde::{Deserialize, Serialize};
@@ -15,8 +19,10 @@ use std::{collections::BTreeMap, ops::RangeInclusive};
 pub struct World {
     /// `!theme` changes it until the hub restarts.
     pub theme: Theme,
-    /// Those that are on, by the names of the folders in `world/components/`.
-    components: BTreeMap<String, Placed>,
+    /// Those that are only a table here. Whether one is on screen, the views say.
+    components: BTreeMap<String, Made>,
+    /// The first is at the plain address, and the others at `/?view=` and their name.
+    views: IndexMap<String, View>,
     /// By the names in `world/effects.toml`.
     effects: BTreeMap<String, Allowed>,
     /// From the end of an effect that a viewer brought until the next one of any viewer.
@@ -28,62 +34,34 @@ impl Default for World {
         Self {
             theme: Theme::default(),
             components: BTreeMap::new(),
+            views: IndexMap::new(),
             effects: BTreeMap::new(),
             viewers_rest_seconds: 120,
         }
     }
 }
 
-/// Where the owner wants a component. The rest is as its own file says.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct Placed {
-    x: Option<f64>,
-    y: Option<f64>,
-    width: Option<f64>,
-    height: Option<f64>,
-    /// Only at its own address, and not on the page that shows all of them.
-    alone: bool,
-    /// Then it has no folder, and this says how it looks.
-    draw: Option<Draw>,
+/// A component of the owner without a folder.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Made {
+    draw: Draw,
+    size: Option<Size>,
 }
 
-impl Placed {
-    fn position(&self, own: Option<Position>) -> Result<Option<Position>, String> {
-        let Some(own) = own else {
-            let set = [self.x, self.y, self.width, self.height].iter().any(Option::is_some);
-            return if set { Err("it fills the canvas, so it has no position".into()) } else { Ok(None) };
-        };
-        let position = Position {
-            x: self.x.unwrap_or(own.x),
-            y: self.y.unwrap_or(own.y),
-            width: self.width.unwrap_or(own.width),
-            height: self.height.unwrap_or(own.height),
-        };
-        position.check().map(|()| Some(position))
-    }
-
-    fn shown(&self, one: Component) -> Shown {
-        Shown {
-            position: self.position(one.position).unwrap_or(one.position),
-            on: !self.alone,
-            name: one.name,
-            draw: one.draw,
-        }
-    }
-}
-
-/// A component, as the page is told.
+/// A component, as the page and the editor are told.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Shown {
+pub struct Listed {
     pub name: String,
-    /// On the page that shows all of them. Without one it fills the canvas. Alone on a page, its height is the size of its text.
-    pub position: Option<Position>,
-    /// On the page that shows all of them. Without this, only a page that asks for it by name has it.
-    pub on: bool,
+    pub shows: Vec<String>,
+    /// Without one it fills the canvas.
+    pub size: Option<Size>,
+    pub scales: bool,
     /// How the page draws it. Without this it has a file for that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draw: Option<Draw>,
+    /// The tables of `pulse.toml` of which it needs one, while all of them are off.
+    pub lacks: Vec<String>,
 }
 
 /// What the owner set for one effect. The rest is as the list says.
@@ -126,15 +104,15 @@ impl Allowed {
 }
 
 /// The file that Pulse was built with, for whoever has none.
-const SHIPPED: &str = include_str!("../../../../world.toml");
+pub const SHIPPED: &str = include_str!("../../../../world.example.toml");
 
 impl World {
     pub(super) fn shipped() -> Self {
         Self::parse(SHIPPED).unwrap_or_else(|e| panic!("world.toml: {e}"))
     }
 
-    pub(super) fn parse(text: &str) -> Result<Self, String> {
-        let world: Self = toml::from_str(text).map_err(|e| explain(text, &e))?;
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let world: Self = toml::from_str(text).map_err(|e| older(text).unwrap_or_else(|| explain(text, &e)))?;
         world.check()?;
         Ok(world)
     }
@@ -146,36 +124,48 @@ impl World {
         Self { effects: long.map(|effect| (effect.name.clone(), short())).collect(), ..self }
     }
 
-    /// Back to front: what fills the canvas, then what is on it, and last what is only a table here.
-    fn on(&self) -> Vec<(Component, &Placed)> {
-        let listed = components::all().iter().filter_map(|one| Some((one.clone(), self.components.get(&one.name)?)));
-        let drawn = self
-            .components
-            .iter()
-            .filter_map(|(name, placed)| Some((Component::drawn(name, placed.draw.as_ref()?).ok()?, placed)));
-        let mut on: Vec<_> = listed.chain(drawn).collect();
-        on.sort_by_key(|(one, _)| one.position.is_some());
-        on
+    /// Every component there is, those that are only a table here last.
+    fn all(&self) -> Vec<Component> {
+        let made = self.components.iter().filter_map(|(name, one)| Component::drawn(name, &one.draw, one.size).ok());
+        components::all().iter().cloned().chain(made).collect()
     }
 
-    /// The components that are on, back to front.
-    pub fn shown(&self) -> Vec<Shown> {
-        self.on().into_iter().map(|(one, placed)| placed.shown(one)).collect()
+    /// Those that some view has.
+    fn on(&self) -> Vec<Component> {
+        let mut all = self.all();
+        all.retain(|one| self.views.values().any(|view| view.has(&one.name)));
+        all
     }
 
-    /// Those that are on, and then the rest for whoever asks for one by name. A demo has them all, to place them in OBS.
-    pub fn placeable(&self) -> Vec<Shown> {
-        let alone = Placed { alone: true, ..Placed::default() };
-        let off = components::all().iter().filter(|one| !self.components.contains_key(&one.name));
-        self.shown().into_iter().chain(off.map(|one| alone.shown(one.clone()))).collect()
+    /// The names of those that some view has.
+    pub fn names(&self) -> Vec<String> {
+        self.on().into_iter().map(|one| one.name).collect()
     }
 
-    /// Whether something on the canvas draws props of this kind.
+    /// `is_on` tells whether a table of `pulse.toml` is there.
+    pub(super) fn listed(&self, is_on: impl Fn(&str) -> bool) -> Vec<Listed> {
+        let listed = |one: Component| Listed {
+            lacks: if one.needs.iter().any(|need| is_on(need)) { vec![] } else { one.needs },
+            name: one.name,
+            shows: one.shows,
+            size: one.size,
+            scales: one.scales,
+            draw: one.draw,
+        };
+        self.all().into_iter().map(listed).collect()
+    }
+
+    pub fn views(&self) -> Vec<ShownView> {
+        let all = self.all();
+        self.views.iter().enumerate().map(|(nth, (name, view))| view.shown(name, nth == 0, &all)).collect()
+    }
+
+    /// Whether some view draws props of this kind.
     pub fn shows(&self, kind: &str) -> bool {
-        self.on().iter().any(|(one, _)| one.shows(kind))
+        self.on().iter().any(|one| one.shows(kind))
     }
 
-    /// The components that are on and have nothing to show, each with the tables of which it needs one. `says` is whether something of
+    /// The components on some view that have nothing to show, each with the tables of which it needs one. `says` is whether something of
     /// the owner may say a fact of this kind.
     pub(super) fn waiting(
         &self,
@@ -183,27 +173,25 @@ impl World {
         says: impl Fn(&str) -> bool,
     ) -> Vec<(String, Vec<String>)> {
         let mut idle = self.on();
-        idle.retain(|(one, _)| !one.needs.is_empty() && !one.needs.iter().any(|need| is_on(need)));
-        idle.retain(|(one, _)| !one.shows.iter().any(|kind| says(kind)));
-        idle.into_iter().map(|(one, _)| (one.name, one.needs)).collect()
+        idle.retain(|one| !one.needs.is_empty() && !one.needs.iter().any(|need| is_on(need)));
+        idle.retain(|one| !one.shows.iter().any(|kind| says(kind)));
+        idle.into_iter().map(|one| (one.name, one.needs)).collect()
     }
 
     fn check(&self) -> Result<(), String> {
         if !themes::all().contains(&self.theme) {
             return Err(format!("{:?} is no theme. There are: {}", self.theme.name(), themes::names()));
         }
-        for (name, placed) in &self.components {
-            let listed = components::all().iter().find(|one| one.name == *name);
-            let is = match (listed, &placed.draw) {
-                (Some(one), None) => Ok(one.position),
-                (None, Some(draw)) => Component::drawn(name, draw).map(|one| one.position),
-                (Some(_), Some(_)) => Err("has a look already. Give yours another name, or delete `draw`".into()),
-                (None, None) => {
-                    let names: Vec<&str> = components::all().iter().map(|one| one.name.as_str()).collect();
-                    Err(format!("is no component. There are: {}. Or give it a `draw`", names.join(", ")))
-                }
+        for (name, one) in &self.components {
+            let is_new = match components::all().iter().any(|other| other.name == *name) {
+                true => Err("has a look already. Give yours another name".into()),
+                false => Component::drawn(name, &one.draw, one.size).map(drop),
             };
-            is.and_then(|own| placed.position(own)).map_err(|why| format!("[components.{name}] {why}"))?;
+            is_new.map_err(|why| format!("[components.{name}] {why}"))?;
+        }
+        let all = self.all();
+        for (name, view) in &self.views {
+            view.check(name, &all).map_err(|why| format!("[views.{name}] {why}"))?;
         }
         for (name, set) in &self.effects {
             let Some(effect) = effects::all().iter().find(|effect| effect.name == *name) else {
@@ -228,6 +216,16 @@ impl World {
         });
         effects
     }
+}
+
+/// What to do about a table for each component, which is how this file was before there were views.
+fn older(text: &str) -> Option<String> {
+    let file: toml::Table = text.parse().ok()?;
+    let (name, _) = file.get("components")?.as_table()?.iter().find(|(_, one)| one.get("draw").is_none())?;
+    Some(format!(
+        "[components.{name}] does not turn it on any more. It is now a line in a view, such as `{name} = {{}}` under \
+         [views.wide]. The page /edit writes those for you"
+    ))
 }
 
 #[cfg(test)]
@@ -288,44 +286,27 @@ mod tests {
     }
 
     #[test]
-    fn a_component_is_on_with_its_table_and_is_where_the_owner_wants_it() {
-        let shown = |text: &str| World::parse(text).unwrap().shown();
-        assert_eq!(shown(""), []);
-        let two = shown("[components.chat]\ny = 20\n[components.wires]");
-        assert_eq!(two.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["wires", "chat"], "back to front");
-        assert_eq!(two[0], Shown { name: "wires".into(), position: None, on: true, draw: None });
-        let own = components::all().iter().find(|one| one.name == "chat").unwrap().position.unwrap();
-        assert_eq!(two[1].position, Some(Position { y: 20.0, ..own }));
-        for (text, says) in [
-            ("[components.char]", "[components.char] is no component. There are: beat, caption, chat"),
-            ("[components.wires]\nx = 3", "[components.wires] it fills the canvas"),
-            ("[components.chat]\nx = 80", "[components.chat] `x` must be 0 or more"),
-            ("[components.chat]\nleft = 80", "line 2: unknown field `left`"),
-        ] {
-            let why = World::parse(text).unwrap_err();
-            assert!(why.contains(says), "{why}");
-        }
+    fn a_component_is_on_in_the_views_that_have_it() {
+        let world = World::parse("[views.wide]\nchat = {}\n[views.phone]\nvote-card = {}\nchat = {}").unwrap();
+        assert_eq!(world.names(), ["chat", "vote-card"]);
+        assert!(world.shows("message") && world.shows("vote") && !world.shows("raid"));
+        assert_eq!(World::parse("").unwrap().names(), Vec::<String>::new());
+        let old = World::parse("[components.chat]\ny = 8").unwrap_err();
+        assert!(old.contains("`chat = {}` under [views.wide]"), "{old}");
     }
 
     #[test]
-    fn one_that_is_alone_is_only_for_a_page_that_asks_for_it() {
-        let drawn = "[components.room]\nalone = true\ndraw = { shows = 'room', as = 'text', text = 'x' }";
-        let world = World::parse(&format!("[components.chat]\nalone = true\n[components.wires]\n{drawn}")).unwrap();
-        let on: Vec<_> = world.shown().into_iter().map(|one| (one.name, one.on)).collect();
-        assert_eq!(on, [("wires".into(), true), ("chat".into(), false), ("room".into(), false)]);
-        assert!(world.shows("message") && world.shows("room"), "somebody may look at it");
-    }
-
-    #[test]
-    fn a_demo_has_every_component_and_knows_which_are_off() {
-        let all = World::parse("[components.job-card]").unwrap().placeable();
-        assert_eq!(all.len(), components::all().len());
-        assert_eq!(all.iter().filter(|one| one.on).map(|one| one.name.as_str()).collect::<Vec<_>>(), ["job-card"]);
+    fn every_component_is_listed_with_what_it_lacks() {
+        let world = World::parse("[components.room]\ndraw = { shows = 'room', as = 'text', text = 'x' }").unwrap();
+        let listed = world.listed(|table| table == "task");
+        assert_eq!(listed.len(), components::all().len() + 1);
+        let lacks = |name: &str| listed.iter().find(|one| one.name == name).unwrap().lacks.clone();
+        assert_eq!((lacks("job-card"), lacks("chat"), lacks("room")), (vec![], vec!["chat".to_string()], vec![]));
     }
 
     #[test]
     fn a_component_without_its_feature_is_named() {
-        let world = World::parse("[components.job-card]\n[components.chat]\n[components.wires]").unwrap();
+        let world = World::parse("[views.wide]\njob-card = {}\nchat = {}\nwires = {}").unwrap();
         let names = |on: &[&str]| {
             world.waiting(|name| on.contains(&name), |_| false).into_iter().map(|(name, _)| name).collect::<Vec<_>>()
         };
@@ -335,7 +316,8 @@ mod tests {
 
     #[test]
     fn the_shipped_file_turns_the_usual_ones_on() {
-        let names: Vec<_> = World::shipped().shown().into_iter().map(|one| one.name).collect();
-        assert_eq!(names, ["wires", "caption", "chat", "persona"]);
+        let views = World::shipped().views();
+        let names: Vec<_> = views[0].components.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!((views[0].name.as_str(), names), ("wide", vec!["wires", "chat", "persona", "caption"]));
     }
 }

@@ -135,8 +135,8 @@ pub fn built_in(config: &Config) -> Vec<Pass> {
         (true, pass_of::<WorldKeeper>()),
         (true, pass_of::<Herald>()),
         (true, pass_of::<CrowdNode>()),
-        (config.world.shows("flow"), pass_of::<FlowNode>()),
-        (config.world.shows("evening"), pass_of::<EveningNode>()),
+        (true, pass_of::<FlowNode>()),
+        (true, pass_of::<EveningNode>()),
         (!config.when.is_empty(), rules(config)),
         (config.chat.is_some(), pass_of::<ChatWall>()),
         (viewers, pass_of::<ViewerGate>()),
@@ -213,7 +213,7 @@ pub fn pictures(setup: &Setup) -> Vec<Found> {
 
 /// `Config` refuses a file that cannot work.
 fn world(setup: &Setup) -> String {
-    let on: Vec<_> = setup.config.world.shown().into_iter().map(|one| one.name).collect();
+    let on = setup.config.world.names();
     let on = if on.is_empty() { "no component".into() } else { on.join(", ") };
     format!("world, with {on}")
 }
@@ -359,7 +359,7 @@ mod tests {
         features.push(Feature { name: "doorman", needs: &[], table: Some(&Plain {}) });
         features.push(Feature { name: "butler", needs: &[], table: None });
         let found: Vec<_> = look(&setup, &features).await.into_iter().map(|(what, _)| what).skip(5).collect();
-        let waits = |name: &str| format!("[components.{name}] has nothing to show without [persona] in pulse.toml");
+        let waits = |name: &str| format!("the component {name} has nothing to show without [persona] in pulse.toml");
         let (caption, persona) = (waits("caption"), waits("persona"));
         let twitch =
             ["[twitch] c, not looked up on Twitch", "[twitch] no news of follows, because there is no `client_id`"];
